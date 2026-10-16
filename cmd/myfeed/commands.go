@@ -1,0 +1,302 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"os/exec"
+	"text/tabwriter"
+	"time"
+
+	"myfeed/internal/opml"
+	"myfeed/internal/scheduler"
+	"myfeed/internal/store"
+)
+
+// parse is flag parsing that allows flags after positional arguments,
+// so `feed add Morning -schedule "0 6 * * *"` works.
+func parse(fs *flag.FlagSet, args []string) ([]string, error) {
+	var pos []string
+	for {
+		if err := fs.Parse(args); err != nil {
+			return nil, err
+		}
+		if fs.NArg() == 0 {
+			return pos, nil
+		}
+		pos = append(pos, fs.Arg(0))
+		args = fs.Args()[1:]
+	}
+}
+
+func needArgs(pos []string, n int, form string) error {
+	if len(pos) != n {
+		return fmt.Errorf("usage: myfeed %s", form)
+	}
+	return nil
+}
+
+// ---- feed ----
+
+func (a *app) feedCmd(ctx context.Context, args []string) error {
+	if len(args) == 0 {
+		return errors.New("usage: myfeed feed add|set|list|rm ...")
+	}
+	sub, args := args[0], args[1:]
+	switch sub {
+	case "add":
+		fs := flag.NewFlagSet("feed add", flag.ContinueOnError)
+		schedule := fs.String("schedule", "", "cron schedule, e.g. \"0 6 * * *\"")
+		tz := fs.String("tz", "UTC", "timezone the schedule runs in")
+		pos, err := parse(fs, args)
+		if err != nil {
+			return err
+		}
+		if err := needArgs(pos, 1, "feed add NAME [-schedule CRON] [-tz ZONE]"); err != nil {
+			return err
+		}
+		if err := scheduler.Validate(*schedule, *tz); err != nil {
+			return err
+		}
+		f, err := a.st.CreateFeed(ctx, pos[0], *schedule, *tz)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("created feed %q\n", f.Name)
+		return nil
+
+	case "set":
+		fs := flag.NewFlagSet("feed set", flag.ContinueOnError)
+		schedule := fs.String("schedule", "", "cron schedule; empty for manual only")
+		tz := fs.String("tz", "", "timezone the schedule runs in")
+		pos, err := parse(fs, args)
+		if err != nil {
+			return err
+		}
+		if err := needArgs(pos, 1, "feed set NAME [-schedule CRON] [-tz ZONE]"); err != nil {
+			return err
+		}
+		f, err := a.st.GetFeed(ctx, pos[0])
+		if err != nil {
+			return err
+		}
+		fs.Visit(func(fl *flag.Flag) {
+			switch fl.Name {
+			case "schedule":
+				f.Schedule = *schedule
+			case "tz":
+				f.Timezone = *tz
+			}
+		})
+		if err := scheduler.Validate(f.Schedule, f.Timezone); err != nil {
+			return err
+		}
+		return a.st.UpdateFeedSchedule(ctx, f.ID, f.Schedule, f.Timezone)
+
+	case "list":
+		feeds, err := a.st.ListFeeds(ctx)
+		if err != nil {
+			return err
+		}
+		tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+		fmt.Fprintln(tw, "NAME\tSCHEDULE\tTIMEZONE\tSOURCES")
+		for _, f := range feeds {
+			sched := f.Schedule
+			if sched == "" {
+				sched = "(manual)"
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%d\n", f.Name, sched, f.Timezone, f.SourceCount)
+		}
+		return tw.Flush()
+
+	case "rm":
+		if err := needArgs(args, 1, "feed rm NAME"); err != nil {
+			return err
+		}
+		f, err := a.st.GetFeed(ctx, args[0])
+		if err != nil {
+			return err
+		}
+		return a.st.DeleteFeed(ctx, f.ID)
+	}
+	return fmt.Errorf("unknown feed command %q", sub)
+}
+
+// ---- source ----
+
+func (a *app) sourceCmd(ctx context.Context, args []string) error {
+	if len(args) == 0 {
+		return errors.New("usage: myfeed source add|rm|list ...")
+	}
+	sub, args := args[0], args[1:]
+	switch sub {
+	case "add":
+		if err := needArgs(args, 2, "source add FEED URL"); err != nil {
+			return err
+		}
+		f, err := a.st.GetFeed(ctx, args[0])
+		if err != nil {
+			return err
+		}
+		added, err := a.st.AddSource(ctx, f.ID, args[1], "")
+		if err != nil {
+			return err
+		}
+		if !added {
+			fmt.Println("already in feed")
+		}
+		return nil
+
+	case "rm":
+		if err := needArgs(args, 2, "source rm FEED URL"); err != nil {
+			return err
+		}
+		f, err := a.st.GetFeed(ctx, args[0])
+		if err != nil {
+			return err
+		}
+		return a.st.RemoveSource(ctx, f.ID, args[1])
+
+	case "list":
+		if err := needArgs(args, 1, "source list FEED"); err != nil {
+			return err
+		}
+		f, err := a.st.GetFeed(ctx, args[0])
+		if err != nil {
+			return err
+		}
+		sources, err := a.st.ListSources(ctx, f.ID)
+		if err != nil {
+			return err
+		}
+		tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+		fmt.Fprintln(tw, "TITLE\tURL\tLAST FETCH\tSTATUS")
+		for _, s := range sources {
+			last, status := "never", "ok"
+			if !s.LastFetchedAt.IsZero() {
+				last = s.LastFetchedAt.Local().Format("2006-01-02 15:04")
+			}
+			if s.LastError != "" {
+				status = "error: " + s.LastError
+			} else if s.LastFetchedAt.IsZero() {
+				status = "-"
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", s.Title, s.URL, last, status)
+		}
+		return tw.Flush()
+	}
+	return fmt.Errorf("unknown source command %q", sub)
+}
+
+// ---- import ----
+
+func (a *app) importCmd(ctx context.Context, args []string) error {
+	if err := needArgs(args, 2, "import FEED FILE.opml"); err != nil {
+		return err
+	}
+	file, err := os.Open(args[1])
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	subs, err := opml.Parse(file)
+	if err != nil {
+		return err
+	}
+
+	f, err := a.st.GetFeed(ctx, args[0])
+	if errors.Is(err, store.ErrNotFound) {
+		if f, err = a.st.CreateFeed(ctx, args[0], "", "UTC"); err != nil {
+			return err
+		}
+		fmt.Printf("created feed %q\n", f.Name)
+	} else if err != nil {
+		return err
+	}
+
+	added := 0
+	for _, s := range subs {
+		ok, err := a.st.AddSource(ctx, f.ID, s.URL, s.Title)
+		if err != nil {
+			return err
+		}
+		if ok {
+			added++
+		}
+	}
+	fmt.Printf("imported %d sources into %q (%d already present)\n", added, f.Name, len(subs)-added)
+	return nil
+}
+
+// ---- fetch / build / run ----
+
+func (a *app) fetchCmd(ctx context.Context, args []string) error {
+	var (
+		sources []store.Source
+		err     error
+	)
+	switch len(args) {
+	case 0:
+		sources, err = a.st.ListAllSources(ctx)
+	case 1:
+		var f store.Feed
+		if f, err = a.st.GetFeed(ctx, args[0]); err == nil {
+			sources, err = a.st.ListSources(ctx, f.ID)
+		}
+	default:
+		return errors.New("usage: myfeed fetch [FEED]")
+	}
+	if err != nil {
+		return err
+	}
+	stats, err := a.pipeline(a.outDir).Refresh(ctx, sources)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("fetched %d sources (%d failed), %d new items\n", stats.Sources, stats.Failed, stats.NewItems)
+	return nil
+}
+
+func (a *app) buildCmd(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("build", flag.ContinueOnError)
+	out := fs.String("out", a.outDir, "directory to write digests to")
+	preview := fs.Bool("preview", false, "don't mark items as delivered")
+	open := fs.Bool("open", false, "open the result in the default browser")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if err := needArgs(pos, 1, "build FEED [-out DIR] [-preview] [-open]"); err != nil {
+		return err
+	}
+	feed, err := a.st.GetFeed(ctx, pos[0])
+	if err != nil {
+		return err
+	}
+	res, err := a.pipeline(*out).Publish(ctx, feed, *preview)
+	if err != nil {
+		return err
+	}
+	if res.Items == 0 {
+		fmt.Println("nothing new")
+		return nil
+	}
+	fmt.Printf("wrote %d stories to %s\n", res.Items, res.Destination)
+	if *open {
+		return exec.Command("xdg-open", res.Destination).Start()
+	}
+	return nil
+}
+
+func (a *app) runCmd(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("run", flag.ContinueOnError)
+	out := fs.String("out", a.outDir, "directory to write digests to")
+	if _, err := parse(fs, args); err != nil {
+		return err
+	}
+	s := &scheduler.Scheduler{Store: a.st, Pipeline: a.pipeline(*out), Log: a.log}
+	a.log.Info("scheduler started", "out", *out, "time", time.Now().Format(time.RFC1123))
+	return s.Run(ctx)
+}

@@ -1,0 +1,25 @@
+# myfeed
+
+Curated RSS digests on a schedule: group sources into named feeds (newspapers),
+give each a cron schedule, and get a rendered edition on time.
+
+Deliveries currently go to HTML files (`internal/deliver.File`). To send email,
+implement `deliver.Deliverer` and pick it in `cmd/myfeed/main.go`.
+
+```sh
+go build -o bin/myfeed ./cmd/myfeed
+bin/myfeed feed add Morning -schedule "0 6 * * *" -tz America/Los_Angeles
+bin/myfeed import Morning subscriptions.opml     # or: source add Morning URL
+bin/myfeed build Morning -preview -open          # render now without marking items sent
+bin/myfeed run                                   # long-running scheduler
+```
+
+Run `bin/myfeed help` for all commands. Data is in `~/.local/share/myfeed`.
+
+## Layout
+- `internal/store` – SQLite schema and queries
+- `internal/fetch` – concurrent RSS/Atom fetching (gofeed)
+- `internal/opml` – OPML import
+- `internal/digest` – edition assembly and templates
+- `internal/deliver` – delivery interface + file implementation
+- `internal/pipeline`, `internal/scheduler` – orchestration and cron

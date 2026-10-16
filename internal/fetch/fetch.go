@@ -1,0 +1,157 @@
+// Package fetch downloads and parses RSS/Atom sources.
+package fetch
+
+import (
+	"context"
+	"crypto/sha1"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/mmcdole/gofeed"
+
+	"myfeed/internal/store"
+	"myfeed/internal/textutil"
+)
+
+const (
+	maxBody       = 10 << 20
+	maxSummaryLen = 1000
+)
+
+type Fetcher struct {
+	Client    *http.Client
+	UserAgent string
+	Workers   int
+}
+
+func New() *Fetcher {
+	return &Fetcher{
+		Client:    &http.Client{Timeout: 30 * time.Second},
+		UserAgent: "myfeed/0.1",
+		Workers:   8,
+	}
+}
+
+// Result is the outcome of fetching one source.
+type Result struct {
+	Source store.Source
+	Title  string // the feed's own title, if it has one
+	Items  []store.NewItem
+	Err    error
+}
+
+// FetchAll fetches sources concurrently. Results are in the same order as sources.
+func (f *Fetcher) FetchAll(ctx context.Context, sources []store.Source) []Result {
+	results := make([]Result, len(sources))
+	sem := make(chan struct{}, max(f.Workers, 1))
+	var wg sync.WaitGroup
+	for i, src := range sources {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func() {
+			defer wg.Done()
+			defer func() { <-sem }()
+			results[i] = f.fetchOne(ctx, src)
+		}()
+	}
+	wg.Wait()
+	return results
+}
+
+func (f *Fetcher) fetchOne(ctx context.Context, src store.Source) Result {
+	res := Result{Source: src}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, src.URL, nil)
+	if err != nil {
+		res.Err = err
+		return res
+	}
+	req.Header.Set("User-Agent", f.UserAgent)
+	req.Header.Set("Accept", "application/rss+xml, application/atom+xml, application/xml;q=0.9, */*;q=0.8")
+	resp, err := f.Client.Do(req)
+	if err != nil {
+		res.Err = err
+		return res
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		res.Err = fmt.Errorf("unexpected status %s", resp.Status)
+		return res
+	}
+	parsed, err := gofeed.NewParser().Parse(io.LimitReader(resp.Body, maxBody))
+	if err != nil {
+		res.Err = fmt.Errorf("parse: %w", err)
+		return res
+	}
+	res.Title = textutil.StripHTML(parsed.Title)
+	now := time.Now()
+	for _, it := range parsed.Items {
+		if it == nil {
+			continue
+		}
+		res.Items = append(res.Items, toNewItem(it, now))
+	}
+	return res
+}
+
+func toNewItem(it *gofeed.Item, now time.Time) store.NewItem {
+	published := now
+	switch {
+	case it.PublishedParsed != nil:
+		published = *it.PublishedParsed
+	case it.UpdatedParsed != nil:
+		published = *it.UpdatedParsed
+	}
+
+	body := it.Description
+	if body == "" {
+		body = it.Content
+	}
+
+	author := ""
+	if it.Author != nil {
+		author = it.Author.Name
+	} else if len(it.Authors) > 0 && it.Authors[0] != nil {
+		author = it.Authors[0].Name
+	}
+
+	title := textutil.StripHTML(it.Title)
+	if title == "" {
+		title = "(untitled)"
+	}
+
+	return store.NewItem{
+		GUID:        guid(it, title),
+		Title:       title,
+		Link:        safeLink(it.Link),
+		Summary:     textutil.Truncate(textutil.StripHTML(body), maxSummaryLen),
+		Author:      textutil.StripHTML(author),
+		PublishedAt: published,
+	}
+}
+
+// safeLink drops anything that isn't an http(s) URL (javascript:, data:, ...).
+func safeLink(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return ""
+	}
+	return u.String()
+}
+
+// guid picks the most stable identifier the item offers.
+func guid(it *gofeed.Item, title string) string {
+	if it.GUID != "" {
+		return it.GUID
+	}
+	if it.Link != "" {
+		return it.Link
+	}
+	sum := sha1.Sum([]byte(title + it.Published))
+	return hex.EncodeToString(sum[:])
+}

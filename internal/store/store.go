@@ -1,0 +1,384 @@
+// Package store persists feeds, sources, items and delivery history in SQLite.
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+var (
+	ErrNotFound = errors.New("not found")
+	ErrExists   = errors.New("already exists")
+)
+
+// A Feed is a curated "newspaper": a named set of sources with a schedule.
+type Feed struct {
+	ID          int64
+	Name        string
+	Schedule    string // 5-field cron expression; empty means manual only
+	Timezone    string // IANA zone the schedule is evaluated in
+	CreatedAt   time.Time
+	SourceCount int
+}
+
+// A Source is a single RSS/Atom URL belonging to a feed.
+type Source struct {
+	ID            int64
+	FeedID        int64
+	URL           string
+	Title         string
+	LastFetchedAt time.Time // zero if never fetched
+	LastError     string
+}
+
+// DisplayName is the title if known, otherwise the URL.
+func (s Source) DisplayName() string {
+	if s.Title != "" {
+		return s.Title
+	}
+	return s.URL
+}
+
+// NewItem is an item parsed from a source, ready to be stored.
+type NewItem struct {
+	GUID        string
+	Title       string
+	Link        string
+	Summary     string
+	Author      string
+	PublishedAt time.Time
+}
+
+// Item is a stored item along with the source it came from.
+type Item struct {
+	ID          int64
+	SourceID    int64
+	SourceName  string
+	Title       string
+	Link        string
+	Summary     string
+	Author      string
+	PublishedAt time.Time
+}
+
+type Store struct {
+	db *sql.DB
+}
+
+// Open opens (creating if needed) the database at path and applies migrations.
+func Open(ctx context.Context, path string) (*Store, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return nil, err
+	}
+	dsn := "file:" + path + "?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
+	}
+	// One connection keeps SQLite writes serialised; never hold rows open
+	// while issuing another query.
+	db.SetMaxOpenConns(1)
+	if err := migrate(ctx, db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
+	return &Store{db: db}, nil
+}
+
+func (s *Store) Close() error { return s.db.Close() }
+
+var migrations = []string{`
+CREATE TABLE feeds (
+	id         INTEGER PRIMARY KEY,
+	name       TEXT NOT NULL UNIQUE,
+	schedule   TEXT NOT NULL DEFAULT '',
+	timezone   TEXT NOT NULL DEFAULT 'UTC',
+	created_at INTEGER NOT NULL
+);
+CREATE TABLE sources (
+	id              INTEGER PRIMARY KEY,
+	feed_id         INTEGER NOT NULL REFERENCES feeds(id) ON DELETE CASCADE,
+	url             TEXT NOT NULL,
+	title           TEXT NOT NULL DEFAULT '',
+	last_fetched_at INTEGER,
+	last_error      TEXT NOT NULL DEFAULT '',
+	created_at      INTEGER NOT NULL,
+	UNIQUE (feed_id, url)
+);
+CREATE TABLE deliveries (
+	id          INTEGER PRIMARY KEY,
+	feed_id     INTEGER NOT NULL REFERENCES feeds(id) ON DELETE CASCADE,
+	destination TEXT NOT NULL,
+	item_count  INTEGER NOT NULL,
+	sent_at     INTEGER NOT NULL
+);
+CREATE TABLE items (
+	id           INTEGER PRIMARY KEY,
+	source_id    INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+	guid         TEXT NOT NULL,
+	title        TEXT NOT NULL,
+	link         TEXT NOT NULL DEFAULT '',
+	summary      TEXT NOT NULL DEFAULT '',
+	author       TEXT NOT NULL DEFAULT '',
+	published_at INTEGER NOT NULL,
+	fetched_at   INTEGER NOT NULL,
+	delivery_id  INTEGER REFERENCES deliveries(id) ON DELETE SET NULL,
+	UNIQUE (source_id, guid)
+);
+CREATE INDEX items_pending ON items (source_id, published_at) WHERE delivery_id IS NULL;
+`}
+
+func migrate(ctx context.Context, db *sql.DB) error {
+	var v int
+	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil {
+		return err
+	}
+	for i := v; i < len(migrations); i++ {
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, migrations[i]); err != nil {
+			tx.Rollback()
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", i+1)); err != nil {
+			tx.Rollback()
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ---- feeds ----
+
+const feedCols = `f.id, f.name, f.schedule, f.timezone, f.created_at,
+	(SELECT COUNT(*) FROM sources WHERE feed_id = f.id)`
+
+func scanFeed(sc interface{ Scan(...any) error }) (Feed, error) {
+	var f Feed
+	var created int64
+	err := sc.Scan(&f.ID, &f.Name, &f.Schedule, &f.Timezone, &created, &f.SourceCount)
+	f.CreatedAt = time.Unix(created, 0)
+	return f, err
+}
+
+func (s *Store) CreateFeed(ctx context.Context, name, schedule, tz string) (Feed, error) {
+	if _, err := s.GetFeed(ctx, name); err == nil {
+		return Feed{}, fmt.Errorf("feed %q: %w", name, ErrExists)
+	} else if !errors.Is(err, ErrNotFound) {
+		return Feed{}, err
+	}
+	if _, err := s.db.ExecContext(ctx,
+		`INSERT INTO feeds (name, schedule, timezone, created_at) VALUES (?, ?, ?, ?)`,
+		name, schedule, tz, time.Now().Unix()); err != nil {
+		return Feed{}, err
+	}
+	return s.GetFeed(ctx, name)
+}
+
+func (s *Store) GetFeed(ctx context.Context, name string) (Feed, error) {
+	f, err := scanFeed(s.db.QueryRowContext(ctx,
+		`SELECT `+feedCols+` FROM feeds f WHERE f.name = ?`, name))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Feed{}, fmt.Errorf("feed %q: %w", name, ErrNotFound)
+	}
+	return f, err
+}
+
+func (s *Store) ListFeeds(ctx context.Context) ([]Feed, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+feedCols+` FROM feeds f ORDER BY f.name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Feed
+	for rows.Next() {
+		f, err := scanFeed(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) UpdateFeedSchedule(ctx context.Context, id int64, schedule, tz string) error {
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE feeds SET schedule = ?, timezone = ? WHERE id = ?`, schedule, tz, id)
+	return err
+}
+
+func (s *Store) DeleteFeed(ctx context.Context, id int64) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM feeds WHERE id = ?`, id)
+	return err
+}
+
+// ---- sources ----
+
+// AddSource adds url to the feed; added is false if it was already present.
+func (s *Store) AddSource(ctx context.Context, feedID int64, url, title string) (added bool, err error) {
+	res, err := s.db.ExecContext(ctx,
+		`INSERT OR IGNORE INTO sources (feed_id, url, title, created_at) VALUES (?, ?, ?, ?)`,
+		feedID, url, title, time.Now().Unix())
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+func (s *Store) RemoveSource(ctx context.Context, feedID int64, url string) error {
+	res, err := s.db.ExecContext(ctx,
+		`DELETE FROM sources WHERE feed_id = ? AND url = ?`, feedID, url)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("source %q: %w", url, ErrNotFound)
+	}
+	return nil
+}
+
+// ListSources returns the sources of one feed.
+func (s *Store) ListSources(ctx context.Context, feedID int64) ([]Source, error) {
+	return s.querySources(ctx, `WHERE feed_id = ?`, feedID)
+}
+
+// ListAllSources returns every source across all feeds.
+func (s *Store) ListAllSources(ctx context.Context) ([]Source, error) {
+	return s.querySources(ctx, ``)
+}
+
+func (s *Store) querySources(ctx context.Context, where string, args ...any) ([]Source, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT id, feed_id, url, title, last_fetched_at, last_error FROM sources `+where+` ORDER BY id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Source
+	for rows.Next() {
+		var src Source
+		var fetched sql.NullInt64
+		if err := rows.Scan(&src.ID, &src.FeedID, &src.URL, &src.Title, &fetched, &src.LastError); err != nil {
+			return nil, err
+		}
+		if fetched.Valid {
+			src.LastFetchedAt = time.Unix(fetched.Int64, 0)
+		}
+		out = append(out, src)
+	}
+	return out, rows.Err()
+}
+
+// RecordFetch stores the outcome of fetching a source. A non-empty title
+// replaces the stored one.
+func (s *Store) RecordFetch(ctx context.Context, sourceID int64, title string, fetchErr error) error {
+	msg := ""
+	if fetchErr != nil {
+		msg = fetchErr.Error()
+	}
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE sources SET last_fetched_at = ?, last_error = ?, title = COALESCE(NULLIF(?, ''), title) WHERE id = ?`,
+		time.Now().Unix(), msg, title, sourceID)
+	return err
+}
+
+// ---- items ----
+
+// UpsertItems stores items, ignoring ones already seen, and returns how many were new.
+func (s *Store) UpsertItems(ctx context.Context, sourceID int64, items []NewItem) (int, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	stmt, err := tx.PrepareContext(ctx, `
+		INSERT INTO items (source_id, guid, title, link, summary, author, published_at, fetched_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (source_id, guid) DO NOTHING`)
+	if err != nil {
+		return 0, err
+	}
+	defer stmt.Close()
+	now := time.Now().Unix()
+	inserted := 0
+	for _, it := range items {
+		res, err := stmt.ExecContext(ctx, sourceID, it.GUID, it.Title, it.Link, it.Summary,
+			it.Author, it.PublishedAt.Unix(), now)
+		if err != nil {
+			return 0, err
+		}
+		n, _ := res.RowsAffected()
+		inserted += int(n)
+	}
+	return inserted, tx.Commit()
+}
+
+// PendingItems returns undelivered items in the feed published at or after
+// since, grouped by source (in source order), newest first within each.
+func (s *Store) PendingItems(ctx context.Context, feedID int64, since time.Time) ([]Item, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT i.id, i.source_id, COALESCE(NULLIF(s.title, ''), s.url),
+		       i.title, i.link, i.summary, i.author, i.published_at
+		FROM items i JOIN sources s ON s.id = i.source_id
+		WHERE s.feed_id = ? AND i.delivery_id IS NULL AND i.published_at >= ?
+		ORDER BY s.id, i.published_at DESC, i.id DESC`, feedID, since.Unix())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Item
+	for rows.Next() {
+		var it Item
+		var pub int64
+		if err := rows.Scan(&it.ID, &it.SourceID, &it.SourceName, &it.Title, &it.Link,
+			&it.Summary, &it.Author, &pub); err != nil {
+			return nil, err
+		}
+		it.PublishedAt = time.Unix(pub, 0)
+		out = append(out, it)
+	}
+	return out, rows.Err()
+}
+
+// RecordDelivery notes that a digest was delivered and marks its items as sent.
+func (s *Store) RecordDelivery(ctx context.Context, feedID int64, destination string, itemIDs []int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx,
+		`INSERT INTO deliveries (feed_id, destination, item_count, sent_at) VALUES (?, ?, ?, ?)`,
+		feedID, destination, len(itemIDs), time.Now().Unix())
+	if err != nil {
+		return err
+	}
+	deliveryID, err := res.LastInsertId()
+	if err != nil {
+		return err
+	}
+	stmt, err := tx.PrepareContext(ctx, `UPDATE items SET delivery_id = ? WHERE id = ?`)
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+	for _, id := range itemIDs {
+		if _, err := stmt.ExecContext(ctx, deliveryID, id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}

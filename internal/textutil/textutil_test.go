@@ -1,0 +1,27 @@
+package textutil
+
+import "testing"
+
+func TestStripHTML(t *testing.T) {
+	got := StripHTML(`<p>Hello <em>big</em>, world</p><script>x()</script><p>Two &amp; three</p>`)
+	if want := "Hello big, world Two & three"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestTruncate(t *testing.T) {
+	if got := Truncate("short", 10); got != "short" {
+		t.Errorf("got %q", got)
+	}
+	if got := Truncate("the quick brown fox jumps", 12); got != "the quick…" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestSlug(t *testing.T) {
+	for in, want := range map[string]string{"Morning Paper!": "morning-paper", "  ": "feed", "A/B": "a-b"} {
+		if got := Slug(in); got != want {
+			t.Errorf("Slug(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

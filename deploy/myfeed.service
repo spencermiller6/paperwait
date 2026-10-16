@@ -1,0 +1,27 @@
+[Unit]
+Description=myfeed scheduled RSS digests
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=myfeed
+Group=myfeed
+# Data (database + digests) lands in /var/lib/myfeed via XDG_DATA_HOME.
+StateDirectory=myfeed
+Environment=XDG_DATA_HOME=/var/lib
+ExecStart=/usr/local/bin/myfeed run
+Restart=on-failure
+RestartSec=10
+
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,122 @@
+// Package scheduler publishes feeds on their cron schedules.
+package scheduler
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/robfig/cron/v3"
+
+	"myfeed/internal/pipeline"
+	"myfeed/internal/store"
+)
+
+const resyncInterval = time.Minute
+
+// Spec builds the cron spec for a schedule evaluated in the given IANA zone.
+func Spec(schedule, tz string) string {
+	return "CRON_TZ=" + tz + " " + schedule
+}
+
+// Validate checks a schedule (empty means manual only) and timezone.
+func Validate(schedule, tz string) error {
+	if _, err := time.LoadLocation(tz); err != nil {
+		return fmt.Errorf("invalid timezone %q: %w", tz, err)
+	}
+	if schedule == "" {
+		return nil
+	}
+	if _, err := cron.ParseStandard(Spec(schedule, tz)); err != nil {
+		return fmt.Errorf("invalid schedule %q: %w", schedule, err)
+	}
+	return nil
+}
+
+type Scheduler struct {
+	Store    *store.Store
+	Pipeline *pipeline.Pipeline
+	Log      *slog.Logger
+}
+
+type job struct {
+	id   cron.EntryID
+	spec string
+}
+
+// Run blocks until ctx is cancelled. Feed schedules are re-read every minute,
+// so changes made through the CLI take effect without a restart.
+func (s *Scheduler) Run(ctx context.Context) error {
+	c := cron.New()
+	jobs := map[int64]job{}
+
+	sync := func() {
+		feeds, err := s.Store.ListFeeds(ctx)
+		if err != nil {
+			s.Log.Error("load feeds", "err", err)
+			return
+		}
+		seen := map[int64]bool{}
+		for _, f := range feeds {
+			if f.Schedule == "" {
+				continue
+			}
+			seen[f.ID] = true
+			spec := Spec(f.Schedule, f.Timezone)
+			if j, ok := jobs[f.ID]; ok {
+				if j.spec == spec {
+					continue
+				}
+				c.Remove(j.id)
+				delete(jobs, f.ID)
+			}
+			name := f.Name
+			id, err := c.AddFunc(spec, func() { s.publish(ctx, name) })
+			if err != nil {
+				s.Log.Error("bad schedule", "feed", name, "spec", spec, "err", err)
+				continue
+			}
+			jobs[f.ID] = job{id: id, spec: spec}
+			s.Log.Info("scheduled", "feed", name, "schedule", f.Schedule, "tz", f.Timezone,
+				"next", c.Entry(id).Schedule.Next(time.Now()).Format(time.RFC1123))
+		}
+		for id, j := range jobs {
+			if !seen[id] {
+				c.Remove(j.id)
+				delete(jobs, id)
+			}
+		}
+	}
+
+	sync()
+	c.Start()
+	ticker := time.NewTicker(resyncInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ticker.C:
+			sync()
+		case <-ctx.Done():
+			<-c.Stop().Done()
+			return nil
+		}
+	}
+}
+
+func (s *Scheduler) publish(ctx context.Context, name string) {
+	feed, err := s.Store.GetFeed(ctx, name)
+	if err != nil {
+		s.Log.Error("load feed", "feed", name, "err", err)
+		return
+	}
+	res, err := s.Pipeline.Publish(ctx, feed, false)
+	switch {
+	case err != nil:
+		s.Log.Error("publish failed", "feed", name, "err", err)
+	case res.Items == 0:
+		s.Log.Info("nothing new", "feed", name)
+	default:
+		s.Log.Info("published", "feed", name, "items", res.Items, "to", res.Destination)
+	}
+}

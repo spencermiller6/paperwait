@@ -1,0 +1,135 @@
+// Command myfeed curates RSS feeds into scheduled newspaper-style digests.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+
+	"myfeed/internal/deliver"
+	"myfeed/internal/fetch"
+	"myfeed/internal/pipeline"
+	"myfeed/internal/store"
+)
+
+const usageText = `myfeed - curated RSS digests on a schedule
+
+Usage: myfeed [-db PATH] COMMAND [ARGS]
+
+Feeds:
+  feed add NAME [-schedule "0 6 * * *"] [-tz America/New_York]
+  feed set NAME [-schedule CRON] [-tz ZONE]     (-schedule "" makes it manual)
+  feed list
+  feed rm NAME
+
+Sources:
+  source add FEED URL
+  source rm FEED URL
+  source list FEED
+  import FEED FILE.opml                         (creates FEED if missing)
+
+Running:
+  fetch [FEED]                                  fetch sources, store new items
+  build FEED [-out DIR] [-preview]              fetch + write an edition now
+  run [-out DIR]                                publish feeds on their schedules
+
+Schedules are standard 5-field cron expressions, evaluated in the feed's timezone.
+Data lives in $XDG_DATA_HOME/myfeed (override the database with -db or $MYFEED_DB).
+`
+
+func usage() { fmt.Fprint(os.Stderr, usageText) }
+
+type app struct {
+	st     *store.Store
+	log    *slog.Logger
+	outDir string // default output directory for digests
+}
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string) error {
+	fs := flag.NewFlagSet("myfeed", flag.ContinueOnError)
+	fs.Usage = usage
+	dbPath := fs.String("db", envOr("MYFEED_DB", filepath.Join(dataDir(), "myfeed.db")), "path to the SQLite database")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+	rest := fs.Args()
+	if len(rest) == 0 || rest[0] == "help" {
+		usage()
+		return nil
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	st, err := store.Open(ctx, *dbPath)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+
+	a := &app{
+		st:     st,
+		log:    slog.New(slog.NewTextHandler(os.Stderr, nil)),
+		outDir: filepath.Join(dataDir(), "digests"),
+	}
+
+	cmd, cmdArgs := rest[0], rest[1:]
+	switch cmd {
+	case "feed":
+		return a.feedCmd(ctx, cmdArgs)
+	case "source":
+		return a.sourceCmd(ctx, cmdArgs)
+	case "import":
+		return a.importCmd(ctx, cmdArgs)
+	case "fetch":
+		return a.fetchCmd(ctx, cmdArgs)
+	case "build":
+		return a.buildCmd(ctx, cmdArgs)
+	case "run":
+		return a.runCmd(ctx, cmdArgs)
+	default:
+		usage()
+		return fmt.Errorf("unknown command %q", cmd)
+	}
+}
+
+func (a *app) pipeline(outDir string) *pipeline.Pipeline {
+	return &pipeline.Pipeline{
+		Store:     a.st,
+		Fetcher:   fetch.New(),
+		Deliverer: deliver.File{Dir: outDir},
+		Log:       a.log,
+	}
+}
+
+func dataDir() string {
+	base := os.Getenv("XDG_DATA_HOME")
+	if base == "" {
+		home, _ := os.UserHomeDir()
+		base = filepath.Join(home, ".local", "share")
+	}
+	return filepath.Join(base, "myfeed")
+}
+
+func envOr(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}

@@ -1,0 +1,15 @@
+{{.Feed}}
+{{.Date}}
+{{range .Sections}}
+== {{upper .Source}} ==
+{{range .Entries}}
+* {{.Title}}
+  {{.Meta}}
+{{- if .Link}}
+  {{.Link}}
+{{- end}}
+{{- if .Summary}}
+  {{.Summary}}
+{{- end}}
+{{end}}{{end}}
+{{.Count}} stories
