@@ -14,8 +14,10 @@ bin/myfeed build Morning -preview -open          # render now without marking it
 bin/myfeed run                                   # long-running scheduler + web UI
 ```
 
-`run` also serves a web UI at http://localhost:8080 for browsing past editions
-(change it with `-addr`, or turn it off with `-addr ""`). It has no login, so on
+`run` also serves a web UI at http://localhost:8080 (change it with `-addr`, or
+turn it off with `-addr ""`). It does everything the CLI does: create and delete
+feeds, set schedules, add, remove and import sources, fetch, preview and publish,
+and browse past editions. It has no login, so on
 a server keep it on localhost and put a reverse proxy with authentication in front.
 
 Run `bin/myfeed help` for all commands. Data is in `~/.local/share/myfeed`.
@@ -27,4 +29,4 @@ Run `bin/myfeed help` for all commands. Data is in `~/.local/share/myfeed`.
 - `internal/digest` – edition assembly and templates
 - `internal/deliver` – delivery interface + file implementation
 - `internal/pipeline`, `internal/scheduler` – orchestration and cron
-- `internal/web` – browser UI for reading editions
+- `internal/web` – browser UI for managing feeds and reading editions

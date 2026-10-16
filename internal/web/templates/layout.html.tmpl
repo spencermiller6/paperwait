@@ -1,0 +1,99 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · myfeed</title>
+<style>
+  body { margin: 0; padding: 24px 12px; background: #f4f1ea; color: #1a1a1a;
+         font-family: Georgia, "Times New Roman", serif; line-height: 1.5; }
+  .paper { max-width: 720px; margin: 0 auto; background: #fffdf8; padding: 24px 36px 32px;
+           border: 1px solid #d8d2c4; }
+  nav { display: flex; gap: 20px; justify-content: center; margin-bottom: 16px;
+        font: 12px Helvetica, Arial, sans-serif; text-transform: uppercase; letter-spacing: 2px; }
+  nav a { color: #777; text-decoration: none; }
+  nav a.current, nav a:hover { color: #1a1a1a; }
+  .masthead { text-align: center; border-bottom: 4px double #1a1a1a; padding-bottom: 12px; margin-bottom: 24px; }
+  .masthead h1 { margin: 0; font-size: 38px; font-weight: normal; letter-spacing: 1px; overflow-wrap: anywhere; }
+  .masthead p { margin: 4px 0 0; color: #555; font-size: 14px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 2px; margin: 32px 0 12px;
+       padding-bottom: 4px; border-bottom: 1px solid #bbb; color: #333; font-weight: normal; }
+  a { color: #1a1a1a; }
+  .muted, .hint { color: #777; }
+  .hint { font: 12px/1.5 Helvetica, Arial, sans-serif; margin: 4px 0 0; }
+  code { font-size: 13px; background: #f1ede3; padding: 1px 4px; }
+  .notice, .error { font: 14px Helvetica, Arial, sans-serif; padding: 10px 12px; margin: 0 0 20px; }
+  .notice { background: #eef3e6; border-left: 3px solid #5b7f2b; }
+  .error { background: #f8e8e4; border-left: 3px solid #a3341f; }
+
+  ul.rows { list-style: none; margin: 0; padding: 0; }
+  ul.rows > li { border-bottom: 1px solid #e2ddd0; padding: 12px 0; }
+  .row { display: flex; gap: 12px; align-items: baseline; }
+  .grow { flex: 1; min-width: 0; }
+  .title { font-size: 19px; }
+  .meta { font: 12px Helvetica, Arial, sans-serif; color: #777; }
+  .url { font: 12px Helvetica, Arial, sans-serif; color: #777; overflow-wrap: anywhere; }
+  .fail { color: #a3341f; }
+  a.rowlink { color: inherit; text-decoration: none; }
+  a.rowlink:hover .title { text-decoration: underline; }
+
+  form { margin: 0; }
+  label { display: block; font: 13px Helvetica, Arial, sans-serif; color: #333; margin: 12px 0 4px; }
+  input[type=text], input[type=url] { box-sizing: border-box; width: 100%; padding: 7px 9px; font: 15px Helvetica, Arial, sans-serif;
+          border: 1px solid #c9c2b2; background: #fff; border-radius: 0; }
+  input[type=file] { font: 13px Helvetica, Arial, sans-serif; }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  .inline { display: flex; gap: 8px; align-items: center; }
+  .inline input[type=url], .inline input[type=file] { flex: 1; min-width: 0; }
+  button { font: 13px Helvetica, Arial, sans-serif; padding: 7px 14px; cursor: pointer;
+           border: 1px solid #1a1a1a; background: #1a1a1a; color: #fffdf8; }
+  button.secondary { background: #fffdf8; color: #1a1a1a; }
+  button.small { padding: 3px 8px; font-size: 12px; }
+  button.danger { background: #fffdf8; color: #a3341f; border-color: #a3341f; }
+  button:disabled { opacity: .5; cursor: wait; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 8px; }
+  .submit { margin-top: 12px; }
+
+  @media (max-width: 520px) {
+    .paper { padding: 20px 16px 24px; }
+    .masthead h1 { font-size: 30px; }
+    .fields { grid-template-columns: 1fr; }
+    .row { flex-wrap: wrap; }
+  }
+</style>
+</head>
+<body>
+<div class="paper">
+  <nav>
+    <a href="/" {{if eq .Nav "editions"}}class="current"{{end}}>Editions</a>
+    <a href="/feeds" {{if eq .Nav "feeds"}}class="current"{{end}}>Feeds</a>
+  </nav>
+{{- if .Notice}}
+  <p class="notice">{{.Notice}}</p>
+{{- end}}
+{{- if .Error}}
+  <p class="error">{{.Error}}</p>
+{{- end}}
+{{template "content" .Data}}
+</div>
+<script>
+  // Fetching and publishing can take a while; show that something is happening.
+  for (const form of document.querySelectorAll("form:not([target])")) {
+    form.addEventListener("submit", () => {
+      for (const b of form.querySelectorAll("button")) { b.disabled = true; }
+      const b = form.querySelector("button[data-busy]");
+      if (b) b.textContent = b.dataset.busy;
+    });
+  }
+  // Coming back with the browser's back button can restore a disabled page.
+  addEventListener("pageshow", e => {
+    if (e.persisted) location.reload();
+  });
+  // Default new feeds to the browser's own timezone.
+  for (const input of document.querySelectorAll("input[data-local-tz]")) {
+    if (!input.value) input.value = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  }
+</script>
+</body>
+</html>
+{{end}}

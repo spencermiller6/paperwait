@@ -34,6 +34,19 @@ func Validate(schedule, tz string) error {
 	return nil
 }
 
+// Next returns the first run of schedule after t, or the zero time for a
+// manual (empty) or invalid schedule.
+func Next(schedule, tz string, t time.Time) time.Time {
+	if schedule == "" {
+		return time.Time{}
+	}
+	sched, err := cron.ParseStandard(Spec(schedule, tz))
+	if err != nil {
+		return time.Time{}
+	}
+	return sched.Next(t)
+}
+
 type Scheduler struct {
 	Store    *store.Store
 	Pipeline *pipeline.Pipeline

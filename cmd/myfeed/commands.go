@@ -305,11 +305,12 @@ func (a *app) runCmd(ctx context.Context, args []string) error {
 	errc := make(chan error, 2)
 	running := 1
 
-	s := &scheduler.Scheduler{Store: a.st, Pipeline: a.pipeline(*out), Log: a.log}
+	p := a.pipeline(*out)
+	s := &scheduler.Scheduler{Store: a.st, Pipeline: p, Log: a.log}
 	a.log.Info("scheduler started", "out", *out, "time", time.Now().Format(time.RFC1123))
 	go func() { errc <- s.Run(ctx) }()
 	if *addr != "" {
-		w := &web.Server{Store: a.st, Log: a.log}
+		w := &web.Server{Store: a.st, Pipeline: p, Log: a.log}
 		go func() { errc <- w.ListenAndServe(ctx, *addr) }()
 		running++
 	}

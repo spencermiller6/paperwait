@@ -43,6 +43,12 @@ func TestFeedLifecycle(t *testing.T) {
 	if got, _ := st.GetFeed(ctx, "Morning"); got.SourceCount != 1 {
 		t.Errorf("SourceCount = %d, want 1", got.SourceCount)
 	}
+	if got, err := st.GetFeedByID(ctx, f.ID); err != nil || got.Name != "Morning" {
+		t.Errorf("GetFeedByID = %+v, err=%v", got, err)
+	}
+	if _, err := st.GetFeedByID(ctx, 999); !errors.Is(err, ErrNotFound) {
+		t.Errorf("missing feed by id: got %v, want ErrNotFound", err)
+	}
 
 	if err := st.DeleteFeed(ctx, f.ID); err != nil {
 		t.Fatal(err)
@@ -75,7 +81,7 @@ func TestItemsDeliveredOnce(t *testing.T) {
 	if err != nil || len(pending) != 1 || pending[0].Title != "new" {
 		t.Fatalf("pending = %+v, err=%v", pending, err)
 	}
-	if err := st.RecordDelivery(ctx, f.ID, "x", []int64{pending[0].ID}); err != nil {
+	if _, err := st.RecordDelivery(ctx, f.ID, "x", []int64{pending[0].ID}); err != nil {
 		t.Fatal(err)
 	}
 	if pending, _ := st.PendingItems(ctx, f.ID, now.Add(-time.Hour)); len(pending) != 0 {
@@ -88,10 +94,10 @@ func TestDeliveries(t *testing.T) {
 	st := newStore(t)
 	a, _ := st.CreateFeed(ctx, "A", "", "America/New_York")
 	b, _ := st.CreateFeed(ctx, "B", "", "UTC")
-	if err := st.RecordDelivery(ctx, a.ID, "/out/a.html", nil); err != nil {
+	if _, err := st.RecordDelivery(ctx, a.ID, "/out/a.html", nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.RecordDelivery(ctx, b.ID, "/out/b.html", nil); err != nil {
+	if _, err := st.RecordDelivery(ctx, b.ID, "/out/b.html", nil); err != nil {
 		t.Fatal(err)
 	}
 

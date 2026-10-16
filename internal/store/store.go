@@ -196,6 +196,15 @@ func (s *Store) GetFeed(ctx context.Context, name string) (Feed, error) {
 	return f, err
 }
 
+func (s *Store) GetFeedByID(ctx context.Context, id int64) (Feed, error) {
+	f, err := scanFeed(s.db.QueryRowContext(ctx,
+		`SELECT `+feedCols+` FROM feeds f WHERE f.id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Feed{}, fmt.Errorf("feed %d: %w", id, ErrNotFound)
+	}
+	return f, err
+}
+
 func (s *Store) ListFeeds(ctx context.Context) ([]Feed, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+feedCols+` FROM feeds f ORDER BY f.name`)
 	if err != nil {
@@ -353,34 +362,35 @@ func (s *Store) PendingItems(ctx context.Context, feedID int64, since time.Time)
 	return out, rows.Err()
 }
 
-// RecordDelivery notes that a digest was delivered and marks its items as sent.
-func (s *Store) RecordDelivery(ctx context.Context, feedID int64, destination string, itemIDs []int64) error {
+// RecordDelivery notes that a digest was delivered, marks its items as sent
+// and returns the new delivery's ID.
+func (s *Store) RecordDelivery(ctx context.Context, feedID int64, destination string, itemIDs []int64) (int64, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer tx.Rollback()
 	res, err := tx.ExecContext(ctx,
 		`INSERT INTO deliveries (feed_id, destination, item_count, sent_at) VALUES (?, ?, ?, ?)`,
 		feedID, destination, len(itemIDs), time.Now().Unix())
 	if err != nil {
-		return err
+		return 0, err
 	}
 	deliveryID, err := res.LastInsertId()
 	if err != nil {
-		return err
+		return 0, err
 	}
 	stmt, err := tx.PrepareContext(ctx, `UPDATE items SET delivery_id = ? WHERE id = ?`)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer stmt.Close()
 	for _, id := range itemIDs {
 		if _, err := stmt.ExecContext(ctx, deliveryID, id); err != nil {
-			return err
+			return 0, err
 		}
 	}
-	return tx.Commit()
+	return deliveryID, tx.Commit()
 }
 
 // ---- deliveries ----

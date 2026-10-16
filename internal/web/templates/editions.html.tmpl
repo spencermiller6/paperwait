@@ -1,0 +1,17 @@
+{{define "content"}}
+  <div class="masthead"><h1>Editions</h1></div>
+{{- if .}}
+  <ul class="rows">
+{{- range .}}
+    <li><a class="rowlink row" href="/editions/{{.ID}}">
+      <span class="title">{{.Feed}}</span>
+      <span class="grow muted">{{.Date}}</span>
+      <span class="meta">{{.Time}} · {{.Items}} {{if eq .Items 1}}story{{else}}stories{{end}}</span>
+    </a></li>
+{{- end}}
+  </ul>
+{{- else}}
+  <p class="muted" style="text-align:center">No editions yet. They appear here when a feed publishes
+  on its schedule, or when you press <em>Publish now</em> on one of your <a href="/feeds">feeds</a>.</p>
+{{- end}}
+{{end}}

@@ -53,6 +53,7 @@ func (p *Pipeline) Refresh(ctx context.Context, sources []store.Source) (Refresh
 type Result struct {
 	Destination string
 	Items       int
+	DeliveryID  int64 // zero for previews
 }
 
 // Publish refreshes the feed's sources, builds an edition from unsent items
@@ -82,10 +83,11 @@ func (p *Pipeline) Publish(ctx context.Context, feed store.Feed, preview bool) (
 	if err != nil {
 		return Result{}, fmt.Errorf("deliver: %w", err)
 	}
+	res := Result{Destination: dest, Items: len(d.ItemIDs)}
 	if !preview {
-		if err := p.Store.RecordDelivery(ctx, feed.ID, dest, d.ItemIDs); err != nil {
+		if res.DeliveryID, err = p.Store.RecordDelivery(ctx, feed.ID, dest, d.ItemIDs); err != nil {
 			return Result{}, fmt.Errorf("record delivery: %w", err)
 		}
 	}
-	return Result{Destination: dest, Items: len(d.ItemIDs)}, nil
+	return res, nil
 }

@@ -1,39 +1,60 @@
-// Package web serves a browser UI for reading past editions.
+// Package web serves a browser UI for managing feeds and reading editions.
 package web
 
 import (
 	"context"
 	"embed"
-	"errors"
 	"html/template"
 	"log/slog"
 	"net"
 	"net/http"
-	"os"
-	"strconv"
+	"net/url"
 	"time"
 
+	"myfeed/internal/pipeline"
 	"myfeed/internal/store"
 )
 
 //go:embed templates/*
 var templates embed.FS
 
-var indexTmpl = template.Must(template.ParseFS(templates, "templates/index.html.tmpl"))
+// pages maps a page name to its template, each combined with the shared layout.
+var pages = map[string]*template.Template{}
 
-// editionLimit caps the archive page; older editions stay on disk.
-const editionLimit = 200
+func init() {
+	for _, name := range []string{"editions", "feeds", "feed"} {
+		pages[name] = template.Must(template.ParseFS(templates,
+			"templates/layout.html.tmpl", "templates/"+name+".html.tmpl"))
+	}
+}
 
 type Server struct {
-	Store *store.Store
-	Log   *slog.Logger
+	Store    *store.Store
+	Pipeline *pipeline.Pipeline
+	Log      *slog.Logger
 }
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", s.index)
+	mux.HandleFunc("GET /{$}", s.editions)
 	mux.HandleFunc("GET /editions/{id}", s.edition)
-	return mux
+
+	mux.HandleFunc("GET /feeds", s.feeds)
+	mux.HandleFunc("POST /feeds", s.createFeed)
+	mux.HandleFunc("POST /fetch", s.fetchAll)
+	mux.HandleFunc("GET /feeds/{id}", s.feed)
+	mux.HandleFunc("POST /feeds/{id}/schedule", s.updateSchedule)
+	mux.HandleFunc("POST /feeds/{id}/delete", s.deleteFeed)
+	mux.HandleFunc("POST /feeds/{id}/sources", s.addSource)
+	mux.HandleFunc("POST /feeds/{id}/sources/remove", s.removeSource)
+	mux.HandleFunc("POST /feeds/{id}/import", s.importOPML)
+	mux.HandleFunc("POST /feeds/{id}/fetch", s.fetchFeed)
+	mux.HandleFunc("POST /feeds/{id}/preview", s.preview)
+	mux.HandleFunc("POST /feeds/{id}/publish", s.publish)
+
+	// Reject form posts made from other sites, which a browser would
+	// otherwise send along with any login credentials for this one.
+	return http.NewCrossOriginProtection().Handler(mux)
 }
 
 // ListenAndServe serves until ctx is cancelled, then shuts down gracefully.
@@ -61,71 +82,52 @@ func (s *Server) ListenAndServe(ctx context.Context, addr string) error {
 	}
 }
 
-// editionView is one row on the archive page.
-type editionView struct {
-	ID    int64
-	Feed  string
-	Date  string // "Friday, 16 October 2026"
-	Time  string // "06:00"
-	Items int
+// page is what every template receives. Notice and Error come from the
+// query string so they survive the redirect after a form post.
+type page struct {
+	Title  string
+	Nav    string // which nav link is current
+	Notice string
+	Error  string
+	Data   any
 }
 
-func (s *Server) index(w http.ResponseWriter, r *http.Request) {
-	ds, err := s.Store.ListDeliveries(r.Context(), editionLimit)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	views := make([]editionView, len(ds))
-	for i, d := range ds {
-		loc, err := time.LoadLocation(d.Timezone)
-		if err != nil {
-			loc = time.UTC
-		}
-		sent := d.SentAt.In(loc)
-		views[i] = editionView{
-			ID:    d.ID,
-			Feed:  d.FeedName,
-			Date:  sent.Format("Monday, 2 January 2006"),
-			Time:  sent.Format("15:04"),
-			Items: d.ItemCount,
-		}
-	}
+func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p page) {
+	q := r.URL.Query()
+	p.Notice, p.Error = q.Get("msg"), q.Get("err")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := indexTmpl.Execute(w, struct{ Editions []editionView }{views}); err != nil {
-		s.Log.Error("render index", "err", err)
+	if err := pages[name].ExecuteTemplate(w, "layout", p); err != nil {
+		s.Log.Error("render", "page", name, "err", err)
 	}
 }
 
-// edition serves the HTML file recorded for a delivery. Only paths stored by
-// RecordDelivery are ever read, never anything taken from the request.
-func (s *Server) edition(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		http.NotFound(w, r)
-		return
+// redirect sends the browser to path after a form post, with a message to show there.
+func redirect(w http.ResponseWriter, r *http.Request, path, notice string) {
+	redirectWith(w, r, path, "msg", notice)
+}
+
+// redirectErr is redirect for a problem the user can fix, such as a bad schedule.
+func redirectErr(w http.ResponseWriter, r *http.Request, path, problem string) {
+	redirectWith(w, r, path, "err", problem)
+}
+
+func redirectWith(w http.ResponseWriter, r *http.Request, path, key, text string) {
+	if text != "" {
+		path += "?" + url.Values{key: {text}}.Encode()
 	}
-	d, err := s.Store.GetDelivery(r.Context(), id)
-	if errors.Is(err, store.ErrNotFound) {
-		http.NotFound(w, r)
-		return
-	} else if err != nil {
-		s.fail(w, err)
-		return
-	}
-	body, err := os.ReadFile(d.Destination)
-	if errors.Is(err, os.ErrNotExist) {
-		http.Error(w, "This edition's file is no longer on disk.", http.StatusGone)
-		return
-	} else if err != nil {
-		s.fail(w, err)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write(body)
+	http.Redirect(w, r, path, http.StatusSeeOther)
 }
 
 func (s *Server) fail(w http.ResponseWriter, err error) {
 	s.Log.Error("web request failed", "err", err)
 	http.Error(w, "Something went wrong.", http.StatusInternalServerError)
+}
+
+// location loads an IANA zone, falling back to UTC.
+func location(tz string) *time.Location {
+	loc, err := time.LoadLocation(tz)
+	if err != nil {
+		return time.UTC
+	}
+	return loc
 }

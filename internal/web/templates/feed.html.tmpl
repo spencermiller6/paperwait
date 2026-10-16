@@ -1,0 +1,80 @@
+{{define "content"}}
+{{- $path := printf "/feeds/%d" .Feed.ID}}
+  <div class="masthead">
+    <h1>{{.Feed.Name}}</h1>
+    <p>{{if .Feed.Schedule}}Next edition {{.Feed.Next}} ({{.Feed.Timezone}}){{else}}Published only when you ask{{end}}</p>
+  </div>
+
+  <div class="actions">
+    <form method="post" action="{{$path}}/fetch"><button class="secondary" data-busy="Fetching…">Fetch now</button></form>
+    <form method="post" action="{{$path}}/preview" target="_blank"><button class="secondary">Preview ↗</button></form>
+    <form method="post" action="{{$path}}/publish"><button data-busy="Publishing…">Publish now</button></form>
+  </div>
+  <p class="hint" style="text-align:center">Preview shows what the next edition would contain without marking anything as sent.
+    Publish now makes a real edition, like the schedule does.</p>
+
+  <h2>Sources ({{len .Sources}})</h2>
+{{- if .Sources}}
+  <ul class="rows">
+{{- range .Sources}}
+    <li class="row">
+      <div class="grow">
+        <div>{{.Name}}</div>
+        <div class="url">{{.URL}}</div>
+        <div class="meta">
+          {{- if .Error}}<span class="fail">Failed{{if .LastFetch}} {{.LastFetch}}{{end}}: {{.Error}}</span>
+          {{- else if .LastFetch}}Fetched {{.LastFetch}}
+          {{- else}}Not fetched yet{{end -}}
+        </div>
+      </div>
+      <form method="post" action="{{$path}}/sources/remove">
+        <input type="hidden" name="url" value="{{.URL}}">
+        <button class="small secondary">Remove</button>
+      </form>
+    </li>
+{{- end}}
+  </ul>
+{{- else}}
+  <p class="muted">No sources yet. Add an RSS or Atom address, or import an OPML file.</p>
+{{- end}}
+
+  <form method="post" action="{{$path}}/sources">
+    <label for="url">Add a source</label>
+    <div class="inline">
+      <input type="url" id="url" name="url" required placeholder="https://example.com/feed.xml">
+      <button data-busy="Adding…">Add</button>
+    </div>
+  </form>
+  <form method="post" action="{{$path}}/import" enctype="multipart/form-data">
+    <label for="opml">Import from an OPML file</label>
+    <div class="inline">
+      <input type="file" id="opml" name="opml" required accept=".opml,.xml,text/xml,text/x-opml">
+      <button class="secondary" data-busy="Importing…">Import</button>
+    </div>
+  </form>
+
+  <h2>Schedule</h2>
+  <form method="post" action="{{$path}}/schedule">
+    <div class="fields">
+      <div>
+        <label for="schedule">Schedule</label>
+        <input type="text" id="schedule" name="schedule" value="{{.Feed.Schedule}}" placeholder="manual">
+      </div>
+      <div>
+        <label for="timezone">Time zone</label>
+        <input type="text" id="timezone" name="timezone" value="{{.Feed.Timezone}}" required>
+      </div>
+    </div>
+    <p class="hint">Cron format: minute, hour, day of month, month, day of week.
+      <code>0 6 * * *</code> is 6:00 every day; <code>30 7 * * 1-5</code> is 7:30 on weekdays.
+      Empty means publish only when you ask. Time zones look like <code>America/Los_Angeles</code>.</p>
+    <div class="submit"><button>Save schedule</button></div>
+  </form>
+
+  <h2>Delete</h2>
+  <form method="post" action="{{$path}}/delete"
+        onsubmit="return confirm({{printf "Delete %s and its %d sources? Past editions stay on disk but leave the archive." .Feed.Name .Feed.Sources}})">
+    <p class="hint">Removes the feed, its sources and its editions from the archive.</p>
+    <div class="submit"><button class="danger">Delete feed</button></div>
+  </form>
+{{end}}
