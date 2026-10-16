@@ -19,7 +19,7 @@ func TestBuildAndRender(t *testing.T) {
 	defer st.Close()
 
 	feed, _ := st.CreateFeed(ctx, "Morning <Post>", "", "UTC")
-	st.AddSource(ctx, feed.ID, "http://a/feed", "Wire")
+	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://a/feed", Title: "Wire"})
 	srcs, _ := st.ListSources(ctx, feed.ID)
 
 	now := time.Now()

@@ -25,6 +25,20 @@ type feedForm struct {
 	Name     string
 	Current  feedRow // the saved feed, when editing
 	Schedule scheduleView
+	Sources  []sourceEditRow
+	Folders  []string      // existing folder names, suggested in the folder field
+	NewRow   sourceEditRow // blank row the "Add source" button copies
+}
+
+// SourceCount is how many rows hold a source (the blank ones don't).
+func (f feedForm) SourceCount() int {
+	n := 0
+	for _, r := range f.Sources {
+		if r.URL != "" && !r.Remove {
+			n++
+		}
+	}
+	return n
 }
 
 // choice is one radio button or checkbox in the schedule picker.
@@ -76,7 +90,7 @@ func newScheduleView(f schedule.Form, tz string) scheduleView {
 }
 
 func (s *Server) newFeedPage(w http.ResponseWriter, r *http.Request) {
-	s.renderFeedForm(w, r, nil, "")
+	s.renderFeedForm(w, r, nil, "", nil)
 }
 
 func (s *Server) editFeedPage(w http.ResponseWriter, r *http.Request) {
@@ -84,14 +98,26 @@ func (s *Server) editFeedPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.renderFeedForm(w, r, &f, "")
+	s.renderFeedForm(w, r, &f, "", nil)
 }
 
 // renderFeedForm shows the form for a new feed (existing == nil) or an
-// existing one. With a problem, the submitted values are shown again
-// alongside it so nothing has to be re-entered.
-func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing *store.Feed, problem string) {
-	form := feedForm{Action: "/feeds", Cancel: "/feeds"}
+// existing one. With a problem, the submitted values (including the source
+// rows) are shown again alongside it so nothing has to be re-entered.
+func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing *store.Feed, problem string, rows []sourceEditRow) {
+	form := feedForm{Action: "/feeds", Cancel: "/feeds", Sources: rows}
+	if form.Sources == nil {
+		form.Sources = []sourceEditRow{blankRow(0)}
+		if existing != nil {
+			sources, err := s.Store.ListSources(r.Context(), existing.ID)
+			if err != nil {
+				s.fail(w, err)
+				return
+			}
+			form.Sources = sourceRowsOf(sources)
+		}
+	}
+	form.Folders = folderNames(form.Sources)
 	switch {
 	case problem != "":
 		tz := strings.TrimSpace(r.FormValue("timezone"))
@@ -114,7 +140,7 @@ func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing
 	if problem != "" {
 		w.WriteHeader(http.StatusUnprocessableEntity)
 	}
-	s.render(w, r, "feedform", page{Title: title, Nav: "feeds", Error: problem, Data: form})
+	s.render(w, r, "feedform", page{Title: title, Nav: "feeds", Wide: true, Error: problem, Data: form})
 }
 
 func (s *Server) createFeed(w http.ResponseWriter, r *http.Request) { s.saveFeed(w, r, nil) }
@@ -127,14 +153,24 @@ func (s *Server) updateFeed(w http.ResponseWriter, r *http.Request) {
 	s.saveFeed(w, r, &f)
 }
 
-// saveFeed creates a feed (existing == nil) or updates one from the posted form.
+// saveFeed creates a feed (existing == nil) or updates one from the posted
+// form, including its sources table and an optional OPML import.
 func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *store.Feed) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
 	if err := r.ParseMultipartForm(maxUpload); err != nil {
-		s.renderFeedForm(w, r, existing, "Couldn't read the form: "+err.Error())
+		s.renderFeedForm(w, r, existing, "Couldn't read the form: "+err.Error(), nil)
 		return
 	}
-	problem := func(msg string) { s.renderFeedForm(w, r, existing, msg) }
+	var saved []store.Source
+	if existing != nil {
+		var err error
+		if saved, err = s.Store.ListSources(r.Context(), existing.ID); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
+	rows, edits, problems := readSourceRows(r.Form, saved)
+	problem := func(msg string) { s.renderFeedForm(w, r, existing, msg, rows) }
 
 	name := strings.TrimSpace(r.FormValue("name"))
 	if name == "" {
@@ -152,6 +188,10 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 	}
 	if err := scheduler.Validate(cron, tz); err != nil {
 		problem(capitalize(err.Error()) + ".")
+		return
+	}
+	if len(problems) > 0 {
+		problem(strings.Join(problems, " "))
 		return
 	}
 	// Parse the OPML file before saving anything, so a bad file changes nothing.
@@ -175,6 +215,15 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 		s.fail(w, err)
 		return
 	}
+	unfetched, err := s.Store.EditSources(r.Context(), f.ID, edits)
+	if errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrExists) {
+		// Someone changed the sources in another tab; show the form again.
+		problem("The sources changed while you were editing. Check the table and save again.")
+		return
+	} else if err != nil {
+		s.fail(w, err)
+		return
+	}
 
 	notice := "Saved."
 	if existing == nil {
@@ -192,5 +241,20 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 		}
 		notice += "."
 	}
+	failed, err := s.fetchNew(r, f.ID, unfetched)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if failed > 0 {
+		notice += fmt.Sprintf(" %d new or changed %s couldn't be fetched; see below.", failed, plural(failed, "source", "sources"))
+	}
 	redirect(w, r, feedPath(f), notice)
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
 }

@@ -10,17 +10,18 @@
     <form method="post" action="{{$path}}/preview" target="_blank"><button class="secondary">Preview ↗</button></form>
     <form method="post" action="{{$path}}/publish"><button data-busy="Publishing…">Publish now</button></form>
     <a class="button secondary" href="{{$path}}/edit">Edit feed</a>
+    <a class="button secondary" href="{{$path}}/opml">Download OPML</a>
   </div>
   <p class="hint" style="text-align:center">Preview shows what the next edition would contain without marking anything as sent.
     Publish now makes a real edition, like the schedule does.</p>
 
-  <h2>Sources ({{len .Sources}})</h2>
+  <h2>Sources ({{len .Sources}}) · <a href="{{$path}}/edit">edit all</a></h2>
 {{- if .Sources}}
   <ul class="rows">
 {{- range .Sources}}
     <li class="row">
       <div class="grow">
-        <div>{{.Name}}</div>
+        <div>{{.Name}}{{if .Folder}} <span class="meta">· {{.Folder}}</span>{{end}}</div>
         <div class="url">{{.URL}}</div>
         <div class="meta">
           {{- if .Error}}<span class="fail">Failed{{if .LastFetch}} {{.LastFetch}}{{end}}: {{.Error}}</span>

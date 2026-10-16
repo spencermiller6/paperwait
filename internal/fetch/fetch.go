@@ -42,6 +42,7 @@ func New() *Fetcher {
 type Result struct {
 	Source store.Source
 	Title  string // the feed's own title, if it has one
+	Link   string // the feed's website, if it says
 	Items  []store.NewItem
 	Err    error
 }
@@ -89,6 +90,7 @@ func (f *Fetcher) fetchOne(ctx context.Context, src store.Source) Result {
 		return res
 	}
 	res.Title = textutil.StripHTML(parsed.Title)
+	res.Link = safeLink(parsed.Link)
 	now := time.Now()
 	for _, it := range parsed.Items {
 		if it == nil {

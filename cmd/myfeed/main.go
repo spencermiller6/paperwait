@@ -34,6 +34,7 @@ Sources:
   source rm FEED URL
   source list FEED
   import FEED FILE.opml                         (creates FEED if missing)
+  export FEED [FILE.opml]                       write FEED's sources as OPML (default: stdout)
 
 Running:
   fetch [FEED]                                  fetch sources, store new items
@@ -99,6 +100,8 @@ func run(args []string) error {
 		return a.sourceCmd(ctx, cmdArgs)
 	case "import":
 		return a.importCmd(ctx, cmdArgs)
+	case "export":
+		return a.exportCmd(ctx, cmdArgs)
 	case "fetch":
 		return a.fetchCmd(ctx, cmdArgs)
 	case "build":

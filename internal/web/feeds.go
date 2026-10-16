@@ -71,6 +71,8 @@ func (s *Server) feeds(w http.ResponseWriter, r *http.Request) {
 type sourceRow struct {
 	Name      string
 	URL       string
+	SiteURL   string
+	Folder    string
 	LastFetch string // empty if never fetched
 	Error     string
 }
@@ -88,7 +90,7 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 	loc := location(f.Timezone)
 	rows := make([]sourceRow, len(sources))
 	for i, src := range sources {
-		rows[i] = sourceRow{Name: src.DisplayName(), URL: src.URL, Error: src.LastError}
+		rows[i] = sourceRow{Name: src.DisplayName(), URL: src.URL, SiteURL: src.SiteURL, Folder: src.Folder, Error: src.LastError}
 		if !src.LastFetchedAt.IsZero() {
 			rows[i].LastFetch = src.LastFetchedAt.In(loc).Format("Jan 2, 15:04")
 		}
@@ -122,11 +124,11 @@ func (s *Server) addSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	raw := strings.TrimSpace(r.FormValue("url"))
-	if u, err := url.Parse(raw); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+	if !isWebURL(raw) {
 		redirectErr(w, r, feedPath(f), fmt.Sprintf("%q isn't a web address. It should start with http:// or https://.", raw))
 		return
 	}
-	added, err := s.Store.AddSource(r.Context(), f.ID, raw, "")
+	added, err := s.Store.AddSource(r.Context(), f.ID, store.SourceFields{URL: raw})
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -198,7 +200,8 @@ func uploadedOPML(r *http.Request) ([]opml.Subscription, error) {
 func (s *Server) addSubscriptions(ctx context.Context, feedID int64, subs []opml.Subscription) (int, error) {
 	added := 0
 	for _, sub := range subs {
-		ok, err := s.Store.AddSource(ctx, feedID, sub.URL, sub.Title)
+		ok, err := s.Store.AddSource(ctx, feedID, store.SourceFields{
+			URL: sub.URL, Title: sub.Title, SiteURL: sub.SiteURL, Folder: sub.Folder})
 		if err != nil {
 			return added, err
 		}
@@ -301,6 +304,12 @@ func capitalize(s string) string {
 		return s
 	}
 	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+// isWebURL reports whether s is an absolute http(s) URL.
+func isWebURL(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }
 
 func feedPath(f store.Feed) string { return "/feeds/" + strconv.FormatInt(f.ID, 10) }

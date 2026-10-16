@@ -45,6 +45,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /fetch", s.fetchAll)
 	mux.HandleFunc("GET /feeds/{id}", s.feed)
 	mux.HandleFunc("GET /feeds/{id}/edit", s.editFeedPage)
+	mux.HandleFunc("GET /feeds/{id}/opml", s.downloadOPML)
 	mux.HandleFunc("POST /feeds/{id}", s.updateFeed)
 	mux.HandleFunc("POST /feeds/{id}/delete", s.deleteFeed)
 	mux.HandleFunc("POST /feeds/{id}/sources", s.addSource)
@@ -88,6 +89,7 @@ func (s *Server) ListenAndServe(ctx context.Context, addr string) error {
 type page struct {
 	Title  string
 	Nav    string // which nav link is current
+	Wide   bool   // use a wider page, for tables
 	Notice string
 	Error  string
 	Data   any

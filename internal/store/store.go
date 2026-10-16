@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -28,22 +29,46 @@ type Feed struct {
 	SourceCount int
 }
 
-// A Source is a single RSS/Atom URL belonging to a feed.
+// A Source is a single RSS/Atom URL belonging to a feed. Its fields mirror an
+// OPML outline: Title is text/title, URL is xmlUrl, SiteURL is htmlUrl, and
+// Folder is the enclosing outline (nested folders joined with " / ").
 type Source struct {
 	ID            int64
 	FeedID        int64
 	URL           string
-	Title         string
+	Title         string // chosen by the user; empty means use FeedTitle
+	FeedTitle     string // the title the feed itself reports, updated on fetch
+	SiteURL       string
+	Folder        string
 	LastFetchedAt time.Time // zero if never fetched
 	LastError     string
 }
 
-// DisplayName is the title if known, otherwise the URL.
+// DisplayName is the chosen title, else the feed's own, else the URL.
 func (s Source) DisplayName() string {
-	if s.Title != "" {
+	switch {
+	case s.Title != "":
 		return s.Title
+	case s.FeedTitle != "":
+		return s.FeedTitle
 	}
 	return s.URL
+}
+
+// SourceFields are the user-editable parts of a source.
+type SourceFields struct {
+	URL     string
+	Title   string
+	SiteURL string
+	Folder  string
+}
+
+// A SourceEdit is one row of a bulk edit: ID 0 adds a source, Remove deletes it,
+// anything else updates it.
+type SourceEdit struct {
+	ID     int64
+	Remove bool
+	SourceFields
 }
 
 // NewItem is an item parsed from a source, ready to be stored.
@@ -133,6 +158,12 @@ CREATE TABLE items (
 	UNIQUE (source_id, guid)
 );
 CREATE INDEX items_pending ON items (source_id, published_at) WHERE delivery_id IS NULL;
+`, `
+ALTER TABLE sources ADD COLUMN feed_title TEXT NOT NULL DEFAULT '';
+ALTER TABLE sources ADD COLUMN site_url   TEXT NOT NULL DEFAULT '';
+ALTER TABLE sources ADD COLUMN folder     TEXT NOT NULL DEFAULT '';
+-- Until now title held whatever the feed last reported, so it moves to feed_title.
+UPDATE sources SET feed_title = title, title = '';
 `}
 
 func migrate(ctx context.Context, db *sql.DB) error {
@@ -242,16 +273,85 @@ func (s *Store) DeleteFeed(ctx context.Context, id int64) error {
 
 // ---- sources ----
 
-// AddSource adds url to the feed; added is false if it was already present.
-func (s *Store) AddSource(ctx context.Context, feedID int64, url, title string) (added bool, err error) {
-	res, err := s.db.ExecContext(ctx,
-		`INSERT OR IGNORE INTO sources (feed_id, url, title, created_at) VALUES (?, ?, ?, ?)`,
-		feedID, url, title, time.Now().Unix())
+// AddSource adds a source to the feed; added is false if its URL was already present.
+func (s *Store) AddSource(ctx context.Context, feedID int64, f SourceFields) (added bool, err error) {
+	res, err := s.db.ExecContext(ctx, `
+		INSERT OR IGNORE INTO sources (feed_id, url, title, site_url, folder, created_at)
+		VALUES (?, ?, ?, ?, ?, ?)`,
+		feedID, f.URL, f.Title, f.SiteURL, f.Folder, time.Now().Unix())
 	if err != nil {
 		return false, err
 	}
 	n, err := res.RowsAffected()
 	return n > 0, err
+}
+
+// EditSources applies a bulk edit to a feed's sources in one transaction:
+// removals first, then updates, then additions. It returns the IDs of sources
+// that were added or whose URL changed, which haven't been fetched yet. A URL
+// used twice in the feed fails with ErrExists and changes nothing.
+func (s *Store) EditSources(ctx context.Context, feedID int64, edits []SourceEdit) (unfetched []int64, err error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	for _, e := range edits {
+		if e.Remove && e.ID != 0 {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM sources WHERE id = ? AND feed_id = ?`, e.ID, feedID); err != nil {
+				return nil, err
+			}
+		}
+	}
+	for _, e := range edits {
+		if e.Remove || e.ID == 0 {
+			continue
+		}
+		var oldURL string
+		err := tx.QueryRowContext(ctx, `SELECT url FROM sources WHERE id = ? AND feed_id = ?`, e.ID, feedID).Scan(&oldURL)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("source %d: %w", e.ID, ErrNotFound)
+		} else if err != nil {
+			return nil, err
+		}
+		query := `UPDATE sources SET url = ?, title = ?, site_url = ?, folder = ? WHERE id = ?`
+		if e.URL != oldURL {
+			// A new URL is effectively a new feed, so forget what the old one reported.
+			query = `UPDATE sources SET url = ?, title = ?, site_url = ?, folder = ?,
+				feed_title = '', last_fetched_at = NULL, last_error = '' WHERE id = ?`
+			unfetched = append(unfetched, e.ID)
+		}
+		if _, err := tx.ExecContext(ctx, query, e.URL, e.Title, e.SiteURL, e.Folder, e.ID); err != nil {
+			return nil, uniqueErr(err, e.URL)
+		}
+	}
+	for _, e := range edits {
+		if e.Remove || e.ID != 0 {
+			continue
+		}
+		res, err := tx.ExecContext(ctx, `
+			INSERT INTO sources (feed_id, url, title, site_url, folder, created_at)
+			VALUES (?, ?, ?, ?, ?, ?)`,
+			feedID, e.URL, e.Title, e.SiteURL, e.Folder, time.Now().Unix())
+		if err != nil {
+			return nil, uniqueErr(err, e.URL)
+		}
+		id, err := res.LastInsertId()
+		if err != nil {
+			return nil, err
+		}
+		unfetched = append(unfetched, id)
+	}
+	return unfetched, tx.Commit()
+}
+
+// uniqueErr turns SQLite's unique-constraint failure into ErrExists.
+func uniqueErr(err error, url string) error {
+	if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+		return fmt.Errorf("source %q: %w", url, ErrExists)
+	}
+	return err
 }
 
 func (s *Store) RemoveSource(ctx context.Context, feedID int64, url string) error {
@@ -278,7 +378,8 @@ func (s *Store) ListAllSources(ctx context.Context) ([]Source, error) {
 
 func (s *Store) querySources(ctx context.Context, where string, args ...any) ([]Source, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, feed_id, url, title, last_fetched_at, last_error FROM sources `+where+` ORDER BY id`, args...)
+		`SELECT id, feed_id, url, title, feed_title, site_url, folder, last_fetched_at, last_error
+		 FROM sources `+where+` ORDER BY id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -287,7 +388,8 @@ func (s *Store) querySources(ctx context.Context, where string, args ...any) ([]
 	for rows.Next() {
 		var src Source
 		var fetched sql.NullInt64
-		if err := rows.Scan(&src.ID, &src.FeedID, &src.URL, &src.Title, &fetched, &src.LastError); err != nil {
+		if err := rows.Scan(&src.ID, &src.FeedID, &src.URL, &src.Title, &src.FeedTitle, &src.SiteURL,
+			&src.Folder, &fetched, &src.LastError); err != nil {
 			return nil, err
 		}
 		if fetched.Valid {
@@ -299,15 +401,19 @@ func (s *Store) querySources(ctx context.Context, where string, args ...any) ([]
 }
 
 // RecordFetch stores the outcome of fetching a source. A non-empty title
-// replaces the stored one.
-func (s *Store) RecordFetch(ctx context.Context, sourceID int64, title string, fetchErr error) error {
+// replaces the feed's reported title (never the user's), and siteURL fills
+// in the website if none is set.
+func (s *Store) RecordFetch(ctx context.Context, sourceID int64, title, siteURL string, fetchErr error) error {
 	msg := ""
 	if fetchErr != nil {
 		msg = fetchErr.Error()
 	}
-	_, err := s.db.ExecContext(ctx,
-		`UPDATE sources SET last_fetched_at = ?, last_error = ?, title = COALESCE(NULLIF(?, ''), title) WHERE id = ?`,
-		time.Now().Unix(), msg, title, sourceID)
+	_, err := s.db.ExecContext(ctx, `
+		UPDATE sources SET last_fetched_at = ?, last_error = ?,
+			feed_title = COALESCE(NULLIF(?, ''), feed_title),
+			site_url = COALESCE(NULLIF(site_url, ''), ?)
+		WHERE id = ?`,
+		time.Now().Unix(), msg, title, siteURL, sourceID)
 	return err
 }
 
@@ -346,7 +452,7 @@ func (s *Store) UpsertItems(ctx context.Context, sourceID int64, items []NewItem
 // since, grouped by source (in source order), newest first within each.
 func (s *Store) PendingItems(ctx context.Context, feedID int64, since time.Time) ([]Item, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT i.id, i.source_id, COALESCE(NULLIF(s.title, ''), s.url),
+		SELECT i.id, i.source_id, COALESCE(NULLIF(s.title, ''), NULLIF(s.feed_title, ''), s.url),
 		       i.title, i.link, i.summary, i.author, i.published_at
 		FROM items i JOIN sources s ON s.id = i.source_id
 		WHERE s.feed_id = ? AND i.delivery_id IS NULL AND i.published_at >= ?

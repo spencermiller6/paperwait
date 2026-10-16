@@ -141,7 +141,7 @@ func (a *app) sourceCmd(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		added, err := a.st.AddSource(ctx, f.ID, args[1], "")
+		added, err := a.st.AddSource(ctx, f.ID, store.SourceFields{URL: args[1]})
 		if err != nil {
 			return err
 		}
@@ -173,7 +173,7 @@ func (a *app) sourceCmd(ctx context.Context, args []string) error {
 			return err
 		}
 		tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-		fmt.Fprintln(tw, "TITLE\tURL\tLAST FETCH\tSTATUS")
+		fmt.Fprintln(tw, "TITLE\tFOLDER\tURL\tLAST FETCH\tSTATUS")
 		for _, s := range sources {
 			last, status := "never", "ok"
 			if !s.LastFetchedAt.IsZero() {
@@ -184,7 +184,7 @@ func (a *app) sourceCmd(ctx context.Context, args []string) error {
 			} else if s.LastFetchedAt.IsZero() {
 				status = "-"
 			}
-			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", s.Title, s.URL, last, status)
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", s.DisplayName(), s.Folder, s.URL, last, status)
 		}
 		return tw.Flush()
 	}
@@ -219,7 +219,7 @@ func (a *app) importCmd(ctx context.Context, args []string) error {
 
 	added := 0
 	for _, s := range subs {
-		ok, err := a.st.AddSource(ctx, f.ID, s.URL, s.Title)
+		ok, err := a.st.AddSource(ctx, f.ID, store.SourceFields{URL: s.URL, Title: s.Title, SiteURL: s.SiteURL, Folder: s.Folder})
 		if err != nil {
 			return err
 		}
@@ -228,6 +228,35 @@ func (a *app) importCmd(ctx context.Context, args []string) error {
 		}
 	}
 	fmt.Printf("imported %d sources into %q (%d already present)\n", added, f.Name, len(subs)-added)
+	return nil
+}
+
+func (a *app) exportCmd(ctx context.Context, args []string) error {
+	if len(args) < 1 || len(args) > 2 {
+		return errors.New("usage: myfeed export FEED [FILE.opml]")
+	}
+	f, err := a.st.GetFeed(ctx, args[0])
+	if err != nil {
+		return err
+	}
+	sources, err := a.st.ListSources(ctx, f.ID)
+	if err != nil {
+		return err
+	}
+	out := os.Stdout
+	if len(args) == 2 {
+		if out, err = os.Create(args[1]); err != nil {
+			return err
+		}
+		defer out.Close()
+	}
+	if err := opml.Write(out, f.Name, opml.FromSources(sources), time.Now()); err != nil {
+		return err
+	}
+	if out != os.Stdout {
+		fmt.Fprintf(os.Stderr, "wrote %d sources to %s\n", len(sources), args[1])
+		return out.Close()
+	}
 	return nil
 }
 
