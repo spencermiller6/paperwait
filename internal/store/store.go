@@ -382,3 +382,56 @@ func (s *Store) RecordDelivery(ctx context.Context, feedID int64, destination st
 	}
 	return tx.Commit()
 }
+
+// ---- deliveries ----
+
+// A Delivery is one published edition of a feed.
+type Delivery struct {
+	ID          int64
+	FeedID      int64
+	FeedName    string
+	Timezone    string // the feed's zone, for displaying SentAt
+	Destination string
+	ItemCount   int
+	SentAt      time.Time
+}
+
+const deliveryCols = `d.id, d.feed_id, f.name, f.timezone, d.destination, d.item_count, d.sent_at`
+
+func scanDelivery(sc interface{ Scan(...any) error }) (Delivery, error) {
+	var d Delivery
+	var sent int64
+	err := sc.Scan(&d.ID, &d.FeedID, &d.FeedName, &d.Timezone, &d.Destination, &d.ItemCount, &sent)
+	d.SentAt = time.Unix(sent, 0)
+	return d, err
+}
+
+// ListDeliveries returns the most recent editions across all feeds, newest first.
+func (s *Store) ListDeliveries(ctx context.Context, limit int) ([]Delivery, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT `+deliveryCols+` FROM deliveries d JOIN feeds f ON f.id = d.feed_id
+		ORDER BY d.sent_at DESC, d.id DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Delivery
+	for rows.Next() {
+		d, err := scanDelivery(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) GetDelivery(ctx context.Context, id int64) (Delivery, error) {
+	d, err := scanDelivery(s.db.QueryRowContext(ctx, `
+		SELECT `+deliveryCols+` FROM deliveries d JOIN feeds f ON f.id = d.feed_id
+		WHERE d.id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Delivery{}, fmt.Errorf("delivery %d: %w", id, ErrNotFound)
+	}
+	return d, err
+}

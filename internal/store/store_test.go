@@ -82,3 +82,38 @@ func TestItemsDeliveredOnce(t *testing.T) {
 		t.Errorf("delivered item still pending: %+v", pending)
 	}
 }
+
+func TestDeliveries(t *testing.T) {
+	ctx := context.Background()
+	st := newStore(t)
+	a, _ := st.CreateFeed(ctx, "A", "", "America/New_York")
+	b, _ := st.CreateFeed(ctx, "B", "", "UTC")
+	if err := st.RecordDelivery(ctx, a.ID, "/out/a.html", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RecordDelivery(ctx, b.ID, "/out/b.html", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	ds, err := st.ListDeliveries(ctx, 10)
+	if err != nil || len(ds) != 2 {
+		t.Fatalf("list = %+v, err=%v", ds, err)
+	}
+	if ds[0].FeedName != "B" || ds[1].FeedName != "A" {
+		t.Errorf("want newest first, got %s, %s", ds[0].FeedName, ds[1].FeedName)
+	}
+	if ds[1].Timezone != "America/New_York" || ds[1].Destination != "/out/a.html" {
+		t.Errorf("unexpected delivery %+v", ds[1])
+	}
+	if ds, _ := st.ListDeliveries(ctx, 1); len(ds) != 1 {
+		t.Errorf("limit ignored: got %d", len(ds))
+	}
+
+	got, err := st.GetDelivery(ctx, ds[0].ID)
+	if err != nil || got.FeedName != "B" {
+		t.Errorf("get = %+v, err=%v", got, err)
+	}
+	if _, err := st.GetDelivery(ctx, 999); !errors.Is(err, ErrNotFound) {
+		t.Errorf("missing delivery: got %v, want ErrNotFound", err)
+	}
+}
