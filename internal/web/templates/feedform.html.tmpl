@@ -1,0 +1,42 @@
+{{define "content"}}
+  <div class="masthead">
+    <h1>{{if .Editing}}Edit feed{{else}}New feed{{end}}</h1>
+{{- if .Editing}}
+    <p>{{.Current.Name}} · {{.Current.Sources}} {{if eq .Current.Sources 1}}source{{else}}sources{{end}}</p>
+{{- end}}
+  </div>
+
+  <form method="post" action="{{.Action}}" enctype="multipart/form-data">
+    <label for="name">Name</label>
+    <input type="text" id="name" name="name" value="{{.Name}}" required placeholder="Morning" {{if not .Editing}}autofocus{{end}}>
+
+    <h2>Schedule</h2>
+{{- if and .Editing .Current.Upcoming}}
+    <p class="upcoming">Now: {{.Current.Describe}}. Coming up ({{.Current.Timezone}}):
+      {{range $i, $t := .Current.Upcoming}}{{if $i}} · {{end}}{{$t}}{{end}}</p>
+{{- end}}
+{{template "schedule-fields" .Schedule}}
+
+    <h2>Sources</h2>
+    <label for="opml">{{if .Editing}}Import more from an OPML file{{else}}Import from an OPML file{{end}} (optional)</label>
+    <input type="file" id="opml" name="opml" accept=".opml,.xml,text/xml,text/x-opml">
+    <p class="hint">
+{{- if .Editing}}Sources already in the feed are skipped. Add or remove single sources on the <a href="{{.Cancel}}">feed page</a>.
+{{- else}}Most feed readers can export one. You can also add sources one at a time after creating the feed.{{end -}}
+    </p>
+
+    <div class="formactions">
+      <button data-busy="Saving…">{{if .Editing}}Save changes{{else}}Create feed{{end}}</button>
+      <a class="button secondary" href="{{.Cancel}}">Cancel</a>
+    </div>
+  </form>
+
+{{- if .Editing}}
+  <h2>Delete</h2>
+  <form method="post" action="{{.Cancel}}/delete"
+        onsubmit="return confirm({{printf "Delete %s and its %d sources? Past editions stay on disk but leave the archive." .Current.Name .Current.Sources}})">
+    <p class="hint">Removes the feed, its sources and its editions from the archive.</p>
+    <div class="submit"><button class="danger">Delete feed</button></div>
+  </form>
+{{- end}}
+{{end}}

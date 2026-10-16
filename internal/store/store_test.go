@@ -50,6 +50,20 @@ func TestFeedLifecycle(t *testing.T) {
 		t.Errorf("missing feed by id: got %v, want ErrNotFound", err)
 	}
 
+	st.CreateFeed(ctx, "Evening", "", "UTC")
+	if err := st.UpdateFeed(ctx, f.ID, "Evening", "", "UTC"); !errors.Is(err, ErrExists) {
+		t.Errorf("rename onto another feed: got %v, want ErrExists", err)
+	}
+	if err := st.UpdateFeed(ctx, f.ID, "Dawn", "30 5 * * *", "Asia/Tokyo"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := st.GetFeedByID(ctx, f.ID); got.Name != "Dawn" || got.Schedule != "30 5 * * *" || got.Timezone != "Asia/Tokyo" {
+		t.Errorf("after update: %+v", got)
+	}
+	if err := st.UpdateFeed(ctx, f.ID, "Dawn", "", "UTC"); err != nil {
+		t.Errorf("keeping the same name: %v", err)
+	}
+
 	if err := st.DeleteFeed(ctx, f.ID); err != nil {
 		t.Fatal(err)
 	}

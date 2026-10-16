@@ -9,6 +9,7 @@
     <form method="post" action="{{$path}}/fetch"><button class="secondary" data-busy="Fetching…">Fetch now</button></form>
     <form method="post" action="{{$path}}/preview" target="_blank"><button class="secondary">Preview ↗</button></form>
     <form method="post" action="{{$path}}/publish"><button data-busy="Publishing…">Publish now</button></form>
+    <a class="button secondary" href="{{$path}}/edit">Edit feed</a>
   </div>
   <p class="hint" style="text-align:center">Preview shows what the next edition would contain without marking anything as sent.
     Publish now makes a real edition, like the schedule does.</p>
@@ -35,7 +36,8 @@
 {{- end}}
   </ul>
 {{- else}}
-  <p class="muted">No sources yet. Add an RSS or Atom address, or import an OPML file.</p>
+  <p class="muted">No sources yet. Add an RSS or Atom address below, or import an OPML file from
+  <a href="{{$path}}/edit">Edit feed</a>.</p>
 {{- end}}
 
   <form method="post" action="{{$path}}/sources">
@@ -44,28 +46,5 @@
       <input type="url" id="url" name="url" required placeholder="https://example.com/feed.xml">
       <button data-busy="Adding…">Add</button>
     </div>
-  </form>
-  <form method="post" action="{{$path}}/import" enctype="multipart/form-data">
-    <label for="opml">Import from an OPML file</label>
-    <div class="inline">
-      <input type="file" id="opml" name="opml" required accept=".opml,.xml,text/xml,text/x-opml">
-      <button class="secondary" data-busy="Importing…">Import</button>
-    </div>
-  </form>
-
-  <h2>Schedule</h2>
-{{- if .Feed.Upcoming}}
-  <p class="upcoming">Coming up ({{.Feed.Timezone}}): {{range $i, $t := .Feed.Upcoming}}{{if $i}} · {{end}}{{$t}}{{end}}</p>
-{{- end}}
-  <form method="post" action="{{$path}}/schedule">
-{{template "schedule-fields" .Schedule}}
-    <div class="submit"><button>Save schedule</button></div>
-  </form>
-
-  <h2>Delete</h2>
-  <form method="post" action="{{$path}}/delete"
-        onsubmit="return confirm({{printf "Delete %s and its %d sources? Past editions stay on disk but leave the archive." .Feed.Name .Feed.Sources}})">
-    <p class="hint">Removes the feed, its sources and its editions from the archive.</p>
-    <div class="submit"><button class="danger">Delete feed</button></div>
   </form>
 {{end}}

@@ -22,7 +22,7 @@ var templates embed.FS
 var pages = map[string]*template.Template{}
 
 func init() {
-	for _, name := range []string{"editions", "feeds", "feed"} {
+	for _, name := range []string{"editions", "feeds", "feed", "feedform"} {
 		pages[name] = template.Must(template.ParseFS(templates, "templates/layout.html.tmpl",
 			"templates/schedule.html.tmpl", "templates/"+name+".html.tmpl"))
 	}
@@ -40,14 +40,15 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /editions/{id}", s.edition)
 
 	mux.HandleFunc("GET /feeds", s.feeds)
+	mux.HandleFunc("GET /feeds/new", s.newFeedPage)
 	mux.HandleFunc("POST /feeds", s.createFeed)
 	mux.HandleFunc("POST /fetch", s.fetchAll)
 	mux.HandleFunc("GET /feeds/{id}", s.feed)
-	mux.HandleFunc("POST /feeds/{id}/schedule", s.updateSchedule)
+	mux.HandleFunc("GET /feeds/{id}/edit", s.editFeedPage)
+	mux.HandleFunc("POST /feeds/{id}", s.updateFeed)
 	mux.HandleFunc("POST /feeds/{id}/delete", s.deleteFeed)
 	mux.HandleFunc("POST /feeds/{id}/sources", s.addSource)
 	mux.HandleFunc("POST /feeds/{id}/sources/remove", s.removeSource)
-	mux.HandleFunc("POST /feeds/{id}/import", s.importOPML)
 	mux.HandleFunc("POST /feeds/{id}/fetch", s.fetchFeed)
 	mux.HandleFunc("POST /feeds/{id}/preview", s.preview)
 	mux.HandleFunc("POST /feeds/{id}/publish", s.publish)
@@ -94,7 +95,10 @@ type page struct {
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p page) {
 	q := r.URL.Query()
-	p.Notice, p.Error = q.Get("msg"), q.Get("err")
+	p.Notice = q.Get("msg")
+	if p.Error == "" {
+		p.Error = q.Get("err")
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := pages[name].ExecuteTemplate(w, "layout", p); err != nil {
 		s.Log.Error("render", "page", name, "err", err)

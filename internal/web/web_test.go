@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"html"
 	"io"
 	"log/slog"
 	"mime/multipart"
@@ -99,6 +100,16 @@ func postFile(t *testing.T, h http.Handler, path string, fields url.Values, opml
 	return do(t, h, req)
 }
 
+// formError returns the error shown on a re-rendered form, unescaped.
+func formError(r response) string {
+	_, rest, ok := strings.Cut(r.body, `<p class="error">`)
+	if !ok {
+		return ""
+	}
+	msg, _, _ := strings.Cut(rest, "</p>")
+	return html.UnescapeString(msg)
+}
+
 // message returns the notice or error carried by a redirect.
 func message(r response) string {
 	u, _ := url.Parse(r.location)
@@ -154,6 +165,12 @@ func TestFeedLifecycle(t *testing.T) {
 	h := s.Handler()
 	rss := rssServer(t)
 
+	// The new-feed page.
+	if r := get(t, h, "/feeds/new"); r.code != 200 || !strings.Contains(r.body, "Create feed") ||
+		!strings.Contains(r.body, `value="daily" class="timed" checked`) {
+		t.Errorf("new feed page: code=%d", r.code)
+	}
+
 	// Create a feed with sources from an OPML file.
 	opml := fmt.Sprintf(`<opml version="2.0"><body><outline text="Tech">
 		<outline text="A" xmlUrl="%s/a.xml"/></outline></body></opml>`, rss.URL)
@@ -166,67 +183,86 @@ func TestFeedLifecycle(t *testing.T) {
 		t.Errorf("created schedule = %q in %q", f.Schedule, f.Timezone)
 	}
 	path := "/feeds/" + itoa(f.ID)
-	if r.code != http.StatusSeeOther || !strings.HasPrefix(r.location, path) || message(r) != "Created Morning with 1 sources." {
+	if r.code != http.StatusSeeOther || !strings.HasPrefix(r.location, path) || message(r) != "Created Morning. Imported 1 new sources." {
 		t.Errorf("create: %+v", r)
 	}
-	if r := postFile(t, h, "/feeds", url.Values{"name": {"Morning"}}, ""); !strings.Contains(message(r), "already a feed") {
-		t.Errorf("duplicate feed: %q", message(r))
-	}
-	if r := postFile(t, h, "/feeds", url.Values{"name": {"Bad"}, "frequency": {"custom"}, "cron": {"every day"}}, ""); !strings.Contains(message(r), "Invalid schedule") {
-		t.Errorf("bad schedule: %q", message(r))
-	}
-	if r := postFile(t, h, "/feeds", url.Values{"name": {"Bad"}, "frequency": {"weekly"}, "time": {"06:00"}}, ""); message(r) != "Pick at least one day of the week" {
-		t.Errorf("weekly without days: %q", message(r))
-	}
-	if r := postFile(t, h, "/feeds", url.Values{"name": {"Bad"}}, "not xml"); !strings.Contains(message(r), "isn't valid OPML") {
-		t.Errorf("bad opml: %q", message(r))
+
+	// Rejected forms come back with the problem and what was typed.
+	for _, tt := range []struct {
+		fields url.Values
+		opml   string
+		want   string
+	}{
+		{url.Values{"name": {"Morning"}}, "", `There's already a feed called "Morning".`},
+		{url.Values{"name": {" "}}, "", "A feed needs a name."},
+		{url.Values{"name": {"Bad"}, "frequency": {"custom"}, "cron": {"every day"}}, "", "Invalid schedule"},
+		{url.Values{"name": {"Bad"}, "frequency": {"weekly"}, "time": {"06:00"}}, "", "Pick at least one day of the week."},
+		{url.Values{"name": {"Bad"}, "frequency": {"daily"}, "time": {"06:00"}, "timezone": {"Mars/Base"}}, "", "Invalid timezone"},
+		{url.Values{"name": {"Bad"}}, "not xml", "isn't valid OPML"},
+	} {
+		r := postFile(t, h, "/feeds", tt.fields, tt.opml)
+		if r.code != http.StatusUnprocessableEntity || !strings.Contains(formError(r), tt.want) {
+			t.Errorf("%v: code=%d error=%q, want %q", tt.fields, r.code, formError(r), tt.want)
+		}
 	}
 	if _, err := st.GetFeed(ctx, "Bad"); err == nil {
 		t.Error("a rejected form should not create a feed")
 	}
+	r = postFile(t, h, "/feeds", url.Values{"name": {"Kept"}, "frequency": {"monthly"}, "time": {"08:15"}, "timezone": {"Asia/Tokyo"}}, "")
+	for _, want := range []string{`name="name" value="Kept"`, `value="monthly" class="timed" checked`,
+		`name="time" value="08:15"`, `<option value="Asia/Tokyo" selected>`} {
+		if !strings.Contains(r.body, want) {
+			t.Errorf("re-shown form should contain %q", want)
+		}
+	}
 
 	// Feeds list and feed page.
-	if r := get(t, h, "/feeds"); !strings.Contains(r.body, `href="`+path+`"`) || !strings.Contains(r.body, "Daily at 06:00 · next ") {
+	if r := get(t, h, "/feeds"); !strings.Contains(r.body, `href="`+path+`"`) || !strings.Contains(r.body, `href="`+path+`/edit"`) ||
+		!strings.Contains(r.body, "Daily at 06:00 · next ") {
 		t.Errorf("feeds page: %s", r.body)
 	}
-	if r := get(t, h, path); r.code != 200 || !strings.Contains(r.body, rss.URL+"/a.xml") {
+	if r := get(t, h, path); r.code != 200 || !strings.Contains(r.body, rss.URL+"/a.xml") || !strings.Contains(r.body, path+"/edit") {
 		t.Errorf("feed page: code=%d", r.code)
 	}
 
-	// Schedule.
-	if r := post(t, h, path+"/schedule", url.Values{"frequency": {"daily"}, "time": {"07:00"}, "timezone": {"Mars/Base"}}); !strings.Contains(message(r), "Invalid timezone") {
-		t.Errorf("bad tz: %q", message(r))
+	// Edit: rename, reschedule, and import more sources in one go.
+	other, _ := st.CreateFeed(ctx, "Evening", "", "UTC")
+	if r := postFile(t, h, path, url.Values{"name": {"Evening"}}, ""); !strings.Contains(formError(r), "already a feed") {
+		t.Errorf("rename onto another feed: %q", formError(r))
 	}
-	if r := post(t, h, path+"/schedule", url.Values{"frequency": {"monthly"}, "time": {"07:00"}, "timezone": {"UTC"}}); message(r) != "Pick at least one day of the month" {
-		t.Errorf("monthly without days: %q", message(r))
+	st.DeleteFeed(ctx, other.ID)
+	r = postFile(t, h, path, url.Values{"name": {"Breakfast"}, "frequency": {"weekly"}, "time": {"07:30"}, "weekday": {"3", "1"},
+		"monthday": {"15"}, "cron": {"ignored"}, "timezone": {"Europe/Paris"}}, opml)
+	if r.location != path+"?msg=Saved.+Imported+0+new+sources+%281+already+present%29." {
+		t.Errorf("edit: %+v", r)
 	}
-	r = post(t, h, path+"/schedule", url.Values{"frequency": {"weekly"}, "time": {"07:30"}, "weekday": {"3", "1"},
-		"monthday": {"15"}, "cron": {"ignored"}, "timezone": {"Europe/Paris"}})
-	if message(r) != "Schedule saved: Every Mon, Wed at 07:30." {
-		t.Errorf("weekly: %q", message(r))
+	if got, _ := st.GetFeedByID(ctx, f.ID); got.Name != "Breakfast" || got.Schedule != "30 7 * * 1,3" || got.Timezone != "Europe/Paris" {
+		t.Errorf("edit not saved: %+v", got)
 	}
-	if got, _ := st.GetFeedByID(ctx, f.ID); got.Schedule != "30 7 * * 1,3" || got.Timezone != "Europe/Paris" {
-		t.Errorf("weekly not saved: %+v", got)
-	}
-	page := get(t, h, path).body
+	edit := get(t, h, path+"/edit").body
 	for _, want := range []string{
+		`name="name" value="Breakfast"`,
 		`value="weekly" class="timed" checked`,
 		`name="weekday" value="1" checked`,
 		`name="weekday" value="3" checked`,
 		`name="time" value="07:30"`,
 		`<option value="Europe/Paris" selected>`,
-		"Coming up (Europe/Paris)",
+		"Now: Every Mon, Wed at 07:30. Coming up (Europe/Paris)",
+		`action="` + path + `/delete"`,
 	} {
-		if !strings.Contains(page, want) {
-			t.Errorf("feed page should contain %q", want)
+		if !strings.Contains(edit, want) {
+			t.Errorf("edit page should contain %q", want)
 		}
 	}
-	if strings.Contains(page, `name="weekday" value="2" checked`) {
+	if strings.Contains(edit, `name="weekday" value="2" checked`) {
 		t.Error("Tuesday should not be checked")
 	}
-	post(t, h, path+"/schedule", url.Values{"frequency": {"manual"}, "timezone": {"UTC"}})
-	if got, _ := st.GetFeedByID(ctx, f.ID); got.Schedule != "" || got.Timezone != "UTC" {
+	postFile(t, h, path, url.Values{"name": {"Morning"}, "frequency": {"manual"}, "timezone": {"UTC"}}, "")
+	if got, _ := st.GetFeedByID(ctx, f.ID); got.Name != "Morning" || got.Schedule != "" || got.Timezone != "UTC" {
 		t.Errorf("manual not saved: %+v", got)
+	}
+	if r := get(t, h, "/feeds/999/edit"); r.code != 404 {
+		t.Errorf("edit missing feed: %d", r.code)
 	}
 
 	// Sources.
@@ -243,9 +279,6 @@ func TestFeedLifecycle(t *testing.T) {
 		t.Error("feed page should show the fetched title and the failure")
 	}
 	post(t, h, path+"/sources/remove", url.Values{"url": {rss.URL + "/missing"}})
-	if r := postFile(t, h, path+"/import", nil, opml); message(r) != "Imported 0 sources (1 already present)." {
-		t.Errorf("re-import: %q", message(r))
-	}
 	if srcs, _ := st.ListSources(ctx, f.ID); len(srcs) != 2 {
 		t.Errorf("want 2 sources, got %d", len(srcs))
 	}

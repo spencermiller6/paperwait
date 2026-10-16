@@ -94,7 +94,7 @@ func (a *app) feedCmd(ctx context.Context, args []string) error {
 		if err := scheduler.Validate(f.Schedule, f.Timezone); err != nil {
 			return err
 		}
-		return a.st.UpdateFeedSchedule(ctx, f.ID, f.Schedule, f.Timezone)
+		return a.st.UpdateFeed(ctx, f.ID, f.Name, f.Schedule, f.Timezone)
 
 	case "list":
 		feeds, err := a.st.ListFeeds(ctx)

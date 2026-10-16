@@ -222,9 +222,16 @@ func (s *Store) ListFeeds(ctx context.Context) ([]Feed, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) UpdateFeedSchedule(ctx context.Context, id int64, schedule, tz string) error {
+// UpdateFeed renames a feed and sets its schedule. It returns ErrExists if
+// another feed already has the name.
+func (s *Store) UpdateFeed(ctx context.Context, id int64, name, schedule, tz string) error {
+	if other, err := s.GetFeed(ctx, name); err == nil && other.ID != id {
+		return fmt.Errorf("feed %q: %w", name, ErrExists)
+	} else if err != nil && !errors.Is(err, ErrNotFound) {
+		return err
+	}
 	_, err := s.db.ExecContext(ctx,
-		`UPDATE feeds SET schedule = ?, timezone = ? WHERE id = ?`, schedule, tz, id)
+		`UPDATE feeds SET name = ?, schedule = ?, timezone = ? WHERE id = ?`, name, schedule, tz, id)
 	return err
 }
 

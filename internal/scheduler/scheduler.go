@@ -84,8 +84,8 @@ func (s *Scheduler) Run(ctx context.Context) error {
 				c.Remove(j.id)
 				delete(jobs, f.ID)
 			}
-			name := f.Name
-			id, err := c.AddFunc(spec, func() { s.publish(ctx, name) })
+			name, feedID := f.Name, f.ID
+			id, err := c.AddFunc(spec, func() { s.publish(ctx, feedID) })
 			if err != nil {
 				s.Log.Error("bad schedule", "feed", name, "spec", spec, "err", err)
 				continue
@@ -117,12 +117,14 @@ func (s *Scheduler) Run(ctx context.Context) error {
 	}
 }
 
-func (s *Scheduler) publish(ctx context.Context, name string) {
-	feed, err := s.Store.GetFeed(ctx, name)
+// publish looks the feed up by ID, so a rename since it was scheduled is fine.
+func (s *Scheduler) publish(ctx context.Context, feedID int64) {
+	feed, err := s.Store.GetFeedByID(ctx, feedID)
 	if err != nil {
-		s.Log.Error("load feed", "feed", name, "err", err)
+		s.Log.Error("load feed", "feed", feedID, "err", err)
 		return
 	}
+	name := feed.Name
 	res, err := s.Pipeline.Publish(ctx, feed, false)
 	switch {
 	case err != nil:

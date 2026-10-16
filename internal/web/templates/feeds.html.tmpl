@@ -1,30 +1,27 @@
 {{define "content"}}
   <div class="masthead"><h1>Feeds</h1></div>
-{{- if .Feeds}}
+  <div class="actions">
+    <a class="button" href="/feeds/new">New feed</a>
+{{- if .}}
+    <form method="post" action="/fetch"><button class="secondary" data-busy="Fetching…">Fetch all sources</button></form>
+{{- end}}
+  </div>
+{{- if .}}
   <ul class="rows">
-{{- range .Feeds}}
-    <li><a class="rowlink row" href="/feeds/{{.ID}}">
-      <span class="title grow">{{.Name}}</span>
-      <span class="meta">
-        {{- .Describe}}{{if .Next}} · next {{.Next}}{{end}} · {{.Sources}} {{if eq .Sources 1}}source{{else}}sources{{end -}}
-      </span>
-    </a></li>
+{{- range .}}
+    <li class="row">
+      <a class="rowlink grow" href="/feeds/{{.ID}}">
+        <div class="title">{{.Name}}</div>
+        <div class="meta">
+          {{- .Describe}}{{if .Next}} · next {{.Next}}{{end}} · {{.Sources}} {{if eq .Sources 1}}source{{else}}sources{{end -}}
+        </div>
+      </a>
+      <a class="button small secondary" href="/feeds/{{.ID}}/edit">Edit</a>
+    </li>
 {{- end}}
   </ul>
-  <form method="post" action="/fetch" class="submit">
-    <button class="secondary" data-busy="Fetching…">Fetch all sources</button>
-  </form>
 {{- else}}
-  <p class="muted" style="text-align:center">No feeds yet. Make one below.</p>
+  <p class="muted" style="text-align:center">No feeds yet. A feed is a set of sources published together,
+  like a newspaper. Press <em>New feed</em> to make one.</p>
 {{- end}}
-
-  <h2>New feed</h2>
-  <form method="post" action="/feeds" enctype="multipart/form-data">
-    <label for="name">Name</label>
-    <input type="text" id="name" name="name" required placeholder="Morning">
-{{template "schedule-fields" .Schedule}}
-    <label for="opml">Sources from an OPML file (optional)</label>
-    <input type="file" id="opml" name="opml" accept=".opml,.xml,text/xml,text/x-opml">
-    <div class="submit"><button data-busy="Creating…">Create feed</button></div>
-  </form>
 {{end}}
