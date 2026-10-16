@@ -11,8 +11,12 @@ go build -o bin/myfeed ./cmd/myfeed
 bin/myfeed feed add Morning -schedule "0 6 * * *" -tz America/Los_Angeles
 bin/myfeed import Morning subscriptions.opml     # or: source add Morning URL
 bin/myfeed build Morning -preview -open          # render now without marking items sent
-bin/myfeed run                                   # long-running scheduler
+bin/myfeed run                                   # long-running scheduler + web UI
 ```
+
+`run` also serves a web UI at http://localhost:8080 for browsing past editions
+(change it with `-addr`, or turn it off with `-addr ""`). It has no login, so on
+a server keep it on localhost and put a reverse proxy with authentication in front.
 
 Run `bin/myfeed help` for all commands. Data is in `~/.local/share/myfeed`.
 
@@ -23,3 +27,4 @@ Run `bin/myfeed help` for all commands. Data is in `~/.local/share/myfeed`.
 - `internal/digest` – edition assembly and templates
 - `internal/deliver` – delivery interface + file implementation
 - `internal/pipeline`, `internal/scheduler` – orchestration and cron
+- `internal/web` – browser UI for reading editions

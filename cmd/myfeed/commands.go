@@ -13,6 +13,7 @@ import (
 	"myfeed/internal/opml"
 	"myfeed/internal/scheduler"
 	"myfeed/internal/store"
+	"myfeed/internal/web"
 )
 
 // parse is flag parsing that allows flags after positional arguments,
@@ -293,10 +294,32 @@ func (a *app) buildCmd(ctx context.Context, args []string) error {
 func (a *app) runCmd(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
 	out := fs.String("out", a.outDir, "directory to write digests to")
+	addr := fs.String("addr", "localhost:8080", `address for the web UI ("" disables it)`)
 	if _, err := parse(fs, args); err != nil {
 		return err
 	}
+
+	// If either the scheduler or the web server stops, stop the other too.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	errc := make(chan error, 2)
+	running := 1
+
 	s := &scheduler.Scheduler{Store: a.st, Pipeline: a.pipeline(*out), Log: a.log}
 	a.log.Info("scheduler started", "out", *out, "time", time.Now().Format(time.RFC1123))
-	return s.Run(ctx)
+	go func() { errc <- s.Run(ctx) }()
+	if *addr != "" {
+		w := &web.Server{Store: a.st, Log: a.log}
+		go func() { errc <- w.ListenAndServe(ctx, *addr) }()
+		running++
+	}
+
+	err := <-errc
+	cancel()
+	for range running - 1 {
+		if e := <-errc; err == nil {
+			err = e
+		}
+	}
+	return err
 }

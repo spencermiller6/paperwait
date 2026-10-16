@@ -37,7 +37,8 @@ Sources:
 Running:
   fetch [FEED]                                  fetch sources, store new items
   build FEED [-out DIR] [-preview]              fetch + write an edition now
-  run [-out DIR]                                publish feeds on their schedules
+  run [-out DIR] [-addr localhost:8080]         publish feeds on their schedules and
+                                                serve the web UI ("-addr ''" turns it off)
 
 Schedules are standard 5-field cron expressions, evaluated in the feed's timezone.
 Data lives in $XDG_DATA_HOME/myfeed (override the database with -db or $MYFEED_DB).
