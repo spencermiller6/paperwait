@@ -1,0 +1,55 @@
+{{/* The schedule picker, shared by the new-feed and edit-schedule forms.
+     Which parts show depends on the chosen frequency, done in CSS (see
+     .schedule rules in the layout) so it works without JavaScript. */}}
+{{define "schedule-fields"}}
+<fieldset class="schedule">
+  <legend>Repeats</legend>
+  <div class="segmented">
+{{- range .Frequencies}}
+    <label><input type="radio" name="frequency" value="{{.Value}}" {{if .Timed}}class="timed"{{end}} {{if .Checked}}checked{{end}}><span>{{.Label}}</span></label>
+{{- end}}
+  </div>
+
+  <div class="pick weekly">
+    <span class="label">On</span>
+    <div class="days">
+{{- range .Weekdays}}
+      <label class="pill"><input type="checkbox" name="weekday" value="{{.Value}}" {{if .Checked}}checked{{end}}><span>{{.Label}}</span></label>
+{{- end}}
+    </div>
+  </div>
+
+  <div class="pick monthly">
+    <span class="label">On these days of the month</span>
+    <div class="calendar">
+{{- range .MonthDays}}
+      <label class="pill"><input type="checkbox" name="monthday" value="{{.Value}}" {{if .Checked}}checked{{end}}><span>{{.Label}}</span></label>
+{{- end}}
+    </div>
+    <p class="hint">Months without a chosen day (such as the 31st) skip it.</p>
+  </div>
+
+  <div class="pick custom">
+    <label for="cron">Cron expression</label>
+    <input type="text" id="cron" name="cron" value="{{.Form.Cron}}" placeholder="0 6 * * *" spellcheck="false">
+    <p class="hint">Five fields: minute, hour, day of month, month, day of week.
+      For example <code>0 */4 * * *</code> runs every four hours.</p>
+  </div>
+
+  <div class="when">
+    <div class="at">
+      <label for="time">At</label>
+      <input type="time" id="time" name="time" value="{{.Form.Time}}">
+    </div>
+    <div class="zone">
+      <label for="timezone">Time zone</label>
+      <select id="timezone" name="timezone" data-tz {{if .LocalTZ}}data-local-tz{{end}}>
+        <option value="{{.Timezone}}" selected>{{.Timezone}}</option>
+{{- if ne .Timezone "UTC"}}
+        <option value="UTC">UTC</option>
+{{- end}}
+      </select>
+    </div>
+  </div>
+</fieldset>
+{{end}}

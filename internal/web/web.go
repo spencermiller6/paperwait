@@ -23,8 +23,8 @@ var pages = map[string]*template.Template{}
 
 func init() {
 	for _, name := range []string{"editions", "feeds", "feed"} {
-		pages[name] = template.Must(template.ParseFS(templates,
-			"templates/layout.html.tmpl", "templates/"+name+".html.tmpl"))
+		pages[name] = template.Must(template.ParseFS(templates, "templates/layout.html.tmpl",
+			"templates/schedule.html.tmpl", "templates/"+name+".html.tmpl"))
 	}
 }
 

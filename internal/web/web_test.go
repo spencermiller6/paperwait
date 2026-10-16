@@ -157,10 +157,13 @@ func TestFeedLifecycle(t *testing.T) {
 	// Create a feed with sources from an OPML file.
 	opml := fmt.Sprintf(`<opml version="2.0"><body><outline text="Tech">
 		<outline text="A" xmlUrl="%s/a.xml"/></outline></body></opml>`, rss.URL)
-	r := postFile(t, h, "/feeds", url.Values{"name": {"Morning"}, "schedule": {"0 6 * * *"}, "timezone": {"America/New_York"}}, opml)
+	r := postFile(t, h, "/feeds", url.Values{"name": {"Morning"}, "frequency": {"daily"}, "time": {"06:00"}, "timezone": {"America/New_York"}}, opml)
 	f, err := st.GetFeed(ctx, "Morning")
 	if err != nil {
 		t.Fatalf("create: %v (response %+v)", err, r)
+	}
+	if f.Schedule != "0 6 * * *" || f.Timezone != "America/New_York" {
+		t.Errorf("created schedule = %q in %q", f.Schedule, f.Timezone)
 	}
 	path := "/feeds/" + itoa(f.ID)
 	if r.code != http.StatusSeeOther || !strings.HasPrefix(r.location, path) || message(r) != "Created Morning with 1 sources." {
@@ -169,8 +172,11 @@ func TestFeedLifecycle(t *testing.T) {
 	if r := postFile(t, h, "/feeds", url.Values{"name": {"Morning"}}, ""); !strings.Contains(message(r), "already a feed") {
 		t.Errorf("duplicate feed: %q", message(r))
 	}
-	if r := postFile(t, h, "/feeds", url.Values{"name": {"Bad"}, "schedule": {"every day"}}, ""); !strings.Contains(message(r), "invalid schedule") {
+	if r := postFile(t, h, "/feeds", url.Values{"name": {"Bad"}, "frequency": {"custom"}, "cron": {"every day"}}, ""); !strings.Contains(message(r), "Invalid schedule") {
 		t.Errorf("bad schedule: %q", message(r))
+	}
+	if r := postFile(t, h, "/feeds", url.Values{"name": {"Bad"}, "frequency": {"weekly"}, "time": {"06:00"}}, ""); message(r) != "Pick at least one day of the week" {
+		t.Errorf("weekly without days: %q", message(r))
 	}
 	if r := postFile(t, h, "/feeds", url.Values{"name": {"Bad"}}, "not xml"); !strings.Contains(message(r), "isn't valid OPML") {
 		t.Errorf("bad opml: %q", message(r))
@@ -180,7 +186,7 @@ func TestFeedLifecycle(t *testing.T) {
 	}
 
 	// Feeds list and feed page.
-	if r := get(t, h, "/feeds"); !strings.Contains(r.body, `href="`+path+`"`) || !strings.Contains(r.body, "next ") {
+	if r := get(t, h, "/feeds"); !strings.Contains(r.body, `href="`+path+`"`) || !strings.Contains(r.body, "Daily at 06:00 · next ") {
 		t.Errorf("feeds page: %s", r.body)
 	}
 	if r := get(t, h, path); r.code != 200 || !strings.Contains(r.body, rss.URL+"/a.xml") {
@@ -188,12 +194,39 @@ func TestFeedLifecycle(t *testing.T) {
 	}
 
 	// Schedule.
-	if r := post(t, h, path+"/schedule", url.Values{"schedule": {"0 7 * * *"}, "timezone": {"Mars/Base"}}); !strings.Contains(message(r), "invalid timezone") {
+	if r := post(t, h, path+"/schedule", url.Values{"frequency": {"daily"}, "time": {"07:00"}, "timezone": {"Mars/Base"}}); !strings.Contains(message(r), "Invalid timezone") {
 		t.Errorf("bad tz: %q", message(r))
 	}
-	post(t, h, path+"/schedule", url.Values{"schedule": {""}, "timezone": {"UTC"}})
+	if r := post(t, h, path+"/schedule", url.Values{"frequency": {"monthly"}, "time": {"07:00"}, "timezone": {"UTC"}}); message(r) != "Pick at least one day of the month" {
+		t.Errorf("monthly without days: %q", message(r))
+	}
+	r = post(t, h, path+"/schedule", url.Values{"frequency": {"weekly"}, "time": {"07:30"}, "weekday": {"3", "1"},
+		"monthday": {"15"}, "cron": {"ignored"}, "timezone": {"Europe/Paris"}})
+	if message(r) != "Schedule saved: Every Mon, Wed at 07:30." {
+		t.Errorf("weekly: %q", message(r))
+	}
+	if got, _ := st.GetFeedByID(ctx, f.ID); got.Schedule != "30 7 * * 1,3" || got.Timezone != "Europe/Paris" {
+		t.Errorf("weekly not saved: %+v", got)
+	}
+	page := get(t, h, path).body
+	for _, want := range []string{
+		`value="weekly" class="timed" checked`,
+		`name="weekday" value="1" checked`,
+		`name="weekday" value="3" checked`,
+		`name="time" value="07:30"`,
+		`<option value="Europe/Paris" selected>`,
+		"Coming up (Europe/Paris)",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("feed page should contain %q", want)
+		}
+	}
+	if strings.Contains(page, `name="weekday" value="2" checked`) {
+		t.Error("Tuesday should not be checked")
+	}
+	post(t, h, path+"/schedule", url.Values{"frequency": {"manual"}, "timezone": {"UTC"}})
 	if got, _ := st.GetFeedByID(ctx, f.ID); got.Schedule != "" || got.Timezone != "UTC" {
-		t.Errorf("schedule not saved: %+v", got)
+		t.Errorf("manual not saved: %+v", got)
 	}
 
 	// Sources.

@@ -7,12 +7,14 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"myfeed/internal/deliver"
 	"myfeed/internal/opml"
+	"myfeed/internal/schedule"
 	"myfeed/internal/scheduler"
 	"myfeed/internal/store"
 )
@@ -26,17 +28,95 @@ type feedRow struct {
 	ID       int64
 	Name     string
 	Schedule string // cron expression, empty for manual
+	Describe string // the schedule in words
 	Timezone string
-	Next     string // next run, in the feed's zone
+	Upcoming []string // next few runs, in the feed's zone
 	Sources  int
 }
 
+// Next is the next scheduled run, or "" for a manual feed.
+func (r feedRow) Next() string {
+	if len(r.Upcoming) == 0 {
+		return ""
+	}
+	return r.Upcoming[0]
+}
+
 func feedRowOf(f store.Feed, now time.Time) feedRow {
-	row := feedRow{ID: f.ID, Name: f.Name, Schedule: f.Schedule, Timezone: f.Timezone, Sources: f.SourceCount}
-	if next := scheduler.Next(f.Schedule, f.Timezone, now); !next.IsZero() {
-		row.Next = next.In(location(f.Timezone)).Format("Mon Jan 2, 15:04")
+	row := feedRow{ID: f.ID, Name: f.Name, Schedule: f.Schedule, Describe: schedule.Describe(f.Schedule),
+		Timezone: f.Timezone, Sources: f.SourceCount}
+	loc := location(f.Timezone)
+	for t := now; len(row.Upcoming) < 3; {
+		if t = scheduler.Next(f.Schedule, f.Timezone, t); t.IsZero() {
+			break
+		}
+		row.Upcoming = append(row.Upcoming, t.In(loc).Format("Mon Jan 2, 15:04"))
 	}
 	return row
+}
+
+// choice is one radio button or checkbox in the schedule picker.
+type choice struct {
+	Value   string
+	Label   string
+	Checked bool
+	Timed   bool // frequency that needs a time of day
+}
+
+// scheduleView is what the "schedule-fields" template needs.
+type scheduleView struct {
+	Form        schedule.Form
+	Timezone    string
+	LocalTZ     bool // let the browser preselect its own zone
+	Frequencies []choice
+	Weekdays    []choice
+	MonthDays   []choice
+}
+
+var frequencyLabels = map[string]string{
+	schedule.Manual:   "Manual",
+	schedule.Daily:    "Daily",
+	schedule.Weekdays: "Weekdays",
+	schedule.Weekly:   "Weekly",
+	schedule.Monthly:  "Monthly",
+	schedule.Custom:   "Custom",
+}
+
+func newScheduleView(f schedule.Form, tz string) scheduleView {
+	v := scheduleView{Form: f, Timezone: tz}
+	for _, freq := range schedule.Frequencies {
+		v.Frequencies = append(v.Frequencies, choice{
+			Value:   freq,
+			Label:   frequencyLabels[freq],
+			Checked: freq == f.Frequency,
+			Timed:   freq != schedule.Manual && freq != schedule.Custom,
+		})
+	}
+	for _, d := range []int{1, 2, 3, 4, 5, 6, 0} { // Monday first
+		v.Weekdays = append(v.Weekdays, choice{Value: strconv.Itoa(d), Label: schedule.DayName(d),
+			Checked: slices.Contains(f.Weekdays, d)})
+	}
+	for d := 1; d <= 31; d++ {
+		v.MonthDays = append(v.MonthDays, choice{Value: strconv.Itoa(d), Label: strconv.Itoa(d),
+			Checked: slices.Contains(f.MonthDays, d)})
+	}
+	return v
+}
+
+// scheduleFromForm turns the picker's fields into a validated cron expression and zone.
+func scheduleFromForm(r *http.Request) (cron, tz string, err error) {
+	cron, err = schedule.FromValues(r.Form).ToCron()
+	if err != nil {
+		return "", "", err
+	}
+	tz = strings.TrimSpace(r.FormValue("timezone"))
+	if tz == "" {
+		tz = "UTC"
+	}
+	if err := scheduler.Validate(cron, tz); err != nil {
+		return "", "", err
+	}
+	return cron, tz, nil
 }
 
 func (s *Server) feeds(w http.ResponseWriter, r *http.Request) {
@@ -50,7 +130,13 @@ func (s *Server) feeds(w http.ResponseWriter, r *http.Request) {
 	for i, f := range feeds {
 		rows[i] = feedRowOf(f, now)
 	}
-	s.render(w, r, "feeds", page{Title: "Feeds", Nav: "feeds", Data: rows})
+	newFeed := newScheduleView(schedule.FromCron("0 6 * * *"), "UTC")
+	newFeed.LocalTZ = true
+	data := struct {
+		Feeds    []feedRow
+		Schedule scheduleView
+	}{rows, newFeed}
+	s.render(w, r, "feeds", page{Title: "Feeds", Nav: "feeds", Data: data})
 }
 
 type sourceRow struct {
@@ -79,9 +165,10 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	data := struct {
-		Feed    feedRow
-		Sources []sourceRow
-	}{feedRowOf(f, time.Now()), rows}
+		Feed     feedRow
+		Sources  []sourceRow
+		Schedule scheduleView
+	}{feedRowOf(f, time.Now()), rows, newScheduleView(schedule.FromCron(f.Schedule), f.Timezone)}
 	s.render(w, r, "feed", page{Title: f.Name, Nav: "feeds", Data: data})
 }
 
@@ -94,17 +181,13 @@ func (s *Server) createFeed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := strings.TrimSpace(r.FormValue("name"))
-	schedule := strings.TrimSpace(r.FormValue("schedule"))
-	tz := strings.TrimSpace(r.FormValue("timezone"))
-	if tz == "" {
-		tz = "UTC"
-	}
 	if name == "" {
 		redirectErr(w, r, "/feeds", "A feed needs a name.")
 		return
 	}
-	if err := scheduler.Validate(schedule, tz); err != nil {
-		redirectErr(w, r, "/feeds", err.Error())
+	cron, tz, err := scheduleFromForm(r)
+	if err != nil {
+		redirectErr(w, r, "/feeds", capitalize(err.Error()))
 		return
 	}
 	// Parse the OPML file before creating anything, so a bad file leaves no half-made feed.
@@ -114,7 +197,7 @@ func (s *Server) createFeed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	f, err := s.Store.CreateFeed(r.Context(), name, schedule, tz)
+	f, err := s.Store.CreateFeed(r.Context(), name, cron, tz)
 	if errors.Is(err, store.ErrExists) {
 		redirectErr(w, r, "/feeds", fmt.Sprintf("There's already a feed called %q.", name))
 		return
@@ -139,17 +222,20 @@ func (s *Server) updateSchedule(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	schedule := strings.TrimSpace(r.FormValue("schedule"))
-	tz := strings.TrimSpace(r.FormValue("timezone"))
-	if err := scheduler.Validate(schedule, tz); err != nil {
-		redirectErr(w, r, feedPath(f), err.Error())
+	if err := r.ParseForm(); err != nil {
+		redirectErr(w, r, feedPath(f), "Couldn't read the form: "+err.Error())
 		return
 	}
-	if err := s.Store.UpdateFeedSchedule(r.Context(), f.ID, schedule, tz); err != nil {
+	cron, tz, err := scheduleFromForm(r)
+	if err != nil {
+		redirectErr(w, r, feedPath(f), capitalize(err.Error()))
+		return
+	}
+	if err := s.Store.UpdateFeedSchedule(r.Context(), f.ID, cron, tz); err != nil {
 		s.fail(w, err)
 		return
 	}
-	redirect(w, r, feedPath(f), "Schedule saved. The scheduler picks it up within a minute.")
+	redirect(w, r, feedPath(f), "Schedule saved: "+schedule.Describe(cron)+".")
 }
 
 func (s *Server) deleteFeed(w http.ResponseWriter, r *http.Request) {
@@ -372,6 +458,14 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
 }
 
 // ---- helpers ----
+
+// capitalize upper-cases the first letter of an error message shown on its own.
+func capitalize(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
 
 func feedPath(f store.Feed) string { return "/feeds/" + strconv.FormatInt(f.ID, 10) }
 

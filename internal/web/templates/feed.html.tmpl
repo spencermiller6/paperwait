@@ -2,7 +2,7 @@
 {{- $path := printf "/feeds/%d" .Feed.ID}}
   <div class="masthead">
     <h1>{{.Feed.Name}}</h1>
-    <p>{{if .Feed.Schedule}}Next edition {{.Feed.Next}} ({{.Feed.Timezone}}){{else}}Published only when you ask{{end}}</p>
+    <p>{{if .Feed.Schedule}}{{.Feed.Describe}} · next {{.Feed.Next}}{{else}}Published only when you ask{{end}}</p>
   </div>
 
   <div class="actions">
@@ -54,20 +54,11 @@
   </form>
 
   <h2>Schedule</h2>
+{{- if .Feed.Upcoming}}
+  <p class="upcoming">Coming up ({{.Feed.Timezone}}): {{range $i, $t := .Feed.Upcoming}}{{if $i}} · {{end}}{{$t}}{{end}}</p>
+{{- end}}
   <form method="post" action="{{$path}}/schedule">
-    <div class="fields">
-      <div>
-        <label for="schedule">Schedule</label>
-        <input type="text" id="schedule" name="schedule" value="{{.Feed.Schedule}}" placeholder="manual">
-      </div>
-      <div>
-        <label for="timezone">Time zone</label>
-        <input type="text" id="timezone" name="timezone" value="{{.Feed.Timezone}}" required>
-      </div>
-    </div>
-    <p class="hint">Cron format: minute, hour, day of month, month, day of week.
-      <code>0 6 * * *</code> is 6:00 every day; <code>30 7 * * 1-5</code> is 7:30 on weekdays.
-      Empty means publish only when you ask. Time zones look like <code>America/Los_Angeles</code>.</p>
+{{template "schedule-fields" .Schedule}}
     <div class="submit"><button>Save schedule</button></div>
   </form>
 

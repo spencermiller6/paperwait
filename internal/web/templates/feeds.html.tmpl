@@ -1,12 +1,12 @@
 {{define "content"}}
   <div class="masthead"><h1>Feeds</h1></div>
-{{- if .}}
+{{- if .Feeds}}
   <ul class="rows">
-{{- range .}}
+{{- range .Feeds}}
     <li><a class="rowlink row" href="/feeds/{{.ID}}">
       <span class="title grow">{{.Name}}</span>
       <span class="meta">
-        {{- if .Schedule}}next {{.Next}}{{else}}manual{{end}} · {{.Sources}} {{if eq .Sources 1}}source{{else}}sources{{end -}}
+        {{- .Describe}}{{if .Next}} · next {{.Next}}{{end}} · {{.Sources}} {{if eq .Sources 1}}source{{else}}sources{{end -}}
       </span>
     </a></li>
 {{- end}}
@@ -22,19 +22,7 @@
   <form method="post" action="/feeds" enctype="multipart/form-data">
     <label for="name">Name</label>
     <input type="text" id="name" name="name" required placeholder="Morning">
-    <div class="fields">
-      <div>
-        <label for="schedule">Schedule</label>
-        <input type="text" id="schedule" name="schedule" placeholder="0 6 * * *">
-      </div>
-      <div>
-        <label for="timezone">Time zone</label>
-        <input type="text" id="timezone" name="timezone" data-local-tz>
-      </div>
-    </div>
-    <p class="hint">Cron format: minute, hour, day of month, month, day of week.
-      <code>0 6 * * *</code> is 6:00 every day; <code>30 7 * * 1-5</code> is 7:30 on weekdays.
-      Leave it empty to publish only when you ask.</p>
+{{template "schedule-fields" .Schedule}}
     <label for="opml">Sources from an OPML file (optional)</label>
     <input type="file" id="opml" name="opml" accept=".opml,.xml,text/xml,text/x-opml">
     <div class="submit"><button data-busy="Creating…">Create feed</button></div>

@@ -51,6 +51,38 @@
   button.small { padding: 3px 8px; font-size: 12px; }
   button.danger { background: #fffdf8; color: #a3341f; border-color: #a3341f; }
   button:disabled { opacity: .5; cursor: wait; }
+  select { box-sizing: border-box; width: 100%; padding: 7px 9px; font: 15px Helvetica, Arial, sans-serif;
+           border: 1px solid #c9c2b2; background: #fff; border-radius: 0; color: #1a1a1a; }
+  input[type=time] { box-sizing: border-box; width: 100%; padding: 6px 9px; font: 15px Helvetica, Arial, sans-serif;
+           border: 1px solid #c9c2b2; background: #fff; border-radius: 0; }
+
+  /* Schedule picker. Hidden radios and checkboxes stay focusable for keyboards. */
+  fieldset.schedule { border: 0; margin: 12px 0 0; padding: 0; min-width: 0; }
+  fieldset.schedule legend, .schedule .label { font: 13px Helvetica, Arial, sans-serif; color: #333; padding: 0; margin-bottom: 6px; }
+  .schedule .label { display: block; margin: 14px 0 6px; }
+  .segmented { display: flex; flex-wrap: wrap; border: 1px solid #1a1a1a; width: fit-content; max-width: 100%; }
+  .segmented label, .pill { margin: 0; position: relative; cursor: pointer; }
+  .segmented input, .pill input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .segmented span { display: block; padding: 6px 12px; font: 13px Helvetica, Arial, sans-serif; color: #1a1a1a; }
+  .segmented label + label span { border-left: 1px solid #1a1a1a; }
+  .segmented input:checked + span { background: #1a1a1a; color: #fffdf8; }
+  .pill span { display: flex; align-items: center; justify-content: center; height: 34px;
+               font: 13px Helvetica, Arial, sans-serif; border: 1px solid #c9c2b2; background: #fff; color: #1a1a1a; }
+  .pill input:checked + span { background: #1a1a1a; border-color: #1a1a1a; color: #fffdf8; }
+  .segmented input:focus-visible + span, .pill input:focus-visible + span { outline: 2px solid #5b7f2b; outline-offset: 1px; }
+  .days { display: grid; grid-template-columns: repeat(7, minmax(0, 52px)); gap: 4px; }
+  .calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 40px)); gap: 4px; }
+  /* Show only the parts that apply to the chosen frequency. */
+  .schedule .pick, .schedule .when, .schedule .at { display: none; }
+  .when { grid-template-columns: 140px 1fr; gap: 0 16px; }
+  .schedule:has(.timed:checked) .when { display: grid; }
+  .schedule:has(.timed:checked) .at { display: block; }
+  .schedule:has(input[value=custom]:checked) .when { display: grid; grid-template-columns: 1fr; }
+  .schedule:has(input[value=weekly]:checked) .weekly,
+  .schedule:has(input[value=monthly]:checked) .monthly,
+  .schedule:has(input[value=custom]:checked) .custom { display: block; }
+  .upcoming { font: 13px Helvetica, Arial, sans-serif; color: #555; margin: 0 0 4px; }
+
   .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 8px; }
   .submit { margin-top: 12px; }
 
@@ -58,6 +90,7 @@
     .paper { padding: 20px 16px 24px; }
     .masthead h1 { font-size: 30px; }
     .fields { grid-template-columns: 1fr; }
+    .schedule:has(.timed:checked) .when { grid-template-columns: 1fr; }
     .row { flex-wrap: wrap; }
   }
 </style>
@@ -89,9 +122,53 @@
   addEventListener("pageshow", e => {
     if (e.persisted) location.reload();
   });
-  // Default new feeds to the browser's own timezone.
-  for (const input of document.querySelectorAll("input[data-local-tz]")) {
-    if (!input.value) input.value = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  // Fill time zone dropdowns with every zone the browser knows, grouped by
+  // region and labelled with the current UTC offset. Without JavaScript the
+  // dropdown still offers the saved zone and UTC.
+  const tzSelects = document.querySelectorAll("select[data-tz]");
+  if (tzSelects.length && Intl.supportedValuesOf) {
+    const now = new Date();
+    const offset = zone => {
+      try {
+        const part = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "shortOffset" })
+          .formatToParts(now).find(p => p.type === "timeZoneName");
+        return part ? part.value.replace("GMT", "UTC") : "";
+      } catch { return ""; }
+    };
+    const local = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    const zones = Intl.supportedValuesOf("timeZone");
+    const groups = new Map();
+    for (const zone of zones) {
+      const [region, ...rest] = zone.split("/");
+      if (!rest.length) continue;
+      if (!groups.has(region)) groups.set(region, []);
+      groups.get(region).push([zone, rest.join(" / ").replaceAll("_", " ")]);
+    }
+    for (const select of tzSelects) {
+      let current = select.value;
+      if (select.hasAttribute("data-local-tz") && current === "UTC") current = local;
+      const opt = (zone, label) => {
+        const o = new Option(`${label} (${offset(zone)})`, zone);
+        o.selected = zone === current;
+        return o;
+      };
+      select.replaceChildren();
+      const top = document.createElement("optgroup");
+      top.label = "Suggested";
+      top.append(opt(local, `Your time zone: ${local.replaceAll("_", " ")}`));
+      if (local !== "UTC") top.append(opt("UTC", "UTC"));
+      if (current !== local && current !== "UTC" && !zones.includes(current)) top.append(opt(current, current));
+      select.append(top);
+      for (const [region, list] of groups) {
+        const g = document.createElement("optgroup");
+        g.label = region;
+        for (const [zone, label] of list) g.append(opt(zone, label));
+        select.append(g);
+      }
+      // The local zone appears twice (Suggested and its region); keep the first selected.
+      const chosen = [...select.options].filter(o => o.selected);
+      chosen.slice(1).forEach(o => (o.selected = false));
+    }
   }
 </script>
 </body>

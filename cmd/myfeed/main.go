@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"syscall"
+	_ "time/tzdata" // every zone the UI offers works even without system tzdata
 
 	"myfeed/internal/deliver"
 	"myfeed/internal/fetch"
