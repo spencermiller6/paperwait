@@ -31,7 +31,7 @@ type Feed struct {
 
 // A Source is a single RSS/Atom URL belonging to a feed. Its fields mirror an
 // OPML outline: Title is text/title, URL is xmlUrl, SiteURL is htmlUrl, and
-// Folder is the enclosing outline (nested folders joined with " / ").
+// its section is the enclosing outline.
 type Source struct {
 	ID            int64
 	FeedID        int64
@@ -39,7 +39,8 @@ type Source struct {
 	Title         string // chosen by the user; empty means use FeedTitle
 	FeedTitle     string // the title the feed itself reports, updated on fetch
 	SiteURL       string
-	Folder        string
+	SectionID     int64     // zero for a source at the top of the feed
+	SectionPath   []string  // names from the top-level section down to its own
 	LastFetchedAt time.Time // zero if never fetched
 	LastError     string
 }
@@ -55,12 +56,15 @@ func (s Source) DisplayName() string {
 	return s.URL
 }
 
+// SectionName is the source's section path for display, like "Tech / Go".
+func (s Source) SectionName() string { return strings.Join(s.SectionPath, " / ") }
+
 // SourceFields are the user-editable parts of a source.
 type SourceFields struct {
-	URL     string
-	Title   string
-	SiteURL string
-	Folder  string
+	URL       string
+	Title     string
+	SiteURL   string
+	SectionID int64 // zero for the top of the feed; must belong to the same feed
 }
 
 // A SourceEdit is one row of a bulk edit: ID 0 adds a source, Remove deletes it,
@@ -119,7 +123,14 @@ func Open(ctx context.Context, path string) (*Store, error) {
 
 func (s *Store) Close() error { return s.db.Close() }
 
-var migrations = []string{`
+// A migration is SQL to run, optionally followed by Go code for changes SQL
+// can't express easily.
+type migration struct {
+	sql  string
+	code func(context.Context, *sql.Tx) error
+}
+
+var migrations = []migration{{sql: `
 CREATE TABLE feeds (
 	id         INTEGER PRIMARY KEY,
 	name       TEXT NOT NULL UNIQUE,
@@ -158,13 +169,62 @@ CREATE TABLE items (
 	UNIQUE (source_id, guid)
 );
 CREATE INDEX items_pending ON items (source_id, published_at) WHERE delivery_id IS NULL;
-`, `
+`}, {sql: `
 ALTER TABLE sources ADD COLUMN feed_title TEXT NOT NULL DEFAULT '';
 ALTER TABLE sources ADD COLUMN site_url   TEXT NOT NULL DEFAULT '';
 ALTER TABLE sources ADD COLUMN folder     TEXT NOT NULL DEFAULT '';
 -- Until now title held whatever the feed last reported, so it moves to feed_title.
 UPDATE sources SET feed_title = title, title = '';
-`}
+`}, {sql: `
+CREATE TABLE sections (
+	id         INTEGER PRIMARY KEY,
+	feed_id    INTEGER NOT NULL REFERENCES feeds(id) ON DELETE CASCADE,
+	parent_id  INTEGER REFERENCES sections(id) ON DELETE CASCADE, -- NULL at the top of the feed
+	name       TEXT NOT NULL,
+	position   INTEGER NOT NULL,
+	created_at INTEGER NOT NULL
+);
+-- Sibling sections have distinct names, ignoring case.
+CREATE UNIQUE INDEX sections_name ON sections (feed_id, COALESCE(parent_id, 0), name COLLATE NOCASE);
+ALTER TABLE sources ADD COLUMN section_id INTEGER REFERENCES sections(id) ON DELETE SET NULL;
+`, code: foldersToSections}}
+
+// foldersToSections turns each source's folder path ("News / Local") into
+// nested sections, then drops the folder column.
+func foldersToSections(ctx context.Context, tx *sql.Tx) error {
+	rows, err := tx.QueryContext(ctx, `SELECT id, feed_id, folder FROM sources WHERE folder != '' ORDER BY id`)
+	if err != nil {
+		return err
+	}
+	type foldered struct {
+		id, feedID int64
+		folder     string
+	}
+	var todo []foldered
+	for rows.Next() {
+		var f foldered
+		if err := rows.Scan(&f.id, &f.feedID, &f.folder); err != nil {
+			rows.Close()
+			return err
+		}
+		todo = append(todo, f)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, f := range todo {
+		sectionID, err := ensureSection(ctx, tx, f.feedID, strings.Split(f.folder, " / "))
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE sources SET section_id = NULLIF(?, 0) WHERE id = ?`, sectionID, f.id); err != nil {
+			return err
+		}
+	}
+	_, err = tx.ExecContext(ctx, `ALTER TABLE sources DROP COLUMN folder`)
+	return err
+}
 
 func migrate(ctx context.Context, db *sql.DB) error {
 	var v int
@@ -176,9 +236,15 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		if err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, migrations[i]); err != nil {
+		if _, err := tx.ExecContext(ctx, migrations[i].sql); err != nil {
 			tx.Rollback()
 			return err
+		}
+		if code := migrations[i].code; code != nil {
+			if err := code(ctx, tx); err != nil {
+				tx.Rollback()
+				return err
+			}
 		}
 		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", i+1)); err != nil {
 			tx.Rollback()
@@ -275,10 +341,13 @@ func (s *Store) DeleteFeed(ctx context.Context, id int64) error {
 
 // AddSource adds a source to the feed; added is false if its URL was already present.
 func (s *Store) AddSource(ctx context.Context, feedID int64, f SourceFields) (added bool, err error) {
+	if err := checkSection(ctx, s.db, feedID, f.SectionID); err != nil {
+		return false, err
+	}
 	res, err := s.db.ExecContext(ctx, `
-		INSERT OR IGNORE INTO sources (feed_id, url, title, site_url, folder, created_at)
-		VALUES (?, ?, ?, ?, ?, ?)`,
-		feedID, f.URL, f.Title, f.SiteURL, f.Folder, time.Now().Unix())
+		INSERT OR IGNORE INTO sources (feed_id, url, title, site_url, section_id, created_at)
+		VALUES (?, ?, ?, ?, NULLIF(?, 0), ?)`,
+		feedID, f.URL, f.Title, f.SiteURL, f.SectionID, time.Now().Unix())
 	if err != nil {
 		return false, err
 	}
@@ -289,7 +358,8 @@ func (s *Store) AddSource(ctx context.Context, feedID int64, f SourceFields) (ad
 // EditSources applies a bulk edit to a feed's sources in one transaction:
 // removals first, then updates, then additions. It returns the IDs of sources
 // that were added or whose URL changed, which haven't been fetched yet. A URL
-// used twice in the feed fails with ErrExists and changes nothing.
+// used twice in the feed fails with ErrExists, and a section that isn't in the
+// feed with ErrNotFound; either way nothing changes.
 func (s *Store) EditSources(ctx context.Context, feedID int64, edits []SourceEdit) (unfetched []int64, err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -305,7 +375,13 @@ func (s *Store) EditSources(ctx context.Context, feedID int64, edits []SourceEdi
 		}
 	}
 	for _, e := range edits {
-		if e.Remove || e.ID == 0 {
+		if e.Remove {
+			continue
+		}
+		if err := checkSection(ctx, tx, feedID, e.SectionID); err != nil {
+			return nil, err
+		}
+		if e.ID == 0 {
 			continue
 		}
 		var oldURL string
@@ -315,14 +391,14 @@ func (s *Store) EditSources(ctx context.Context, feedID int64, edits []SourceEdi
 		} else if err != nil {
 			return nil, err
 		}
-		query := `UPDATE sources SET url = ?, title = ?, site_url = ?, folder = ? WHERE id = ?`
+		query := `UPDATE sources SET url = ?, title = ?, site_url = ?, section_id = NULLIF(?, 0) WHERE id = ?`
 		if e.URL != oldURL {
 			// A new URL is effectively a new feed, so forget what the old one reported.
-			query = `UPDATE sources SET url = ?, title = ?, site_url = ?, folder = ?,
+			query = `UPDATE sources SET url = ?, title = ?, site_url = ?, section_id = NULLIF(?, 0),
 				feed_title = '', last_fetched_at = NULL, last_error = '' WHERE id = ?`
 			unfetched = append(unfetched, e.ID)
 		}
-		if _, err := tx.ExecContext(ctx, query, e.URL, e.Title, e.SiteURL, e.Folder, e.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, query, e.URL, e.Title, e.SiteURL, e.SectionID, e.ID); err != nil {
 			return nil, uniqueErr(err, e.URL)
 		}
 	}
@@ -331,9 +407,9 @@ func (s *Store) EditSources(ctx context.Context, feedID int64, edits []SourceEdi
 			continue
 		}
 		res, err := tx.ExecContext(ctx, `
-			INSERT INTO sources (feed_id, url, title, site_url, folder, created_at)
-			VALUES (?, ?, ?, ?, ?, ?)`,
-			feedID, e.URL, e.Title, e.SiteURL, e.Folder, time.Now().Unix())
+			INSERT INTO sources (feed_id, url, title, site_url, section_id, created_at)
+			VALUES (?, ?, ?, ?, NULLIF(?, 0), ?)`,
+			feedID, e.URL, e.Title, e.SiteURL, e.SectionID, time.Now().Unix())
 		if err != nil {
 			return nil, uniqueErr(err, e.URL)
 		}
@@ -377,8 +453,24 @@ func (s *Store) ListAllSources(ctx context.Context) ([]Source, error) {
 }
 
 func (s *Store) querySources(ctx context.Context, where string, args ...any) ([]Source, error) {
+	out, err := s.scanSources(ctx, where, args...)
+	if err != nil {
+		return nil, err
+	}
+	sections, err := s.querySections(ctx, where, args...)
+	if err != nil {
+		return nil, err
+	}
+	paths := SectionPaths(sections)
+	for i := range out {
+		out[i].SectionPath = paths[out[i].SectionID]
+	}
+	return out, nil
+}
+
+func (s *Store) scanSources(ctx context.Context, where string, args ...any) ([]Source, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, feed_id, url, title, feed_title, site_url, folder, last_fetched_at, last_error
+		`SELECT id, feed_id, url, title, feed_title, site_url, COALESCE(section_id, 0), last_fetched_at, last_error
 		 FROM sources `+where+` ORDER BY id`, args...)
 	if err != nil {
 		return nil, err
@@ -389,7 +481,7 @@ func (s *Store) querySources(ctx context.Context, where string, args ...any) ([]
 		var src Source
 		var fetched sql.NullInt64
 		if err := rows.Scan(&src.ID, &src.FeedID, &src.URL, &src.Title, &src.FeedTitle, &src.SiteURL,
-			&src.Folder, &fetched, &src.LastError); err != nil {
+			&src.SectionID, &fetched, &src.LastError); err != nil {
 			return nil, err
 		}
 		if fetched.Valid {

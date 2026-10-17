@@ -15,13 +15,60 @@
   <p class="hint" style="text-align:center">Preview shows what the next edition would contain without marking anything as sent.
     Publish now makes a real edition, like the schedule does.</p>
 
-  <h2>Sources ({{len .Sources}}) · <a href="{{$path}}/edit">edit all</a></h2>
-{{- if .Sources}}
+  <h2>Sources ({{.Count}}) · <a href="{{$path}}/edit">edit all</a></h2>
+{{- if or .Sources .Sections}}
+{{template "source-list" (list $path .Sources)}}
+{{- range .Sections}}
+{{template "section" (list $path .)}}
+{{- end}}
+{{- else}}
+  <p class="muted">No sources yet. Add an RSS or Atom address below, or import an OPML file from
+  <a href="{{$path}}/edit">Edit feed</a>.</p>
+{{- end}}
+
+  <form method="post" action="{{$path}}/sources">
+    <label for="url">Add a source</label>
+    <div class="inline">
+      <input type="url" id="url" name="url" required placeholder="https://example.com/feed.xml">
+{{- if .Options}}
+      <select name="section" aria-label="Section" class="narrow">
+        <option value="">No section</option>
+{{- range .Options}}
+        <option value="{{.ID}}">{{.Label}}</option>
+{{- end}}
+      </select>
+{{- end}}
+      <button data-busy="Adding…">Add</button>
+    </div>
+  </form>
+
+  <form method="post" action="{{$path}}/sections" id="sections">
+    <label for="section-name">Add a section</label>
+    <div class="inline">
+      <input type="text" id="section-name" name="name" required placeholder="Tech">
+{{- if .Options}}
+      <select name="parent" aria-label="Inside" class="narrow">
+        <option value="">At the top</option>
+{{- range .Options}}
+        <option value="{{.ID}}">Inside {{.Label}}</option>
+{{- end}}
+      </select>
+{{- end}}
+      <button>Add</button>
+    </div>
+    <p class="hint">Sections group sources under headings in each edition, and can hold sections of their own.
+      Choose each source's section under <a href="{{$path}}/edit">Edit feed</a>.</p>
+  </form>
+{{end}}
+
+{{define "source-list"}}
+{{- $path := index . 0}}
+{{- with index . 1}}
   <ul class="rows">
-{{- range .Sources}}
+{{- range .}}
     <li class="row">
       <div class="grow">
-        <div>{{.Name}}{{if .Folder}} <span class="meta">· {{.Folder}}</span>{{end}}</div>
+        <div>{{.Name}}</div>
         <div class="url">{{.URL}}</div>
         <div class="meta">
           {{- if .Error}}<span class="fail">Failed{{if .LastFetch}} {{.LastFetch}}{{end}}: {{.Error}}</span>
@@ -36,16 +83,54 @@
     </li>
 {{- end}}
   </ul>
-{{- else}}
-  <p class="muted">No sources yet. Add an RSS or Atom address below, or import an OPML file from
-  <a href="{{$path}}/edit">Edit feed</a>.</p>
+{{- end}}
 {{- end}}
 
-  <form method="post" action="{{$path}}/sources">
-    <label for="url">Add a source</label>
-    <div class="inline">
-      <input type="url" id="url" name="url" required placeholder="https://example.com/feed.xml">
-      <button data-busy="Adding…">Add</button>
+{{define "section"}}
+{{- $path := index . 0}}
+{{- with index . 1}}
+{{- $sec := printf "%s/sections/%d" $path .ID}}
+  <section class="fsec" id="section-{{.ID}}">
+    <div class="sechead">
+      <h3 class="grow">{{.Name}} <span class="meta">· {{.Count}} {{if eq .Count 1}}source{{else}}sources{{end}}</span></h3>
+      <form method="post" action="{{$sec}}/move"><input type="hidden" name="dir" value="up">
+        <button class="small secondary" title="Move up" aria-label="Move {{.Name}} up" {{if .First}}disabled{{end}}>↑</button></form>
+      <form method="post" action="{{$sec}}/move"><input type="hidden" name="dir" value="down">
+        <button class="small secondary" title="Move down" aria-label="Move {{.Name}} down" {{if .Last}}disabled{{end}}>↓</button></form>
+      <details>
+        <summary class="button small secondary">Edit</summary>
+        <div class="secedit">
+          <form method="post" action="{{$sec}}">
+            <div class="fields">
+              <div><label for="name-{{.ID}}">Name</label>
+                <input type="text" id="name-{{.ID}}" name="name" value="{{.Name}}" required></div>
+              <div><label for="parent-{{.ID}}">Inside</label>
+                <select id="parent-{{.ID}}" name="parent">
+                  <option value="">Top of the feed</option>
+{{- $parent := .ParentID}}
+{{- range .Parents}}
+                  <option value="{{.ID}}" {{if eq .ID $parent}}selected{{end}}>{{.Label}}</option>
+{{- end}}
+                </select></div>
+            </div>
+            <div class="submit"><button class="small">Save section</button></div>
+          </form>
+          <form method="post" action="{{$sec}}/delete"
+                onsubmit="return confirm({{.DeleteConfirm}})">
+            <div class="submit"><button class="small danger">Delete section</button></div>
+            <p class="hint">{{.DeleteHint}}</p>
+          </form>
+        </div>
+      </details>
     </div>
-  </form>
-{{end}}
+{{- if or .Sources .Children}}
+{{template "source-list" (list $path .Sources)}}
+{{- range .Children}}
+{{template "section" (list $path .)}}
+{{- end}}
+{{- else}}
+    <p class="hint empty">No sources in this section yet.</p>
+{{- end}}
+  </section>
+{{- end}}
+{{- end}}

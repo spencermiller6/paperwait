@@ -22,7 +22,7 @@ var templates embed.FS
 var (
 	htmlTmpl = htmltemplate.Must(htmltemplate.ParseFS(templates, "templates/digest.html.tmpl"))
 	textTmpl = texttemplate.Must(texttemplate.New("digest.txt.tmpl").
-			Funcs(texttemplate.FuncMap{"upper": strings.ToUpper}).
+			Funcs(texttemplate.FuncMap{"upper": strings.ToUpper, "repeat": strings.Repeat}).
 			ParseFS(templates, "templates/digest.txt.tmpl"))
 )
 
@@ -55,10 +55,20 @@ type Entry struct {
 	Meta    string // "Author · Sep 19, 08:15"
 }
 
-// Section groups the entries of one source.
-type Section struct {
+// SourceGroup holds the entries of one source.
+type SourceGroup struct {
 	Source  string
 	Entries []Entry
+}
+
+// Section is one of the feed's sections: its own sources' stories, then the
+// sections inside it. The top of the feed is a Section with Level 0 and no
+// Name; its children have Level 1, and so on.
+type Section struct {
+	Name     string
+	Level    int
+	Sources  []SourceGroup
+	Sections []Section
 }
 
 // Digest is a single edition of a feed.
@@ -66,7 +76,7 @@ type Digest struct {
 	Feed      store.Feed
 	Date      string
 	Created   time.Time
-	Sections  []Section
+	Body      Section
 	ItemIDs   []int64 // every item included, so they can be marked delivered
 	itemCount int
 }
@@ -84,33 +94,56 @@ func Build(ctx context.Context, st *store.Store, feed store.Feed, opt Options) (
 	if err != nil {
 		return nil, err
 	}
+	sections, err := st.ListSections(ctx, feed.ID)
+	if err != nil {
+		return nil, err
+	}
+	sources, err := st.ListSources(ctx, feed.ID)
+	if err != nil {
+		return nil, err
+	}
+	bySource := map[int64][]store.Item{}
+	for _, it := range items {
+		bySource[it.SourceID] = append(bySource[it.SourceID], it)
+	}
 
 	d := &Digest{
 		Feed:    feed,
 		Date:    opt.Now.In(loc).Format("Monday, 2 January 2006"),
 		Created: opt.Now.In(loc),
 	}
-	var current *Section
-	var currentSource int64
-	for _, it := range items {
-		if current == nil || it.SourceID != currentSource {
-			d.Sections = append(d.Sections, Section{Source: it.SourceName})
-			current = &d.Sections[len(d.Sections)-1]
-			currentSource = it.SourceID
-		}
-		if len(current.Entries) >= opt.MaxPerSource {
+	d.Body = d.section(store.BuildOutline(sections, sources), 0, bySource, opt, loc)
+	return d, nil
+}
+
+// section turns one node of the feed's outline into a Section, leaving out
+// sources and sections with nothing to show.
+func (d *Digest) section(node *store.Outline, level int, bySource map[int64][]store.Item, opt Options, loc *time.Location) Section {
+	sec := Section{Name: node.Section.Name, Level: level}
+	for _, src := range node.Sources {
+		items := bySource[src.ID]
+		if len(items) == 0 {
 			continue
 		}
-		current.Entries = append(current.Entries, Entry{
-			Title:   it.Title,
-			Link:    it.Link,
-			Summary: textutil.Truncate(it.Summary, summaryLen),
-			Meta:    meta(it, loc),
-		})
-		d.ItemIDs = append(d.ItemIDs, it.ID)
-		d.itemCount++
+		group := SourceGroup{Source: src.DisplayName()}
+		for _, it := range items[:min(len(items), opt.MaxPerSource)] {
+			group.Entries = append(group.Entries, Entry{
+				Title:   it.Title,
+				Link:    it.Link,
+				Summary: textutil.Truncate(it.Summary, summaryLen),
+				Meta:    meta(it, loc),
+			})
+			d.ItemIDs = append(d.ItemIDs, it.ID)
+			d.itemCount++
+		}
+		sec.Sources = append(sec.Sources, group)
 	}
-	return d, nil
+	for _, child := range node.Children {
+		if c := d.section(child, level+1, bySource, opt, loc); len(c.Sources) > 0 || len(c.Sections) > 0 {
+			sec.Sections = append(sec.Sections, c)
+		}
+	}
+	return sec
 }
 
 func meta(it store.Item, loc *time.Location) string {
@@ -129,12 +162,12 @@ func (d *Digest) Subject() string {
 // Render produces the delivery-ready message.
 func (d *Digest) Render() (deliver.Message, error) {
 	view := struct {
-		Feed     string
-		Subject  string
-		Date     string
-		Count    int
-		Sections []Section
-	}{d.Feed.Name, d.Subject(), d.Date, d.itemCount, d.Sections}
+		Feed    string
+		Subject string
+		Date    string
+		Count   int
+		Body    Section
+	}{d.Feed.Name, d.Subject(), d.Date, d.itemCount, d.Body}
 
 	var htmlBuf, textBuf bytes.Buffer
 	if err := htmlTmpl.Execute(&htmlBuf, view); err != nil {

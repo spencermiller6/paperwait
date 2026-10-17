@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"myfeed/internal/opml"
 	"myfeed/internal/schedule"
 	"myfeed/internal/scheduler"
 	"myfeed/internal/store"
@@ -26,7 +27,6 @@ type feedForm struct {
 	Current  feedRow // the saved feed, when editing
 	Schedule scheduleView
 	Sources  []sourceEditRow
-	Folders  []string      // existing folder names, suggested in the folder field
 	NewRow   sourceEditRow // blank row the "Add source" button copies
 }
 
@@ -106,6 +106,14 @@ func (s *Server) editFeedPage(w http.ResponseWriter, r *http.Request) {
 // rows) are shown again alongside it so nothing has to be re-entered.
 func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing *store.Feed, problem string, rows []sourceEditRow) {
 	form := feedForm{Action: "/feeds", Cancel: "/feeds", Sources: rows}
+	var sections []store.Section
+	if existing != nil {
+		var err error
+		if sections, err = s.Store.ListSections(r.Context(), existing.ID); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
 	if form.Sources == nil {
 		form.Sources = []sourceEditRow{blankRow(0)}
 		if existing != nil {
@@ -114,10 +122,14 @@ func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing
 				s.fail(w, err)
 				return
 			}
-			form.Sources = sourceRowsOf(sources)
+			form.Sources = sourceRowsOf(store.BuildOutline(sections, sources))
 		}
 	}
-	form.Folders = folderNames(form.Sources)
+	options := sectionOptions(sections)
+	for i := range form.Sources {
+		form.Sources[i].Sections = options
+	}
+	form.NewRow.Sections = options
 	switch {
 	case problem != "":
 		tz := strings.TrimSpace(r.FormValue("timezone"))
@@ -162,14 +174,19 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 		return
 	}
 	var saved []store.Source
+	var sections []store.Section
 	if existing != nil {
 		var err error
 		if saved, err = s.Store.ListSources(r.Context(), existing.ID); err != nil {
 			s.fail(w, err)
 			return
 		}
+		if sections, err = s.Store.ListSections(r.Context(), existing.ID); err != nil {
+			s.fail(w, err)
+			return
+		}
 	}
-	rows, edits, problems := readSourceRows(r.Form, saved)
+	rows, edits, problems := readSourceRows(r.Form, saved, sections)
 	problem := func(msg string) { s.renderFeedForm(w, r, existing, msg, rows) }
 
 	name := strings.TrimSpace(r.FormValue("name"))
@@ -195,7 +212,7 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 		return
 	}
 	// Parse the OPML file before saving anything, so a bad file changes nothing.
-	subs, err := uploadedOPML(r)
+	root, err := uploadedOPML(r)
 	if err != nil {
 		problem(err.Error())
 		return
@@ -229,14 +246,14 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 	if existing == nil {
 		notice = fmt.Sprintf("Created %s.", name)
 	}
-	if subs != nil {
-		added, err := s.addSubscriptions(r.Context(), f.ID, subs)
+	if root != nil {
+		added, err := opml.Import(r.Context(), s.Store, f.ID, *root)
 		if err != nil {
 			s.fail(w, err)
 			return
 		}
 		notice += fmt.Sprintf(" Imported %d new sources", added)
-		if dup := len(subs) - added; dup > 0 {
+		if dup := root.Count() - added; dup > 0 {
 			notice += fmt.Sprintf(" (%d already present)", dup)
 		}
 		notice += "."

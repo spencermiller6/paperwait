@@ -173,7 +173,7 @@ func (a *app) sourceCmd(ctx context.Context, args []string) error {
 			return err
 		}
 		tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-		fmt.Fprintln(tw, "TITLE\tFOLDER\tURL\tLAST FETCH\tSTATUS")
+		fmt.Fprintln(tw, "TITLE\tSECTION\tURL\tLAST FETCH\tSTATUS")
 		for _, s := range sources {
 			last, status := "never", "ok"
 			if !s.LastFetchedAt.IsZero() {
@@ -184,7 +184,7 @@ func (a *app) sourceCmd(ctx context.Context, args []string) error {
 			} else if s.LastFetchedAt.IsZero() {
 				status = "-"
 			}
-			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", s.DisplayName(), s.Folder, s.URL, last, status)
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", s.DisplayName(), s.SectionName(), s.URL, last, status)
 		}
 		return tw.Flush()
 	}
@@ -202,7 +202,7 @@ func (a *app) importCmd(ctx context.Context, args []string) error {
 		return err
 	}
 	defer file.Close()
-	subs, err := opml.Parse(file)
+	root, err := opml.Parse(file)
 	if err != nil {
 		return err
 	}
@@ -217,17 +217,11 @@ func (a *app) importCmd(ctx context.Context, args []string) error {
 		return err
 	}
 
-	added := 0
-	for _, s := range subs {
-		ok, err := a.st.AddSource(ctx, f.ID, store.SourceFields{URL: s.URL, Title: s.Title, SiteURL: s.SiteURL, Folder: s.Folder})
-		if err != nil {
-			return err
-		}
-		if ok {
-			added++
-		}
+	added, err := opml.Import(ctx, a.st, f.ID, root)
+	if err != nil {
+		return err
 	}
-	fmt.Printf("imported %d sources into %q (%d already present)\n", added, f.Name, len(subs)-added)
+	fmt.Printf("imported %d sources into %q (%d already present)\n", added, f.Name, root.Count()-added)
 	return nil
 }
 
@@ -243,6 +237,10 @@ func (a *app) exportCmd(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	sections, err := a.st.ListSections(ctx, f.ID)
+	if err != nil {
+		return err
+	}
 	out := os.Stdout
 	if len(args) == 2 {
 		if out, err = os.Create(args[1]); err != nil {
@@ -250,7 +248,7 @@ func (a *app) exportCmd(ctx context.Context, args []string) error {
 		}
 		defer out.Close()
 	}
-	if err := opml.Write(out, f.Name, opml.FromSources(sources), time.Now()); err != nil {
+	if err := opml.Write(out, f.Name, opml.FromOutline(store.BuildOutline(sections, sources)), time.Now()); err != nil {
 		return err
 	}
 	if out != os.Stdout {

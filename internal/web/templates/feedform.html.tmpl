@@ -19,18 +19,18 @@
 
     <h2>Sources ({{.SourceCount}})</h2>
     <p class="hint">Each row is one entry of this feed's OPML file. Leave Name empty to use the
-      feed's own title. Rows with a new or changed feed URL are fetched when you save, to check them.</p>
+      feed's own title. Rows with a new or changed feed URL are fetched when you save, to check them.
+      {{- if .Editing}} Add, rename and arrange sections on the <a href="{{.Cancel}}#sections">feed's page</a>.{{end}}</p>
     <div class="sources" role="table" aria-label="Sources">
       <div class="srow shead" role="row">
         <span role="columnheader">Name</span><span role="columnheader">Feed URL</span>
-        <span role="columnheader">Website</span><span role="columnheader">Folder</span><span role="columnheader"></span>
+        <span role="columnheader">Website</span><span role="columnheader">Section</span><span role="columnheader"></span>
       </div>
 {{- range .Sources}}
 {{template "source-row" .}}
 {{- end}}
     </div>
     <template id="source-row-template">{{template "source-row" .NewRow}}</template>
-    <datalist id="folders">{{range .Folders}}<option value="{{.}}">{{end}}</datalist>
     <div class="tablebar">
       <button type="button" class="secondary small" id="add-source" hidden>+ Add source</button>
 {{- if .Editing}}
@@ -40,7 +40,7 @@
 
     <label for="opml">{{if .Editing}}Import more from an OPML file{{else}}Or import from an OPML file{{end}} (optional)</label>
     <input type="file" id="opml" name="opml" accept=".opml,.xml,text/xml,text/x-opml">
-    <p class="hint">Sources already in the feed are skipped. Folders and websites in the file are kept.</p>
+    <p class="hint">Sources already in the feed are skipped. Folders in the file become sections, and websites are kept.</p>
 
     <div class="formactions">
       <button data-busy="Saving…">{{if .Editing}}Save changes{{else}}Create feed{{end}}</button>
@@ -64,7 +64,13 @@
         <input type="text" name="src_title" value="{{.Title}}" aria-label="Name" placeholder="{{if .Placeholder}}{{.Placeholder}}{{else}}Name{{end}}">
         <input type="url" name="src_url" value="{{.URL}}" aria-label="Feed URL" placeholder="https://example.com/feed.xml">
         <input type="url" name="src_site" value="{{.SiteURL}}" aria-label="Website" placeholder="https://example.com">
-        <input type="text" name="src_folder" value="{{.Folder}}" aria-label="Folder" placeholder="Folder" list="folders">
+        <select name="src_section" aria-label="Section">
+          <option value="">No section</option>
+{{- $section := .SectionID}}
+{{- range .Sections}}
+          <option value="{{.ID}}" {{if eq .ID $section}}selected{{end}}>{{.Label}}</option>
+{{- end}}
+        </select>
         <label class="pill remove" title="Remove this source when saving">
           <input type="checkbox" name="src_remove" value="{{.Key}}" {{if .Remove}}checked{{end}}><span>Remove</span>
         </label>

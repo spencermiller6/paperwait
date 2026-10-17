@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"myfeed/internal/pipeline"
@@ -21,9 +22,16 @@ var templates embed.FS
 // pages maps a page name to its template, each combined with the shared layout.
 var pages = map[string]*template.Template{}
 
+// funcs are available in every template.
+var funcs = template.FuncMap{
+	// list bundles values to pass to a nested template, such as a feed's
+	// path along with one of its sections.
+	"list": func(vals ...any) []any { return vals },
+}
+
 func init() {
 	for _, name := range []string{"editions", "feeds", "feed", "feedform"} {
-		pages[name] = template.Must(template.ParseFS(templates, "templates/layout.html.tmpl",
+		pages[name] = template.Must(template.New(name).Funcs(funcs).ParseFS(templates, "templates/layout.html.tmpl",
 			"templates/schedule.html.tmpl", "templates/"+name+".html.tmpl"))
 	}
 }
@@ -50,6 +58,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /feeds/{id}/delete", s.deleteFeed)
 	mux.HandleFunc("POST /feeds/{id}/sources", s.addSource)
 	mux.HandleFunc("POST /feeds/{id}/sources/remove", s.removeSource)
+	mux.HandleFunc("POST /feeds/{id}/sections", s.createSection)
+	mux.HandleFunc("POST /feeds/{id}/sections/{sid}", s.updateSection)
+	mux.HandleFunc("POST /feeds/{id}/sections/{sid}/move", s.moveSection)
+	mux.HandleFunc("POST /feeds/{id}/sections/{sid}/delete", s.deleteSection)
 	mux.HandleFunc("POST /feeds/{id}/fetch", s.fetchFeed)
 	mux.HandleFunc("POST /feeds/{id}/preview", s.preview)
 	mux.HandleFunc("POST /feeds/{id}/publish", s.publish)
@@ -117,9 +129,14 @@ func redirectErr(w http.ResponseWriter, r *http.Request, path, problem string) {
 	redirectWith(w, r, path, "err", problem)
 }
 
+// A "#fragment" on path is kept after the message.
 func redirectWith(w http.ResponseWriter, r *http.Request, path, key, text string) {
 	if text != "" {
-		path += "?" + url.Values{key: {text}}.Encode()
+		before, fragment, found := strings.Cut(path, "#")
+		path = before + "?" + url.Values{key: {text}}.Encode()
+		if found {
+			path += "#" + fragment
+		}
 	}
 	http.Redirect(w, r, path, http.StatusSeeOther)
 }

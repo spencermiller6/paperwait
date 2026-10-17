@@ -2,6 +2,7 @@
 package opml
 
 import (
+	"context"
 	"encoding/xml"
 	"fmt"
 	"io"
@@ -18,11 +19,24 @@ type Subscription struct {
 	Title   string
 	URL     string // xmlUrl
 	SiteURL string // htmlUrl
-	Folder  string // enclosing outlines, joined with FolderSep
 }
 
-// FolderSep joins nested folder names.
-const FolderSep = " / "
+// A Folder is an outline without an xmlUrl, which groups subscriptions and
+// further folders. A document's body is the root Folder, with no Title.
+type Folder struct {
+	Title   string
+	Subs    []Subscription
+	Folders []Folder
+}
+
+// Count is the number of subscriptions in f and every folder inside it.
+func (f Folder) Count() int {
+	n := len(f.Subs)
+	for _, sub := range f.Folders {
+		n += sub.Count()
+	}
+	return n
+}
 
 type outline struct {
 	Attrs    []xml.Attr `xml:",any,attr"`
@@ -42,40 +56,38 @@ func (o outline) attr(name string) string {
 	return ""
 }
 
-// Parse returns every subscription in the document, remembering which
-// folder (outline without an xmlUrl) each one sits in.
-func Parse(r io.Reader) ([]Subscription, error) {
+// Parse returns the document's body as a tree of folders. An outline without
+// a title or xmlUrl adds nothing of its own; its children join its parent.
+func Parse(r io.Reader) (Folder, error) {
 	dec := xml.NewDecoder(r)
 	dec.CharsetReader = charset.NewReaderLabel
 	var doc document
 	if err := dec.Decode(&doc); err != nil {
-		return nil, fmt.Errorf("parse opml: %w", err)
+		return Folder{}, fmt.Errorf("parse opml: %w", err)
 	}
-	var subs []Subscription
-	var walk func(outs []outline, folders []string)
-	walk = func(outs []outline, folders []string) {
+	var fill func(f *Folder, outs []outline)
+	fill = func(f *Folder, outs []outline) {
 		for _, o := range outs {
 			title := o.attr("title")
 			if title == "" {
 				title = o.attr("text")
 			}
-			if url := o.attr("xmlUrl"); url != "" {
-				subs = append(subs, Subscription{
-					Title:   title,
-					URL:     url,
-					SiteURL: o.attr("htmlUrl"),
-					Folder:  strings.Join(folders, FolderSep),
-				})
+			switch url := o.attr("xmlUrl"); {
+			case url != "":
+				f.Subs = append(f.Subs, Subscription{Title: title, URL: url, SiteURL: o.attr("htmlUrl")})
+				fill(f, o.Children)
+			case title != "":
+				sub := Folder{Title: title}
+				fill(&sub, o.Children)
+				f.Folders = append(f.Folders, sub)
+			default:
+				fill(f, o.Children)
 			}
-			inner := folders
-			if o.attr("xmlUrl") == "" && title != "" {
-				inner = append(folders[:len(folders):len(folders)], title)
-			}
-			walk(o.Children, inner)
 		}
 	}
-	walk(doc.Outlines, nil)
-	return subs, nil
+	var root Folder
+	fill(&root, doc.Outlines)
+	return root, nil
 }
 
 // ---- writing ----
@@ -99,41 +111,14 @@ type outDocument struct {
 	Body []*outOutline `xml:"body>outline"`
 }
 
-// Write writes subs as an OPML 2.0 document titled title. Subscriptions are
-// nested under folder outlines, which appear in the order first used.
-func Write(w io.Writer, title string, subs []Subscription, created time.Time) error {
+// Write writes root as an OPML 2.0 document titled title. Within each
+// folder, its subscriptions come before the folders inside it.
+func Write(w io.Writer, title string, root Folder, created time.Time) error {
 	var doc outDocument
 	doc.Version = "2.0"
 	doc.Head.Title = title
 	doc.Head.DateCreated = created.UTC().Format(time.RFC1123Z)
-
-	folders := map[string]*outOutline{}
-	var folderFor func(path string) *[]*outOutline
-	folderFor = func(path string) *[]*outOutline {
-		if path == "" {
-			return &doc.Body
-		}
-		if f, ok := folders[path]; ok {
-			return &f.Children
-		}
-		parent, name := "", path
-		if i := strings.LastIndex(path, FolderSep); i >= 0 {
-			parent, name = path[:i], path[i+len(FolderSep):]
-		}
-		f := &outOutline{Text: name, Title: name}
-		list := folderFor(parent)
-		*list = append(*list, f)
-		folders[path] = f
-		return &f.Children
-	}
-	for _, s := range subs {
-		list := folderFor(strings.TrimSpace(s.Folder))
-		text := s.Title
-		if text == "" {
-			text = s.URL
-		}
-		*list = append(*list, &outOutline{Text: text, Title: text, Type: "rss", XMLURL: s.URL, HTMLURL: s.SiteURL})
-	}
+	doc.Body = outlines(root)
 
 	if _, err := io.WriteString(w, xml.Header); err != nil {
 		return err
@@ -147,14 +132,64 @@ func Write(w io.Writer, title string, subs []Subscription, created time.Time) er
 	return err
 }
 
-// FromSources converts a feed's sources to subscriptions for writing.
-func FromSources(sources []store.Source) []Subscription {
-	subs := make([]Subscription, len(sources))
-	for i, src := range sources {
-		subs[i] = Subscription{URL: src.URL, SiteURL: src.SiteURL, Folder: src.Folder}
-		if name := src.DisplayName(); name != src.URL {
-			subs[i].Title = name
+func outlines(f Folder) []*outOutline {
+	var out []*outOutline
+	for _, s := range f.Subs {
+		text := s.Title
+		if text == "" {
+			text = s.URL
 		}
+		out = append(out, &outOutline{Text: text, Title: text, Type: "rss", XMLURL: s.URL, HTMLURL: s.SiteURL})
 	}
-	return subs
+	for _, sub := range f.Folders {
+		out = append(out, &outOutline{Text: sub.Title, Title: sub.Title, Children: outlines(sub)})
+	}
+	return out
+}
+
+// FromOutline converts a feed's sections and sources for writing.
+func FromOutline(o *store.Outline) Folder {
+	f := Folder{Title: o.Section.Name}
+	for _, src := range o.Sources {
+		sub := Subscription{URL: src.URL, SiteURL: src.SiteURL}
+		if name := src.DisplayName(); name != src.URL {
+			sub.Title = name
+		}
+		f.Subs = append(f.Subs, sub)
+	}
+	for _, child := range o.Children {
+		f.Folders = append(f.Folders, FromOutline(child))
+	}
+	return f
+}
+
+// Import adds root's subscriptions to a feed, creating a section for each
+// folder (or reusing one with the same name). Sources already in the feed
+// are left where they are. It returns how many sources were added.
+func Import(ctx context.Context, st *store.Store, feedID int64, root Folder) (added int, err error) {
+	var walk func(f Folder, path []string) error
+	walk = func(f Folder, path []string) error {
+		sectionID, err := st.EnsureSection(ctx, feedID, path)
+		if err != nil {
+			return err
+		}
+		for _, sub := range f.Subs {
+			ok, err := st.AddSource(ctx, feedID, store.SourceFields{
+				URL: sub.URL, Title: sub.Title, SiteURL: sub.SiteURL, SectionID: sectionID})
+			if err != nil {
+				return err
+			}
+			if ok {
+				added++
+			}
+		}
+		for _, child := range f.Folders {
+			if err := walk(child, append(path[:len(path):len(path)], child.Title)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	err = walk(root, nil)
+	return added, err
 }

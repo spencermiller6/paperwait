@@ -63,3 +63,57 @@ func TestBuildEmpty(t *testing.T) {
 		t.Fatalf("empty=%v err=%v", d.Empty(), err)
 	}
 }
+
+func TestBuildNestsSections(t *testing.T) {
+	ctx := context.Background()
+	st, _ := store.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
+	defer st.Close()
+	feed, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	tech, _ := st.CreateSection(ctx, feed.ID, 0, "Tech")
+	golang, _ := st.CreateSection(ctx, feed.ID, tech.ID, "Go")
+	st.CreateSection(ctx, feed.ID, tech.ID, "Empty")
+	news, _ := st.CreateSection(ctx, feed.ID, 0, "News")
+	st.MoveSection(ctx, feed.ID, news.ID, true)
+	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://go", Title: "Go Blog", SectionID: golang.ID})
+	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://top", Title: "Top"})
+	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://wire", Title: "Wire", SectionID: news.ID})
+	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://quiet", Title: "Quiet", SectionID: news.ID})
+	srcs, _ := st.ListSources(ctx, feed.ID)
+	now := time.Now()
+	for _, src := range srcs[:3] { // Quiet has nothing new
+		st.UpsertItems(ctx, src.ID, []store.NewItem{{GUID: "1", Title: src.Title + " story", PublishedAt: now}})
+	}
+
+	d, err := Build(ctx, st, feed, Options{Now: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	var walk func(s Section)
+	walk = func(s Section) {
+		if s.Level > 0 {
+			got = append(got, strings.Repeat("#", s.Level)+s.Name)
+		}
+		for _, g := range s.Sources {
+			got = append(got, g.Source)
+		}
+		for _, c := range s.Sections {
+			walk(c)
+		}
+	}
+	walk(d.Body)
+	// Top-level sources come first; sections follow in order, and ones with
+	// nothing new (Empty, Quiet) are left out.
+	want := []string{"Top", "#News", "Wire", "#Tech", "##Go", "Go Blog"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("got %q, want %q", got, want)
+	}
+
+	msg, _ := d.Render()
+	if !strings.Contains(msg.Text, "# Tech\n\n## Go\n\n== GO BLOG ==") {
+		t.Errorf("text should nest headings:\n%s", msg.Text)
+	}
+	if !strings.Contains(msg.HTML, `<h2 class="section l1">Tech</h2>`) || !strings.Contains(msg.HTML, `<h3 class="section l2">Go</h3>`) {
+		t.Errorf("html should nest headings:\n%s", msg.HTML)
+	}
+}

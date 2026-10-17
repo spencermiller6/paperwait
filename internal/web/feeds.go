@@ -72,9 +72,49 @@ type sourceRow struct {
 	Name      string
 	URL       string
 	SiteURL   string
-	Folder    string
 	LastFetch string // empty if never fetched
 	Error     string
+}
+
+func sourceRowOf(src store.Source, loc *time.Location) sourceRow {
+	row := sourceRow{Name: src.DisplayName(), URL: src.URL, SiteURL: src.SiteURL, Error: src.LastError}
+	if !src.LastFetchedAt.IsZero() {
+		row.LastFetch = src.LastFetchedAt.In(loc).Format("Jan 2, 15:04")
+	}
+	return row
+}
+
+// sectionView is one section on the feed page, with its sources and the
+// sections inside it.
+type sectionView struct {
+	ID          int64
+	Name        string
+	ParentID    int64
+	ParentName  string // empty at the top of the feed
+	Sources     []sourceRow
+	Children    []sectionView
+	First, Last bool            // among its siblings, for the move buttons
+	Count       int             // sources in it and its subsections
+	Subsections int             // sections inside it, at any depth
+	Parents     []sectionOption // where it can be moved: anywhere but inside itself
+}
+
+// DeleteHint says what deleting the section does.
+func (v sectionView) DeleteHint() string {
+	hint := ""
+	if v.Subsections > 0 {
+		hint = fmt.Sprintf("Deletes the %d %s inside it too. ", v.Subsections, plural(v.Subsections, "section", "sections"))
+	}
+	where := "to the top of the feed"
+	if v.ParentName != "" {
+		where = "up to " + v.ParentName
+	}
+	return hint + "Its sources stay in the feed, moved " + where + "."
+}
+
+// DeleteConfirm is the question asked before deleting.
+func (v sectionView) DeleteConfirm() string {
+	return fmt.Sprintf("Delete the section %s? %s", v.Name, v.DeleteHint())
 }
 
 func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
@@ -87,18 +127,52 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	loc := location(f.Timezone)
-	rows := make([]sourceRow, len(sources))
-	for i, src := range sources {
-		rows[i] = sourceRow{Name: src.DisplayName(), URL: src.URL, SiteURL: src.SiteURL, Folder: src.Folder, Error: src.LastError}
-		if !src.LastFetchedAt.IsZero() {
-			rows[i].LastFetch = src.LastFetchedAt.In(loc).Format("Jan 2, 15:04")
-		}
+	sections, err := s.Store.ListSections(r.Context(), f.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
 	}
+	loc := location(f.Timezone)
+	outline := store.BuildOutline(sections, sources)
+	options := sectionOptions(sections)
+
+	var sectionViews func(parent *store.Outline) []sectionView
+	sectionViews = func(parent *store.Outline) []sectionView {
+		var out []sectionView
+		for i, node := range parent.Children {
+			v := sectionView{
+				ID: node.Section.ID, Name: node.Section.Name, ParentID: node.Section.ParentID,
+				ParentName: parent.Section.Name, First: i == 0, Last: i == len(parent.Children)-1,
+				Count: node.SourceCount(), Children: sectionViews(node),
+			}
+			inside := map[int64]bool{node.Section.ID: true}
+			node.Walk(func(n *store.Outline, _ int) {
+				inside[n.Section.ID] = true
+				v.Subsections++
+			})
+			for _, opt := range options {
+				if !inside[opt.ID] {
+					v.Parents = append(v.Parents, opt)
+				}
+			}
+			for _, src := range node.Sources {
+				v.Sources = append(v.Sources, sourceRowOf(src, loc))
+			}
+			out = append(out, v)
+		}
+		return out
+	}
+
 	data := struct {
-		Feed    feedRow
-		Sources []sourceRow
-	}{feedRowOf(f, time.Now()), rows}
+		Feed     feedRow
+		Count    int
+		Sources  []sourceRow // at the top of the feed
+		Sections []sectionView
+		Options  []sectionOption
+	}{Feed: feedRowOf(f, time.Now()), Count: len(sources), Sections: sectionViews(outline), Options: options}
+	for _, src := range outline.Sources {
+		data.Sources = append(data.Sources, sourceRowOf(src, loc))
+	}
 	s.render(w, r, "feed", page{Title: f.Name, Nav: "feeds", Data: data})
 }
 
@@ -128,8 +202,12 @@ func (s *Server) addSource(w http.ResponseWriter, r *http.Request) {
 		redirectErr(w, r, feedPath(f), fmt.Sprintf("%q isn't a web address. It should start with http:// or https://.", raw))
 		return
 	}
-	added, err := s.Store.AddSource(r.Context(), f.ID, store.SourceFields{URL: raw})
-	if err != nil {
+	sectionID, _ := strconv.ParseInt(r.FormValue("section"), 10, 64)
+	added, err := s.Store.AddSource(r.Context(), f.ID, store.SourceFields{URL: raw, SectionID: sectionID})
+	if errors.Is(err, store.ErrNotFound) {
+		redirectErr(w, r, feedPath(f), "That section no longer exists.")
+		return
+	} else if err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -179,7 +257,7 @@ func (s *Server) removeSource(w http.ResponseWriter, r *http.Request) {
 }
 
 // uploadedOPML parses the "opml" file field. It returns nil when no file was chosen.
-func uploadedOPML(r *http.Request) ([]opml.Subscription, error) {
+func uploadedOPML(r *http.Request) (*opml.Folder, error) {
 	file, _, err := r.FormFile("opml")
 	if errors.Is(err, http.ErrMissingFile) {
 		return nil, nil
@@ -187,29 +265,11 @@ func uploadedOPML(r *http.Request) ([]opml.Subscription, error) {
 		return nil, err
 	}
 	defer file.Close()
-	subs, err := opml.Parse(file)
+	root, err := opml.Parse(file)
 	if err != nil {
 		return nil, fmt.Errorf("That file isn't valid OPML (%v).", err)
 	}
-	if subs == nil {
-		subs = []opml.Subscription{}
-	}
-	return subs, nil
-}
-
-func (s *Server) addSubscriptions(ctx context.Context, feedID int64, subs []opml.Subscription) (int, error) {
-	added := 0
-	for _, sub := range subs {
-		ok, err := s.Store.AddSource(ctx, feedID, store.SourceFields{
-			URL: sub.URL, Title: sub.Title, SiteURL: sub.SiteURL, Folder: sub.Folder})
-		if err != nil {
-			return added, err
-		}
-		if ok {
-			added++
-		}
-	}
-	return added, nil
+	return &root, nil
 }
 
 // ---- fetch / preview / publish ----

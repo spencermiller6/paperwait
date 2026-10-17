@@ -355,11 +355,10 @@ func TestSourcesTable(t *testing.T) {
 	// Build a feed from scratch, one row per source; blank rows are ignored.
 	r := postFile(t, h, "/feeds", url.Values{
 		"name": {"Built"}, "frequency": {"manual"},
-		"src_key":    {"new-0", "new-js0", "new-js1"},
-		"src_title":  {"", "My B", ""},
-		"src_url":    {a, b, ""},
-		"src_site":   {"", "https://b.example/", ""},
-		"src_folder": {"News/Local ", "News", ""},
+		"src_key":   {"new-0", "new-js0", "new-js1"},
+		"src_title": {"", "My B", ""},
+		"src_url":   {a, b, ""},
+		"src_site":  {"", "https://b.example/", ""},
 	}, "")
 	f, err := st.GetFeed(ctx, "Built")
 	if err != nil {
@@ -371,11 +370,24 @@ func TestSourcesTable(t *testing.T) {
 		t.Fatalf("want 2 sources, got %+v", srcs)
 	}
 	// New sources are fetched on save: A picks up its own title and website.
-	if g := srcs[0]; g.DisplayName() != "a blog" || g.Folder != "News / Local" || g.SiteURL != "https://example.com/a/" || g.LastFetchedAt.IsZero() {
+	if g := srcs[0]; g.DisplayName() != "a blog" || g.SectionID != 0 || g.SiteURL != "https://example.com/a/" || g.LastFetchedAt.IsZero() {
 		t.Errorf("a: %+v", g)
 	}
 	if g := srcs[1]; g.DisplayName() != "My B" || g.FeedTitle != "b blog" || g.SiteURL != "https://b.example/" {
 		t.Errorf("b: %+v", g)
+	}
+
+	// Put A in a nested section, from the feed page.
+	post(t, h, path+"/sections", url.Values{"name": {"News"}})
+	secs, _ := st.ListSections(ctx, f.ID)
+	news := secs[0]
+	post(t, h, path+"/sections", url.Values{"name": {"Local"}, "parent": {itoa(news.ID)}})
+	local, _ := st.EnsureSection(ctx, f.ID, []string{"News", "Local"})
+	r = postFile(t, h, path, url.Values{"name": {"Built"}, "frequency": {"manual"},
+		"src_key": {itoa(srcs[0].ID), itoa(srcs[1].ID)}, "src_url": {a, b},
+		"src_title": {"", "My B"}, "src_site": {"", "https://b.example/"}, "src_section": {itoa(local), ""}}, "")
+	if message(r) != "Saved." {
+		t.Fatalf("move into section: %q %q", message(r), formError(r))
 	}
 
 	// The edit page lists them as rows, ending with a blank one.
@@ -384,9 +396,9 @@ func TestSourcesTable(t *testing.T) {
 		`name="src_url" value="` + a + `"`,
 		`name="src_title" value="" aria-label="Name" placeholder="a blog"`,
 		`name="src_title" value="My B"`,
-		`name="src_folder" value="News / Local"`,
+		`<option value="` + itoa(local) + `" selected>News / Local</option>`,
+		`<option value="` + itoa(news.ID) + `" >News</option>`,
 		`name="src_key" value="new-0"`,
-		`<option value="News">`,
 		`Sources (2)`,
 		`href="` + path + `/opml"`,
 	} {
@@ -415,7 +427,8 @@ func TestSourcesTable(t *testing.T) {
 	}{
 		{url.Values{"src_key": {ka, kb}, "src_url": {a, a}, "src_title": {"", ""}}, "Row 2: " + a + " is already listed in row 1."},
 		{url.Values{"src_key": {ka, "new-0"}, "src_url": {a, "not a url"}}, `Row 2: "not a url" isn't a web address`},
-		{url.Values{"src_key": {ka, "new-0"}, "src_url": {a, ""}, "src_folder": {"", "Orphan"}}, "Row 2: a source needs a feed URL."},
+		{url.Values{"src_key": {ka, "new-0"}, "src_url": {a, ""}, "src_title": {"", "Orphan"}}, "Row 2: a source needs a feed URL."},
+		{url.Values{"src_key": {ka}, "src_url": {a}, "src_section": {"999"}}, "Row 1: its section no longer exists."},
 		{url.Values{"src_key": {ka}, "src_url": {a}, "src_site": {"ftp://x"}}, "Row 1: the website"},
 	} {
 		r := postFile(t, h, path, withRows(tt.rows), "")
@@ -426,23 +439,23 @@ func TestSourcesTable(t *testing.T) {
 			t.Errorf("%v: the bad row should be highlighted", tt.rows)
 		}
 	}
-	if got, _ := st.ListSources(ctx, f.ID); len(got) != 2 || got[1].Title != "My B" {
+	if got, _ := st.ListSources(ctx, f.ID); len(got) != 2 || got[1].Title != "My B" || got[0].SectionID != local {
 		t.Errorf("rejected saves changed sources: %+v", got)
 	}
 
 	// Rename A, move B's URL to C, remove nothing yet, and add B back as a new row.
 	r = postFile(t, h, path, withRows(url.Values{
-		"src_key":    {ka, kb, "new-js0"},
-		"src_title":  {"Alpha", "Was B", ""},
-		"src_url":    {a, c, b},
-		"src_site":   {"https://example.com/a/", "", ""},
-		"src_folder": {"", "News", "News"},
+		"src_key":     {ka, kb, "new-js0"},
+		"src_title":   {"Alpha", "Was B", ""},
+		"src_url":     {a, c, b},
+		"src_site":    {"https://example.com/a/", "", ""},
+		"src_section": {"", itoa(news.ID), itoa(news.ID)},
 	}), "")
 	if message(r) != "Saved." {
 		t.Errorf("edit: %q", message(r))
 	}
 	got, _ := st.ListSources(ctx, f.ID)
-	if len(got) != 3 || got[0].DisplayName() != "Alpha" || got[0].Folder != "" ||
+	if len(got) != 3 || got[0].DisplayName() != "Alpha" || got[0].SectionID != 0 ||
 		got[1].URL != c || got[1].FeedTitle != "c blog" || got[1].SiteURL != "https://example.com/c/" ||
 		got[2].URL != b {
 		t.Errorf("after edit: %+v", got)
@@ -456,8 +469,9 @@ func TestSourcesTable(t *testing.T) {
 	postFile(t, h, path, withRows(url.Values{
 		"src_key": {ka, kc, itoa(otherSrc[0].ID)}, "src_url": {a, c, "http://hijack/"},
 		"src_title": {"Alpha", "Was B", ""}, "src_site": {"https://example.com/a/", "", ""}, "src_remove": {kc},
+		"src_section": {"", itoa(news.ID), ""},
 	}), "")
-	if got, _ := st.ListSources(ctx, f.ID); len(got) != 2 || got[0].URL != a || got[1].URL != b {
+	if got, _ := st.ListSources(ctx, f.ID); len(got) != 2 || got[0].URL != a || got[1].URL != b || got[1].SectionName() != "News" {
 		t.Errorf("after remove: %+v", got)
 	}
 	if o, _ := st.ListSources(ctx, otherFeed.ID); o[0].URL != "http://other/feed" {
@@ -480,9 +494,99 @@ func TestSourcesTable(t *testing.T) {
 	if cd := rec.Header().Get("Content-Disposition"); cd != `attachment; filename="built.opml"` {
 		t.Errorf("Content-Disposition = %q", cd)
 	}
-	subs, err := opml.Parse(strings.NewReader(r.body))
-	if err != nil || len(subs) != 3 || subs[0] != (opml.Subscription{Title: "Alpha", URL: a, SiteURL: "https://example.com/a/"}) ||
-		subs[1].Folder != "News" {
-		t.Errorf("opml round trip: %+v, %v", subs, err)
+	tree, err := opml.Parse(strings.NewReader(r.body))
+	if err != nil || tree.Count() != 3 || tree.Subs[0] != (opml.Subscription{Title: "Alpha", URL: a, SiteURL: "https://example.com/a/"}) ||
+		tree.Folders[0].Title != "News" || len(tree.Folders[0].Subs) != 1 || tree.Folders[0].Folders[0].Title != "Local" {
+		t.Errorf("opml round trip: %+v, %v", tree, err)
+	}
+}
+
+func TestSectionsCRUD(t *testing.T) {
+	ctx := context.Background()
+	s, st := newServer(t)
+	h := s.Handler()
+	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	path := "/feeds/" + itoa(f.ID)
+	ids := func() map[string]int64 {
+		secs, _ := st.ListSections(ctx, f.ID)
+		out := map[string]int64{}
+		for _, sec := range secs {
+			out[sec.Name] = sec.ID
+		}
+		return out
+	}
+
+	r := post(t, h, path+"/sections", url.Values{"name": {" Tech "}})
+	if message(r) != "Added section Tech." || !strings.HasSuffix(r.location, "#section-"+itoa(ids()["Tech"])) {
+		t.Errorf("create: %q -> %s", message(r), r.location)
+	}
+	tech := ids()["Tech"]
+	post(t, h, path+"/sections", url.Values{"name": {"Go"}, "parent": {itoa(tech)}})
+	post(t, h, path+"/sections", url.Values{"name": {"News"}})
+	golang, news := ids()["Go"], ids()["News"]
+	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://go/feed", Title: "Go Blog", SectionID: golang})
+
+	for _, tt := range []struct {
+		path string
+		form url.Values
+		want string
+	}{
+		{"/sections", url.Values{"name": {""}}, "A section needs a name."},
+		{"/sections", url.Values{"name": {"tech"}}, `There's already a section called "tech" there.`},
+		{"/sections", url.Values{"name": {"X"}, "parent": {"999"}}, "That section no longer exists."},
+		{"/sections/" + itoa(tech), url.Values{"name": {"Tech"}, "parent": {itoa(golang)}}, "A section can't go inside itself"},
+		{"/sections/" + itoa(golang), url.Values{"name": {"News"}, "parent": {""}}, `There's already a section called "News" there.`},
+	} {
+		if r := post(t, h, path+tt.path, tt.form); !strings.HasPrefix(message(r), tt.want) {
+			t.Errorf("%s %v: got %q, want %q", tt.path, tt.form, message(r), tt.want)
+		}
+	}
+
+	// The feed page shows the outline, with each section's controls.
+	page := get(t, h, path).body
+	for _, want := range []string{
+		`id="section-` + itoa(tech) + `"`,
+		`<h3 class="grow">Go <span class="meta">· 1 source</span></h3>`,
+		`<option value="` + itoa(golang) + `">Inside Tech / Go</option>`,
+		`Deletes the 1 section inside it too.`,
+		`moved up to Tech.`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("feed page should contain %q", want)
+		}
+	}
+	// Tech can't be moved into itself or Go, only to the top or into News.
+	_, techEdit, _ := strings.Cut(page, `id="parent-`+itoa(tech)+`"`)
+	techEdit, _, _ = strings.Cut(techEdit, "</select>")
+	if strings.Contains(techEdit, "Tech / Go") || !strings.Contains(techEdit, ">News</option>") {
+		t.Errorf("Tech's parent choices: %s", techEdit)
+	}
+
+	// Rename and move Go into News, reorder, then delete News.
+	if r := post(t, h, path+"/sections/"+itoa(golang), url.Values{"name": {"Golang"}, "parent": {itoa(news)}}); message(r) != "Saved section Golang." {
+		t.Errorf("update: %q", message(r))
+	}
+	if srcs, _ := st.ListSources(ctx, f.ID); srcs[0].SectionName() != "News / Golang" {
+		t.Errorf("after move: %q", srcs[0].SectionName())
+	}
+	post(t, h, path+"/sections/"+itoa(news)+"/move", url.Values{"dir": {"up"}})
+	secs, _ := st.ListSections(ctx, f.ID)
+	if top := store.BuildOutline(secs, nil).Children; top[0].Section.Name != "News" {
+		t.Errorf("News should be first: %+v", secs)
+	}
+	if r := post(t, h, path+"/sections/"+itoa(news)+"/delete", nil); message(r) != "Deleted section News." {
+		t.Errorf("delete: %q", message(r))
+	}
+	if srcs, _ := st.ListSources(ctx, f.ID); len(srcs) != 1 || srcs[0].SectionID != 0 {
+		t.Errorf("source should move to the top: %+v", srcs)
+	}
+	if got := ids(); len(got) != 1 || got["Tech"] == 0 {
+		t.Errorf("only Tech should be left: %v", got)
+	}
+
+	// Another feed's sections aren't reachable through this one.
+	other, _ := st.CreateFeed(ctx, "Other", "", "UTC")
+	if r := post(t, h, "/feeds/"+itoa(other.ID)+"/sections/"+itoa(tech)+"/delete", nil); r.code != http.StatusNotFound {
+		t.Errorf("cross-feed delete: code %d", r.code)
 	}
 }

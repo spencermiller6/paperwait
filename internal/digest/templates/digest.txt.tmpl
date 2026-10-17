@@ -1,8 +1,13 @@
-{{.Feed}}
-{{.Date}}
-{{range .Sections}}
+{{define "section"}}
+{{- if .Level}}
+
+{{repeat "#" .Level}} {{.Name}}
+{{- end}}
+{{- range .Sources}}
+
 == {{upper .Source}} ==
-{{range .Entries}}
+{{- range .Entries}}
+
 * {{.Title}}
   {{.Meta}}
 {{- if .Link}}
@@ -11,5 +16,12 @@
 {{- if .Summary}}
   {{.Summary}}
 {{- end}}
-{{end}}{{end}}
+{{- end}}
+{{- end}}
+{{- range .Sections}}{{template "section" .}}{{end}}
+{{- end -}}
+{{.Feed}}
+{{.Date}}
+{{- template "section" .Body}}
+
 {{.Count}} stories
