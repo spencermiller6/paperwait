@@ -10,6 +10,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"myfeed/internal/config"
 	"myfeed/internal/opml"
 	"myfeed/internal/scheduler"
 	"myfeed/internal/store"
@@ -256,6 +257,59 @@ func (a *app) exportCmd(ctx context.Context, args []string) error {
 		return out.Close()
 	}
 	return nil
+}
+
+// ---- configuration ----
+
+func (a *app) configCmd(ctx context.Context, args []string) error {
+	sub := ""
+	if len(args) > 0 {
+		sub, args = args[0], args[1:]
+	}
+	switch sub {
+	case "export":
+		if len(args) > 1 {
+			return errors.New("usage: myfeed config export [FILE.json]")
+		}
+		cfg, err := config.Export(ctx, a.st)
+		if err != nil {
+			return err
+		}
+		if len(args) == 0 {
+			return config.Write(os.Stdout, cfg)
+		}
+		out, err := os.Create(args[0])
+		if err != nil {
+			return err
+		}
+		defer out.Close()
+		if err := config.Write(out, cfg); err != nil {
+			return err
+		}
+		fmt.Fprintf(os.Stderr, "wrote %d feeds to %s\n", len(cfg.Feeds), args[0])
+		return out.Close()
+
+	case "import":
+		if err := needArgs(args, 1, "config import FILE.json"); err != nil {
+			return err
+		}
+		file, err := os.Open(args[0])
+		if err != nil {
+			return err
+		}
+		defer file.Close()
+		cfg, err := config.Read(file)
+		if err != nil {
+			return fmt.Errorf("nothing imported: %w", err)
+		}
+		res, err := config.Import(ctx, a.st, cfg)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("imported: %s\n", res)
+		return nil
+	}
+	return errors.New("usage: myfeed config export [FILE.json] | config import FILE.json")
 }
 
 // ---- fetch / build / run ----

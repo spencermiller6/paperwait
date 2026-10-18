@@ -710,3 +710,57 @@ func TestPerSourceLimits(t *testing.T) {
 		t.Error("feed page should fall back to the global setting")
 	}
 }
+
+// postConfig uploads a configuration file to the settings page.
+func postConfig(t *testing.T, h http.Handler, body string) response {
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	if body != "" {
+		fw, _ := mw.CreateFormFile("config", "myfeed.json")
+		io.WriteString(fw, body)
+	}
+	mw.Close()
+	req := httptest.NewRequest("POST", "/settings/import", &buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	return do(t, h, req)
+}
+
+func TestConfigFile(t *testing.T) {
+	ctx := context.Background()
+	s, st := newServer(t)
+	h := s.Handler()
+	f, _ := st.CreateFeed(ctx, "Morning", "0 6 * * *", "UTC")
+	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a/feed", Title: "A"})
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/settings/export", nil))
+	if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Disposition"), `attachment; filename="myfeed-`) ||
+		!strings.Contains(rec.Body.String(), `"url": "http://a/feed"`) {
+		t.Fatalf("export: %d %v\n%s", rec.Code, rec.Header(), rec.Body)
+	}
+	exported := rec.Body.String()
+
+	if r := postConfig(t, h, ""); message(r) != "Choose a configuration file to import." {
+		t.Errorf("no file: %q", message(r))
+	}
+	if r := postConfig(t, h, `{"version": 1, "feeds": [{"name": "Morning", "schedule": "bad"}]}`); !strings.HasPrefix(message(r), "Nothing was imported. Feed \"Morning\":") {
+		t.Errorf("bad file: %q", message(r))
+	}
+	if f, _ := st.GetFeed(ctx, "Morning"); f.Schedule != "0 6 * * *" {
+		t.Error("a rejected file changed the feed")
+	}
+
+	// Re-importing the export into a new feed name adds a copy alongside.
+	copied := strings.Replace(exported, `"name": "Morning"`, `"name": "Copy"`, 1)
+	r := postConfig(t, h, copied)
+	if message(r) != "Imported: 1 feed added, 0 updated; 1 source added, 0 updated." || !strings.HasSuffix(r.location, "#config") {
+		t.Errorf("import: %q -> %s", message(r), r.location)
+	}
+	c, err := st.GetFeed(ctx, "Copy")
+	if srcs, _ := st.ListSources(ctx, c.ID); err != nil || c.Schedule != "0 6 * * *" || len(srcs) != 1 || srcs[0].Title != "A" {
+		t.Errorf("copy: %+v %+v %v", c, srcs, err)
+	}
+	if page := get(t, h, "/settings").body; !strings.Contains(page, `href="/settings/export"`) || !strings.Contains(page, `action="/settings/import"`) {
+		t.Error("settings page should offer export and import")
+	}
+}

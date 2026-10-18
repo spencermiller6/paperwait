@@ -617,6 +617,13 @@ func (s *Store) RecordFetch(ctx context.Context, sourceID int64, title, siteURL 
 	return err
 }
 
+// SuggestFeedTitle sets the title a source reports, if it hasn't reported
+// one itself; it's how an imported title shows until the first fetch.
+func (s *Store) SuggestFeedTitle(ctx context.Context, sourceID int64, title string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE sources SET feed_title = ? WHERE id = ? AND feed_title = ''`, title, sourceID)
+	return err
+}
+
 // ---- items ----
 
 // UpsertItems stores items, ignoring ones already seen, and returns how many were new.

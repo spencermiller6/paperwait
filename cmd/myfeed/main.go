@@ -36,6 +36,11 @@ Sources:
   import FEED FILE.opml                         (creates FEED if missing)
   export FEED [FILE.opml]                       write FEED's sources as OPML (default: stdout)
 
+Configuration:
+  config export [FILE.json]                     write settings, feeds, sections and sources
+                                                as JSON (default: stdout)
+  config import FILE.json                       add and update from such a file (never deletes)
+
 Running:
   fetch [FEED]                                  fetch sources, store new items
   build FEED [-out DIR] [-preview]              fetch + write an edition now
@@ -102,6 +107,8 @@ func run(args []string) error {
 		return a.importCmd(ctx, cmdArgs)
 	case "export":
 		return a.exportCmd(ctx, cmdArgs)
+	case "config":
+		return a.configCmd(ctx, cmdArgs)
 	case "fetch":
 		return a.fetchCmd(ctx, cmdArgs)
 	case "build":

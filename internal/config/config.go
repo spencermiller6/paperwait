@@ -1,0 +1,322 @@
+// Package config exports a whole myfeed setup (settings, feeds, their
+// sections and sources) as JSON, and imports it again, for backups, moving
+// between machines or keeping it in git. What myfeed learns by itself, such
+// as fetched stories and editions, isn't included, except each source's own
+// title, which keeps the file readable.
+package config
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/url"
+	"strings"
+
+	"myfeed/internal/scheduler"
+	"myfeed/internal/store"
+)
+
+// Version is written to every file, so the format can change later.
+const Version = 1
+
+// maxLimit bounds every stories-per-source value, as in the web UI.
+const maxLimit = 100
+
+type Config struct {
+	Version  int      `json:"version"`
+	Settings Settings `json:"settings"`
+	Feeds    []Feed   `json:"feeds"`
+}
+
+type Settings struct {
+	MaxPerSource int `json:"maxPerSource"`
+}
+
+// A Feed's sources and sections are its top level; a zero MaxPerSource
+// means it uses Settings.
+type Feed struct {
+	Name         string    `json:"name"`
+	Schedule     string    `json:"schedule,omitempty"` // 5-field cron; empty for manual
+	Timezone     string    `json:"timezone,omitempty"` // defaults to UTC
+	MaxPerSource int       `json:"maxPerSource,omitempty"`
+	Sources      []Source  `json:"sources,omitempty"`
+	Sections     []Section `json:"sections,omitempty"`
+}
+
+type Section struct {
+	Name     string    `json:"name"`
+	Sources  []Source  `json:"sources,omitempty"`
+	Sections []Section `json:"sections,omitempty"`
+}
+
+// A Source's Title is the name you gave it; FeedTitle is the one the source
+// reports, which fetching keeps up to date. A zero MaxPerSource means it uses
+// its feed's.
+type Source struct {
+	URL          string `json:"url"`
+	Title        string `json:"title,omitempty"`
+	FeedTitle    string `json:"feedTitle,omitempty"`
+	SiteURL      string `json:"siteUrl,omitempty"`
+	MaxPerSource int    `json:"maxPerSource,omitempty"`
+}
+
+// Export reads the whole setup from the store.
+func Export(ctx context.Context, st *store.Store) (Config, error) {
+	cfg := Config{Version: Version}
+	set, err := st.GetSettings(ctx)
+	if err != nil {
+		return cfg, err
+	}
+	cfg.Settings.MaxPerSource = set.MaxPerSource
+	feeds, err := st.ListFeeds(ctx)
+	if err != nil {
+		return cfg, err
+	}
+	cfg.Feeds = []Feed{}
+	for _, f := range feeds {
+		sections, err := st.ListSections(ctx, f.ID)
+		if err != nil {
+			return cfg, err
+		}
+		sources, err := st.ListSources(ctx, f.ID)
+		if err != nil {
+			return cfg, err
+		}
+		body := section(store.BuildOutline(sections, sources))
+		cfg.Feeds = append(cfg.Feeds, Feed{Name: f.Name, Schedule: f.Schedule, Timezone: f.Timezone,
+			MaxPerSource: f.MaxPerSource, Sources: body.Sources, Sections: body.Sections})
+	}
+	return cfg, nil
+}
+
+func section(o *store.Outline) Section {
+	sec := Section{Name: o.Section.Name}
+	for _, src := range o.Sources {
+		sec.Sources = append(sec.Sources, Source{URL: src.URL, Title: src.Title, FeedTitle: src.FeedTitle,
+			SiteURL: src.SiteURL, MaxPerSource: src.MaxPerSource})
+	}
+	for _, child := range o.Children {
+		sec.Sections = append(sec.Sections, section(child))
+	}
+	return sec
+}
+
+// Write writes cfg as indented JSON.
+func Write(w io.Writer, cfg Config) error {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	enc.SetEscapeHTML(false) // keep URLs with & readable
+	return enc.Encode(cfg)
+}
+
+// Read parses and checks a file. A misspelled field is an error rather than
+// being silently ignored. All problems are reported together.
+func Read(r io.Reader) (Config, error) {
+	var cfg Config
+	dec := json.NewDecoder(r)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&cfg); err != nil {
+		return cfg, fmt.Errorf("the file isn't valid: %s", strings.TrimPrefix(err.Error(), "json: "))
+	}
+	if dec.More() {
+		return cfg, errors.New("the file isn't valid: it has more than one JSON value")
+	}
+	if cfg.Version != Version {
+		return cfg, fmt.Errorf("configuration version %d isn't supported (expected %d)", cfg.Version, Version)
+	}
+	if problems := cfg.check(); len(problems) > 0 {
+		return cfg, errors.New(strings.Join(problems, "; "))
+	}
+	return cfg, nil
+}
+
+// check normalises the config (trimming names, defaulting time zones) and
+// lists everything wrong with it.
+func (cfg *Config) check() []string {
+	var problems []string
+	fail := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
+	limit := func(where string, n int) {
+		if n < 0 || n > maxLimit {
+			fail("%s: maxPerSource should be from 1 to %d, or left out", where, maxLimit)
+		}
+	}
+	limit("settings", cfg.Settings.MaxPerSource)
+
+	feedNames := map[string]bool{}
+	for i := range cfg.Feeds {
+		f := &cfg.Feeds[i]
+		f.Name = strings.TrimSpace(f.Name)
+		where := fmt.Sprintf("feed %q", f.Name)
+		if f.Name == "" {
+			where = fmt.Sprintf("feed #%d", i+1)
+			fail("%s has no name", where)
+		} else if feedNames[f.Name] {
+			fail("%s is listed twice", where)
+		}
+		feedNames[f.Name] = true
+		if f.Timezone = strings.TrimSpace(f.Timezone); f.Timezone == "" {
+			f.Timezone = "UTC"
+		}
+		f.Schedule = strings.TrimSpace(f.Schedule)
+		if err := scheduler.Validate(f.Schedule, f.Timezone); err != nil {
+			fail("%s: %v", where, err)
+		}
+		limit(where, f.MaxPerSource)
+
+		urls := map[string]bool{}
+		var walk func(sources []Source, sections []Section)
+		walk = func(sources []Source, sections []Section) {
+			for j := range sources {
+				src := &sources[j]
+				src.URL, src.Title, src.SiteURL = strings.TrimSpace(src.URL), strings.TrimSpace(src.Title), strings.TrimSpace(src.SiteURL)
+				src.FeedTitle = strings.TrimSpace(src.FeedTitle)
+				switch {
+				case !isWebURL(src.URL):
+					fail("%s: source %q isn't an http:// or https:// address", where, src.URL)
+				case urls[src.URL]:
+					fail("%s: source %s is listed twice", where, src.URL)
+				}
+				urls[src.URL] = true
+				if src.SiteURL != "" && !isWebURL(src.SiteURL) {
+					fail("%s: the website of %s isn't an http:// or https:// address", where, src.URL)
+				}
+				limit(where+": source "+src.URL, src.MaxPerSource)
+			}
+			names := map[string]bool{}
+			for j := range sections {
+				sec := &sections[j]
+				sec.Name = strings.TrimSpace(sec.Name)
+				switch key := strings.ToLower(sec.Name); {
+				case sec.Name == "":
+					fail("%s: a section has no name", where)
+				case names[key]:
+					fail("%s: section %q is listed twice in the same place", where, sec.Name)
+				default:
+					names[key] = true
+				}
+				walk(sec.Sources, sec.Sections)
+			}
+		}
+		walk(f.Sources, f.Sections)
+	}
+	return problems
+}
+
+func isWebURL(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
+}
+
+// Result counts what an import changed.
+type Result struct {
+	FeedsAdded, FeedsUpdated     int
+	SourcesAdded, SourcesUpdated int
+}
+
+func (r Result) String() string {
+	return fmt.Sprintf("%d %s added, %d updated; %d %s added, %d updated",
+		r.FeedsAdded, plural(r.FeedsAdded, "feed", "feeds"), r.FeedsUpdated,
+		r.SourcesAdded, plural(r.SourcesAdded, "source", "sources"), r.SourcesUpdated)
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
+}
+
+// Import makes the store match cfg (as returned by Read) for everything cfg
+// lists: the settings, each feed (matched by name) and each of its sources
+// (matched by URL), along with the sections they're in. It adds and updates
+// but never deletes; feeds and sources the file doesn't mention are left as
+// they are, and new sources are added after a feed's others. A source's
+// FeedTitle is only used until it has been fetched.
+func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
+	var res Result
+	if cfg.Settings.MaxPerSource > 0 {
+		if err := st.SaveSettings(ctx, store.Settings{MaxPerSource: cfg.Settings.MaxPerSource}); err != nil {
+			return res, err
+		}
+	}
+	for _, fc := range cfg.Feeds {
+		f, err := st.GetFeed(ctx, fc.Name)
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			if f, err = st.CreateFeed(ctx, fc.Name, fc.Schedule, fc.Timezone); err != nil {
+				return res, err
+			}
+			res.FeedsAdded++
+		case err != nil:
+			return res, err
+		default:
+			if err := st.UpdateFeed(ctx, f.ID, fc.Name, fc.Schedule, fc.Timezone); err != nil {
+				return res, err
+			}
+			res.FeedsUpdated++
+		}
+		if err := st.SetFeedMaxPerSource(ctx, f.ID, fc.MaxPerSource); err != nil {
+			return res, err
+		}
+
+		saved, err := st.ListSources(ctx, f.ID)
+		if err != nil {
+			return res, err
+		}
+		byURL := map[string]int64{}
+		for _, src := range saved {
+			byURL[src.URL] = src.ID
+		}
+		feedTitles := map[string]string{}
+		var walk func(path []string, sources []Source, sections []Section) error
+		walk = func(path []string, sources []Source, sections []Section) error {
+			sectionID, err := st.EnsureSection(ctx, f.ID, path)
+			if err != nil {
+				return err
+			}
+			for _, sc := range sources {
+				if sc.FeedTitle != "" {
+					feedTitles[sc.URL] = sc.FeedTitle
+				}
+				fields := store.SourceFields{URL: sc.URL, Title: sc.Title, SiteURL: sc.SiteURL,
+					SectionID: sectionID, MaxPerSource: sc.MaxPerSource}
+				if id, ok := byURL[sc.URL]; ok {
+					if _, err := st.EditSources(ctx, f.ID, []store.SourceEdit{{ID: id, SourceFields: fields}}); err != nil {
+						return err
+					}
+					res.SourcesUpdated++
+				} else {
+					if _, err := st.AddSource(ctx, f.ID, fields); err != nil {
+						return err
+					}
+					res.SourcesAdded++
+				}
+			}
+			for _, sec := range sections {
+				if err := walk(append(path[:len(path):len(path)], sec.Name), sec.Sources, sec.Sections); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+		if err := walk(nil, fc.Sources, fc.Sections); err != nil {
+			return res, fmt.Errorf("feed %q: %w", fc.Name, err)
+		}
+		if len(feedTitles) > 0 {
+			sources, err := st.ListSources(ctx, f.ID)
+			if err != nil {
+				return res, err
+			}
+			for _, src := range sources {
+				if title := feedTitles[src.URL]; title != "" {
+					if err := st.SuggestFeedTitle(ctx, src.ID, title); err != nil {
+						return res, err
+					}
+				}
+			}
+		}
+	}
+	return res, nil
+}

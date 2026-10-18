@@ -1,11 +1,15 @@
 package web
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
+	"myfeed/internal/config"
 	"myfeed/internal/store"
 )
 
@@ -46,4 +50,47 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirect(w, r, "/settings", "Saved.")
+}
+
+// exportConfig downloads the whole setup as a JSON file.
+func (s *Server) exportConfig(w http.ResponseWriter, r *http.Request) {
+	cfg, err := config.Export(r.Context(), s.Store)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	var buf bytes.Buffer
+	if err := config.Write(&buf, cfg); err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="myfeed-%s.json"`, time.Now().Format("2006-01-02")))
+	w.Write(buf.Bytes())
+}
+
+// importConfig applies an uploaded configuration file. The file is checked
+// in full first, so a mistake in it changes nothing.
+func (s *Server) importConfig(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
+	file, _, err := r.FormFile("config")
+	if errors.Is(err, http.ErrMissingFile) {
+		redirectErr(w, r, "/settings#config", "Choose a configuration file to import.")
+		return
+	} else if err != nil {
+		redirectErr(w, r, "/settings#config", "Couldn't read the upload: "+err.Error())
+		return
+	}
+	defer file.Close()
+	cfg, err := config.Read(file)
+	if err != nil {
+		redirectErr(w, r, "/settings#config", "Nothing was imported. "+capitalize(err.Error())+".")
+		return
+	}
+	res, err := config.Import(r.Context(), s.Store, cfg)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	redirect(w, r, "/settings#config", "Imported: "+res.String()+".")
 }

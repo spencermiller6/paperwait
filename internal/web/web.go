@@ -49,6 +49,8 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /settings", s.settingsPage)
 	mux.HandleFunc("POST /settings", s.saveSettings)
+	mux.HandleFunc("GET /settings/export", s.exportConfig)
+	mux.HandleFunc("POST /settings/import", s.importConfig)
 
 	mux.HandleFunc("GET /feeds", s.feeds)
 	mux.HandleFunc("GET /feeds/new", s.newFeedPage)

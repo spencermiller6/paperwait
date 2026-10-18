@@ -8,4 +8,22 @@
       A feed can set its own number, and so can each source in it.</p>
     <div class="formactions"><button>Save settings</button></div>
   </form>
+
+  <h2 id="config">Configuration file</h2>
+  <p class="hint">Everything you've set up — these settings and every feed with its schedule, sections and
+    sources — as one JSON file, for backups, moving to another machine or keeping in git.
+    Fetched stories and past editions aren't included.</p>
+  <div class="submit"><a class="button secondary" href="/settings/export">Download configuration</a></div>
+
+  <form method="post" action="/settings/import" enctype="multipart/form-data">
+    <label for="config-file">Import a configuration file</label>
+    <div class="inline">
+      <input type="file" id="config-file" name="config" accept=".json,application/json" required>
+      <button data-busy="Importing…">Import</button>
+    </div>
+    <p class="hint">Feeds are matched by name and sources by URL. Everything in the file is added or updated to
+      match it; nothing is deleted, so feeds and sources the file doesn't mention stay as they are.
+      Sections are matched by name too, so a section renamed in the file is added as a new one, and the old one
+      is left empty for you to delete. The file is checked first, and if anything in it is wrong, nothing changes.</p>
+  </form>
 {{end}}
