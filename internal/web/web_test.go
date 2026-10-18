@@ -546,7 +546,7 @@ func TestSectionsCRUD(t *testing.T) {
 	page := get(t, h, path).body
 	for _, want := range []string{
 		`id="section-` + itoa(tech) + `"`,
-		`<h3 class="grow">Go <span class="meta">· 1 source</span></h3>`,
+		`<h3 class="grow">Go <span class="meta count">· 1 source</span></h3>`,
 		`<option value="` + itoa(golang) + `">Inside Tech / Go</option>`,
 		`Deletes the 1 section inside it too.`,
 		`moved up to Tech.`,
@@ -588,5 +588,50 @@ func TestSectionsCRUD(t *testing.T) {
 	other, _ := st.CreateFeed(ctx, "Other", "", "UTC")
 	if r := post(t, h, "/feeds/"+itoa(other.ID)+"/sections/"+itoa(tech)+"/delete", nil); r.code != http.StatusNotFound {
 		t.Errorf("cross-feed delete: code %d", r.code)
+	}
+}
+
+func TestMoveSource(t *testing.T) {
+	ctx := context.Background()
+	s, st := newServer(t)
+	h := s.Handler()
+	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	news, _ := st.CreateSection(ctx, f.ID, 0, "News")
+	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a"})
+	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://b", SectionID: news.ID})
+	srcs, _ := st.ListSources(ctx, f.ID)
+	a, b := itoa(srcs[0].ID), itoa(srcs[1].ID)
+	path := "/feeds/" + itoa(f.ID)
+
+	page := get(t, h, path).body
+	for _, want := range []string{`data-move="` + path + `/sources/move"`, `<ul class="rows" data-section="0"><li class="row" data-source="` + a + `">`,
+		`<ul class="rows" data-section="` + itoa(news.ID) + `">`, `aria-label="Move http://a"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("feed page should contain %q", want)
+		}
+	}
+
+	if r := post(t, h, path+"/sources/move", url.Values{"source": {a}, "section": {itoa(news.ID)}, "before": {b}}); r.code != http.StatusNoContent {
+		t.Fatalf("move: code %d %s", r.code, r.body)
+	}
+	if got, _ := st.ListSources(ctx, f.ID); got[0].URL != "http://a" || got[0].SectionID != news.ID || got[1].URL != "http://b" {
+		t.Errorf("after move: %+v", got)
+	}
+	// The top list is empty now, but still there to drop into.
+	if page := get(t, h, path).body; !strings.Contains(page, `<ul class="rows" data-section="0"></ul>`) {
+		t.Error("an empty list should still be rendered, with no whitespace")
+	}
+	for _, tt := range []struct {
+		form url.Values
+		code int
+	}{
+		{url.Values{"source": {"x"}}, http.StatusBadRequest},
+		{url.Values{"source": {a}, "before": {"x"}}, http.StatusBadRequest},
+		{url.Values{"source": {"999"}}, http.StatusConflict},
+		{url.Values{"source": {a}, "before": {b}}, http.StatusConflict}, // b isn't at the top
+	} {
+		if r := post(t, h, path+"/sources/move", tt.form); r.code != tt.code {
+			t.Errorf("%v: code %d, want %d", tt.form, r.code, tt.code)
+		}
 	}
 }

@@ -17,10 +17,13 @@
 
   <h2>Sources ({{.Count}}) · <a href="{{$path}}/edit">edit all</a></h2>
 {{- if or .Sources .Sections}}
-{{template "source-list" (list $path .Sources)}}
+  <p class="hint drag-hint" hidden>Drag the ☰ handles to reorder sources or move them between sections.</p>
+  <div class="outline" data-move="{{$path}}/sources/move">
+{{template "source-list" (list $path 0 .Sources)}}
 {{- range .Sections}}
 {{template "section" (list $path .)}}
 {{- end}}
+  </div>
 {{- else}}
   <p class="muted">No sources yet. Add an RSS or Atom address below, or import an OPML file from
   <a href="{{$path}}/edit">Edit feed</a>.</p>
@@ -62,11 +65,14 @@
 {{end}}
 
 {{define "source-list"}}
+{{- /* The list is always there, and empty means no whitespace either, so it
+       can be a drop target styled with :empty. */}}
 {{- $path := index . 0}}
-{{- with index . 1}}
-  <ul class="rows">
-{{- range .}}
-    <li class="row">
+  <ul class="rows" data-section="{{index . 1}}">
+{{- range index . 2}}<li class="row" data-source="{{.ID}}">
+      <button type="button" class="handle" aria-label="Move {{.Name}}" title="Drag to move" hidden>
+        <svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 1.5h14M1 6h14M1 10.5h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
       <div class="grow">
         <div>{{.Name}}</div>
         <div class="url">{{.URL}}</div>
@@ -81,9 +87,7 @@
         <button class="small secondary">Remove</button>
       </form>
     </li>
-{{- end}}
-  </ul>
-{{- end}}
+{{- end}}</ul>
 {{- end}}
 
 {{define "section"}}
@@ -92,7 +96,7 @@
 {{- $sec := printf "%s/sections/%d" $path .ID}}
   <section class="fsec" id="section-{{.ID}}">
     <div class="sechead">
-      <h3 class="grow">{{.Name}} <span class="meta">· {{.Count}} {{if eq .Count 1}}source{{else}}sources{{end}}</span></h3>
+      <h3 class="grow">{{.Name}} <span class="meta count">· {{.Count}} {{if eq .Count 1}}source{{else}}sources{{end}}</span></h3>
       <form method="post" action="{{$sec}}/move"><input type="hidden" name="dir" value="up">
         <button class="small secondary" title="Move up" aria-label="Move {{.Name}} up" {{if .First}}disabled{{end}}>↑</button></form>
       <form method="post" action="{{$sec}}/move"><input type="hidden" name="dir" value="down">
@@ -123,13 +127,10 @@
         </div>
       </details>
     </div>
-{{- if or .Sources .Children}}
-{{template "source-list" (list $path .Sources)}}
+{{template "source-list" (list $path .ID .Sources)}}
+    <p class="hint empty">No sources in this section yet.</p>
 {{- range .Children}}
 {{template "section" (list $path .)}}
-{{- end}}
-{{- else}}
-    <p class="hint empty">No sources in this section yet.</p>
 {{- end}}
   </section>
 {{- end}}

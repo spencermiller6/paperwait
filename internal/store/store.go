@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -187,7 +188,12 @@ CREATE TABLE sections (
 -- Sibling sections have distinct names, ignoring case.
 CREATE UNIQUE INDEX sections_name ON sections (feed_id, COALESCE(parent_id, 0), name COLLATE NOCASE);
 ALTER TABLE sources ADD COLUMN section_id INTEGER REFERENCES sections(id) ON DELETE SET NULL;
-`, code: foldersToSections}}
+`, code: foldersToSections}, {sql: `
+-- Sources are ordered by position within their section, starting in the
+-- order they were added.
+ALTER TABLE sources ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+UPDATE sources SET position = id;
+`}}
 
 // foldersToSections turns each source's folder path ("News / Local") into
 // nested sections, then drops the folder column.
@@ -345,9 +351,9 @@ func (s *Store) AddSource(ctx context.Context, feedID int64, f SourceFields) (ad
 		return false, err
 	}
 	res, err := s.db.ExecContext(ctx, `
-		INSERT OR IGNORE INTO sources (feed_id, url, title, site_url, section_id, created_at)
-		VALUES (?, ?, ?, ?, NULLIF(?, 0), ?)`,
-		feedID, f.URL, f.Title, f.SiteURL, f.SectionID, time.Now().Unix())
+		INSERT OR IGNORE INTO sources (feed_id, url, title, site_url, section_id, position, created_at)
+		VALUES (?, ?, ?, ?, NULLIF(?, 0), `+nextSourcePosition+`, ?)`,
+		feedID, f.URL, f.Title, f.SiteURL, f.SectionID, feedID, time.Now().Unix())
 	if err != nil {
 		return false, err
 	}
@@ -407,9 +413,9 @@ func (s *Store) EditSources(ctx context.Context, feedID int64, edits []SourceEdi
 			continue
 		}
 		res, err := tx.ExecContext(ctx, `
-			INSERT INTO sources (feed_id, url, title, site_url, section_id, created_at)
-			VALUES (?, ?, ?, ?, NULLIF(?, 0), ?)`,
-			feedID, e.URL, e.Title, e.SiteURL, e.SectionID, time.Now().Unix())
+			INSERT INTO sources (feed_id, url, title, site_url, section_id, position, created_at)
+			VALUES (?, ?, ?, ?, NULLIF(?, 0), `+nextSourcePosition+`, ?)`,
+			feedID, e.URL, e.Title, e.SiteURL, e.SectionID, feedID, time.Now().Unix())
 		if err != nil {
 			return nil, uniqueErr(err, e.URL)
 		}
@@ -420,6 +426,85 @@ func (s *Store) EditSources(ctx context.Context, feedID int64, edits []SourceEdi
 		unfetched = append(unfetched, id)
 	}
 	return unfetched, tx.Commit()
+}
+
+// nextSourcePosition puts a new source after the feed's others. It takes the
+// feed ID as its one parameter.
+const nextSourcePosition = `(SELECT COALESCE(MAX(position), 0) + 1 FROM sources WHERE feed_id = ?)`
+
+// MoveSource puts a source into a section (zero for the top of the feed),
+// just before the source beforeID, or after the section's other sources if
+// beforeID is zero. beforeID must already be in that section.
+func (s *Store) MoveSource(ctx context.Context, feedID, sourceID, sectionID, beforeID int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := checkSource(ctx, tx, feedID, sourceID); err != nil {
+		return err
+	}
+	if err := checkSection(ctx, tx, feedID, sectionID); err != nil {
+		return err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT id, COALESCE(section_id, 0) FROM sources
+		WHERE feed_id = ? ORDER BY position, id`, feedID)
+	if err != nil {
+		return err
+	}
+	type placed struct{ id, section int64 }
+	var order []placed
+	for rows.Next() {
+		var p placed
+		if err := rows.Scan(&p.id, &p.section); err != nil {
+			rows.Close()
+			return err
+		}
+		if p.id != sourceID {
+			order = append(order, p)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	// Positions only matter within a section, so going after the section's
+	// last source (or anywhere, if it has none) is the same as the end.
+	at := len(order)
+	for i, p := range order {
+		if beforeID != 0 && p.id == beforeID {
+			if p.section != sectionID {
+				return fmt.Errorf("source %d isn't in section %d: %w", beforeID, sectionID, ErrNotFound)
+			}
+			at = i
+			break
+		}
+	}
+	if beforeID != 0 && at == len(order) {
+		return fmt.Errorf("source %d: %w", beforeID, ErrNotFound)
+	}
+	order = slices.Insert(order, at, placed{sourceID, sectionID})
+
+	if _, err := tx.ExecContext(ctx, `UPDATE sources SET section_id = NULLIF(?, 0) WHERE id = ?`, sectionID, sourceID); err != nil {
+		return err
+	}
+	for i, p := range order {
+		if _, err := tx.ExecContext(ctx, `UPDATE sources SET position = ? WHERE id = ?`, i+1, p.id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// checkSource returns ErrNotFound unless the source belongs to the feed.
+func checkSource(ctx context.Context, q querier, feedID, sourceID int64) error {
+	var id int64
+	err := q.QueryRowContext(ctx, `SELECT id FROM sources WHERE id = ? AND feed_id = ?`, sourceID, feedID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("source %d: %w", sourceID, ErrNotFound)
+	}
+	return err
 }
 
 // uniqueErr turns SQLite's unique-constraint failure into ErrExists.
@@ -471,7 +556,7 @@ func (s *Store) querySources(ctx context.Context, where string, args ...any) ([]
 func (s *Store) scanSources(ctx context.Context, where string, args ...any) ([]Source, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, feed_id, url, title, feed_title, site_url, COALESCE(section_id, 0), last_fetched_at, last_error
-		 FROM sources `+where+` ORDER BY id`, args...)
+		 FROM sources `+where+` ORDER BY position, id`, args...)
 	if err != nil {
 		return nil, err
 	}

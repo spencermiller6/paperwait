@@ -69,6 +69,7 @@ func (s *Server) feeds(w http.ResponseWriter, r *http.Request) {
 }
 
 type sourceRow struct {
+	ID        int64
 	Name      string
 	URL       string
 	SiteURL   string
@@ -77,7 +78,7 @@ type sourceRow struct {
 }
 
 func sourceRowOf(src store.Source, loc *time.Location) sourceRow {
-	row := sourceRow{Name: src.DisplayName(), URL: src.URL, SiteURL: src.SiteURL, Error: src.LastError}
+	row := sourceRow{ID: src.ID, Name: src.DisplayName(), URL: src.URL, SiteURL: src.SiteURL, Error: src.LastError}
 	if !src.LastFetchedAt.IsZero() {
 		row.LastFetch = src.LastFetchedAt.In(loc).Format("Jan 2, 15:04")
 	}
@@ -254,6 +255,38 @@ func (s *Server) removeSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirect(w, r, feedPath(f), "Source removed.")
+}
+
+// moveSource handles a drag on the feed page, which posts the source, the
+// section it was dropped in and the source now after it (if any). It answers
+// with a status only, since the page has already moved the row.
+func (s *Server) moveSource(w http.ResponseWriter, r *http.Request) {
+	f, ok := s.feedFromPath(w, r)
+	if !ok {
+		return
+	}
+	var ids [3]int64
+	for i, name := range []string{"source", "section", "before"} {
+		raw := r.FormValue(name)
+		if raw == "" && name != "source" {
+			continue
+		}
+		var err error
+		if ids[i], err = strconv.ParseInt(raw, 10, 64); err != nil {
+			http.Error(w, "bad "+name, http.StatusBadRequest)
+			return
+		}
+	}
+	err := s.Store.MoveSource(r.Context(), f.ID, ids[0], ids[1], ids[2])
+	if errors.Is(err, store.ErrNotFound) {
+		// Changed in another tab; the page reloads to show what's there now.
+		http.Error(w, "The feed changed; reload the page.", http.StatusConflict)
+		return
+	} else if err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // uploadedOPML parses the "opml" file field. It returns nil when no file was chosen.

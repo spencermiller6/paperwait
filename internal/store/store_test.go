@@ -351,3 +351,82 @@ func TestSections(t *testing.T) {
 		t.Errorf("deleting through another feed: got %v, want ErrNotFound", err)
 	}
 }
+
+func TestMoveSource(t *testing.T) {
+	ctx := context.Background()
+	st := newStore(t)
+	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	other, _ := st.CreateFeed(ctx, "Other", "", "UTC")
+	news, _ := st.CreateSection(ctx, f.ID, 0, "News")
+	empty, _ := st.CreateSection(ctx, f.ID, 0, "Empty")
+	for _, u := range []string{"a", "b", "c"} {
+		st.AddSource(ctx, f.ID, SourceFields{URL: u})
+	}
+	for _, u := range []string{"n1", "n2"} {
+		st.AddSource(ctx, f.ID, SourceFields{URL: u, SectionID: news.ID})
+	}
+	st.AddSource(ctx, other.ID, SourceFields{URL: "x"})
+	ids := map[string]int64{}
+	all, _ := st.ListAllSources(ctx)
+	for _, s := range all {
+		ids[s.URL] = s.ID
+	}
+	layout := func() string {
+		secs, _ := st.ListSections(ctx, f.ID)
+		srcs, _ := st.ListSources(ctx, f.ID)
+		root := BuildOutline(secs, srcs)
+		list := func(o *Outline) string {
+			var urls []string
+			for _, s := range o.Sources {
+				urls = append(urls, s.URL)
+			}
+			return strings.Join(urls, ",")
+		}
+		out := list(root)
+		root.Walk(func(n *Outline, _ int) { out += " " + n.Section.Name + ":" + list(n) })
+		return out
+	}
+
+	for _, tt := range []struct {
+		src, before string
+		section     int64
+		want        string
+	}{
+		{"c", "a", 0, "c,a,b News:n1,n2 Empty:"},
+		{"c", "", 0, "a,b,c News:n1,n2 Empty:"},
+		{"a", "n2", news.ID, "b,c News:n1,a,n2 Empty:"},
+		{"n1", "", news.ID, "b,c News:a,n2,n1 Empty:"},
+		{"b", "", empty.ID, "c News:a,n2,n1 Empty:b"},
+		{"b", "c", 0, "b,c News:a,n2,n1 Empty:"},
+	} {
+		if err := st.MoveSource(ctx, f.ID, ids[tt.src], tt.section, ids[tt.before]); err != nil {
+			t.Fatalf("move %s before %q: %v", tt.src, tt.before, err)
+		}
+		if got := layout(); got != tt.want {
+			t.Errorf("move %s before %q: got %q, want %q", tt.src, tt.before, got, tt.want)
+		}
+	}
+
+	// New sources go last.
+	st.AddSource(ctx, f.ID, SourceFields{URL: "d"})
+	if got := layout(); got != "b,c,d News:a,n2,n1 Empty:" {
+		t.Errorf("after add: %q", got)
+	}
+
+	for _, tt := range []struct {
+		name                 string
+		src, section, before int64
+	}{
+		{"another feed's source", ids["x"], 0, 0},
+		{"another feed's section", ids["b"], 999, 0},
+		{"before a source in another section", ids["b"], 0, ids["a"]},
+		{"before another feed's source", ids["b"], 0, ids["x"]},
+	} {
+		if err := st.MoveSource(ctx, f.ID, tt.src, tt.section, tt.before); !errors.Is(err, ErrNotFound) {
+			t.Errorf("%s: got %v, want ErrNotFound", tt.name, err)
+		}
+	}
+	if got := layout(); got != "b,c,d News:a,n2,n1 Empty:" {
+		t.Errorf("failed moves changed the order: %q", got)
+	}
+}

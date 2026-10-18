@@ -115,6 +115,18 @@
   .secedit { margin: 8px 0 6px; padding: 4px 12px 12px; background: #f6f2e8; border: 1px solid #e2ddd0; }
   .secedit form + form { margin-top: 12px; padding-top: 4px; border-top: 1px solid #e2ddd0; }
   .fsec .empty { margin: 8px 0 0; }
+  /* Shown only for a section with no sources or sections inside. */
+  .fsec > .empty { display: none; }
+  .fsec:not(:has(> .fsec)) > .rows:empty + .empty { display: block; }
+
+  /* Dragging sources by their handles. */
+  .handle { align-self: center; background: none; border: 0; padding: 6px 2px; margin-left: -2px; line-height: 0;
+            color: #aaa; cursor: grab; touch-action: none; }
+  .handle:hover, .handle:focus-visible { color: #1a1a1a; }
+  .handle:focus-visible { outline: 2px solid #5b7f2b; outline-offset: 1px; }
+  li.dragging { background: #f6f2e8; box-shadow: 0 2px 10px rgba(0, 0, 0, .15); position: relative; z-index: 1; }
+  body.sorting, body.sorting * { cursor: grabbing !important; user-select: none; }
+  body.sorting .outline ul.rows:empty { min-height: 40px; margin: 6px 0; border: 1px dashed #c9c2b2; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 8px; }
   .submit { margin-top: 12px; }
 
@@ -168,6 +180,103 @@
       row.querySelector("[name=src_remove]").value = key;
       document.querySelector(".sources").append(row);
       row.querySelector("[name=src_url]").focus();
+    });
+  }
+  // On the feed page, drag a source by its handle to reorder it or move it
+  // to another section; the row follows the pointer and the new place is
+  // saved on release. The handles also take the up and down arrow keys.
+  // Without JavaScript the handles stay hidden.
+  const outline = document.querySelector(".outline[data-move]");
+  if (outline) {
+    document.querySelector(".drag-hint").hidden = false;
+    for (const h of outline.querySelectorAll(".handle")) h.hidden = false;
+
+    // Where a row is: its section, and the source after it.
+    const place = row => [row.parentElement.dataset.section, row.nextElementSibling?.dataset.source || ""];
+    const save = row => {
+      for (const sec of outline.querySelectorAll(".fsec")) {
+        const n = sec.querySelectorAll("li[data-source]").length;
+        sec.querySelector(":scope > .sechead .count").textContent = `· ${n} ${n === 1 ? "source" : "sources"}`;
+      }
+      const [section, before] = place(row);
+      fetch(outline.dataset.move, { method: "POST", body: new URLSearchParams({ source: row.dataset.source, section, before }) })
+        .then(res => { if (!res.ok) throw res; })
+        .catch(() => location.reload()); // show what was actually saved
+    };
+
+    let drag = null;
+    const moveTo = (x, y) => {
+      const el = document.elementFromPoint(x, y);
+      if (!el || !outline.contains(el) || drag.row.contains(el)) return;
+      const row = el.closest("li[data-source]");
+      if (row) {
+        const r = row.getBoundingClientRect();
+        if (y < r.top + r.height / 2) row.before(drag.row); else row.after(drag.row);
+        return;
+      }
+      // Over a section's heading: to the top of that section.
+      const head = el.closest(".sechead");
+      if (head) return head.parentElement.querySelector(":scope > ul.rows").prepend(drag.row);
+      const list = el.closest("ul.rows");
+      if (list && !list.children.length) list.append(drag.row);
+    };
+    // Scroll when the pointer is near the top or bottom of the window.
+    const autoscroll = () => {
+      if (!drag) return;
+      const edge = 60, y = drag.y;
+      const speed = y < edge ? y - edge : y > innerHeight - edge ? y - (innerHeight - edge) : 0;
+      if (speed) {
+        scrollBy(0, speed / 3);
+        moveTo(drag.x, drag.y);
+      }
+      requestAnimationFrame(autoscroll);
+    };
+    outline.addEventListener("pointerdown", e => {
+      const handle = e.target.closest(".handle");
+      if (!handle || e.button !== 0) return;
+      e.preventDefault();
+      handle.setPointerCapture(e.pointerId);
+      const row = handle.closest("li");
+      drag = { row, pointer: e.pointerId, start: place(row).join(), x: e.clientX, y: e.clientY };
+      row.classList.add("dragging");
+      document.body.classList.add("sorting");
+      requestAnimationFrame(autoscroll);
+    });
+    outline.addEventListener("pointermove", e => {
+      if (!drag || e.pointerId !== drag.pointer) return;
+      drag.x = e.clientX;
+      drag.y = e.clientY;
+      moveTo(e.clientX, e.clientY);
+    });
+    const drop = e => {
+      if (!drag || e.pointerId !== drag.pointer) return;
+      const { row, start } = drag;
+      drag = null;
+      row.classList.remove("dragging");
+      document.body.classList.remove("sorting");
+      if (place(row).join() !== start) save(row);
+    };
+    outline.addEventListener("pointerup", drop);
+    outline.addEventListener("pointercancel", drop);
+
+    outline.addEventListener("keydown", e => {
+      const handle = e.target.closest(".handle");
+      if (!handle || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+      e.preventDefault();
+      const row = handle.closest("li");
+      const lists = [...outline.querySelectorAll("ul.rows")];
+      const i = lists.indexOf(row.parentElement);
+      if (e.key === "ArrowUp") {
+        if (row.previousElementSibling) row.previousElementSibling.before(row);
+        else if (i > 0) lists[i - 1].append(row);
+        else return;
+      } else {
+        if (row.nextElementSibling) row.nextElementSibling.after(row);
+        else if (i < lists.length - 1) lists[i + 1].prepend(row);
+        else return;
+      }
+      handle.focus();
+      save(row);
     });
   }
   // Coming back with the browser's back button can restore a disabled page.
