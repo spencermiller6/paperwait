@@ -430,3 +430,39 @@ func TestMoveSource(t *testing.T) {
 		t.Errorf("failed moves changed the order: %q", got)
 	}
 }
+
+func TestPerSourceLimits(t *testing.T) {
+	ctx := context.Background()
+	st := newStore(t)
+	set, err := st.GetSettings(ctx)
+	if err != nil || set != DefaultSettings {
+		t.Fatalf("defaults: %+v %v", set, err)
+	}
+	if err := st.SaveSettings(ctx, Settings{MaxPerSource: 7}); err != nil {
+		t.Fatal(err)
+	}
+	st.SaveSettings(ctx, Settings{MaxPerSource: 8}) // saving again replaces it
+	set, _ = st.GetSettings(ctx)
+
+	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	st.AddSource(ctx, f.ID, SourceFields{URL: "http://own", MaxPerSource: 2})
+	st.AddSource(ctx, f.ID, SourceFields{URL: "http://inherits"})
+	limits := func() []int {
+		f, _ = st.GetFeedByID(ctx, f.ID)
+		srcs, _ := st.ListSources(ctx, f.ID)
+		return []int{set.PerSource(f, srcs[0]), set.PerSource(f, srcs[1]), set.FeedPerSource(f)}
+	}
+	if got := limits(); !slices.Equal(got, []int{2, 8, 8}) {
+		t.Errorf("global default: %v", got)
+	}
+	st.SetFeedMaxPerSource(ctx, f.ID, 4)
+	if got := limits(); !slices.Equal(got, []int{2, 4, 4}) {
+		t.Errorf("feed default: %v", got)
+	}
+	srcs, _ := st.ListSources(ctx, f.ID)
+	st.EditSources(ctx, f.ID, []SourceEdit{{ID: srcs[0].ID, SourceFields: SourceFields{URL: "http://own"}}})
+	st.SetFeedMaxPerSource(ctx, f.ID, 0)
+	if got := limits(); !slices.Equal(got, []int{8, 8, 8}) {
+		t.Errorf("all inherited: %v", got)
+	}
+}

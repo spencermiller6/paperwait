@@ -1,0 +1,11 @@
+{{define "content"}}
+  <div class="masthead"><h1>Settings</h1><p>These apply to every feed.</p></div>
+  <form method="post" action="/settings">
+    <h2>Editions</h2>
+    <label for="max_per_source">Stories per source</label>
+    <input type="number" id="max_per_source" name="max_per_source" value="{{.MaxPerSource}}" min="1" max="100" required class="short">
+    <p class="hint">The most stories each source gets in one edition, so a busy source can't crowd out the rest.
+      A feed can set its own number, and so can each source in it.</p>
+    <div class="formactions"><button>Save settings</button></div>
+  </form>
+{{end}}

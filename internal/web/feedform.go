@@ -24,6 +24,8 @@ type feedForm struct {
 	Action   string // where the form posts
 	Cancel   string // where "Cancel" goes
 	Name     string
+	Max      string // stories per source, as entered; empty to use Settings
+	Settings store.Settings
 	Current  feedRow // the saved feed, when editing
 	Schedule scheduleView
 	Sources  []sourceEditRow
@@ -125,18 +127,33 @@ func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing
 			form.Sources = sourceRowsOf(store.BuildOutline(sections, sources))
 		}
 	}
+	settings, err := s.Store.GetSettings(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	form.Settings = settings
+	// Rows show what they'd inherit: the feed's saved limit, else the global one.
+	rowDefault := settings.MaxPerSource
+	if existing != nil {
+		rowDefault = settings.FeedPerSource(*existing)
+	}
 	options := sectionOptions(sections)
 	for i := range form.Sources {
-		form.Sources[i].Sections = options
+		form.Sources[i].Sections, form.Sources[i].Default = options, rowDefault
 	}
-	form.NewRow.Sections = options
+	form.NewRow.Sections, form.NewRow.Default = options, rowDefault
 	switch {
 	case problem != "":
 		tz := strings.TrimSpace(r.FormValue("timezone"))
 		form.Name = strings.TrimSpace(r.FormValue("name"))
+		form.Max = strings.TrimSpace(r.FormValue("max_per_source"))
 		form.Schedule = newScheduleView(schedule.FromValues(r.Form), tz)
 	case existing != nil:
 		form.Name = existing.Name
+		if existing.MaxPerSource > 0 {
+			form.Max = strconv.Itoa(existing.MaxPerSource)
+		}
 		form.Schedule = newScheduleView(schedule.FromCron(existing.Schedule), existing.Timezone)
 	default:
 		form.Schedule = newScheduleView(schedule.FromCron("0 6 * * *"), "UTC")
@@ -207,6 +224,11 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 		problem(capitalize(err.Error()) + ".")
 		return
 	}
+	maxPerSource, err := parseLimit(r.FormValue("max_per_source"), false)
+	if err != nil {
+		problem(capitalize(err.Error()) + ".")
+		return
+	}
 	if len(problems) > 0 {
 		problem(strings.Join(problems, " "))
 		return
@@ -232,6 +254,11 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 		s.fail(w, err)
 		return
 	}
+	if err := s.Store.SetFeedMaxPerSource(r.Context(), f.ID, maxPerSource); err != nil {
+		s.fail(w, err)
+		return
+	}
+	f.MaxPerSource = maxPerSource
 	unfetched, err := s.Store.EditSources(r.Context(), f.ID, edits)
 	if errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrExists) {
 		// Someone changed the sources in another tab; show the form again.
@@ -247,13 +274,13 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 		notice = fmt.Sprintf("Created %s.", name)
 	}
 	if root != nil {
-		added, err := opml.Import(r.Context(), s.Store, f.ID, *root)
+		added, err := opml.Import(r.Context(), s.Store, f, *root)
 		if err != nil {
 			s.fail(w, err)
 			return
 		}
 		notice += fmt.Sprintf(" Imported %d new sources", added)
-		if dup := root.Count() - added; dup > 0 {
+		if dup := root.Body.Count() - added; dup > 0 {
 			notice += fmt.Sprintf(" (%d already present)", dup)
 		}
 		notice += "."

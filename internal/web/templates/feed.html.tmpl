@@ -2,7 +2,8 @@
 {{- $path := printf "/feeds/%d" .Feed.ID}}
   <div class="masthead">
     <h1>{{.Feed.Name}}</h1>
-    <p>{{if .Feed.Schedule}}{{.Feed.Describe}} · next {{.Feed.Next}}{{else}}Published only when you ask{{end}}</p>
+    <p>{{if .Feed.Schedule}}{{.Feed.Describe}} · next {{.Feed.Next}}{{else}}Published only when you ask{{end}}
+      · up to {{.PerSource}} {{if eq .PerSource 1}}story{{else}}stories{{end}} per source</p>
   </div>
 
   <div class="actions">
@@ -80,6 +81,7 @@
           {{- if .Error}}<span class="fail">Failed{{if .LastFetch}} {{.LastFetch}}{{end}}: {{.Error}}</span>
           {{- else if .LastFetch}}Fetched {{.LastFetch}}
           {{- else}}Not fetched yet{{end -}}
+          {{- if .Max}} · up to {{.Max}} per edition{{end -}}
         </div>
       </div>
       <form method="post" action="{{$path}}/sources/remove">

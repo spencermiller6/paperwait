@@ -30,7 +30,7 @@ var funcs = template.FuncMap{
 }
 
 func init() {
-	for _, name := range []string{"editions", "feeds", "feed", "feedform"} {
+	for _, name := range []string{"editions", "feeds", "feed", "feedform", "settings"} {
 		pages[name] = template.Must(template.New(name).Funcs(funcs).ParseFS(templates, "templates/layout.html.tmpl",
 			"templates/schedule.html.tmpl", "templates/"+name+".html.tmpl"))
 	}
@@ -46,6 +46,9 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.editions)
 	mux.HandleFunc("GET /editions/{id}", s.edition)
+
+	mux.HandleFunc("GET /settings", s.settingsPage)
+	mux.HandleFunc("POST /settings", s.saveSettings)
 
 	mux.HandleFunc("GET /feeds", s.feeds)
 	mux.HandleFunc("GET /feeds/new", s.newFeedPage)

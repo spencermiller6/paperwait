@@ -2,6 +2,7 @@ package digest
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -20,6 +21,7 @@ func TestBuildAndRender(t *testing.T) {
 
 	feed, _ := st.CreateFeed(ctx, "Morning <Post>", "", "UTC")
 	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://a/feed", Title: "Wire"})
+	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://b/feed", Title: "Chatty", MaxPerSource: 2})
 	srcs, _ := st.ListSources(ctx, feed.ID)
 
 	now := time.Now()
@@ -30,15 +32,41 @@ func TestBuildAndRender(t *testing.T) {
 			PublishedAt: now.Add(-time.Duration(i) * time.Minute),
 		})
 	}
+	st.UpsertItems(ctx, srcs[1].ID, items)
 	items[0].Title = "<script>alert(1)</script>"
 	st.UpsertItems(ctx, srcs[0].ID, items)
 
-	d, err := Build(ctx, st, feed, Options{MaxPerSource: 5, Now: now})
+	// Each source gets its own limit, else the feed's, else the global one.
+	count := func() []int {
+		feed, _ = st.GetFeedByID(ctx, feed.ID)
+		d, err := Build(ctx, st, feed, Options{Now: now})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var n []int
+		for _, g := range d.Body.Sources {
+			n = append(n, len(g.Entries))
+		}
+		return n
+	}
+	if got := count(); fmt.Sprint(got) != "[10 2]" {
+		t.Errorf("default limits: %v", got)
+	}
+	st.SaveSettings(ctx, store.Settings{MaxPerSource: 12})
+	if got := count(); fmt.Sprint(got) != "[12 2]" {
+		t.Errorf("global limit: %v", got)
+	}
+	st.SetFeedMaxPerSource(ctx, feed.ID, 5)
+	if got := count(); fmt.Sprint(got) != "[5 2]" {
+		t.Errorf("feed limit: %v", got)
+	}
+
+	d, err := Build(ctx, st, feed, Options{Now: now})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Empty() || len(d.ItemIDs) != 5 {
-		t.Fatalf("want 5 items (per-source cap), got %d", len(d.ItemIDs))
+	if d.Empty() || len(d.ItemIDs) != 7 {
+		t.Fatalf("want 7 items, got %d", len(d.ItemIDs))
 	}
 
 	msg, err := d.Render()

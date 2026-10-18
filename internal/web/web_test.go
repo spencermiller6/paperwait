@@ -486,7 +486,7 @@ func TestSourcesTable(t *testing.T) {
 
 	// Download as OPML.
 	r = get(t, h, path+"/opml")
-	if r.code != 200 || !strings.Contains(r.body, `<opml version="2.0">`) {
+	if r.code != 200 || !strings.Contains(r.body, `<opml version="2.0" xmlns:myfeed=`) {
 		t.Fatalf("opml: code=%d", r.code)
 	}
 	rec := httptest.NewRecorder()
@@ -494,7 +494,8 @@ func TestSourcesTable(t *testing.T) {
 	if cd := rec.Header().Get("Content-Disposition"); cd != `attachment; filename="built.opml"` {
 		t.Errorf("Content-Disposition = %q", cd)
 	}
-	tree, err := opml.Parse(strings.NewReader(r.body))
+	doc, err := opml.Parse(strings.NewReader(r.body))
+	tree := doc.Body
 	if err != nil || tree.Count() != 3 || tree.Subs[0] != (opml.Subscription{Title: "Alpha", URL: a, SiteURL: "https://example.com/a/"}) ||
 		tree.Folders[0].Title != "News" || len(tree.Folders[0].Subs) != 1 || tree.Folders[0].Folders[0].Title != "Local" {
 		t.Errorf("opml round trip: %+v, %v", tree, err)
@@ -633,5 +634,79 @@ func TestMoveSource(t *testing.T) {
 		if r := post(t, h, path+"/sources/move", tt.form); r.code != tt.code {
 			t.Errorf("%v: code %d, want %d", tt.form, r.code, tt.code)
 		}
+	}
+}
+
+func TestPerSourceLimits(t *testing.T) {
+	ctx := context.Background()
+	s, st := newServer(t)
+	h := s.Handler()
+
+	// The global setting.
+	if page := get(t, h, "/settings").body; !strings.Contains(page, `name="max_per_source" value="10"`) {
+		t.Error("settings page should show the default of 10")
+	}
+	for _, bad := range []string{"", "0", "101", "x"} {
+		if r := post(t, h, "/settings", url.Values{"max_per_source": {bad}}); !strings.Contains(message(r), "whole number from 1 to 100") {
+			t.Errorf("%q: %q", bad, message(r))
+		}
+	}
+	if r := post(t, h, "/settings", url.Values{"max_per_source": {"6"}}); message(r) != "Saved." {
+		t.Fatalf("save settings: %q", message(r))
+	}
+
+	// A feed shows the global value as its placeholder until it sets its own.
+	if page := get(t, h, "/feeds/new").body; !strings.Contains(page, `placeholder="Default (6)"`) {
+		t.Error("new feed form should show the global default")
+	}
+	postFile(t, h, "/feeds", url.Values{"name": {"F"}, "frequency": {"manual"}, "max_per_source": {"4"},
+		"src_key": {"new-0", "new-1"}, "src_url": {"http://127.0.0.1:1/a", "http://127.0.0.1:1/b"}, "src_max": {"2", ""}}, "")
+	f, err := st.GetFeed(ctx, "F")
+	if err != nil || f.MaxPerSource != 4 {
+		t.Fatalf("feed: %+v %v", f, err)
+	}
+	srcs, _ := st.ListSources(ctx, f.ID)
+	if srcs[0].MaxPerSource != 2 || srcs[1].MaxPerSource != 0 {
+		t.Errorf("sources: %+v", srcs)
+	}
+	path := "/feeds/" + itoa(f.ID)
+
+	edit := get(t, h, path+"/edit").body
+	for _, want := range []string{`name="max_per_source" value="4"`, `name="src_max" value="2"`,
+		`name="src_max" value="" min="1" max="100" aria-label="Stories per edition"`, `placeholder="4"`} {
+		if !strings.Contains(edit, want) {
+			t.Errorf("edit page should contain %q", want)
+		}
+	}
+	feedPage := get(t, h, path).body
+	for _, want := range []string{"up to 4 stories per source", "up to 2 per edition"} {
+		if !strings.Contains(feedPage, want) {
+			t.Errorf("feed page should contain %q", want)
+		}
+	}
+
+	// Bad values are reported; clearing the feed's goes back to the global one.
+	keys := url.Values{"name": {"F"}, "frequency": {"manual"}, "src_key": {itoa(srcs[0].ID), itoa(srcs[1].ID)},
+		"src_url": {srcs[0].URL, srcs[1].URL}}
+	withMax := func(feed string, rows ...string) url.Values {
+		v := url.Values{"max_per_source": {feed}, "src_max": rows}
+		for k, vs := range keys {
+			v[k] = vs
+		}
+		return v
+	}
+	if r := postFile(t, h, path, withMax("0", "", ""), ""); !strings.Contains(formError(r), "Stories per source should be") {
+		t.Errorf("bad feed value: %q", formError(r))
+	}
+	if r := postFile(t, h, path, withMax("", "2", "abc"), ""); !strings.Contains(formError(r), "Row 2: stories per source should be") {
+		t.Errorf("bad row value: %q", formError(r))
+	}
+	postFile(t, h, path, withMax("", "", ""), "")
+	f, _ = st.GetFeed(ctx, "F")
+	if srcs, _ := st.ListSources(ctx, f.ID); f.MaxPerSource != 0 || srcs[0].MaxPerSource != 0 {
+		t.Errorf("after clearing: feed %d, source %d", f.MaxPerSource, srcs[0].MaxPerSource)
+	}
+	if feedPage := get(t, h, path).body; !strings.Contains(feedPage, "up to 6 stories per source") {
+		t.Error("feed page should fall back to the global setting")
 	}
 }

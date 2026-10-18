@@ -217,11 +217,11 @@ func (a *app) importCmd(ctx context.Context, args []string) error {
 		return err
 	}
 
-	added, err := opml.Import(ctx, a.st, f.ID, root)
+	added, err := opml.Import(ctx, a.st, f, root)
 	if err != nil {
 		return err
 	}
-	fmt.Printf("imported %d sources into %q (%d already present)\n", added, f.Name, root.Count()-added)
+	fmt.Printf("imported %d sources into %q (%d already present)\n", added, f.Name, root.Body.Count()-added)
 	return nil
 }
 
@@ -248,7 +248,7 @@ func (a *app) exportCmd(ctx context.Context, args []string) error {
 		}
 		defer out.Close()
 	}
-	if err := opml.Write(out, f.Name, opml.FromOutline(store.BuildOutline(sections, sources)), time.Now()); err != nil {
+	if err := opml.Write(out, opml.FromFeed(f, store.BuildOutline(sections, sources)), time.Now()); err != nil {
 		return err
 	}
 	if out != os.Stdout {

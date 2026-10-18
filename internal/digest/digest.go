@@ -28,18 +28,16 @@ var (
 
 const summaryLen = 300
 
+// Options tune how editions are built. How many stories each source gets
+// is a setting in the store, for the app, a feed or a source.
 type Options struct {
-	MaxAge       time.Duration // ignore items published longer ago than this
-	MaxPerSource int           // cap per source so one chatty source can't dominate
-	Now          time.Time     // defaults to time.Now()
+	MaxAge time.Duration // ignore items published longer ago than this
+	Now    time.Time     // defaults to time.Now()
 }
 
 func (o Options) withDefaults() Options {
 	if o.MaxAge <= 0 {
 		o.MaxAge = 72 * time.Hour
-	}
-	if o.MaxPerSource <= 0 {
-		o.MaxPerSource = 10
 	}
 	if o.Now.IsZero() {
 		o.Now = time.Now()
@@ -102,6 +100,10 @@ func Build(ctx context.Context, st *store.Store, feed store.Feed, opt Options) (
 	if err != nil {
 		return nil, err
 	}
+	settings, err := st.GetSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
 	bySource := map[int64][]store.Item{}
 	for _, it := range items {
 		bySource[it.SourceID] = append(bySource[it.SourceID], it)
@@ -112,13 +114,14 @@ func Build(ctx context.Context, st *store.Store, feed store.Feed, opt Options) (
 		Date:    opt.Now.In(loc).Format("Monday, 2 January 2006"),
 		Created: opt.Now.In(loc),
 	}
-	d.Body = d.section(store.BuildOutline(sections, sources), 0, bySource, opt, loc)
+	limit := func(src store.Source) int { return settings.PerSource(feed, src) }
+	d.Body = d.section(store.BuildOutline(sections, sources), 0, bySource, limit, loc)
 	return d, nil
 }
 
 // section turns one node of the feed's outline into a Section, leaving out
 // sources and sections with nothing to show.
-func (d *Digest) section(node *store.Outline, level int, bySource map[int64][]store.Item, opt Options, loc *time.Location) Section {
+func (d *Digest) section(node *store.Outline, level int, bySource map[int64][]store.Item, limit func(store.Source) int, loc *time.Location) Section {
 	sec := Section{Name: node.Section.Name, Level: level}
 	for _, src := range node.Sources {
 		items := bySource[src.ID]
@@ -126,7 +129,7 @@ func (d *Digest) section(node *store.Outline, level int, bySource map[int64][]st
 			continue
 		}
 		group := SourceGroup{Source: src.DisplayName()}
-		for _, it := range items[:min(len(items), opt.MaxPerSource)] {
+		for _, it := range items[:min(len(items), limit(src))] {
 			group.Entries = append(group.Entries, Entry{
 				Title:   it.Title,
 				Link:    it.Link,
@@ -139,7 +142,7 @@ func (d *Digest) section(node *store.Outline, level int, bySource map[int64][]st
 		sec.Sources = append(sec.Sources, group)
 	}
 	for _, child := range node.Children {
-		if c := d.section(child, level+1, bySource, opt, loc); len(c.Sources) > 0 || len(c.Sections) > 0 {
+		if c := d.section(child, level+1, bySource, limit, loc); len(c.Sources) > 0 || len(c.Sections) > 0 {
 			sec.Sections = append(sec.Sections, c)
 		}
 	}

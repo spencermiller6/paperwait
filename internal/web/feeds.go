@@ -75,10 +75,12 @@ type sourceRow struct {
 	SiteURL   string
 	LastFetch string // empty if never fetched
 	Error     string
+	Max       int // the source's own stories per edition, zero if it inherits
 }
 
 func sourceRowOf(src store.Source, loc *time.Location) sourceRow {
-	row := sourceRow{ID: src.ID, Name: src.DisplayName(), URL: src.URL, SiteURL: src.SiteURL, Error: src.LastError}
+	row := sourceRow{ID: src.ID, Name: src.DisplayName(), URL: src.URL, SiteURL: src.SiteURL, Error: src.LastError,
+		Max: src.MaxPerSource}
 	if !src.LastFetchedAt.IsZero() {
 		row.LastFetch = src.LastFetchedAt.In(loc).Format("Jan 2, 15:04")
 	}
@@ -133,6 +135,11 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	settings, err := s.Store.GetSettings(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	loc := location(f.Timezone)
 	outline := store.BuildOutline(sections, sources)
 	options := sectionOptions(sections)
@@ -165,12 +172,13 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data := struct {
-		Feed     feedRow
-		Count    int
-		Sources  []sourceRow // at the top of the feed
-		Sections []sectionView
-		Options  []sectionOption
-	}{Feed: feedRowOf(f, time.Now()), Count: len(sources), Sections: sectionViews(outline), Options: options}
+		Feed      feedRow
+		PerSource int // stories per source, for sources without their own
+		Count     int
+		Sources   []sourceRow // at the top of the feed
+		Sections  []sectionView
+		Options   []sectionOption
+	}{Feed: feedRowOf(f, time.Now()), PerSource: settings.FeedPerSource(f), Count: len(sources), Sections: sectionViews(outline), Options: options}
 	for _, src := range outline.Sources {
 		data.Sources = append(data.Sources, sourceRowOf(src, loc))
 	}
@@ -290,7 +298,7 @@ func (s *Server) moveSource(w http.ResponseWriter, r *http.Request) {
 }
 
 // uploadedOPML parses the "opml" file field. It returns nil when no file was chosen.
-func uploadedOPML(r *http.Request) (*opml.Folder, error) {
+func uploadedOPML(r *http.Request) (*opml.Document, error) {
 	file, _, err := r.FormFile("opml")
 	if errors.Is(err, http.ErrMissingFile) {
 		return nil, nil

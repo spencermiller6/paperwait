@@ -10,6 +10,12 @@
     <label for="name">Name</label>
     <input type="text" id="name" name="name" value="{{.Name}}" required placeholder="Morning" {{if not .Editing}}autofocus{{end}}>
 
+    <label for="max_per_source">Stories per source</label>
+    <input type="number" id="max_per_source" name="max_per_source" value="{{.Max}}" min="1" max="100" class="short"
+           placeholder="Default ({{.Settings.MaxPerSource}})">
+    <p class="hint">The most stories each source gets in an edition. Leave empty to use the
+      <a href="/settings">setting for all feeds</a> ({{.Settings.MaxPerSource}}); a source can also set its own below.</p>
+
     <h2>Schedule</h2>
 {{- if and .Editing .Current.Upcoming}}
     <p class="upcoming">Now: {{.Current.Describe}}. Coming up ({{.Current.Timezone}}):
@@ -24,7 +30,7 @@
     <div class="sources" role="table" aria-label="Sources">
       <div class="srow shead" role="row">
         <span role="columnheader">Name</span><span role="columnheader">Feed URL</span>
-        <span role="columnheader">Website</span><span role="columnheader">Section</span><span role="columnheader"></span>
+        <span role="columnheader">Website</span><span role="columnheader">Section</span><span role="columnheader" title="Stories per edition">Max</span><span role="columnheader"></span>
       </div>
 {{- range .Sources}}
 {{template "source-row" .}}
@@ -71,6 +77,8 @@
           <option value="{{.ID}}" {{if eq .ID $section}}selected{{end}}>{{.Label}}</option>
 {{- end}}
         </select>
+        <input type="number" name="src_max" value="{{.Max}}" min="1" max="100" aria-label="Stories per edition"
+               title="Stories per edition; empty uses the feed's" placeholder="{{.Default}}">
         <label class="pill remove" title="Remove this source when saving">
           <input type="checkbox" name="src_remove" value="{{.Key}}" {{if .Remove}}checked{{end}}><span>Remove</span>
         </label>

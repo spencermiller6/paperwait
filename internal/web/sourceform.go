@@ -17,9 +17,10 @@ import (
 
 // The sources table on the feed form: one row per source, like the lines of
 // an OPML file. Rows are submitted as parallel lists (src_key, src_title,
-// src_url, src_site, src_section); src_key is the source ID, or "new-N" for a
+// src_url, src_site, src_section, src_max); src_key is the source ID, or "new-N" for a
 // row added in the browser, and src_section is a section ID or empty for the
-// top of the feed. A row is removed by checking src_remove=<key>.
+// top of the feed, and src_max is empty to use the feed's stories per source.
+// A row is removed by checking src_remove=<key>.
 
 // sourceEditRow is one row of the table.
 type sourceEditRow struct {
@@ -30,6 +31,8 @@ type sourceEditRow struct {
 	SiteURL     string
 	SectionID   int64
 	Sections    []sectionOption // every section, for the row's dropdown
+	Max         string          // stories per edition, as entered; empty to inherit
+	Default     int             // what an empty Max inherits, as its placeholder
 	Remove      bool
 	Failed      string // last fetch error, if any
 	Problem     bool   // highlighted after a rejected save
@@ -66,6 +69,7 @@ func sourceRowsOf(outline *store.Outline) []sourceEditRow {
 				URL:         src.URL,
 				SiteURL:     src.SiteURL,
 				SectionID:   src.SectionID,
+				Max:         limitText(src.MaxPerSource),
 				Failed:      src.LastError,
 			})
 		}
@@ -104,6 +108,7 @@ func readSourceRows(form url.Values, saved []store.Source, sections []store.Sect
 			Title:   field("src_title", i),
 			URL:     field("src_url", i),
 			SiteURL: field("src_site", i),
+			Max:     field("src_max", i),
 			Remove:  slices.Contains(removed, key),
 		}
 		badSection := false
@@ -152,9 +157,13 @@ func readSourceRows(form url.Values, saved []store.Source, sections []store.Sect
 			fail("its section no longer exists. Pick another one.")
 			row.SectionID = 0
 		}
+		maxPerSource, err := parseLimit(row.Max, false)
+		if err != nil {
+			fail("%s.", err)
+		}
 		rows = append(rows, row) // after checks, so a problem is marked on the row
 		edits = append(edits, store.SourceEdit{ID: id, SourceFields: store.SourceFields{
-			URL: row.URL, Title: row.Title, SiteURL: row.SiteURL, SectionID: row.SectionID,
+			URL: row.URL, Title: row.Title, SiteURL: row.SiteURL, SectionID: row.SectionID, MaxPerSource: maxPerSource,
 		}})
 	}
 
@@ -163,6 +172,14 @@ func readSourceRows(form url.Values, saved []store.Source, sections []store.Sect
 		rows = append(rows, blankRow(len(keys)))
 	}
 	return rows, edits, problems
+}
+
+// limitText shows a stories-per-source limit in a field, empty for inherit.
+func limitText(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return strconv.Itoa(n)
 }
 
 // fetchNew fetches the given sources so a bad URL shows up straight away.
@@ -202,7 +219,7 @@ func (s *Server) downloadOPML(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var buf bytes.Buffer
-	if err := opml.Write(&buf, f.Name, opml.FromOutline(store.BuildOutline(sections, sources)), time.Now()); err != nil {
+	if err := opml.Write(&buf, opml.FromFeed(f, store.BuildOutline(sections, sources)), time.Now()); err != nil {
 		s.fail(w, err)
 		return
 	}
