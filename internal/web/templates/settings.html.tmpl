@@ -1,5 +1,55 @@
 {{define "content"}}
-  <div class="masthead"><h1>Settings</h1><p>These apply to every feed.</p></div>
+  <div class="masthead"><h1>Settings</h1><p>These apply across myfeed.</p></div>
+  <style>{{.PreviewCSS}}</style>
+
+  <h2 id="appearance">Appearance</h2>
+  <form method="post" action="/settings/theme">
+    <fieldset class="themes">
+      <legend>Theme</legend>
+{{- range .Themes}}
+      <label class="theme">
+        <input type="radio" name="theme" value="{{.Slug}}" {{if .Checked}}checked{{end}}>
+        <span class="swatches" aria-hidden="true">{{range .Swatches}}<i style="background: {{.}}"></i>{{end}}</span>
+        <span class="grow"><span class="name">{{.Name}}</span>{{if .Description}} <span class="meta">{{.Description}}</span>{{end}}</span>
+{{- if .Imported}}
+        <button class="small danger" form="delete-theme-{{.Slug}}" title="Delete this imported theme">Delete</button>
+{{- end}}
+      </label>
+{{- end}}
+    </fieldset>
+    <p class="hint">Choosing a theme previews it on this page; save to use it everywhere.</p>
+    <div class="submit"><button>Save theme</button></div>
+  </form>
+{{- range .Themes}}{{if .Imported}}
+  <form method="post" action="/settings/themes/{{.Slug}}/delete" id="delete-theme-{{.Slug}}"
+        onsubmit="return confirm({{printf "Delete the %s theme?" .Name}})"></form>
+{{- end}}{{end}}
+
+  <form method="post" action="/settings/themes" enctype="multipart/form-data">
+    <label for="scheme-file">Import a theme</label>
+    <div class="inline">
+      <input type="file" id="scheme-file" name="scheme" accept=".yaml,.yml,application/yaml,text/yaml" required>
+      <button data-busy="Importing…">Import</button>
+    </div>
+    <p class="hint">A Base16 or Base24 colour scheme (a .yaml file). Hundreds are available, such as Nord, Gruvbox,
+      Solarized and Catppuccin, in the <a href="https://github.com/tinted-theming/schemes" rel="noreferrer">Tinted Theming
+      schemes collection</a>. Importing a scheme with the same name again replaces it.</p>
+  </form>
+
+  <form method="post" action="/settings/css" enctype="multipart/form-data" id="css">
+    <label for="custom_css">Custom CSS</label>
+    <textarea id="custom_css" name="custom_css" rows="8" spellcheck="false"
+              placeholder=":root { --font-body: &quot;Iowan Old Style&quot;, serif; }">{{.CustomCSS}}</textarea>
+    <div class="inline">
+      <input type="file" name="css_file" accept=".css,text/css" aria-label="Or load a CSS file">
+      <button>Save CSS</button>
+    </div>
+    <p class="hint">Added after the theme, so it can change anything. A chosen file replaces the text above.
+      The theme's colours are variables you can override, such as <code>--paper</code>, <code>--ink</code>,
+      <code>--primary</code> and <code>--link</code>, and so are the fonts, <code>--font-body</code> and
+      <code>--font-ui</code>. CSS can also load things from other websites, so only add CSS you trust.</p>
+  </form>
+
   <form method="post" action="/settings">
     <h2>Editions</h2>
     <label for="max_per_source">Stories per source</label>

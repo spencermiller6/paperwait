@@ -207,6 +207,16 @@ CREATE TABLE settings (
 -- NULL means inherit: a source from its feed, a feed from the settings.
 ALTER TABLE feeds   ADD COLUMN max_per_source INTEGER;
 ALTER TABLE sources ADD COLUMN max_per_source INTEGER;
+`}, {sql: `
+-- Imported colour schemes for the web UI; palette is a JSON object of the
+-- scheme's colours (base00 to base0F).
+CREATE TABLE themes (
+	slug    TEXT PRIMARY KEY,
+	name    TEXT NOT NULL,
+	author  TEXT NOT NULL DEFAULT '',
+	variant TEXT NOT NULL DEFAULT '',
+	palette TEXT NOT NULL
+);
 `}}
 
 // foldersToSections turns each source's folder path ("News / Local") into

@@ -1,5 +1,5 @@
-// Package config exports a whole myfeed setup (settings, feeds, their
-// sections and sources) as JSON, and imports it again, for backups, moving
+// Package config exports a whole myfeed setup (settings, imported themes,
+// feeds, their sections and sources) as JSON, and imports it again, for backups, moving
 // between machines or keeping it in git. What myfeed learns by itself, such
 // as fetched stories and editions, isn't included, except each source's own
 // title, which keeps the file readable.
@@ -16,6 +16,7 @@ import (
 
 	"myfeed/internal/scheduler"
 	"myfeed/internal/store"
+	"myfeed/internal/theme"
 )
 
 // Version is written to every file, so the format can change later.
@@ -27,11 +28,24 @@ const maxLimit = 100
 type Config struct {
 	Version  int      `json:"version"`
 	Settings Settings `json:"settings"`
+	Themes   []Theme  `json:"themes,omitempty"`
 	Feeds    []Feed   `json:"feeds"`
 }
 
+// Empty settings are left as they are on import.
 type Settings struct {
-	MaxPerSource int `json:"maxPerSource"`
+	MaxPerSource int    `json:"maxPerSource,omitempty"`
+	Theme        string `json:"theme,omitempty"` // "auto", a built-in theme or one of Themes, by its slug
+	CustomCSS    string `json:"customCss,omitempty"`
+}
+
+// A Theme is an imported Base16 colour scheme, with its colours base00 to
+// base0F. Its slug comes from its name.
+type Theme struct {
+	Name    string            `json:"name"`
+	Author  string            `json:"author,omitempty"`
+	Variant string            `json:"variant,omitempty"` // "light" or "dark"
+	Palette map[string]string `json:"palette"`
 }
 
 // A Feed's sources and sections are its top level; a zero MaxPerSource
@@ -69,7 +83,14 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 	if err != nil {
 		return cfg, err
 	}
-	cfg.Settings.MaxPerSource = set.MaxPerSource
+	cfg.Settings = Settings{MaxPerSource: set.MaxPerSource, Theme: set.Theme, CustomCSS: set.CustomCSS}
+	themes, err := st.ListThemes(ctx)
+	if err != nil {
+		return cfg, err
+	}
+	for _, t := range themes {
+		cfg.Themes = append(cfg.Themes, Theme{Name: t.Name, Author: t.Author, Variant: t.Variant, Palette: t.Palette})
+	}
 	feeds, err := st.ListFeeds(ctx)
 	if err != nil {
 		return cfg, err
@@ -143,6 +164,18 @@ func (cfg *Config) check() []string {
 		}
 	}
 	limit("settings", cfg.Settings.MaxPerSource)
+	if err := theme.CheckCSS(cfg.Settings.CustomCSS); err != nil {
+		fail("settings: %v", err)
+	}
+	for i := range cfg.Themes {
+		t := &cfg.Themes[i]
+		s := theme.Scheme{Name: t.Name, Author: t.Author, Variant: t.Variant, Palette: t.Palette}
+		if err := s.Check(); err != nil {
+			fail("theme %q: %v", t.Name, err)
+			continue
+		}
+		*t = Theme{Name: s.Name, Author: strings.TrimSpace(s.Author), Variant: s.Variant, Palette: s.Palette}
+	}
 
 	feedNames := map[string]bool{}
 	for i := range cfg.Feeds {
@@ -229,17 +262,57 @@ func plural(n int, one, many string) string {
 }
 
 // Import makes the store match cfg (as returned by Read) for everything cfg
-// lists: the settings, each feed (matched by name) and each of its sources
+// lists: the settings, each theme (matched by name), each feed (matched by
+// name) and each of its sources
 // (matched by URL), along with the sections they're in. It adds and updates
 // but never deletes; feeds and sources the file doesn't mention are left as
 // they are, and new sources are added after a feed's others. A source's
 // FeedTitle is only used until it has been fetched.
 func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 	var res Result
-	if cfg.Settings.MaxPerSource > 0 {
-		if err := st.SaveSettings(ctx, store.Settings{MaxPerSource: cfg.Settings.MaxPerSource}); err != nil {
+	// The chosen theme must be one there will be, which only the store can
+	// tell, so check it before changing anything.
+	set, err := st.GetSettings(ctx)
+	if err != nil {
+		return res, err
+	}
+	if slug := cfg.Settings.Theme; slug != "" && slug != theme.Auto {
+		known := false
+		if _, builtIn := theme.Find(slug, nil); builtIn {
+			known = true
+		}
+		for _, t := range cfg.Themes {
+			known = known || theme.SlugFor(t.Name) == slug
+		}
+		saved, err := st.ListThemes(ctx)
+		if err != nil {
 			return res, err
 		}
+		for _, t := range saved {
+			known = known || t.Slug == slug
+		}
+		if !known {
+			return res, fmt.Errorf("settings: there's no theme %q", slug)
+		}
+	}
+
+	for _, t := range cfg.Themes {
+		if err := st.SaveTheme(ctx, store.Theme{Slug: theme.SlugFor(t.Name), Name: t.Name, Author: t.Author,
+			Variant: t.Variant, Palette: t.Palette}); err != nil {
+			return res, err
+		}
+	}
+	if cfg.Settings.MaxPerSource > 0 {
+		set.MaxPerSource = cfg.Settings.MaxPerSource
+	}
+	if cfg.Settings.Theme != "" {
+		set.Theme = cfg.Settings.Theme
+	}
+	if cfg.Settings.CustomCSS != "" {
+		set.CustomCSS = cfg.Settings.CustomCSS
+	}
+	if err := st.SaveSettings(ctx, set); err != nil {
+		return res, err
 	}
 	for _, fc := range cfg.Feeds {
 		f, err := st.GetFeed(ctx, fc.Name)

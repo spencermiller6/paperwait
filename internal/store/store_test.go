@@ -466,3 +466,40 @@ func TestPerSourceLimits(t *testing.T) {
 		t.Errorf("all inherited: %v", got)
 	}
 }
+
+func TestThemeSettings(t *testing.T) {
+	ctx := context.Background()
+	st := newStore(t)
+	if set, _ := st.GetSettings(ctx); set.Theme != "auto" || set.CustomCSS != "" {
+		t.Errorf("defaults: %+v", set)
+	}
+	if err := st.SaveSettings(ctx, Settings{MaxPerSource: 5, Theme: "nord", CustomCSS: "body { margin: 0 }"}); err != nil {
+		t.Fatal(err)
+	}
+	if set, _ := st.GetSettings(ctx); set != (Settings{MaxPerSource: 5, Theme: "nord", CustomCSS: "body { margin: 0 }"}) {
+		t.Errorf("saved: %+v", set)
+	}
+
+	nord := Theme{Slug: "nord", Name: "Nord", Author: "A", Variant: "dark", Palette: map[string]string{"base00": "#2e3440"}}
+	if err := st.SaveTheme(ctx, nord); err != nil {
+		t.Fatal(err)
+	}
+	st.SaveTheme(ctx, Theme{Slug: "alpha", Name: "alpha", Palette: map[string]string{}})
+	nord.Author = "B" // saving the same slug replaces it
+	st.SaveTheme(ctx, nord)
+	themes, err := st.ListThemes(ctx)
+	if err != nil || len(themes) != 2 || themes[0].Slug != "alpha" || themes[1].Author != "B" || themes[1].Palette["base00"] != "#2e3440" {
+		t.Fatalf("themes %+v %v", themes, err)
+	}
+
+	// Deleting the chosen theme goes back to the default; other settings stay.
+	if err := st.DeleteTheme(ctx, "nord"); err != nil {
+		t.Fatal(err)
+	}
+	if set, _ := st.GetSettings(ctx); set.Theme != "auto" || set.MaxPerSource != 5 {
+		t.Errorf("after deleting the chosen theme: %+v", set)
+	}
+	if err := st.DeleteTheme(ctx, "nord"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("deleting twice: %v", err)
+	}
+}

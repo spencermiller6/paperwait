@@ -3,6 +3,7 @@ package config
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -172,6 +173,64 @@ func TestReadRejects(t *testing.T) {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("%.40s: error %q should contain %q", tt.file, err, want)
 			}
+		}
+	}
+}
+
+func TestThemesRoundTrip(t *testing.T) {
+	ctx := context.Background()
+	st := newStore(t)
+	palette := map[string]string{}
+	for i, key := range []string{"base00", "base01", "base02", "base03", "base04", "base05", "base06", "base07",
+		"base08", "base09", "base0A", "base0B", "base0C", "base0D", "base0E", "base0F"} {
+		palette[key] = fmt.Sprintf("#%02x%02x%02x", i*16, i*16, i*16)
+	}
+	st.SaveTheme(ctx, store.Theme{Slug: "nord", Name: "Nord", Author: "Arctic", Variant: "dark", Palette: palette})
+	st.SaveSettings(ctx, store.Settings{MaxPerSource: 10, Theme: "nord", CustomCSS: "body { margin: 0 }"})
+
+	cfg, _ := Export(ctx, st)
+	var buf bytes.Buffer
+	Write(&buf, cfg)
+	out := buf.String()
+	for _, want := range []string{`"theme": "nord"`, `"customCss": "body { margin: 0 }"`, `"name": "Nord"`, `"base0F": "#f0f0f0"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("export should contain %s:\n%s", want, out)
+		}
+	}
+
+	read, err := Read(strings.NewReader(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh := newStore(t)
+	if _, err := Import(ctx, fresh, read); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := Export(ctx, fresh); !reflect.DeepEqual(again, cfg) {
+		t.Errorf("round trip:\ngot  %+v\nwant %+v", again, cfg)
+	}
+
+	// The chosen theme must exist: built in, in the file or already imported.
+	for _, tt := range []struct {
+		theme string
+		ok    bool
+	}{{"dracula", true}, {"auto", true}, {"nord", true}, {"missing", false}} {
+		cfg := Config{Version: Version, Settings: Settings{Theme: tt.theme}}
+		_, err := Import(ctx, fresh, cfg)
+		if (err == nil) != tt.ok {
+			t.Errorf("theme %q: err %v", tt.theme, err)
+		}
+	}
+	if set, _ := fresh.GetSettings(ctx); set.Theme != "nord" {
+		t.Errorf("a rejected import changed the theme to %q", set.Theme)
+	}
+
+	// Themes and custom CSS are checked like everything else.
+	_, err = Read(strings.NewReader(`{"version": 1, "feeds": [], "settings": {"customCss": "</style>"},
+		"themes": [{"name": "Bad", "palette": {"base00": "red"}}]}`))
+	for _, want := range []string{"the CSS can't contain </style>", `theme "Bad": base00 "red" isn't a hex colour`, "base0F is missing"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("error %v should contain %q", err, want)
 		}
 	}
 }

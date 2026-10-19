@@ -14,6 +14,7 @@ import (
 
 	"myfeed/internal/pipeline"
 	"myfeed/internal/store"
+	"myfeed/internal/theme"
 )
 
 //go:embed templates/*
@@ -51,6 +52,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /settings", s.saveSettings)
 	mux.HandleFunc("GET /settings/export", s.exportConfig)
 	mux.HandleFunc("POST /settings/import", s.importConfig)
+	mux.HandleFunc("POST /settings/theme", s.chooseTheme)
+	mux.HandleFunc("POST /settings/themes", s.importTheme)
+	mux.HandleFunc("POST /settings/themes/{slug}/delete", s.deleteTheme)
+	mux.HandleFunc("POST /settings/css", s.saveCustomCSS)
 
 	mux.HandleFunc("GET /feeds", s.feeds)
 	mux.HandleFunc("GET /feeds/new", s.newFeedPage)
@@ -111,6 +116,9 @@ type page struct {
 	Notice string
 	Error  string
 	Data   any
+
+	ThemeCSS  template.CSS // the chosen theme's colours
+	CustomCSS template.CSS // the user's own CSS, after everything else
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p page) {
@@ -119,6 +127,13 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 	if p.Error == "" {
 		p.Error = q.Get("err")
 	}
+	set, themes, err := s.appearance(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	p.ThemeCSS = template.CSS(theme.CSS(set.Theme, themes))
+	p.CustomCSS = template.CSS(safeCSS(set.CustomCSS))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := pages[name].ExecuteTemplate(w, "layout", p); err != nil {
 		s.Log.Error("render", "page", name, "err", err)

@@ -779,3 +779,134 @@ func TestConfigFile(t *testing.T) {
 		t.Error("a new feed has nothing to export")
 	}
 }
+
+const testScheme = `scheme: "Night Owl"
+author: "Owl"
+base00: "011627"
+base01: "0b2942"
+base02: "234d70"
+base03: "637777"
+base04: "5f7e97"
+base05: "d6deeb"
+base06: "c5e4fd"
+base07: "ffffff"
+base08: "ef5350"
+base09: "f78c6c"
+base0A: "c5e478"
+base0B: "22da6e"
+base0C: "21c7a8"
+base0D: "82aaff"
+base0E: "c792ea"
+base0F: "ff5874"
+`
+
+// postUpload posts a multipart form with fields and one file.
+func postUpload(t *testing.T, h http.Handler, path string, fields url.Values, field, name, body string) response {
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	for k, vs := range fields {
+		for _, v := range vs {
+			mw.WriteField(k, v)
+		}
+	}
+	if body != "" {
+		fw, _ := mw.CreateFormFile(field, name)
+		io.WriteString(fw, body)
+	}
+	mw.Close()
+	req := httptest.NewRequest("POST", path, &buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	return do(t, h, req)
+}
+
+func TestThemes(t *testing.T) {
+	ctx := context.Background()
+	s, st := newServer(t)
+	h := s.Handler()
+
+	// By default every page follows the system: Light, or Dark if it prefers.
+	page := get(t, h, "/feeds").body
+	if !strings.Contains(page, "<style>:root { color-scheme: light; --page: #f4f1ea;") ||
+		!strings.Contains(page, "@media (prefers-color-scheme: dark) { :root { color-scheme: dark;") {
+		t.Errorf("default theme CSS missing:\n%.600s", page)
+	}
+	settings := get(t, h, "/settings").body
+	for _, want := range []string{`name="theme" value="auto" checked`, `value="light" >`, `value="dracula" >`,
+		`<i style="background: #282a36"></i>`, `:root[data-preview="dracula"]`} {
+		if !strings.Contains(settings, want) {
+			t.Errorf("settings page should contain %q", want)
+		}
+	}
+
+	if r := post(t, h, "/settings/theme", url.Values{"theme": {"dracula"}}); message(r) != "Theme set to Dracula." {
+		t.Errorf("choose: %q", message(r))
+	}
+	if page := get(t, h, "/").body; !strings.Contains(page, "<style>:root { color-scheme: dark; --page: #21222c;") || strings.Contains(page, "@media (prefers") {
+		t.Error("pages should use Dracula")
+	}
+	if r := post(t, h, "/settings/theme", url.Values{"theme": {"nope"}}); message(r) != "That theme no longer exists." {
+		t.Errorf("unknown theme: %q", message(r))
+	}
+
+	// Import a Base16 scheme: it's added and chosen.
+	if r := postUpload(t, h, "/settings/themes", nil, "scheme", "x.yaml", "base00: 123"); !strings.HasPrefix(message(r), "That isn't a theme myfeed can use: the scheme has no name") {
+		t.Errorf("bad scheme: %q", message(r))
+	}
+	if r := postUpload(t, h, "/settings/themes", nil, "scheme", "night-owl.yaml", testScheme); message(r) != "Imported Night Owl and switched to it." {
+		t.Fatalf("import: %q", message(r))
+	}
+	if set, _ := st.GetSettings(ctx); set.Theme != "night-owl" {
+		t.Errorf("chosen theme %q", set.Theme)
+	}
+	if page := get(t, h, "/").body; !strings.Contains(page, "--paper: #011627;") || !strings.Contains(page, "--primary: #82aaff;") {
+		t.Error("pages should use the imported theme")
+	}
+	settings = get(t, h, "/settings").body
+	if !strings.Contains(settings, `value="night-owl" checked`) || !strings.Contains(settings, `form="delete-theme-night-owl"`) ||
+		!strings.Contains(settings, `By Owl`) || strings.Contains(settings, `form="delete-theme-dracula"`) {
+		t.Error("settings page should list the imported theme, deletable, and built-ins not")
+	}
+	// A scheme named like a built-in doesn't replace it.
+	postUpload(t, h, "/settings/themes", nil, "scheme", "x.yaml", strings.Replace(testScheme, "Night Owl", "Dracula", 1))
+	if set, _ := st.GetSettings(ctx); set.Theme != "dracula-imported" {
+		t.Errorf("clashing name got slug %q", set.Theme)
+	}
+
+	// Deleting the chosen theme goes back to Automatic.
+	if r := post(t, h, "/settings/themes/dracula-imported/delete", nil); message(r) != "Theme deleted." {
+		t.Errorf("delete: %q", message(r))
+	}
+	if settings := get(t, h, "/settings").body; !strings.Contains(settings, `value="auto" checked`) {
+		t.Error("deleting the chosen theme should go back to Automatic")
+	}
+	if r := post(t, h, "/settings/themes/dracula-imported/delete", nil); message(r) != "That theme was already deleted." {
+		t.Errorf("delete twice: %q", message(r))
+	}
+
+	// Custom CSS goes after everything else, from the box or a file.
+	if r := postUpload(t, h, "/settings/css", url.Values{"custom_css": {":root { --ink: #123456; }\r\n"}}, "", "", ""); message(r) != "Custom CSS saved." {
+		t.Errorf("save css: %q", message(r))
+	}
+	page = get(t, h, "/").body
+	if i, j := strings.Index(page, "--font-ui: Helvetica"), strings.Index(page, "<style>:root { --ink: #123456; }</style>"); i < 0 || j < i {
+		t.Error("custom CSS should come after the main stylesheet")
+	}
+	postUpload(t, h, "/settings/css", url.Values{"custom_css": {"ignored"}}, "css_file", "my.css", `a::after { content: "</b>" }`)
+	if page := get(t, h, "/").body; !strings.Contains(page, `<style>a::after { content: "<\/b>" }</style>`) {
+		t.Error("a file should replace the box, with </ kept inside the style element")
+	}
+	if r := postUpload(t, h, "/settings/css", url.Values{"custom_css": {"</STYLE><script>"}}, "", "", ""); message(r) != "The CSS can't contain </style>." {
+		t.Errorf("style break-out: %q", message(r))
+	}
+	if r := postUpload(t, h, "/settings/css", url.Values{"custom_css": {"  "}}, "", "", ""); message(r) != "Custom CSS removed." {
+		t.Errorf("clear css: %q", message(r))
+	}
+	// Changing appearance leaves other settings alone.
+	if set, _ := st.GetSettings(ctx); set.MaxPerSource != 10 || set.CustomCSS != "" {
+		t.Errorf("settings: %+v", set)
+	}
+	post(t, h, "/settings", url.Values{"max_per_source": {"4"}})
+	if set, _ := st.GetSettings(ctx); set.Theme != "auto" || set.MaxPerSource != 4 {
+		t.Errorf("saving editions settings changed the theme: %+v", set)
+	}
+}
