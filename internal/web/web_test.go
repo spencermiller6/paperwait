@@ -760,7 +760,22 @@ func TestConfigFile(t *testing.T) {
 	if srcs, _ := st.ListSources(ctx, c.ID); err != nil || c.Schedule != "0 6 * * *" || len(srcs) != 1 || srcs[0].Title != "A" {
 		t.Errorf("copy: %+v %+v %v", c, srcs, err)
 	}
-	if page := get(t, h, "/settings").body; !strings.Contains(page, `href="/settings/export"`) || !strings.Contains(page, `action="/settings/import"`) {
-		t.Error("settings page should offer export and import")
+	if page := get(t, h, "/settings").body; !strings.Contains(page, `<button data-busy="Importing…">Import</button>
+      <a class="button secondary" href="/settings/export">Export</a>`) {
+		t.Error("settings page should offer Export next to Import")
+	}
+	// Exports are named Export and sit beside their import, not anywhere else.
+	feedPath := "/feeds/" + itoa(f.ID)
+	if page := get(t, h, feedPath+"/edit").body; !strings.Contains(page, `name="opml" accept=".opml,.xml,text/xml,text/x-opml">
+      <a class="button secondary" href="`+feedPath+`/opml">Export</a>`) {
+		t.Error("edit page should offer Export next to the OPML import")
+	}
+	for _, path := range []string{"/settings", feedPath, feedPath + "/edit", "/feeds/new"} {
+		if page := get(t, h, path).body; strings.Contains(page, "Download") {
+			t.Errorf("%s still says Download", path)
+		}
+	}
+	if page := get(t, h, "/feeds/new").body; strings.Contains(page, "/opml\">Export") {
+		t.Error("a new feed has nothing to export")
 	}
 }

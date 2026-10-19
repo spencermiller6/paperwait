@@ -39,14 +39,17 @@
     <template id="source-row-template">{{template "source-row" .NewRow}}</template>
     <div class="tablebar">
       <button type="button" class="secondary small" id="add-source" hidden>+ Add source</button>
-{{- if .Editing}}
-      <a class="button small secondary" href="{{.Cancel}}/opml">Download OPML</a>
-{{- end}}
     </div>
 
     <label for="opml">{{if .Editing}}Import more from an OPML file{{else}}Or import from an OPML file{{end}} (optional)</label>
-    <input type="file" id="opml" name="opml" accept=".opml,.xml,text/xml,text/x-opml">
-    <p class="hint">Sources already in the feed are skipped. Folders in the file become sections, and websites are kept.</p>
+    <div class="inline">
+      <input type="file" id="opml" name="opml" accept=".opml,.xml,text/xml,text/x-opml">
+{{- if .Editing}}
+      <a class="button secondary" href="{{.Cancel}}/opml">Export</a>
+{{- end}}
+    </div>
+    <p class="hint">The file is imported when you save. Sources already in the feed are skipped; folders in the file
+      become sections, and websites are kept.{{if .Editing}} Export downloads this feed's sources as OPML.{{end}}</p>
 
     <div class="formactions">
       <button data-busy="Saving…">{{if .Editing}}Save changes{{else}}Create feed{{end}}</button>
