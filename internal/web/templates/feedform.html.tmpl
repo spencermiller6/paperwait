@@ -41,15 +41,17 @@
       <button type="button" class="secondary small" id="add-source" hidden>+ Add source</button>
     </div>
 
-    <label for="opml">{{if .Editing}}Import more from an OPML file{{else}}Or import from an OPML file{{end}} (optional)</label>
+    <label for="opml">OPML file (optional)</label>
     <div class="inline">
-      <input type="file" id="opml" name="opml" accept=".opml,.xml,text/xml,text/x-opml">
+      <input type="file" id="opml" name="opml" accept=".opml,.xml,text/xml,text/x-opml" data-picker="Import"
+             data-chosen="{file} will be imported when you {{if .Editing}}save{{else}}create the feed{{end}}.">
 {{- if .Editing}}
       <a class="button secondary" href="{{.Cancel}}/opml">Export</a>
 {{- end}}
     </div>
-    <p class="hint">The file is imported when you save. Sources already in the feed are skipped; folders in the file
-      become sections, and websites are kept.{{if .Editing}} Export downloads this feed's sources as OPML.{{end}}</p>
+    <p class="hint">OPML is the subscription list other feed readers import and export. Import adds the sources in one
+      when you {{if .Editing}}save{{else}}create the feed{{end}}: sources already in the feed are skipped, folders become
+      sections, and websites are kept.{{if .Editing}} Export downloads this feed's sources as OPML.{{end}}</p>
 
     <div class="formactions">
       <button data-busy="Saving…">{{if .Editing}}Save changes{{else}}Create feed{{end}}</button>

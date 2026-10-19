@@ -760,15 +760,46 @@ func TestConfigFile(t *testing.T) {
 	if srcs, _ := st.ListSources(ctx, c.ID); err != nil || c.Schedule != "0 6 * * *" || len(srcs) != 1 || srcs[0].Title != "A" {
 		t.Errorf("copy: %+v %+v %v", c, srcs, err)
 	}
-	if page := get(t, h, "/settings").body; !strings.Contains(page, `<button data-busy="Importing…">Import</button>
+	settingsPage := get(t, h, "/settings").body
+	if !strings.Contains(settingsPage, `<button data-busy="Importing…" data-picker-replaces>Import</button>
       <a class="button secondary" href="/settings/export">Export</a>`) {
 		t.Error("settings page should offer Export next to Import")
 	}
-	// Exports are named Export and sit beside their import, not anywhere else.
+	// With JavaScript, file inputs become buttons that all say Import, each
+	// under a label saying what kind of file it takes. The configuration and
+	// theme imports send as soon as a file is chosen; the CSS one fills the box.
+	for _, want := range []string{
+		`<h2 id="config">Backup and restore</h2>`,
+		`<label for="config-file">Configuration file (.json)</label>`,
+		`id="config-file" name="config" accept=".json,application/json" required
+             data-picker="Import" data-submit>`,
+		`<label for="scheme-file">Theme file</label>`,
+		`id="scheme-file" name="scheme" accept=".yaml,.yml,application/yaml,text/yaml" required
+             data-picker="Import" data-submit>`,
+		`data-picker="Import" data-load-into="custom_css"`,
+	} {
+		if !strings.Contains(settingsPage, want) {
+			t.Errorf("settings page should contain %q", want)
+		}
+	}
 	feedPath := "/feeds/" + itoa(f.ID)
-	if page := get(t, h, feedPath+"/edit").body; !strings.Contains(page, `name="opml" accept=".opml,.xml,text/xml,text/x-opml">
+	if page := get(t, h, feedPath+"/edit").body; !strings.Contains(page, `<label for="opml">OPML file (optional)</label>`) ||
+		!strings.Contains(page, `data-picker="Import"
+             data-chosen="{file} will be imported when you save.">
       <a class="button secondary" href="`+feedPath+`/opml">Export</a>`) {
-		t.Error("edit page should offer Export next to the OPML import")
+		t.Error("edit page should offer Import and Export for OPML")
+	}
+	if page := get(t, h, "/feeds/new").body; !strings.Contains(page, `will be imported when you create the feed.`) {
+		t.Error("a new feed's OPML import happens when it's created")
+	}
+	// No picker uses its old wording.
+	for _, path := range []string{"/settings", feedPath + "/edit", "/feeds/new"} {
+		page := get(t, h, path).body
+		for _, old := range []string{"Choose file…", "Load file…", "Import theme…", "Import…"} {
+			if strings.Contains(page, old) {
+				t.Errorf("%s still says %q", path, old)
+			}
+		}
 	}
 	for _, path := range []string{"/settings", feedPath, feedPath + "/edit", "/feeds/new"} {
 		if page := get(t, h, path).body; strings.Contains(page, "Download") {

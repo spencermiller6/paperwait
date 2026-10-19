@@ -26,14 +26,16 @@
 {{- end}}{{end}}
 
   <form method="post" action="/settings/themes" enctype="multipart/form-data">
-    <label for="scheme-file">Import a theme</label>
+    <label for="scheme-file">Theme file</label>
     <div class="inline">
-      <input type="file" id="scheme-file" name="scheme" accept=".yaml,.yml,application/yaml,text/yaml" required>
-      <button data-busy="Importing…">Import</button>
+      <input type="file" id="scheme-file" name="scheme" accept=".yaml,.yml,application/yaml,text/yaml" required
+             data-picker="Import" data-submit>
+      <button data-busy="Importing…" data-picker-replaces>Import</button>
     </div>
-    <p class="hint">A Base16 or Base24 colour scheme (a .yaml file). Hundreds are available, such as Nord, Gruvbox,
-      Solarized and Catppuccin, in the <a href="https://github.com/tinted-theming/schemes" rel="noreferrer">Tinted Theming
-      schemes collection</a>. Importing a scheme with the same name again replaces it.</p>
+    <p class="hint">Import adds a Base16 or Base24 colour scheme (a .yaml file) to the themes above and switches to it.
+      Hundreds are available, such as Nord, Gruvbox, Solarized and Catppuccin, in the
+      <a href="https://github.com/tinted-theming/schemes" rel="noreferrer">Tinted Theming schemes collection</a>.
+      Importing a scheme with the same name again replaces it.</p>
   </form>
 
   <form method="post" action="/settings/css" enctype="multipart/form-data" id="css">
@@ -41,11 +43,12 @@
     <textarea id="custom_css" name="custom_css" rows="8" spellcheck="false"
               placeholder=":root { --font-body: &quot;Iowan Old Style&quot;, serif; }">{{.CustomCSS}}</textarea>
     <div class="inline">
-      <input type="file" name="css_file" accept=".css,text/css" aria-label="Or load a CSS file">
+      <input type="file" id="css-file" name="css_file" accept=".css,text/css" aria-label="Import a CSS file into the box"
+             data-picker="Import" data-load-into="custom_css">
       <button>Save CSS</button>
     </div>
-    <p class="hint">Added after the theme, so it can change anything. A chosen file replaces the text above.
-      The theme's colours are variables you can override, such as <code>--paper</code>, <code>--ink</code>,
+    <p class="hint">Import fills the box from a .css file, replacing what's there; Save CSS applies what's in the box.
+      It's added after the theme, so it can change anything. The theme's colours are variables you can override, such as <code>--paper</code>, <code>--ink</code>,
       <code>--primary</code> and <code>--link</code>, and so are the fonts, <code>--font-body</code> and
       <code>--font-ui</code>. CSS can also load things from other websites, so only add CSS you trust.</p>
   </form>
@@ -59,20 +62,22 @@
     <div class="formactions"><button>Save settings</button></div>
   </form>
 
-  <h2 id="config">Configuration file</h2>
-  <p class="hint">Everything you've set up — these settings and every feed with its schedule, sections and
-    sources — as one JSON file, for backups, moving to another machine or keeping in git.
+  <h2 id="config">Backup and restore</h2>
+  <p class="hint">Your whole setup as one JSON file: these settings, imported themes, and every feed with its schedule,
+    sections and sources. Use it for backups, moving to another machine or keeping in git.
     Fetched stories and past editions aren't included.</p>
 
   <form method="post" action="/settings/import" enctype="multipart/form-data">
-    <label for="config-file">Configuration file</label>
+    <label for="config-file">Configuration file (.json)</label>
     <div class="inline">
-      <input type="file" id="config-file" name="config" accept=".json,application/json" required>
-      <button data-busy="Importing…">Import</button>
+      <input type="file" id="config-file" name="config" accept=".json,application/json" required
+             data-picker="Import" data-submit>
+      <button data-busy="Importing…" data-picker-replaces>Import</button>
       <a class="button secondary" href="/settings/export">Export</a>
     </div>
-    <p class="hint">Export downloads the current setup. When importing, feeds are matched by name and sources by URL. Everything in the file is added or updated to
-      match it; nothing is deleted, so feeds and sources the file doesn't mention stay as they are.
+    <p class="hint">Export downloads the current setup. Import applies a file as soon as you choose it: feeds are
+      matched by name and sources by URL, and everything in the file is added or updated to match it. Nothing is
+      deleted, so feeds and sources the file doesn't mention stay as they are.
       Sections are matched by name too, so a section renamed in the file is added as a new one, and the old one
       is left empty for you to delete. The file is checked first, and if anything in it is wrong, nothing changes.</p>
   </form>

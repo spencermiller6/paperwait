@@ -12,6 +12,8 @@
           --ok-bg: color-mix(in srgb, var(--ok) 9%, var(--paper));
           --danger-bg: color-mix(in srgb, var(--danger) 10%, var(--paper));
           --shadow: rgb(0 0 0 / 15%); }
+  /* Our display rules would otherwise show elements marked hidden. */
+  [hidden] { display: none !important; }
   body { margin: 0; padding: 24px 12px; background: var(--page); color: var(--ink);
          font-family: var(--font-body); line-height: 1.5; }
   .paper { max-width: 720px; margin: 0 auto; background: var(--paper); padding: 24px 36px 32px;
@@ -49,14 +51,28 @@
   input[type=text], input[type=url], input[type=number] { box-sizing: border-box; width: 100%; padding: 7px 9px; font: 15px var(--font-ui);
           border: 1px solid var(--field-border); background: var(--field); color: var(--ink); border-radius: 0; }
   input.short { width: 120px; }
-  input[type=file] { font: 13px var(--font-ui); color: var(--ink); }
+  input[type=file] { font: 13px var(--font-ui); color: var(--muted); }
+  /* The browser draws the file picker's button; this makes it match ours.
+     Its wording ("Browse…", "Choose File") still comes from the browser. */
+  input[type=file]::file-selector-button { font: 13px/1.3 var(--font-ui); padding: 7px 14px; margin-right: 10px; cursor: pointer;
+           border: 1px solid var(--ink); background: var(--paper); color: var(--ink); border-radius: 0; }
+  input[type=file]:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  /* With JavaScript, a file input marked data-picker is hidden behind one of
+     our buttons (a label for it), with the chosen file's name beside it. The
+     input stays focusable, so the focus ring is drawn on the button. */
+  .inline:has(.picker) { position: relative; }
+  input.picker { position: absolute; left: 0; opacity: 0; width: 1px; height: 1px; }
+  input.picker:focus-visible + label { outline: 2px solid var(--focus); outline-offset: 1px; }
+  label.button { margin: 0; }
+  label.button.dropping { background: var(--tint); }
+  .filename { order: 1; font: 13px var(--font-ui); color: var(--muted); overflow-wrap: anywhere; }
   .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
   .inline { display: flex; gap: 8px; align-items: center; }
   .inline input[type=url], .inline input[type=file] { flex: 1; min-width: 0; }
-  button, a.button, summary.button { display: inline-block; font: 13px/1.3 var(--font-ui); padding: 7px 14px; cursor: pointer;
+  button, a.button, summary.button, label.button { display: inline-block; font: 13px/1.3 var(--font-ui); padding: 7px 14px; cursor: pointer;
            border: 1px solid var(--primary); background: var(--primary); color: var(--on-primary); text-decoration: none; }
-  button.secondary, a.button.secondary, summary.button.secondary { background: var(--paper); color: var(--ink); border-color: var(--ink); }
-  button.small, a.button.small, summary.button.small { padding: 3px 8px; font-size: 12px; }
+  button.secondary, a.button.secondary, summary.button.secondary, label.button.secondary { background: var(--paper); color: var(--ink); border-color: var(--ink); }
+  button.small, a.button.small, summary.button.small, label.button.small { padding: 3px 8px; font-size: 12px; }
   .formactions { display: flex; gap: 8px; margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--rule); }
   button.danger { background: var(--paper); color: var(--danger); border-color: var(--danger); }
   button:disabled { opacity: .5; cursor: wait; }
@@ -303,6 +319,52 @@
       }
       handle.focus();
       save(row);
+    });
+  }
+  // File pickers: a file input marked data-picker="Label" gets a button like
+  // our others in place of the browser's own, with the chosen file's name
+  // beside it, or data-chosen with {file} standing for the name. data-submit
+  // sends the form as soon as a file is chosen, so buttons marked
+  // data-picker-replaces are hidden. data-load-into reads a text file into
+  // that field instead of uploading it. A file can also be dropped on the
+  // button. Without JavaScript the browser's own picker is used.
+  for (const input of document.querySelectorAll("input[type=file][data-picker]")) {
+    const button = document.createElement("label");
+    button.htmlFor = input.id;
+    button.className = "button secondary";
+    button.textContent = input.dataset.picker;
+    const status = document.createElement("span");
+    status.className = "filename";
+    status.setAttribute("aria-live", "polite");
+    input.classList.add("picker");
+    input.after(button, status);
+    if ("submit" in input.dataset) {
+      for (const el of input.form.querySelectorAll("[data-picker-replaces]")) el.hidden = true;
+    }
+    input.addEventListener("change", async () => {
+      const file = input.files[0];
+      status.textContent = file ? (input.dataset.chosen || "{file}").replace("{file}", file.name) : "";
+      if (!file) return;
+      if (input.dataset.loadInto) {
+        document.getElementById(input.dataset.loadInto).value = await file.text();
+        input.value = "";
+        status.textContent = `Loaded ${file.name}. Save to keep it.`;
+      } else if ("submit" in input.dataset) {
+        status.textContent = `Importing ${file.name}…`;
+        input.form.requestSubmit();
+      }
+    });
+    button.addEventListener("dragover", e => {
+      e.preventDefault();
+      button.classList.add("dropping");
+    });
+    button.addEventListener("dragleave", () => button.classList.remove("dropping"));
+    button.addEventListener("drop", e => {
+      e.preventDefault();
+      button.classList.remove("dropping");
+      if (!e.dataTransfer.files.length) return;
+      input.files = e.dataTransfer.files;
+      input.dispatchEvent(new Event("change"));
     });
   }
   // Choosing a theme on the settings page previews it straight away.
