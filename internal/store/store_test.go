@@ -581,7 +581,7 @@ func TestFilters(t *testing.T) {
 		}
 		return strings.Join(out, ",")
 	}
-	if got := names(Active(filters, f.ID, srcs[0].ID, nil, nil)); got != "YouTube Shorts" {
+	if got := names(Active(filters, nil, nil)); got != "YouTube Shorts" {
 		t.Errorf("defaults: %q", got)
 	}
 	if err := st.SetFeedChoices(ctx, f.ID, Choices{shorts.ID: false, goOnly.ID: true}); err != nil {
@@ -590,49 +590,79 @@ func TestFilters(t *testing.T) {
 	st.SetSourceChoices(ctx, srcs[1].ID, Choices{shorts.ID: true})
 	feed, _ := st.FeedChoices(ctx, f.ID)
 	bySource, _ := st.SourceChoices(ctx, f.ID)
-	if got := names(Active(filters, f.ID, srcs[0].ID, feed, bySource[srcs[0].ID])); got != "Go only" {
+	if got := names(Active(filters, feed, bySource[srcs[0].ID])); got != "Go only" {
 		t.Errorf("source a: %q", got)
 	}
-	if got := names(Active(filters, f.ID, srcs[1].ID, feed, bySource[srcs[1].ID])); got != "Go only,YouTube Shorts" {
+	if got := names(Active(filters, feed, bySource[srcs[1].ID])); got != "Go only,YouTube Shorts" {
 		t.Errorf("source b: %q", got)
 	}
 
-	// A feed's and a source's own filters reach only them. A source can turn
-	// off its feed's filter, but a source's own filter is just on or off.
+	// A filter added from a source is off by default and on just there; any
+	// other feed or source can turn it on too. Names are unique everywhere.
 	other, _ := st.CreateFeed(ctx, "Other", "", "UTC")
-	st.AddSource(ctx, other.ID, SourceFields{URL: "http://c"})
+	st.AddSource(ctx, other.ID, SourceFields{URL: "http://c", Title: "Channel C"})
 	otherSrcs, _ := st.ListSources(ctx, other.ID)
-	noAds, err := st.SaveFilter(ctx, Filter{FeedID: f.ID, Name: "No ads", Action: Hide, Field: FieldTitle, Match: MatchContains, Pattern: "sponsored", Enabled: true})
+	top100, err := st.SaveFilter(ctx, Filter{Name: "Top 100", Action: Only, Field: FieldTitle, Match: MatchContains, Pattern: "NFL Top 100"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	top100, err := st.SaveFilter(ctx, Filter{SourceID: srcs[1].ID, Name: "Go only", Action: Only, Field: FieldTitle, Match: MatchContains, Pattern: "NFL Top 100", Enabled: true})
-	if err != nil {
-		t.Fatalf("the same name as a shared filter is fine on a source: %v", err)
+	if _, err := st.SaveFilter(ctx, Filter{Name: "top 100", Action: Hide, Field: FieldLink, Match: MatchContains, Pattern: "x"}); !errors.Is(err, ErrExists) {
+		t.Errorf("names are unique everywhere: %v", err)
 	}
-	if _, err := st.SaveFilter(ctx, Filter{FeedID: 999, Name: "x", Action: Hide, Field: FieldLink, Match: MatchContains, Pattern: "x"}); !errors.Is(err, ErrNotFound) {
-		t.Errorf("a missing feed's filter: %v", err)
+	if err := st.SetSourceChoice(ctx, srcs[1].ID, top100.ID, true); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := st.SaveFilter(ctx, Filter{FeedID: f.ID, SourceID: srcs[1].ID, Name: "x", Action: Hide, Field: FieldLink, Match: MatchContains, Pattern: "x"}); err == nil {
-		t.Error("a filter can't belong to both a feed and a source")
+	if err := st.SetSourceChoice(ctx, 999, top100.ID, true); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a missing source's choice: %v", err)
 	}
 	filters, _ = st.ListFilters(ctx)
-	st.SetSourceChoices(ctx, srcs[0].ID, Choices{noAds.ID: false, top100.ID: true})
-	st.SetSourceChoices(ctx, srcs[1].ID, Choices{shorts.ID: true, top100.ID: false})
 	bySource, _ = st.SourceChoices(ctx, f.ID)
-	if got := names(Active(filters, f.ID, srcs[0].ID, feed, bySource[srcs[0].ID])); got != "Go only" {
-		t.Errorf("source a, which turned off the feed's filter: %q", got)
+	if got := names(Active(filters, feed, bySource[srcs[1].ID])); got != "Go only,Top 100,YouTube Shorts" {
+		t.Errorf("source b, with the filter added there: %q", got)
 	}
-	if got := names(Active(filters, f.ID, srcs[1].ID, feed, bySource[srcs[1].ID])); got != "Go only,Go only,No ads,YouTube Shorts" {
-		t.Errorf("source b, with its own filter: %q", got)
-	}
-	if got := names(Active(filters, other.ID, otherSrcs[0].ID, nil, nil)); got != "YouTube Shorts" {
+	if got := names(Active(filters, nil, nil)); got != "YouTube Shorts" {
 		t.Errorf("another feed: %q", got)
 	}
+	st.SetFeedChoice(ctx, other.ID, top100.ID, true)
+	st.SetSourceChoice(ctx, otherSrcs[0].ID, shorts.ID, false)
+	otherFeed, _ := st.FeedChoices(ctx, other.ID)
+	otherBySource, _ := st.SourceChoices(ctx, other.ID)
+	if got := names(Active(filters, otherFeed, otherBySource[otherSrcs[0].ID])); got != "Top 100" {
+		t.Errorf("another feed, which turned it on: %q", got)
+	}
+	// Setting one choice leaves the others; clearing one goes back to the default.
+	st.SetSourceChoice(ctx, srcs[1].ID, top100.ID, false)
+	if c, _ := st.SourceChoices(ctx, f.ID); len(c[srcs[1].ID]) != 2 || c[srcs[1].ID][top100.ID] || !c[srcs[1].ID][shorts.ID] {
+		t.Errorf("after setting one choice: %v", c[srcs[1].ID])
+	}
+	st.ClearSourceChoice(ctx, srcs[1].ID, top100.ID)
+	if c, _ := st.SourceChoices(ctx, f.ID); len(c[srcs[1].ID]) != 1 {
+		t.Errorf("after clearing one choice: %v", c[srcs[1].ID])
+	}
+
+	// Each filter's uses: a feed's choice before its sources', feeds by name.
+	st.SetSourceChoice(ctx, srcs[1].ID, top100.ID, true)
+	uses, err := st.FilterUses(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Use{{FeedID: f.ID, FeedName: "F", SourceID: srcs[1].ID, SourceName: "http://b", On: true},
+		{FeedID: other.ID, FeedName: "Other", On: true}}
+	if !slices.Equal(uses[top100.ID], want) {
+		t.Errorf("uses of Top 100: %+v", uses[top100.ID])
+	}
+	if u := uses[shorts.ID]; len(u) != 3 || u[0].SourceID != 0 || u[0].On || u[2].SourceName != "Channel C" || u[2].On {
+		t.Errorf("uses of Shorts: %+v", u)
+	}
+
+	// Deleting a feed or source leaves the filters, without its choices.
 	st.RemoveSource(ctx, f.ID, "http://b")
 	st.DeleteFeed(ctx, other.ID)
-	if filters, _ := st.ListFilters(ctx); names(filters) != "Go only,No ads,YouTube Shorts" {
-		t.Errorf("a removed source's own filter should go with it: %q", names(filters))
+	if filters, _ := st.ListFilters(ctx); names(filters) != "Go only,Top 100,YouTube Shorts" {
+		t.Errorf("filters stay when their feed or source goes: %q", names(filters))
+	}
+	if uses, _ := st.FilterUses(ctx); len(uses[top100.ID]) != 0 {
+		t.Errorf("uses after the source and feed went: %+v", uses[top100.ID])
 	}
 	st.AddSource(ctx, f.ID, SourceFields{URL: "http://b"})
 	srcs, _ = st.ListSources(ctx, f.ID)

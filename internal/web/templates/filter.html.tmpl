@@ -1,7 +1,7 @@
 {{define "content"}}
   <div class="masthead">
     <h1>{{if .New}}Add a filter{{else}}{{.Name}}{{end}}</h1>
-    <p>A filter for <a href="{{.Scope.Back}}">{{.Scope.Where}}</a></p>
+    <p>Shared by every feed and source · back to <a href="{{.Scope.Back}}">{{.Scope.Where}}</a></p>
   </div>
 
   <form method="post" action="{{.Post}}">
@@ -35,11 +35,26 @@
       <a href="https://github.com/google/re2/wiki/Syntax" rel="noreferrer">regular expression</a>: for example
       <code>#\d+$</code> for titles ending in a number, or <code>\b(sponsor|ad)\b</code> for either whole word.</p>
 
-    <label class="check"><input type="checkbox" name="enabled" value="on" {{if .Enabled}}checked{{end}}> {{.Scope.EnabledLabel}}</label>
-    <p class="hint">
-{{- if .Scope.SourceID}}This filter belongs to this source alone.
-{{- else if .Scope.FeedID}}Each of this feed's sources can still turn it on or off for itself, on the source's page.
-{{- else}}Each feed, and each source, can still turn it on or off for itself: on the feed's Settings page or the source's page.{{end}}</p>
+{{- if .Scope.Feed.ID}}
+    <fieldset class="rule">
+      <legend>For {{.Scope.Where}}</legend>
+      <div class="segmented small" role="radiogroup" aria-label="For {{.Scope.Where}}">
+        <label><input type="radio" name="choice" value="inherit" {{if eq .Choice.Choice "inherit"}}checked{{end}}><span>Default ({{if .Choice.Default}}on{{else}}off{{end}})</span></label>
+        <label><input type="radio" name="choice" value="on" {{if eq .Choice.Choice "on"}}checked{{end}}><span>On</span></label>
+        <label><input type="radio" name="choice" value="off" {{if eq .Choice.Choice "off"}}checked{{end}}><span>Off</span></label>
+      </div>
+    </fieldset>
+    <p class="hint">Whether it's on for this {{.Scope.Level}}; the default comes from {{.Choice.From}}.
+{{- if .New}} A filter added here is off by default everywhere else, and every feed and source can turn it on
+      for itself.{{end}}</p>
+{{- else}}
+    <label class="check"><input type="checkbox" name="enabled" value="on" {{if .Enabled}}checked{{end}}> On by default, everywhere</label>
+    <p class="hint">Each feed, and each source, can still turn it on or off for itself: on the feed's Settings page
+      or the source's page.</p>
+{{- end}}
+{{- if not .New}}
+    <p class="hint">Changes to the name or rule apply everywhere the filter is used.</p>
+{{- end}}
 
     <div class="formactions">
       <button>{{if .New}}Add filter{{else}}Save changes{{end}}</button>
@@ -48,9 +63,19 @@
   </form>
 
 {{- if not .New}}
+  <h2>Where it's on</h2>
+  <p class="hint">{{if .Enabled}}On by default, so it's on everywhere{{if .OffFor}} except where turned off{{end}}.
+{{- else}}Off by default, so it's {{if .OnFor}}only on where turned on{{else}}not on anywhere yet{{end}}.{{end}}</p>
+{{- if .OnFor}}
+  <p class="uses">Turned on for: {{range $i, $u := .OnFor}}{{if $i}}, {{end}}<a href="{{$u.Link}}">{{$u.Name}}</a>{{end}}</p>
+{{- end}}
+{{- if .OffFor}}
+  <p class="uses">Turned off for: {{range $i, $u := .OffFor}}{{if $i}}, {{end}}<a href="{{$u.Link}}">{{$u.Name}}</a>{{end}}</p>
+{{- end}}
+
   <h2>Delete</h2>
-  <form method="post" action="{{.Post}}/delete" onsubmit="return confirm({{printf "Delete the %s filter?" .Name}})">
-    <p class="hint">Removes the filter, and every feed's and source's choice about it.</p>
+  <form method="post" action="{{.Post}}/delete" onsubmit="return confirm({{printf "Delete the %s filter everywhere?" .Name}})">
+    <p class="hint">Removes the filter from every feed and source, along with each one's choice about it.</p>
     <div class="submit"><button class="danger">Delete filter</button></div>
   </form>
 {{- end}}

@@ -129,7 +129,7 @@ func Build(ctx context.Context, st *store.Store, feed store.Feed, opt Options) (
 	}
 	// Filters come first, so a source's stories cap counts only stories shown.
 	for _, src := range sources {
-		active := store.Active(filters, feed.ID, src.ID, feedChoices, sourceChoices[src.ID])
+		active := store.Active(filters, feedChoices, sourceChoices[src.ID])
 		if len(active) == 0 {
 			continue
 		}

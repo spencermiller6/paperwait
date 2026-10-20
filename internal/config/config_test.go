@@ -245,21 +245,24 @@ func TestFiltersRoundTrip(t *testing.T) {
 	f, _ := st.CreateFeed(ctx, "NFL", "", "UTC")
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://nfl"})
 	srcs, _ := st.ListSources(ctx, f.ID)
-	noAds, _ := st.SaveFilter(ctx, store.Filter{FeedID: f.ID, Name: "No ads", Action: store.Hide, Field: store.FieldTitle, Match: store.MatchContains, Pattern: "sponsored", Enabled: true})
-	st.SaveFilter(ctx, store.Filter{SourceID: srcs[0].ID, Name: "Top 100", Action: store.Only, Field: store.FieldTitle, Match: store.MatchContains, Pattern: "NFL Top 100", Enabled: true})
-	st.SetFeedChoices(ctx, f.ID, store.Choices{shorts.ID: false})
-	st.SetSourceChoices(ctx, srcs[0].ID, store.Choices{shorts.ID: true, noAds.ID: false})
+	noAds, _ := st.SaveFilter(ctx, store.Filter{Name: "No ads", Action: store.Hide, Field: store.FieldTitle, Match: store.MatchContains, Pattern: "sponsored"})
+	top100, _ := st.SaveFilter(ctx, store.Filter{Name: "Top 100", Action: store.Only, Field: store.FieldTitle, Match: store.MatchContains, Pattern: "NFL Top 100"})
+	st.SetFeedChoices(ctx, f.ID, store.Choices{shorts.ID: false, noAds.ID: true})
+	st.SetSourceChoices(ctx, srcs[0].ID, store.Choices{shorts.ID: true, noAds.ID: false, top100.ID: true})
 
 	cfg, _ := Export(ctx, st)
 	var buf bytes.Buffer
 	Write(&buf, cfg)
 	out := buf.String()
 	for _, want := range []string{`"filters": [`, `"name": "YouTube Shorts"`, `"pattern": "youtube.com/shorts/"`,
-		`"filterChoices": {`, `"YouTube Shorts": false`, `"YouTube Shorts": true`, `"feedFilterChoices": {`, `"No ads": false`,
+		`"filterChoices": {`, `"YouTube Shorts": false`, `"YouTube Shorts": true`, `"No ads": false`, `"Top 100": true`,
 		`"name": "Top 100"`, `"action": "only"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("export should contain %s:\n%s", want, out)
 		}
+	}
+	if strings.Count(out, `"filters"`) != 1 {
+		t.Errorf("every filter is listed once, at the top:\n%s", out)
 	}
 
 	read, err := Read(strings.NewReader(out))
@@ -281,13 +284,13 @@ func TestFiltersRoundTrip(t *testing.T) {
 
 	// Choices must be about filters that exist, in the file or already saved.
 	bad := `{"version": 1, "feeds": [{"name": "NFL", "filterChoices": {"Nope": true},
-		"sources": [{"url": "http://nfl", "feedFilterChoices": {"Missing": true}, "filterChoices": {"youtube shorts": false}}]}]}`
+		"sources": [{"url": "http://nfl", "filterChoices": {"Missing": true, "youtube shorts": false}}]}]}`
 	read, err = Read(strings.NewReader(bad))
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, err = Import(ctx, fresh, read)
-	for _, want := range []string{`feed "NFL": there's no shared filter "Nope"`, `source http://nfl: there's no feed filter "Missing"`} {
+	for _, want := range []string{`feed "NFL": there's no filter "Nope"`, `source http://nfl: there's no filter "Missing"`} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("error %v should contain %q", err, want)
 		}

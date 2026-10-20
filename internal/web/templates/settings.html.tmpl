@@ -64,10 +64,24 @@
   </form>
 
   <h2 id="filters">Filters</h2>
-  <p class="hint">Filters hide stories from editions, or show only some, such as hiding YouTube Shorts. These are
-    shared by every feed: each one marked on applies everywhere, and any feed or source can turn it on or off for
-    itself. Feeds and sources can also have filters of their own, on their pages.</p>
-{{template "own-filters" .Filters}}
+  <p class="hint">Filters hide stories from editions, or show only some, such as hiding YouTube Shorts. Every
+    filter is available to every feed and source: one that's on by default applies everywhere, and any feed or
+    source can turn a filter on or off for itself, on its page. A filter added from a feed or source starts out on
+    just there.</p>
+{{- if .Filters}}
+  <ul class="rows">
+{{- range .Filters}}
+    <li class="row">
+      <div class="grow">
+        <div>{{.Name}} <span class="meta{{if .Unused}} unused{{end}}">· {{.Summary}}</span></div>
+        <div class="meta">{{.Describe}}</div>
+      </div>
+      <a class="button small secondary" href="/settings/filters/{{.ID}}">Edit</a>
+    </li>
+{{- end}}
+  </ul>
+{{- end}}
+  <div class="tablebar"><a class="button small secondary" href="/settings/filters/new">+ Add filter</a></div>
 
   <h2 id="config">Backup and restore</h2>
   <p class="hint">Your whole setup as one JSON file: these settings, imported themes, and every feed with its schedule,

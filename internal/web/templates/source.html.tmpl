@@ -45,12 +45,12 @@
       feed's setting ({{.Inherit}}). Sections are added and arranged on the <a href="{{.FeedPath}}">feed's page</a>.</p>
 
     <h2 id="filters">Filters</h2>
-    <p class="hint">Filters hide some of this source's stories from editions, or show only some. Turn the ones
-      from Settings and from {{.Feed.Name}} on or off for this source{{if not .New}}, or add filters of its own,
-      such as showing only one series{{end}}.</p>
+    <p class="hint">Filters hide some of this source's stories from editions, or show only some. Turn any filter on
+      or off for this source; Default goes along with {{.Feed.Name}}.{{if not .New}} A filter added here, such as
+      showing only one series, starts out on just for this source, and other sources can use it too.{{end}}</p>
 {{template "filters-panel" .Filters}}
 {{- if .New}}
-    <p class="hint">Once it's added, the source can have filters of its own.</p>
+    <p class="hint">Once it's added, you can add filters from here too.</p>
 {{- end}}
 
     <div class="formactions">

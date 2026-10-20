@@ -34,21 +34,19 @@ var (
 	matches = []string{MatchContains, MatchPrefix, MatchRegex}
 )
 
-// A Filter decides which stories make it into editions. It belongs to
-// everything (FeedID and SourceID zero), to one feed or to one source, and
-// Enabled turns it on there. Below where it belongs, a feed or source can
-// choose otherwise for itself. Every filter that's on narrows what's shown:
-// a story appears only if no Hide filter matches it and every Only filter does.
+// A Filter decides which stories make it into editions. Every filter is
+// available to every feed and source: Enabled is whether it's on by default,
+// and any feed or source can choose otherwise for itself (see Active). Every
+// filter that's on narrows what's shown: a story appears only if no Hide
+// filter matches it and every Only filter does.
 type Filter struct {
-	ID       int64
-	FeedID   int64 // set for a feed's own filter
-	SourceID int64 // set for a source's own filter
-	Name     string
-	Action   string // Hide or Only
-	Field    string // FieldLink, FieldTitle, FieldAuthor or FieldSummary
-	Match    string // MatchContains, MatchPrefix or MatchRegex
-	Pattern  string
-	Enabled  bool
+	ID      int64
+	Name    string
+	Action  string // Hide or Only
+	Field   string // FieldLink, FieldTitle, FieldAuthor or FieldSummary
+	Match   string // MatchContains, MatchPrefix or MatchRegex
+	Pattern string
+	Enabled bool // on by default, everywhere
 }
 
 // Check reports what's wrong with a filter, if anything.
@@ -127,37 +125,17 @@ func (f Filter) Describe() string {
 // without one goes along with the level above.
 type Choices map[int64]bool
 
-// Shared reports whether the filter belongs to everything rather than to one
-// feed or source.
-func (f Filter) Shared() bool { return f.FeedID == 0 && f.SourceID == 0 }
-
-// Applies reports whether a filter reaches a source of a feed, whether or not
-// it's on there.
-func (f Filter) Applies(feedID, sourceID int64) bool {
-	switch {
-	case f.SourceID != 0:
-		return f.SourceID == sourceID
-	case f.FeedID != 0:
-		return f.FeedID == feedID
-	}
-	return true
-}
-
-// Active returns the filters that are on for a source of a feed, given the
-// feed's and the source's own choices: a shared filter follows the source's
-// choice, else the feed's, else its own setting; a feed's filter follows the
-// source's choice, else its own setting; a source's filter is simply on or off.
-func Active(filters []Filter, feedID, sourceID int64, feed, source Choices) []Filter {
+// Active returns the filters that are on for a source, given its feed's and
+// its own choices: the source's choice wins, else the feed's, else the
+// filter's default.
+func Active(filters []Filter, feed, source Choices) []Filter {
 	var out []Filter
 	for _, f := range filters {
-		if !f.Applies(feedID, sourceID) {
-			continue
-		}
 		on := f.Enabled
-		if c, ok := feed[f.ID]; ok && f.Shared() {
+		if c, ok := feed[f.ID]; ok {
 			on = c
 		}
-		if c, ok := source[f.ID]; ok && f.SourceID == 0 {
+		if c, ok := source[f.ID]; ok {
 			on = c
 		}
 		if on {
@@ -167,10 +145,10 @@ func Active(filters []Filter, feedID, sourceID int64, feed, source Choices) []Fi
 	return out
 }
 
-// ListFilters returns every filter, wherever it belongs, by name.
+// ListFilters returns every filter, by name.
 func (s *Store) ListFilters(ctx context.Context) ([]Filter, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, COALESCE(feed_id, 0), COALESCE(source_id, 0),
-		name, action, field, match, pattern, enabled FROM filters ORDER BY name COLLATE NOCASE`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, action, field, match, pattern, enabled
+		FROM filters ORDER BY name COLLATE NOCASE`)
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +156,7 @@ func (s *Store) ListFilters(ctx context.Context) ([]Filter, error) {
 	var out []Filter
 	for rows.Next() {
 		var f Filter
-		if err := rows.Scan(&f.ID, &f.FeedID, &f.SourceID, &f.Name, &f.Action, &f.Field, &f.Match, &f.Pattern, &f.Enabled); err != nil {
+		if err := rows.Scan(&f.ID, &f.Name, &f.Action, &f.Field, &f.Match, &f.Pattern, &f.Enabled); err != nil {
 			return nil, err
 		}
 		out = append(out, f)
@@ -186,23 +164,19 @@ func (s *Store) ListFilters(ctx context.Context) ([]Filter, error) {
 	return out, rows.Err()
 }
 
-// SaveFilter adds a filter (ID zero) where FeedID and SourceID say it belongs,
-// or changes one, which stays where it belongs, returning it as saved.
-// Another filter with the same name in the same place fails with ErrExists.
+// SaveFilter adds a filter (ID zero) or changes one, returning it as saved.
+// Another filter with the same name fails with ErrExists.
 func (s *Store) SaveFilter(ctx context.Context, f Filter) (Filter, error) {
 	f.Name = strings.TrimSpace(f.Name)
 	if err := f.Check(); err != nil {
 		return f, err
 	}
-	if f.FeedID != 0 && f.SourceID != 0 {
-		return f, errors.New("a filter belongs to a feed or a source, not both")
-	}
 	var err error
 	if f.ID == 0 {
 		var res sql.Result
-		res, err = s.db.ExecContext(ctx, `INSERT INTO filters (feed_id, source_id, name, action, field, match, pattern, enabled, created_at)
-			VALUES (NULLIF(?, 0), NULLIF(?, 0), ?, ?, ?, ?, ?, ?, ?)`,
-			f.FeedID, f.SourceID, f.Name, f.Action, f.Field, f.Match, f.Pattern, f.Enabled, time.Now().Unix())
+		res, err = s.db.ExecContext(ctx, `INSERT INTO filters (name, action, field, match, pattern, enabled, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			f.Name, f.Action, f.Field, f.Match, f.Pattern, f.Enabled, time.Now().Unix())
 		if err == nil {
 			f.ID, err = res.LastInsertId()
 		}
@@ -216,17 +190,14 @@ func (s *Store) SaveFilter(ctx context.Context, f Filter) (Filter, error) {
 			}
 		}
 	}
-	switch {
-	case err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed"):
+	if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed") {
 		return f, fmt.Errorf("filter %q: %w", f.Name, ErrExists)
-	case err != nil && strings.Contains(err.Error(), "FOREIGN KEY constraint failed"):
-		return f, fmt.Errorf("the filter's feed or source: %w", ErrNotFound)
 	}
 	return f, err
 }
 
 // DeleteFilter removes a filter, along with every feed's and source's choice
-// about it. Deleting a feed or source deletes its own filters too.
+// about it. Deleting a feed or source only deletes its choices.
 func (s *Store) DeleteFilter(ctx context.Context, id int64) error {
 	res, err := s.db.ExecContext(ctx, `DELETE FROM filters WHERE id = ?`, id)
 	if err != nil {
@@ -275,6 +246,87 @@ func (s *Store) scanChoices(ctx context.Context, add func(owner, filter int64, o
 		add(owner, filter, on)
 	}
 	return rows.Err()
+}
+
+// A Use is a feed's or source's own choice about a filter.
+type Use struct {
+	FeedID     int64
+	FeedName   string
+	SourceID   int64  // zero for the feed's choice
+	SourceName string // the source's DisplayName
+	On         bool
+}
+
+// FilterUses returns every feed's and source's own choice, by filter ID, a
+// feed's before its sources' and in the order they're listed.
+func (s *Store) FilterUses(ctx context.Context) (map[int64][]Use, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT c.filter_id, f.id, f.name, COALESCE(s.id, 0),
+			COALESCE(s.title, ''), COALESCE(s.feed_title, ''), COALESCE(s.url, ''), c.enabled
+		FROM filter_choices c
+		LEFT JOIN sources s ON s.id = c.source_id
+		JOIN feeds f ON f.id = COALESCE(c.feed_id, s.feed_id)
+		ORDER BY f.name COLLATE NOCASE, c.source_id IS NOT NULL, s.position, s.id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64][]Use{}
+	for rows.Next() {
+		var id int64
+		var u Use
+		var src Source
+		if err := rows.Scan(&id, &u.FeedID, &u.FeedName, &u.SourceID, &src.Title, &src.FeedTitle, &src.URL, &u.On); err != nil {
+			return nil, err
+		}
+		if u.SourceID != 0 {
+			u.SourceName = src.DisplayName()
+		}
+		out[id] = append(out[id], u)
+	}
+	return out, rows.Err()
+}
+
+// SetFeedChoice sets one feed's choice about a filter, leaving its others.
+func (s *Store) SetFeedChoice(ctx context.Context, feedID, filterID int64, on bool) error {
+	return s.setChoice(ctx, "feed_id", feedID, filterID, &on)
+}
+
+// SetSourceChoice sets one source's choice about a filter, leaving its others.
+func (s *Store) SetSourceChoice(ctx context.Context, sourceID, filterID int64, on bool) error {
+	return s.setChoice(ctx, "source_id", sourceID, filterID, &on)
+}
+
+// ClearFeedChoice drops a feed's choice about a filter, so it goes along with the default.
+func (s *Store) ClearFeedChoice(ctx context.Context, feedID, filterID int64) error {
+	return s.setChoice(ctx, "feed_id", feedID, filterID, nil)
+}
+
+// ClearSourceChoice drops a source's choice about a filter, so it goes along with its feed.
+func (s *Store) ClearSourceChoice(ctx context.Context, sourceID, filterID int64) error {
+	return s.setChoice(ctx, "source_id", sourceID, filterID, nil)
+}
+
+// setChoice sets (or, with nil, clears) one choice of one feed or source;
+// column is "feed_id" or "source_id", never anything from a request.
+func (s *Store) setChoice(ctx context.Context, column string, owner, filter int64, on *bool) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM filter_choices WHERE filter_id = ? AND `+column+` = ?`, filter, owner); err != nil {
+		return err
+	}
+	if on != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO filter_choices (filter_id, `+column+`, enabled) VALUES (?, ?, ?)`,
+			filter, owner, *on); err != nil {
+			if strings.Contains(err.Error(), "FOREIGN KEY constraint failed") {
+				return fmt.Errorf("filter %d or its %s: %w", filter, strings.TrimSuffix(column, "_id"), ErrNotFound)
+			}
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // SetFeedChoices replaces a feed's own filter choices.

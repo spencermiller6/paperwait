@@ -8,14 +8,16 @@ import (
 	"myfeed/internal/store"
 )
 
-// A Filter is a rule for which stories make it into editions, belonging to
-// everything (Config.Filters), a feed or a source. On is whether it's on
-// there; see store.Filter.
+// A Filter is a rule for which stories make it into editions. Every filter
+// is listed once, in Config.Filters, and is available to every feed and
+// source; On is whether it's on by default, and feeds and sources turn
+// filters on or off for themselves by name with FilterChoices. See
+// store.Filter.
 type Filter struct {
 	Name    string `json:"name"`
 	Action  string `json:"action"` // "hide" or "only"
-	Field   string `json:"field"`  // "link" or "title"
-	Match   string `json:"match"`  // "contains" or "prefix" (starts with)
+	Field   string `json:"field"`  // "link", "title", "author" or "summary"
+	Match   string `json:"match"`  // "contains", "prefix" (starts with) or "regex"
 	Pattern string `json:"pattern"`
 	On      bool   `json:"on"`
 }
@@ -28,8 +30,7 @@ func (f Filter) store() store.Filter {
 	return store.Filter{Name: f.Name, Action: f.Action, Field: f.Field, Match: f.Match, Pattern: f.Pattern, Enabled: f.On}
 }
 
-// checkFilters normalises a list of filters belonging to one place and lists
-// what's wrong with them.
+// checkFilters normalises a list of filters and lists what's wrong with them.
 func checkFilters(where string, filters []Filter) []string {
 	var problems []string
 	seen := map[string]bool{}
@@ -48,6 +49,29 @@ func checkFilters(where string, filters []Filter) []string {
 	return problems
 }
 
+// choose sets a choice by name, replacing one whose name differs only in case.
+func choose(choices *map[string]bool, name string, on bool) {
+	if *choices == nil {
+		*choices = map[string]bool{}
+	}
+	for k := range *choices {
+		if strings.EqualFold(k, name) {
+			delete(*choices, k)
+		}
+	}
+	(*choices)[name] = on
+}
+
+// eachSource calls fn for every source in a feed, sections included.
+func eachSource(sources []Source, sections []Section, fn func(*Source)) {
+	for i := range sources {
+		fn(&sources[i])
+	}
+	for i := range sections {
+		eachSource(sections[i].Sources, sections[i].Sections, fn)
+	}
+}
+
 // filterImport applies a configuration's filters and filter choices, knowing
 // what the store already has.
 type filterImport struct {
@@ -60,10 +84,10 @@ func newFilterImport(ctx context.Context, st *store.Store) (*filterImport, error
 	return &filterImport{st: st, saved: saved}, err
 }
 
-// find returns the saved filter with a name in a place, ignoring case.
-func (fi *filterImport) find(feedID, sourceID int64, name string) (store.Filter, bool) {
+// find returns the saved filter with a name, ignoring case.
+func (fi *filterImport) find(name string) (store.Filter, bool) {
 	for _, f := range fi.saved {
-		if f.FeedID == feedID && f.SourceID == sourceID && strings.EqualFold(f.Name, name) {
+		if strings.EqualFold(f.Name, name) {
 			return f, true
 		}
 	}
@@ -71,53 +95,38 @@ func (fi *filterImport) find(feedID, sourceID int64, name string) (store.Filter,
 }
 
 // checkChoices reports choices about filters that won't exist: neither in the
-// file nor already saved. feedIDs has the IDs of feeds that exist already.
-func (fi *filterImport) checkChoices(cfg Config, feedIDs map[string]int64) []string {
+// file nor already saved.
+func (fi *filterImport) checkChoices(cfg Config) []string {
 	var problems []string
-	shared := map[string]bool{}
+	known := map[string]bool{}
 	for _, f := range cfg.Filters {
-		shared[strings.ToLower(f.Name)] = true
+		known[strings.ToLower(f.Name)] = true
 	}
 	for _, f := range fi.saved {
-		if f.Shared() {
-			shared[strings.ToLower(f.Name)] = true
+		known[strings.ToLower(f.Name)] = true
+	}
+	check := func(where string, choices map[string]bool) {
+		for name := range choices {
+			if !known[strings.ToLower(name)] {
+				problems = append(problems, fmt.Sprintf("%s: there's no filter %q", where, name))
+			}
 		}
 	}
 	for _, fc := range cfg.Feeds {
-		own := map[string]bool{}
-		for _, f := range fc.Filters {
-			own[strings.ToLower(f.Name)] = true
-		}
-		if id := feedIDs[fc.Name]; id != 0 {
-			for _, f := range fi.saved {
-				if f.FeedID == id {
-					own[strings.ToLower(f.Name)] = true
-				}
-			}
-		}
-		check := func(where string, choices map[string]bool, known map[string]bool, kind string) {
-			for name := range choices {
-				if !known[strings.ToLower(name)] {
-					problems = append(problems, fmt.Sprintf("%s: there's no %s filter %q", where, kind, name))
-				}
-			}
-		}
 		where := fmt.Sprintf("feed %q", fc.Name)
-		check(where, fc.FilterChoices, shared, "shared")
-		walkSources(fc.Sources, fc.Sections, func(src Source) {
-			check(where+": source "+src.URL, src.FilterChoices, shared, "shared")
-			check(where+": source "+src.URL, src.FeedFilterChoices, own, "feed")
+		check(where, fc.FilterChoices)
+		eachSource(fc.Sources, fc.Sections, func(src *Source) {
+			check(where+": source "+src.URL, src.FilterChoices)
 		})
 	}
 	return problems
 }
 
-// saveFilters adds or updates filters in one place, matched by name.
-func (fi *filterImport) saveFilters(ctx context.Context, feedID, sourceID int64, filters []Filter) error {
+// saveFilters adds or updates filters, matched by name.
+func (fi *filterImport) saveFilters(ctx context.Context, filters []Filter) error {
 	for _, f := range filters {
 		sf := f.store()
-		sf.FeedID, sf.SourceID = feedID, sourceID
-		if saved, ok := fi.find(feedID, sourceID, f.Name); ok {
+		if saved, ok := fi.find(f.Name); ok {
 			sf.ID = saved.ID
 		}
 		saved, err := fi.st.SaveFilter(ctx, sf)
@@ -131,16 +140,11 @@ func (fi *filterImport) saveFilters(ctx context.Context, feedID, sourceID int64,
 	return nil
 }
 
-// resolve turns named choices into IDs: shared ones, and a feed's own.
-func (fi *filterImport) resolve(feedID int64, shared, feeds map[string]bool) store.Choices {
+// resolve turns named choices into IDs.
+func (fi *filterImport) resolve(choices map[string]bool) store.Choices {
 	out := store.Choices{}
-	for name, on := range shared {
-		if f, ok := fi.find(0, 0, name); ok {
-			out[f.ID] = on
-		}
-	}
-	for name, on := range feeds {
-		if f, ok := fi.find(feedID, 0, name); ok {
+	for name, on := range choices {
+		if f, ok := fi.find(name); ok {
 			out[f.ID] = on
 		}
 	}
@@ -160,18 +164,8 @@ func merge(saved, file store.Choices) store.Choices {
 	return out
 }
 
-// walkSources calls fn for every source in a feed, sections included.
-func walkSources(sources []Source, sections []Section, fn func(Source)) {
-	for _, src := range sources {
-		fn(src)
-	}
-	for _, sec := range sections {
-		walkSources(sec.Sources, sec.Sections, fn)
-	}
-}
-
 // importSources finishes a feed's sources once they're all saved: the titles
-// they report (until fetched), their own filters and their filter choices.
+// they report (until fetched) and their filter choices.
 func (fi *filterImport) importSources(ctx context.Context, f store.Feed, fc Feed, feedTitles map[string]string) error {
 	sources, err := fi.st.ListSources(ctx, f.ID)
 	if err != nil {
@@ -190,17 +184,12 @@ func (fi *filterImport) importSources(ctx context.Context, f store.Feed, fc Feed
 	if err != nil {
 		return err
 	}
-	walkSources(fc.Sources, fc.Sections, func(sc Source) {
-		if err != nil {
+	eachSource(fc.Sources, fc.Sections, func(sc *Source) {
+		if err != nil || len(sc.FilterChoices) == 0 {
 			return
 		}
 		src := byURL[sc.URL]
-		if err = fi.saveFilters(ctx, 0, src.ID, sc.Filters); err != nil {
-			return
-		}
-		if len(sc.FilterChoices) > 0 || len(sc.FeedFilterChoices) > 0 {
-			err = fi.st.SetSourceChoices(ctx, src.ID, merge(saved[src.ID], fi.resolve(f.ID, sc.FilterChoices, sc.FeedFilterChoices)))
-		}
+		err = fi.st.SetSourceChoices(ctx, src.ID, merge(saved[src.ID], fi.resolve(sc.FilterChoices)))
 	})
 	return err
 }

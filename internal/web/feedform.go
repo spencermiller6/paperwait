@@ -222,7 +222,7 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 		s.fail(w, err)
 		return
 	}
-	if err := s.Store.SetFeedChoices(r.Context(), f.ID, readChoices(r, feedFilters(filters, f, nil).Choices)); err != nil {
+	if err := s.Store.SetFeedChoices(r.Context(), f.ID, readChoices(r, feedFilters(filters, f, nil).All())); err != nil {
 		s.fail(w, err)
 		return
 	}

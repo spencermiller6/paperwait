@@ -24,12 +24,13 @@
 {{template "schedule-fields" .Schedule}}
 
     <h2 id="filters">Filters</h2>
-    <p class="hint">Filters hide stories from this feed's editions, or show only some. Turn shared ones from
-      <a href="/settings#filters">Settings</a> on or off for this feed{{if .Editing}}, or add filters of its own{{end}}.
-      Each source can still choose for itself, on its page.</p>
+    <p class="hint">Filters hide stories from this feed's editions, or show only some. Turn any filter on or off
+      for this feed; Default goes along with <a href="/settings#filters">Settings</a>. Each source can still choose
+      for itself, on its page.{{if .Editing}} A filter added here starts out on just for this feed, and the others can
+      use it too.{{end}}</p>
 {{template "filters-panel" .Filters}}
 {{- if not .Editing}}
-    <p class="hint">Once the feed is created, it can have filters of its own.</p>
+    <p class="hint">Once the feed is created, you can add filters from here too.</p>
 {{- end}}
 
     <h2>Sources</h2>

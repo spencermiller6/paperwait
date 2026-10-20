@@ -1,44 +1,41 @@
-{{/* Filters on a feed's settings page or a source's page: the filters from
-     above, each with a Default/On/Off choice posted with the page's form as
-     filter_<id>, then the page's own filters. The own filters' links aren't
-     form controls, so the panel can sit inside the page's form. */}}
+{{/* Filters on a feed's settings page or a source's page: every filter, each
+     with a Default/On/Off choice posted with the page's form as filter_<id>.
+     The ones on there, or chosen there, come first; the rest are collapsed.
+     The Edit and Add links aren't form controls, so the panel can sit inside
+     the page's form. */}}
 {{define "filters-panel"}}
-{{- if .Choices}}
+{{- $base := .Base}}
+{{- if .Here}}
     <div class="choices">
-{{- range .Choices}}
-      <div class="choice">
-        <div class="grow">
-          <div>{{.Name}}</div>
-          <div class="meta">{{.Describe}} · {{if .Default}}on{{else}}off{{end}} by default, from {{.From}}</div>
-        </div>
-        <div class="segmented small" role="radiogroup" aria-label="{{.Name}}">
-          <label><input type="radio" name="filter_{{.ID}}" value="inherit" {{if eq .Choice "inherit"}}checked{{end}}><span>Default ({{if .Default}}on{{else}}off{{end}})</span></label>
-          <label><input type="radio" name="filter_{{.ID}}" value="on" {{if eq .Choice "on"}}checked{{end}}><span>On</span></label>
-          <label><input type="radio" name="filter_{{.ID}}" value="off" {{if eq .Choice "off"}}checked{{end}}><span>Off</span></label>
-        </div>
-      </div>
-{{- end}}
+{{- range .Here}}{{template "filter-choice" (list . $base)}}{{end}}
     </div>
+{{- else}}
+    <p class="hint">No filters are on here.</p>
 {{- end}}
-{{- if .Base}}
-{{template "own-filters" .}}
+{{- if .Others}}
+    <details class="others">
+      <summary>Other filters ({{len .Others}})</summary>
+      <div class="choices">
+{{- range .Others}}{{template "filter-choice" (list . $base)}}{{end}}
+      </div>
+    </details>
+{{- end}}
+{{- if $base}}
+    <div class="tablebar"><a class="button small secondary" href="{{$base}}/new">+ Add filter</a></div>
 {{- end}}
 {{- end}}
 
-{{define "own-filters"}}
-{{- $base := .Base}}
-{{- if .Own}}
-    <ul class="rows">
-{{- range .Own}}
-      <li class="row">
+{{define "filter-choice"}}
+{{- $c := index . 0}}{{$base := index . 1}}
+      <div class="choice">
         <div class="grow">
-          <div>{{.Name}} <span class="meta">· {{if .Enabled}}on{{else}}off{{end}}</span></div>
-          <div class="meta">{{.Describe}}</div>
+          <div>{{$c.Name}}{{if $base}} <a class="meta" href="{{$base}}/{{$c.ID}}">Edit</a>{{end}}</div>
+          <div class="meta">{{$c.Describe}} · {{if $c.Default}}on{{else}}off{{end}} by default, from {{$c.From}}</div>
         </div>
-        <a class="button small secondary" href="{{$base}}/{{.ID}}">Edit</a>
-      </li>
-{{- end}}
-    </ul>
-{{- end}}
-    <div class="tablebar"><a class="button small secondary" href="{{$base}}/new">+ Add filter</a></div>
+        <div class="segmented small" role="radiogroup" aria-label="{{$c.Name}}">
+          <label><input type="radio" name="filter_{{$c.ID}}" value="inherit" {{if eq $c.Choice "inherit"}}checked{{end}}><span>Default ({{if $c.Default}}on{{else}}off{{end}})</span></label>
+          <label><input type="radio" name="filter_{{$c.ID}}" value="on" {{if eq $c.Choice "on"}}checked{{end}}><span>On</span></label>
+          <label><input type="radio" name="filter_{{$c.ID}}" value="off" {{if eq $c.Choice "off"}}checked{{end}}><span>Off</span></label>
+        </div>
+      </div>
 {{- end}}

@@ -286,7 +286,7 @@ func (s *Server) saveSourceChoices(r *http.Request, f store.Feed, src store.Sour
 	if err != nil {
 		return err
 	}
-	offered := sourceFilters(filters, f, src, feedChoices, nil).Choices
+	offered := sourceFilters(filters, f, src, feedChoices, nil).All()
 	return s.Store.SetSourceChoices(r.Context(), src.ID, readChoices(r, offered))
 }
 

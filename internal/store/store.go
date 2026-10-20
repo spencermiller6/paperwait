@@ -218,26 +218,22 @@ CREATE TABLE themes (
 	palette TEXT NOT NULL
 );
 `}, {sql: `
--- Filters hide stories from editions, or show only some. A filter belongs
--- to everything (feed_id and source_id NULL), to one feed, or to one source,
--- and is on or off there; a feed or source can choose differently for itself
--- about a filter from above in filter_choices, where no row means it goes
--- along with the level above.
+-- Filters hide stories from editions, or show only some. Every filter is
+-- available to every feed and source: enabled is whether it's on by default,
+-- and a feed or source can choose differently for itself in filter_choices,
+-- where no row means it goes along with the level above.
 CREATE TABLE filters (
 	id         INTEGER PRIMARY KEY,
-	feed_id    INTEGER REFERENCES feeds(id) ON DELETE CASCADE,
-	source_id  INTEGER REFERENCES sources(id) ON DELETE CASCADE,
 	name       TEXT NOT NULL,
 	action     TEXT NOT NULL, -- 'hide' or 'only'
-	field      TEXT NOT NULL, -- 'link' or 'title'
-	match      TEXT NOT NULL, -- 'contains' or 'prefix'
+	field      TEXT NOT NULL, -- 'link', 'title', 'author' or 'summary'
+	match      TEXT NOT NULL, -- 'contains', 'prefix' or 'regex'
 	pattern    TEXT NOT NULL,
-	enabled    INTEGER NOT NULL DEFAULT 0,
-	created_at INTEGER NOT NULL,
-	CHECK (feed_id IS NULL OR source_id IS NULL)
+	enabled    INTEGER NOT NULL DEFAULT 0, -- on by default, everywhere
+	created_at INTEGER NOT NULL
 );
--- Names are unique where a filter belongs, ignoring case.
-CREATE UNIQUE INDEX filters_name ON filters (COALESCE(feed_id, 0), COALESCE(source_id, 0), name COLLATE NOCASE);
+-- Names are unique, ignoring case.
+CREATE UNIQUE INDEX filters_name ON filters (name COLLATE NOCASE);
 CREATE TABLE filter_choices (
 	filter_id INTEGER NOT NULL REFERENCES filters(id) ON DELETE CASCADE,
 	feed_id   INTEGER REFERENCES feeds(id) ON DELETE CASCADE,

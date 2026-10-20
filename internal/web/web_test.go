@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -928,9 +929,9 @@ func TestFilters(t *testing.T) {
 	filters, _ := st.ListFilters(ctx)
 	shorts := itoa(filters[0].ID)
 
-	// Settings lists the shared filters, starting with YouTube Shorts.
+	// Settings lists every filter, starting with YouTube Shorts.
 	page := get(t, h, "/settings").body
-	for _, want := range []string{`<h2 id="filters">Filters</h2>`, "YouTube Shorts", `· off`,
+	for _, want := range []string{`<h2 id="filters">Filters</h2>`, "YouTube Shorts", `· off by default · not on anywhere`,
 		`Hides stories whose link contains &#34;youtube.com/shorts/&#34;`, `href="/settings/filters/` + shorts + `">Edit</a>`,
 		`href="/settings/filters/new">+ Add filter</a>`} {
 		if !strings.Contains(page, want) {
@@ -940,8 +941,9 @@ func TestFilters(t *testing.T) {
 
 	// Switch it on for everything.
 	edit := get(t, h, "/settings/filters/"+shorts).body
-	for _, want := range []string{`<h1>YouTube Shorts</h1>`, `href="/settings#filters">every feed</a>`, `value="hide" checked`,
-		`<option value="link" selected>`, `name="pattern" value="youtube.com/shorts/"`, "On for every feed"} {
+	for _, want := range []string{`<h1>YouTube Shorts</h1>`, `href="/settings#filters">Settings</a>`, `value="hide" checked`,
+		`<option value="link" selected>`, `name="pattern" value="youtube.com/shorts/"`, "On by default, everywhere",
+		"not on anywhere yet"} {
 		if !strings.Contains(edit, want) {
 			t.Errorf("filter page should contain %q", want)
 		}
@@ -959,7 +961,7 @@ func TestFilters(t *testing.T) {
 	}{
 		{url.Values{"name": {""}, "action": {"hide"}, "field": {"link"}, "match": {"contains"}, "pattern": {"x"}}, "A filter needs a name."},
 		{url.Values{"name": {"x"}, "action": {"hide"}, "field": {"link"}, "match": {"contains"}, "pattern": {" "}}, "A filter needs some text to look for."},
-		{url.Values{"name": {"youtube shorts"}, "action": {"hide"}, "field": {"link"}, "match": {"contains"}, "pattern": {"x"}}, `There's already a filter called "youtube shorts" here.`},
+		{url.Values{"name": {"youtube shorts"}, "action": {"hide"}, "field": {"link"}, "match": {"contains"}, "pattern": {"x"}}, `There's already a filter called "youtube shorts". Filter names are shared`},
 		{url.Values{"name": {"x"}, "action": {"hide"}, "field": {"summary"}, "match": {"regex"}, "pattern": {"(sponsor"}}, `"(sponsor" isn't a regular expression myfeed understands (missing closing )`},
 	} {
 		if r := post(t, h, "/settings/filters", tt.form); r.code != http.StatusUnprocessableEntity || !strings.HasPrefix(formError(r), tt.want) {
@@ -987,11 +989,15 @@ func TestFilters(t *testing.T) {
 		}
 	}
 	post(t, h, nflPath, url.Values{"url": {"http://nfl"}, "title": {"NFL channel"}, "filter_" + shorts: {"on"}})
-	if r := get(t, h, nflPath+"/filters/new").body; !strings.Contains(r, `href="`+nflPath+`#filters">NFL channel</a>`) || !strings.Contains(r, "belongs to this source alone") {
-		t.Error("a source's new filter page should say where it belongs")
+	newPage := get(t, h, nflPath+"/filters/new").body
+	for _, want := range []string{`href="` + nflPath + `#filters">NFL channel</a>`, `name="choice" value="on" checked`,
+		"Default (off)", "off by default everywhere else"} {
+		if !strings.Contains(newPage, want) {
+			t.Errorf("a source's new filter page should contain %q", want)
+		}
 	}
 	r := post(t, h, nflPath+"/filters", url.Values{"name": {"Top 100 only"}, "action": {"only"}, "field": {"title"},
-		"match": {"contains"}, "pattern": {"NFL Top 100"}, "enabled": {"on"}})
+		"match": {"contains"}, "pattern": {"NFL Top 100"}, "choice": {"on"}})
 	if message(r) != "Added the Top 100 only filter." || !strings.HasPrefix(r.location, nflPath+"?") || !strings.HasSuffix(r.location, "#filters") {
 		t.Errorf("add source filter: %q %s", message(r), r.location)
 	}
@@ -1002,22 +1008,41 @@ func TestFilters(t *testing.T) {
 			top100 = fl
 		}
 	}
-	if top100.SourceID != srcs[0].ID || top100.Action != store.Only || top100.Pattern != "NFL Top 100" {
+	// It's off by default, and on just for the NFL channel.
+	if top100.Enabled || top100.Action != store.Only || top100.Pattern != "NFL Top 100" {
 		t.Fatalf("source filter: %+v", top100)
 	}
-	sourcePage = get(t, h, nflPath).body
-	if !strings.Contains(sourcePage, `name="filter_`+shorts+`" value="on" checked`) || !strings.Contains(sourcePage, `href="`+nflPath+`/filters/`+itoa(top100.ID)+`">Edit</a>`) {
-		t.Error("source page should show its choice and its own filter")
+	if c, _ := st.SourceChoices(ctx, f.ID); !c[srcs[0].ID][top100.ID] || len(c[srcs[1].ID]) != 0 {
+		t.Errorf("source choices: %v", c)
 	}
-	// A source's filter is only reachable from that source, and isn't offered elsewhere.
+	sourcePage = get(t, h, nflPath).body
+	if !strings.Contains(sourcePage, `name="filter_`+shorts+`" value="on" checked`) || !strings.Contains(sourcePage, `href="`+nflPath+`/filters/`+itoa(top100.ID)+`">Edit</a>`) ||
+		!strings.Contains(sourcePage, `name="filter_`+itoa(top100.ID)+`" value="on" checked`) {
+		t.Error("source page should show its choices, with links to edit the filters")
+	}
+	// It's offered everywhere else too, collapsed with the others not on there.
 	otherPath := path + "/sources/" + itoa(srcs[1].ID)
-	for _, p := range []string{otherPath + "/filters/" + itoa(top100.ID), path + "/filters/" + itoa(top100.ID), "/settings/filters/" + itoa(top100.ID)} {
-		if r := get(t, h, p); r.code != 404 {
+	otherPage := get(t, h, otherPath).body
+	if !strings.Contains(otherPage, "<summary>Other filters (2)</summary>") || !strings.Contains(otherPage, `name="filter_`+itoa(top100.ID)+`" value="inherit" checked`) ||
+		!strings.Contains(otherPage, "No filters are on here.") {
+		t.Error("another source's page should offer the filter, collapsed")
+	}
+	if page := get(t, h, "/settings").body; !strings.Contains(page, "Top 100 only <span class=\"meta\">· off by default · on for 1 source</span>") {
+		t.Error("settings should list the filter and where it's on")
+	}
+	edit = get(t, h, "/settings/filters/"+itoa(top100.ID)).body
+	if !strings.Contains(edit, `Turned on for: <a href="`+nflPath+`#filters">NFL channel (in NFL)</a>`) || strings.Contains(edit, "Turned off for") {
+		t.Error("filter page should list where it's turned on")
+	}
+	edit = get(t, h, "/settings/filters/"+shorts).body
+	if !strings.Contains(edit, `Turned on for: <a href="`+nflPath+`#filters">NFL channel (in NFL)</a>`) ||
+		!strings.Contains(edit, `Turned off for: <a href="`+path+`/settings#filters">NFL</a>`) || !strings.Contains(edit, "except where turned off") {
+		t.Error("Shorts' page should list where it's turned on and off")
+	}
+	for _, p := range []string{otherPath + "/filters/" + itoa(top100.ID), path + "/filters/" + itoa(top100.ID)} {
+		if r := get(t, h, p); r.code != 200 || !strings.Contains(r.body, `name="choice" value="inherit" checked`) {
 			t.Errorf("%s: %d", p, r.code)
 		}
-	}
-	if strings.Contains(get(t, h, otherPath).body, "Top 100") || strings.Contains(get(t, h, "/settings").body, "Top 100") {
-		t.Error("a source's own filter should only show on its page")
 	}
 
 	// Only the NFL channel's Top 100 videos, with no Shorts, make the edition.
@@ -1031,6 +1056,25 @@ func TestFilters(t *testing.T) {
 	if r := post(t, h, path+"/preview", nil); !strings.Contains(r.body, "NFL Top 100: #1") || strings.Contains(r.body, "#2") ||
 		strings.Contains(r.body, "Game highlights") || !strings.Contains(r.body, "A short") || !strings.Contains(r.body, "2 hidden by filters") {
 		t.Errorf("preview: %s", r.body)
+	}
+
+	// The other source turns it on from the filter page; Default clears that again.
+	topForm := url.Values{"name": {"Top 100 only"}, "action": {"only"}, "field": {"title"}, "match": {"contains"},
+		"pattern": {"NFL Top 100"}, "choice": {"on"}}
+	if r := post(t, h, otherPath+"/filters/"+itoa(top100.ID), topForm); message(r) != "Saved the Top 100 only filter." ||
+		!strings.HasPrefix(r.location, otherPath+"?") {
+		t.Errorf("turning it on elsewhere: %q %s", message(r), r.location)
+	}
+	if c, _ := st.SourceChoices(ctx, f.ID); !c[srcs[1].ID][top100.ID] {
+		t.Errorf("other source's choices: %v", c)
+	}
+	topForm.Set("choice", "inherit")
+	post(t, h, otherPath+"/filters/"+itoa(top100.ID), topForm)
+	if c, _ := st.SourceChoices(ctx, f.ID); len(c[srcs[1].ID]) != 0 {
+		t.Errorf("other source's choices after Default: %v", c)
+	}
+	if fs, _ := st.ListFilters(ctx); slices.ContainsFunc(fs, func(fl store.Filter) bool { return fl.ID == top100.ID && fl.Enabled }) {
+		t.Error("saving from a source shouldn't change the default")
 	}
 
 	// A regex filter on the summary, from the filter page.
