@@ -218,11 +218,11 @@ func TestFeedLifecycle(t *testing.T) {
 	}
 
 	// Feeds list and feed page.
-	if r := get(t, h, "/feeds"); !strings.Contains(r.body, `href="`+path+`"`) || !strings.Contains(r.body, `href="`+path+`/edit"`) ||
+	if r := get(t, h, "/feeds"); !strings.Contains(r.body, `href="`+path+`"`) || !strings.Contains(r.body, `href="`+path+`/settings"`) ||
 		!strings.Contains(r.body, "Daily at 06:00 · next ") {
 		t.Errorf("feeds page: %s", r.body)
 	}
-	if r := get(t, h, path); r.code != 200 || !strings.Contains(r.body, rss.URL+"/a.xml") || !strings.Contains(r.body, path+"/edit") {
+	if r := get(t, h, path); r.code != 200 || !strings.Contains(r.body, rss.URL+"/a.xml") || !strings.Contains(r.body, path+"/settings") {
 		t.Errorf("feed page: code=%d", r.code)
 	}
 
@@ -240,7 +240,7 @@ func TestFeedLifecycle(t *testing.T) {
 	if got, _ := st.GetFeedByID(ctx, f.ID); got.Name != "Breakfast" || got.Schedule != "30 7 * * 1,3" || got.Timezone != "Europe/Paris" {
 		t.Errorf("edit not saved: %+v", got)
 	}
-	edit := get(t, h, path+"/edit").body
+	edit := get(t, h, path+"/settings").body
 	for _, want := range []string{
 		`name="name" value="Breakfast"`,
 		`value="weekly" class="timed" checked`,
@@ -252,7 +252,7 @@ func TestFeedLifecycle(t *testing.T) {
 		`action="` + path + `/delete"`,
 	} {
 		if !strings.Contains(edit, want) {
-			t.Errorf("edit page should contain %q", want)
+			t.Errorf("settings page should contain %q", want)
 		}
 	}
 	if strings.Contains(edit, `name="weekday" value="2" checked`) {
@@ -262,15 +262,15 @@ func TestFeedLifecycle(t *testing.T) {
 	if got, _ := st.GetFeedByID(ctx, f.ID); got.Name != "Morning" || got.Schedule != "" || got.Timezone != "UTC" {
 		t.Errorf("manual not saved: %+v", got)
 	}
-	if r := get(t, h, "/feeds/999/edit"); r.code != 404 {
+	if r := get(t, h, "/feeds/999/settings"); r.code != 404 {
 		t.Errorf("edit missing feed: %d", r.code)
 	}
 
-	// Sources.
-	if r := post(t, h, path+"/sources", url.Values{"url": {"javascript:alert(1)"}}); !strings.Contains(message(r), "isn't a web address") {
-		t.Errorf("bad url: %q", message(r))
+	// Sources are added on their own page, and fetched straight away.
+	if r := post(t, h, path+"/sources", url.Values{"url": {"javascript:alert(1)"}}); !strings.Contains(formError(r), "isn't a web address") {
+		t.Errorf("bad url: %q", formError(r))
 	}
-	if r := post(t, h, path+"/sources", url.Values{"url": {rss.URL + "/b.xml"}}); message(r) != "Source added (1 new items)." {
+	if r := post(t, h, path+"/sources", url.Values{"url": {rss.URL + "/b.xml"}}); message(r) != "Added b blog (1 new story)." {
 		t.Errorf("add source: %q", message(r))
 	}
 	if r := post(t, h, path+"/sources", url.Values{"url": {rss.URL + "/missing"}}); !strings.Contains(message(r), "fetching it failed") {
@@ -279,7 +279,8 @@ func TestFeedLifecycle(t *testing.T) {
 	if r := get(t, h, path); !strings.Contains(r.body, "b blog") || !strings.Contains(r.body, "404 Not Found") {
 		t.Error("feed page should show the fetched title and the failure")
 	}
-	post(t, h, path+"/sources/remove", url.Values{"url": {rss.URL + "/missing"}})
+	missing, _ := s.sourceByURL(httptest.NewRequest("GET", "/", nil), f, rss.URL+"/missing")
+	post(t, h, path+"/sources/"+itoa(missing.ID)+"/delete", nil)
 	if srcs, _ := st.ListSources(ctx, f.ID); len(srcs) != 2 {
 		t.Errorf("want 2 sources, got %d", len(srcs))
 	}
@@ -345,160 +346,133 @@ func TestFlashMessagesAreEscaped(t *testing.T) {
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 
-func TestSourcesTable(t *testing.T) {
+func TestSourcePage(t *testing.T) {
 	ctx := context.Background()
 	s, st := newServer(t)
 	h := s.Handler()
 	rss := rssServer(t)
 	a, b, c := rss.URL+"/a.xml", rss.URL+"/b.xml", rss.URL+"/c.xml"
-
-	// Build a feed from scratch, one row per source; blank rows are ignored.
-	r := postFile(t, h, "/feeds", url.Values{
-		"name": {"Built"}, "frequency": {"manual"},
-		"src_key":   {"new-0", "new-js0", "new-js1"},
-		"src_title": {"", "My B", ""},
-		"src_url":   {a, b, ""},
-		"src_site":  {"", "https://b.example/", ""},
-	}, "")
-	f, err := st.GetFeed(ctx, "Built")
-	if err != nil {
-		t.Fatalf("create: %v %+v", err, r)
-	}
+	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	news, _ := st.CreateSection(ctx, f.ID, 0, "News")
+	local, _ := st.CreateSection(ctx, f.ID, news.ID, "Local")
 	path := "/feeds/" + itoa(f.ID)
-	srcs, _ := st.ListSources(ctx, f.ID)
-	if len(srcs) != 2 {
-		t.Fatalf("want 2 sources, got %+v", srcs)
-	}
-	// New sources are fetched on save: A picks up its own title and website.
-	if g := srcs[0]; g.DisplayName() != "a blog" || g.SectionID != 0 || g.SiteURL != "https://example.com/a/" || g.LastFetchedAt.IsZero() {
-		t.Errorf("a: %+v", g)
-	}
-	if g := srcs[1]; g.DisplayName() != "My B" || g.FeedTitle != "b blog" || g.SiteURL != "https://b.example/" {
-		t.Errorf("b: %+v", g)
-	}
 
-	// Put A in a nested section, from the feed page.
-	post(t, h, path+"/sections", url.Values{"name": {"News"}})
-	secs, _ := st.ListSections(ctx, f.ID)
-	news := secs[0]
-	post(t, h, path+"/sections", url.Values{"name": {"Local"}, "parent": {itoa(news.ID)}})
-	local, _ := st.EnsureSection(ctx, f.ID, []string{"News", "Local"})
-	r = postFile(t, h, path, url.Values{"name": {"Built"}, "frequency": {"manual"},
-		"src_key": {itoa(srcs[0].ID), itoa(srcs[1].ID)}, "src_url": {a, b},
-		"src_title": {"", "My B"}, "src_site": {"", "https://b.example/"}, "src_section": {itoa(local), ""}}, "")
-	if message(r) != "Saved." {
-		t.Fatalf("move into section: %q %q", message(r), formError(r))
-	}
-
-	// The edit page lists them as rows, ending with a blank one.
-	page := get(t, h, path+"/edit").body
-	for _, want := range []string{
-		`name="src_url" value="` + a + `"`,
-		`name="src_title" value="" aria-label="Name" placeholder="a blog"`,
-		`name="src_title" value="My B"`,
-		`<option value="` + itoa(local) + `" selected>News / Local</option>`,
-		`<option value="` + itoa(news.ID) + `" >News</option>`,
-		`name="src_key" value="new-0"`,
-		`Sources (2)`,
-		`href="` + path + `/opml"`,
-	} {
-		if !strings.Contains(page, want) {
-			t.Errorf("edit page should contain %q", want)
+	// The feed page links to adding a source, at the top or in a section.
+	feedPage := get(t, h, path).body
+	for _, want := range []string{`href="` + path + `/sources/new">+ Add source</a>`,
+		`href="` + path + `/sources/new?section=` + itoa(local.ID) + `"`} {
+		if !strings.Contains(feedPage, want) {
+			t.Errorf("feed page should contain %q", want)
 		}
 	}
-
-	ka, kb := itoa(srcs[0].ID), itoa(srcs[1].ID)
-	base := url.Values{"name": {"Built"}, "frequency": {"manual"}}
-	withRows := func(rows url.Values) url.Values {
-		v := url.Values{}
-		for k, vs := range base {
-			v[k] = vs
+	newPage := get(t, h, path+"/sources/new?section="+itoa(local.ID)).body
+	for _, want := range []string{`<h1>Add a source</h1>`, `action="` + path + `/sources"`,
+		`<option value="` + itoa(local.ID) + `" selected>News / Local</option>`, `placeholder="Default (10)"`, "Add source</button>"} {
+		if !strings.Contains(newPage, want) {
+			t.Errorf("new source page should contain %q", want)
 		}
-		for k, vs := range rows {
-			v[k] = vs
-		}
-		return v
+	}
+	if strings.Contains(newPage, "Delete source") {
+		t.Error("a new source has nothing to delete")
 	}
 
-	// Problems re-show the table as typed and change nothing.
+	// Problems come back on the form with what was typed.
 	for _, tt := range []struct {
-		rows url.Values
+		form url.Values
 		want string
 	}{
-		{url.Values{"src_key": {ka, kb}, "src_url": {a, a}, "src_title": {"", ""}}, "Row 2: " + a + " is already listed in row 1."},
-		{url.Values{"src_key": {ka, "new-0"}, "src_url": {a, "not a url"}}, `Row 2: "not a url" isn't a web address`},
-		{url.Values{"src_key": {ka, "new-0"}, "src_url": {a, ""}, "src_title": {"", "Orphan"}}, "Row 2: a source needs a feed URL."},
-		{url.Values{"src_key": {ka}, "src_url": {a}, "src_section": {"999"}}, "Row 1: its section no longer exists."},
-		{url.Values{"src_key": {ka}, "src_url": {a}, "src_site": {"ftp://x"}}, "Row 1: the website"},
+		{url.Values{"title": {"Kept"}}, "A source needs a feed URL."},
+		{url.Values{"url": {"not a url"}}, `"not a url" isn't a web address`},
+		{url.Values{"url": {a}, "site": {"ftp://x"}}, `The website "ftp://x" should start with http://`},
+		{url.Values{"url": {a}, "max_per_source": {"0"}}, "Stories per source should be a whole number"},
+		{url.Values{"url": {a}, "section": {"999"}}, "That section no longer exists."},
 	} {
-		r := postFile(t, h, path, withRows(tt.rows), "")
+		r := post(t, h, path+"/sources", tt.form)
 		if r.code != http.StatusUnprocessableEntity || !strings.Contains(formError(r), tt.want) {
-			t.Errorf("%v: code=%d error=%q, want %q", tt.rows, r.code, formError(r), tt.want)
-		}
-		if !strings.Contains(r.body, `class="srow problem"`) {
-			t.Errorf("%v: the bad row should be highlighted", tt.rows)
+			t.Errorf("%v: code=%d error=%q, want %q", tt.form, r.code, formError(r), tt.want)
 		}
 	}
-	if got, _ := st.ListSources(ctx, f.ID); len(got) != 2 || got[1].Title != "My B" || got[0].SectionID != local {
-		t.Errorf("rejected saves changed sources: %+v", got)
+	if r := post(t, h, path+"/sources", url.Values{"title": {"Kept"}}); !strings.Contains(r.body, `name="title" value="Kept"`) {
+		t.Error("a rejected form should keep what was typed")
+	}
+	if srcs, _ := st.ListSources(ctx, f.ID); len(srcs) != 0 {
+		t.Fatalf("rejected forms added sources: %+v", srcs)
 	}
 
-	// Rename A, move B's URL to C, remove nothing yet, and add B back as a new row.
-	r = postFile(t, h, path, withRows(url.Values{
-		"src_key":     {ka, kb, "new-js0"},
-		"src_title":   {"Alpha", "Was B", ""},
-		"src_url":     {a, c, b},
-		"src_site":    {"https://example.com/a/", "", ""},
-		"src_section": {"", itoa(news.ID), itoa(news.ID)},
-	}), "")
-	if message(r) != "Saved." {
-		t.Errorf("edit: %q", message(r))
+	// Adding fetches the source and goes back to it on the feed page.
+	r := post(t, h, path+"/sources", url.Values{"url": {a}, "section": {itoa(local.ID)}, "max_per_source": {"3"}})
+	srcs, _ := st.ListSources(ctx, f.ID)
+	if len(srcs) != 1 || r.location != path+"?msg=Added+a+blog+%281+new+story%29.#source-"+itoa(srcs[0].ID) {
+		t.Fatalf("add: %+v, sources %+v", r, srcs)
 	}
-	got, _ := st.ListSources(ctx, f.ID)
-	if len(got) != 3 || got[0].DisplayName() != "Alpha" || got[0].SectionID != 0 ||
-		got[1].URL != c || got[1].FeedTitle != "c blog" || got[1].SiteURL != "https://example.com/c/" ||
-		got[2].URL != b {
-		t.Errorf("after edit: %+v", got)
+	if g := srcs[0]; g.SectionName() != "News / Local" || g.MaxPerSource != 3 || g.FeedTitle != "a blog" || g.SiteURL != "https://example.com/a/" {
+		t.Errorf("added: %+v", g)
+	}
+	if r := post(t, h, path+"/sources", url.Values{"url": {a}}); formError(r) != "That source is already in this feed." {
+		t.Errorf("duplicate: %q", formError(r))
+	}
+	st.AddSource(ctx, f.ID, store.SourceFields{URL: b})
+	srcs, _ = st.ListSources(ctx, f.ID)
+	ka := itoa(srcs[0].ID)
+
+	// Each source on the feed page has its own page.
+	if feedPage := get(t, h, path).body; !strings.Contains(feedPage, `<li class="row" data-source="`+ka+`" id="source-`+ka+`">`) ||
+		!strings.Contains(feedPage, `href="`+path+`/sources/`+ka+`">Edit</a>`) || strings.Contains(feedPage, "/sources/remove") {
+		t.Error("feed page should link each source to its page, with no Remove")
+	}
+	edit := get(t, h, path+"/sources/"+ka).body
+	for _, want := range []string{`<h1>a blog</h1>`, `name="url" value="` + a + `"`, `placeholder="a blog"`,
+		`name="max_per_source" value="3"`, `action="` + path + `/sources/` + ka + `/delete"`, "fetched "} {
+		if !strings.Contains(edit, want) {
+			t.Errorf("source page should contain %q", want)
+		}
+	}
+	if r := get(t, h, path+"/sources/999"); r.code != 404 {
+		t.Errorf("missing source: %d", r.code)
+	}
+	other, _ := st.CreateFeed(ctx, "Other", "", "UTC")
+	if r := get(t, h, "/feeds/"+itoa(other.ID)+"/sources/"+ka); r.code != 404 {
+		t.Errorf("another feed's source: %d", r.code)
 	}
 
-	// Remove one; a key from another feed is ignored.
-	otherFeed, _ := st.CreateFeed(ctx, "Other", "", "UTC")
-	st.AddSource(ctx, otherFeed.ID, store.SourceFields{URL: "http://other/feed"})
-	otherSrc, _ := st.ListSources(ctx, otherFeed.ID)
-	kc := itoa(got[1].ID)
-	postFile(t, h, path, withRows(url.Values{
-		"src_key": {ka, kc, itoa(otherSrc[0].ID)}, "src_url": {a, c, "http://hijack/"},
-		"src_title": {"Alpha", "Was B", ""}, "src_site": {"https://example.com/a/", "", ""}, "src_remove": {kc},
-		"src_section": {"", itoa(news.ID), ""},
-	}), "")
-	if got, _ := st.ListSources(ctx, f.ID); len(got) != 2 || got[0].URL != a || got[1].URL != b || got[1].SectionName() != "News" {
-		t.Errorf("after remove: %+v", got)
+	// Saving without a new address doesn't fetch; a new address does.
+	r = post(t, h, path+"/sources/"+ka, url.Values{"url": {a}, "title": {"Alpha"}})
+	if message(r) != "Saved Alpha." || !strings.HasSuffix(r.location, "#source-"+ka) {
+		t.Errorf("save: %q %s", message(r), r.location)
 	}
-	if o, _ := st.ListSources(ctx, otherFeed.ID); o[0].URL != "http://other/feed" {
-		t.Errorf("another feed's source was changed: %+v", o)
+	if g, _ := s.sourceByURL(httptest.NewRequest("GET", "/", nil), f, a); g.Title != "Alpha" || g.SectionID != 0 || g.MaxPerSource != 0 {
+		t.Errorf("saved: %+v", g)
 	}
-
-	// A broken new URL is saved but reported.
-	r = postFile(t, h, path, withRows(url.Values{"src_key": {"new-0"}, "src_url": {rss.URL + "/missing"}}), "")
-	if !strings.Contains(message(r), "1 new or changed source couldn't be fetched") {
-		t.Errorf("broken source: %q", message(r))
+	if r := post(t, h, path+"/sources/"+ka, url.Values{"url": {b}}); formError(r) != "Another source in this feed already has that feed URL." {
+		t.Errorf("clash: %q", formError(r))
+	}
+	if r := post(t, h, path+"/sources/"+ka, url.Values{"url": {c}, "title": {"Alpha"}}); message(r) != "Saved Alpha (1 new story)." {
+		t.Errorf("new address: %q", message(r))
+	}
+	if g, _ := s.sourceByURL(httptest.NewRequest("GET", "/", nil), f, c); g.FeedTitle != "c blog" {
+		t.Errorf("new address should be fetched: %+v", g)
 	}
 
-	// Download as OPML.
-	r = get(t, h, path+"/opml")
-	if r.code != 200 || !strings.Contains(r.body, `<opml version="2.0" xmlns:myfeed=`) {
-		t.Fatalf("opml: code=%d", r.code)
+	// Delete.
+	if r := post(t, h, path+"/sources/"+ka+"/delete", nil); message(r) != "Deleted Alpha." || !strings.HasPrefix(r.location, path+"?") {
+		t.Errorf("delete: %q %s", message(r), r.location)
+	}
+	if srcs, _ := st.ListSources(ctx, f.ID); len(srcs) != 1 || srcs[0].URL != b {
+		t.Errorf("after delete: %+v", srcs)
+	}
+
+	// The feed's settings page exports its sources as OPML.
+	if page := get(t, h, path+"/settings").body; !strings.Contains(page, `href="`+path+`/opml">Export</a>`) {
+		t.Error("settings page should offer OPML export")
 	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", path+"/opml", nil))
-	if cd := rec.Header().Get("Content-Disposition"); cd != `attachment; filename="built.opml"` {
+	if cd := rec.Header().Get("Content-Disposition"); cd != `attachment; filename="f.opml"` {
 		t.Errorf("Content-Disposition = %q", cd)
 	}
-	doc, err := opml.Parse(strings.NewReader(r.body))
-	tree := doc.Body
-	if err != nil || tree.Count() != 3 || tree.Subs[0] != (opml.Subscription{Title: "Alpha", URL: a, SiteURL: "https://example.com/a/"}) ||
-		tree.Folders[0].Title != "News" || len(tree.Folders[0].Subs) != 1 || tree.Folders[0].Folders[0].Title != "Local" {
-		t.Errorf("opml round trip: %+v, %v", tree, err)
+	doc, err := opml.Parse(rec.Body)
+	if err != nil || doc.Body.Count() != 1 || doc.Body.Subs[0].URL != b || len(doc.Body.Folders) != 1 || doc.Body.Folders[0].Folders[0].Title != "Local" {
+		t.Errorf("opml export: %+v %v", doc, err)
 	}
 }
 
@@ -605,7 +579,7 @@ func TestMoveSource(t *testing.T) {
 	path := "/feeds/" + itoa(f.ID)
 
 	page := get(t, h, path).body
-	for _, want := range []string{`data-move="` + path + `/sources/move"`, `<ul class="rows" data-section="0"><li class="row" data-source="` + a + `">`,
+	for _, want := range []string{`data-move="` + path + `/sources/move"`, `<ul class="rows" data-section="0"><li class="row" data-source="` + a + `" id="source-` + a + `">`,
 		`<ul class="rows" data-section="` + itoa(news.ID) + `">`, `aria-label="Move http://a"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("feed page should contain %q", want)
@@ -659,24 +633,26 @@ func TestPerSourceLimits(t *testing.T) {
 	if page := get(t, h, "/feeds/new").body; !strings.Contains(page, `placeholder="Default (6)"`) {
 		t.Error("new feed form should show the global default")
 	}
-	postFile(t, h, "/feeds", url.Values{"name": {"F"}, "frequency": {"manual"}, "max_per_source": {"4"},
-		"src_key": {"new-0", "new-1"}, "src_url": {"http://127.0.0.1:1/a", "http://127.0.0.1:1/b"}, "src_max": {"2", ""}}, "")
+	postFile(t, h, "/feeds", url.Values{"name": {"F"}, "frequency": {"manual"}, "max_per_source": {"4"}}, "")
 	f, err := st.GetFeed(ctx, "F")
 	if err != nil || f.MaxPerSource != 4 {
 		t.Fatalf("feed: %+v %v", f, err)
 	}
-	srcs, _ := st.ListSources(ctx, f.ID)
-	if srcs[0].MaxPerSource != 2 || srcs[1].MaxPerSource != 0 {
-		t.Errorf("sources: %+v", srcs)
-	}
 	path := "/feeds/" + itoa(f.ID)
+	post(t, h, path+"/sources", url.Values{"url": {"http://127.0.0.1:1/a"}, "max_per_source": {"2"}})
+	post(t, h, path+"/sources", url.Values{"url": {"http://127.0.0.1:1/b"}})
+	srcs, _ := st.ListSources(ctx, f.ID)
+	if len(srcs) != 2 || srcs[0].MaxPerSource != 2 || srcs[1].MaxPerSource != 0 {
+		t.Fatalf("sources: %+v", srcs)
+	}
 
-	edit := get(t, h, path+"/edit").body
-	for _, want := range []string{`name="max_per_source" value="4"`, `name="src_max" value="2"`,
-		`name="src_max" value="" min="1" max="100" aria-label="Stories per edition"`, `placeholder="4"`} {
-		if !strings.Contains(edit, want) {
-			t.Errorf("edit page should contain %q", want)
-		}
+	if settings := get(t, h, path+"/settings").body; !strings.Contains(settings, `name="max_per_source" value="4"`) {
+		t.Error("feed settings should show the feed's own value")
+	}
+	// A source shows what it would inherit from the feed.
+	if page := get(t, h, path+"/sources/"+itoa(srcs[1].ID)).body; !strings.Contains(page, `value="" min="1" max="100" class="short"
+               placeholder="Default (4)"`) {
+		t.Error("source page should show the feed's value as its placeholder")
 	}
 	feedPage := get(t, h, path).body
 	for _, want := range []string{"up to 4 stories per source", "up to 2 per edition"} {
@@ -686,22 +662,11 @@ func TestPerSourceLimits(t *testing.T) {
 	}
 
 	// Bad values are reported; clearing the feed's goes back to the global one.
-	keys := url.Values{"name": {"F"}, "frequency": {"manual"}, "src_key": {itoa(srcs[0].ID), itoa(srcs[1].ID)},
-		"src_url": {srcs[0].URL, srcs[1].URL}}
-	withMax := func(feed string, rows ...string) url.Values {
-		v := url.Values{"max_per_source": {feed}, "src_max": rows}
-		for k, vs := range keys {
-			v[k] = vs
-		}
-		return v
-	}
-	if r := postFile(t, h, path, withMax("0", "", ""), ""); !strings.Contains(formError(r), "Stories per source should be") {
+	if r := postFile(t, h, path, url.Values{"name": {"F"}, "frequency": {"manual"}, "max_per_source": {"0"}}, ""); !strings.Contains(formError(r), "Stories per source should be") {
 		t.Errorf("bad feed value: %q", formError(r))
 	}
-	if r := postFile(t, h, path, withMax("", "2", "abc"), ""); !strings.Contains(formError(r), "Row 2: stories per source should be") {
-		t.Errorf("bad row value: %q", formError(r))
-	}
-	postFile(t, h, path, withMax("", "", ""), "")
+	postFile(t, h, path, url.Values{"name": {"F"}, "frequency": {"manual"}}, "")
+	post(t, h, path+"/sources/"+itoa(srcs[0].ID), url.Values{"url": {srcs[0].URL}})
 	f, _ = st.GetFeed(ctx, "F")
 	if srcs, _ := st.ListSources(ctx, f.ID); f.MaxPerSource != 0 || srcs[0].MaxPerSource != 0 {
 		t.Errorf("after clearing: feed %d, source %d", f.MaxPerSource, srcs[0].MaxPerSource)
@@ -788,11 +753,11 @@ func TestConfigFile(t *testing.T) {
 		}
 	}
 	feedPath := "/feeds/" + itoa(f.ID)
-	if page := get(t, h, feedPath+"/edit").body; !strings.Contains(page, `<label for="opml">OPML file (optional)</label>`) ||
+	if page := get(t, h, feedPath+"/settings").body; !strings.Contains(page, `<label for="opml">OPML file (optional)</label>`) ||
 		!strings.Contains(page, `data-picker="Import"
              data-chosen="{file} will be imported when you save.">
       <a class="button secondary" href="`+feedPath+`/opml">Export</a>`) {
-		t.Error("edit page should offer Import and Export for OPML")
+		t.Error("feed settings should offer Import and Export for OPML")
 	}
 	if page := get(t, h, "/feeds/new").body; !strings.Contains(page, `will be imported when you create the feed.`) {
 		t.Error("a new feed's OPML import happens when it's created")
@@ -801,7 +766,7 @@ func TestConfigFile(t *testing.T) {
 		t.Errorf("settings page has %d Apply buttons, want 5 (theme, theme file, CSS, editions, configuration)", n)
 	}
 	// No picker uses its old wording.
-	for _, path := range []string{"/settings", feedPath + "/edit", "/feeds/new"} {
+	for _, path := range []string{"/settings", feedPath + "/settings", "/feeds/new"} {
 		page := get(t, h, path).body
 		for _, old := range []string{"Choose file…", "Load file…", "Import theme…", "Import…", "Save CSS", "Save theme", "Save settings", "data-submit"} {
 			if strings.Contains(page, old) {
@@ -809,7 +774,7 @@ func TestConfigFile(t *testing.T) {
 			}
 		}
 	}
-	for _, path := range []string{"/settings", feedPath, feedPath + "/edit", "/feeds/new"} {
+	for _, path := range []string{"/settings", feedPath, feedPath + "/settings", "/feeds/new"} {
 		if page := get(t, h, path).body; strings.Contains(page, "Download") {
 			t.Errorf("%s still says Download", path)
 		}

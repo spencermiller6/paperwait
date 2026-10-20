@@ -17,9 +17,11 @@ bin/myfeed run                                   # long-running scheduler + web 
 `run` also serves a web UI at http://localhost:8080 (change it with `-addr`, or
 turn it off with `-addr ""`). It does everything the CLI does: create and delete
 feeds, set schedules, add, remove and import sources, fetch, preview and publish,
-and browse past editions. A feed's sources are edited as a table, one row per
-OPML entry (name, feed URL, website, folder), and can be downloaded as OPML
-(`myfeed export FEED` does the same from the CLI). It has no login, so on
+and browse past editions. A feed's page arranges its sources into nested
+sections by dragging, and each source has its own page for its name, feed URL,
+website, section and stories per edition. A feed's settings page holds its
+schedule and OPML import and export (`myfeed export FEED` does the same from
+the CLI). It has no login, so on
 a server keep it on localhost and put a reverse proxy with authentication in front.
 
 Run `bin/myfeed help` for all commands. Data is in `~/.local/share/myfeed`.

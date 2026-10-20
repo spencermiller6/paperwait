@@ -10,14 +10,16 @@
     <form method="post" action="{{$path}}/fetch"><button class="secondary" data-busy="Fetching…">Fetch now</button></form>
     <form method="post" action="{{$path}}/preview" target="_blank"><button class="secondary">Preview ↗</button></form>
     <form method="post" action="{{$path}}/publish"><button data-busy="Publishing…">Publish now</button></form>
-    <a class="button secondary" href="{{$path}}/edit">Edit feed</a>
+    <a class="button secondary" href="{{$path}}/settings">Settings</a>
   </div>
   <p class="hint" style="text-align:center">Preview shows what the next edition would contain without marking anything as sent.
     Publish now makes a real edition, like the schedule does.</p>
 
-  <h2>Sources ({{.Count}}) · <a href="{{$path}}/edit">edit all</a></h2>
+  <h2>Sources ({{.Count}})</h2>
+  <div class="tablebar"><a class="button small" href="{{$path}}/sources/new">+ Add source</a></div>
 {{- if or .Sources .Sections}}
-  <p class="hint drag-hint" hidden>Drag the ☰ handles to reorder sources or move them between sections.</p>
+  <p class="hint drag-hint" hidden>Drag the ☰ handles to reorder sources or move them between sections.
+    Edit opens a source's own page, for its name, address and other settings.</p>
   <div class="outline" data-move="{{$path}}/sources/move">
 {{template "source-list" (list $path 0 .Sources)}}
 {{- range .Sections}}
@@ -25,25 +27,9 @@
 {{- end}}
   </div>
 {{- else}}
-  <p class="muted">No sources yet. Add an RSS or Atom address below, or import an OPML file from
-  <a href="{{$path}}/edit">Edit feed</a>.</p>
+  <p class="muted">No sources yet. Use <em>+ Add source</em>, or import an OPML file from another feed reader
+  in the feed's <a href="{{$path}}/settings">Settings</a>.</p>
 {{- end}}
-
-  <form method="post" action="{{$path}}/sources">
-    <label for="url">Add a source</label>
-    <div class="inline">
-      <input type="url" id="url" name="url" required placeholder="https://example.com/feed.xml">
-{{- if .Options}}
-      <select name="section" aria-label="Section" class="narrow">
-        <option value="">No section</option>
-{{- range .Options}}
-        <option value="{{.ID}}">{{.Label}}</option>
-{{- end}}
-      </select>
-{{- end}}
-      <button data-busy="Adding…">Add</button>
-    </div>
-  </form>
 
   <form method="post" action="{{$path}}/sections" id="sections">
     <label for="section-name">Add a section</label>
@@ -60,7 +46,7 @@
       <button>Add</button>
     </div>
     <p class="hint">Sections group sources under headings in each edition, and can hold sections of their own.
-      Choose each source's section under <a href="{{$path}}/edit">Edit feed</a>.</p>
+      Drag sources into a section, or choose it on the source's page.</p>
   </form>
 {{end}}
 
@@ -69,7 +55,7 @@
        can be a drop target styled with :empty. */}}
 {{- $path := index . 0}}
   <ul class="rows" data-section="{{index . 1}}">
-{{- range index . 2}}<li class="row" data-source="{{.ID}}">
+{{- range index . 2}}<li class="row" data-source="{{.ID}}" id="source-{{.ID}}">
       <button type="button" class="handle" aria-label="Move {{.Name}}" title="Drag to move" hidden>
         <svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 1.5h14M1 6h14M1 10.5h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
       </button>
@@ -83,10 +69,7 @@
           {{- if .Max}} · up to {{.Max}} per edition{{end -}}
         </div>
       </div>
-      <form method="post" action="{{$path}}/sources/remove">
-        <input type="hidden" name="url" value="{{.URL}}">
-        <button class="small secondary">Remove</button>
-      </form>
+      <a class="button small secondary" href="{{$path}}/sources/{{.ID}}">Edit</a>
     </li>
 {{- end}}</ul>
 {{- end}}
@@ -98,6 +81,7 @@
   <section class="fsec" id="section-{{.ID}}">
     <div class="sechead">
       <h3 class="grow">{{.Name}} <span class="meta count">· {{.Count}} {{if eq .Count 1}}source{{else}}sources{{end}}</span></h3>
+      <a class="button small secondary" href="{{$path}}/sources/new?section={{.ID}}" title="Add a source to {{.Name}}">+ Source</a>
       <form method="post" action="{{$sec}}/move"><input type="hidden" name="dir" value="up">
         <button class="small secondary" title="Move up" aria-label="Move {{.Name}} up" {{if .First}}disabled{{end}}>↑</button></form>
       <form method="post" action="{{$sec}}/move"><input type="hidden" name="dir" value="down">

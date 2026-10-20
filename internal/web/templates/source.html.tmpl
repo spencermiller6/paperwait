@@ -1,0 +1,60 @@
+{{define "content"}}
+  <div class="masthead">
+    <h1>{{if .New}}Add a source{{else}}{{.Name}}{{end}}</h1>
+    <p>In <a href="{{.FeedPath}}">{{.Feed.Name}}</a>
+{{- if not .New}} · {{if .Failed}}<span class="fail">last fetch failed{{if .LastFetch}} {{.LastFetch}}{{end}}</span>
+{{- else if .LastFetch}}fetched {{.LastFetch}}{{else}}not fetched yet{{end}}{{end}}</p>
+  </div>
+{{- if .Failed}}
+  <p class="error">{{.Failed}}</p>
+{{- end}}
+
+  <form method="post" action="{{.Action}}">
+    <label for="url">Feed URL</label>
+    <input type="url" id="url" name="url" value="{{.URL}}" required placeholder="https://example.com/feed.xml" {{if .New}}autofocus{{end}}>
+    <p class="hint">The address of the RSS or Atom feed.{{if .New}} It's fetched when you add it, to check it.{{else}}
+      A new address is fetched when you save, to check it.{{end}}</p>
+
+    <div class="fields">
+      <div>
+        <label for="title">Name</label>
+        <input type="text" id="title" name="title" value="{{.Title}}"
+               placeholder="{{if .FeedTitle}}{{.FeedTitle}}{{else}}The feed's own title{{end}}">
+      </div>
+      <div>
+        <label for="site">Website</label>
+        <input type="url" id="site" name="site" value="{{.SiteURL}}" placeholder="https://example.com">
+      </div>
+      <div>
+        <label for="section">Section</label>
+        <select id="section" name="section">
+          <option value="">No section</option>
+{{- $section := .SectionID}}
+{{- range .Sections}}
+          <option value="{{.ID}}" {{if eq .ID $section}}selected{{end}}>{{.Label}}</option>
+{{- end}}
+        </select>
+      </div>
+      <div>
+        <label for="max_per_source">Stories per edition</label>
+        <input type="number" id="max_per_source" name="max_per_source" value="{{.Max}}" min="1" max="100" class="short"
+               placeholder="Default ({{.Inherit}})">
+      </div>
+    </div>
+    <p class="hint">Leave Name empty to use the feed's own title, and Stories per edition empty to use the
+      feed's setting ({{.Inherit}}). Sections are added and arranged on the <a href="{{.FeedPath}}">feed's page</a>.</p>
+
+    <div class="formactions">
+      <button data-busy="{{if .New}}Adding…{{else}}Saving…{{end}}">{{if .New}}Add source{{else}}Save changes{{end}}</button>
+      <a class="button secondary" href="{{.FeedPath}}">Cancel</a>
+    </div>
+  </form>
+
+{{- if not .New}}
+  <h2>Delete</h2>
+  <form method="post" action="{{.Action}}/delete" onsubmit="return confirm({{printf "Delete %s from %s?" .Name .Feed.Name}})">
+    <p class="hint">Removes the source and the stories fetched from it. Past editions keep them.</p>
+    <div class="submit"><button class="danger">Delete source</button></div>
+  </form>
+{{- end}}
+{{end}}

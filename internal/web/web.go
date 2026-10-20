@@ -31,7 +31,7 @@ var funcs = template.FuncMap{
 }
 
 func init() {
-	for _, name := range []string{"editions", "feeds", "feed", "feedform", "settings"} {
+	for _, name := range []string{"editions", "feeds", "feed", "feedform", "source", "settings"} {
 		pages[name] = template.Must(template.New(name).Funcs(funcs).ParseFS(templates, "templates/layout.html.tmpl",
 			"templates/schedule.html.tmpl", "templates/"+name+".html.tmpl"))
 	}
@@ -62,12 +62,15 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /feeds", s.createFeed)
 	mux.HandleFunc("POST /fetch", s.fetchAll)
 	mux.HandleFunc("GET /feeds/{id}", s.feed)
-	mux.HandleFunc("GET /feeds/{id}/edit", s.editFeedPage)
+	mux.HandleFunc("GET /feeds/{id}/settings", s.feedSettingsPage)
 	mux.HandleFunc("GET /feeds/{id}/opml", s.downloadOPML)
 	mux.HandleFunc("POST /feeds/{id}", s.updateFeed)
 	mux.HandleFunc("POST /feeds/{id}/delete", s.deleteFeed)
-	mux.HandleFunc("POST /feeds/{id}/sources", s.addSource)
-	mux.HandleFunc("POST /feeds/{id}/sources/remove", s.removeSource)
+	mux.HandleFunc("GET /feeds/{id}/sources/new", s.newSourcePage)
+	mux.HandleFunc("POST /feeds/{id}/sources", s.createSource)
+	mux.HandleFunc("GET /feeds/{id}/sources/{sid}", s.sourcePage)
+	mux.HandleFunc("POST /feeds/{id}/sources/{sid}", s.updateSource)
+	mux.HandleFunc("POST /feeds/{id}/sources/{sid}/delete", s.deleteSource)
 	mux.HandleFunc("POST /feeds/{id}/sources/move", s.moveSource)
 	mux.HandleFunc("POST /feeds/{id}/sections", s.createSection)
 	mux.HandleFunc("POST /feeds/{id}/sections/{sid}", s.updateSection)
@@ -112,7 +115,6 @@ func (s *Server) ListenAndServe(ctx context.Context, addr string) error {
 type page struct {
 	Title  string
 	Nav    string // which nav link is current
-	Wide   bool   // use a wider page, for tables
 	Notice string
 	Error  string
 	Data   any

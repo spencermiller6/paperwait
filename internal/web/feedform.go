@@ -15,8 +15,10 @@ import (
 	"myfeed/internal/store"
 )
 
-// The feed form creates a feed (/feeds/new) or edits one (/feeds/{id}/edit):
-// name, schedule, time zone and an optional OPML import.
+// The feed settings form creates a feed (/feeds/new) or changes one
+// (/feeds/{id}/settings): its name, stories per source, schedule and time
+// zone, plus importing sources from OPML. Sources and sections themselves
+// are arranged on the feed page.
 
 // feedForm is what the "feedform" template needs.
 type feedForm struct {
@@ -28,19 +30,6 @@ type feedForm struct {
 	Settings store.Settings
 	Current  feedRow // the saved feed, when editing
 	Schedule scheduleView
-	Sources  []sourceEditRow
-	NewRow   sourceEditRow // blank row the "Add source" button copies
-}
-
-// SourceCount is how many rows hold a source (the blank ones don't).
-func (f feedForm) SourceCount() int {
-	n := 0
-	for _, r := range f.Sources {
-		if r.URL != "" && !r.Remove {
-			n++
-		}
-	}
-	return n
 }
 
 // choice is one radio button or checkbox in the schedule picker.
@@ -92,57 +81,28 @@ func newScheduleView(f schedule.Form, tz string) scheduleView {
 }
 
 func (s *Server) newFeedPage(w http.ResponseWriter, r *http.Request) {
-	s.renderFeedForm(w, r, nil, "", nil)
+	s.renderFeedForm(w, r, nil, "")
 }
 
-func (s *Server) editFeedPage(w http.ResponseWriter, r *http.Request) {
+func (s *Server) feedSettingsPage(w http.ResponseWriter, r *http.Request) {
 	f, ok := s.feedFromPath(w, r)
 	if !ok {
 		return
 	}
-	s.renderFeedForm(w, r, &f, "", nil)
+	s.renderFeedForm(w, r, &f, "")
 }
 
 // renderFeedForm shows the form for a new feed (existing == nil) or an
-// existing one. With a problem, the submitted values (including the source
-// rows) are shown again alongside it so nothing has to be re-entered.
-func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing *store.Feed, problem string, rows []sourceEditRow) {
-	form := feedForm{Action: "/feeds", Cancel: "/feeds", Sources: rows}
-	var sections []store.Section
-	if existing != nil {
-		var err error
-		if sections, err = s.Store.ListSections(r.Context(), existing.ID); err != nil {
-			s.fail(w, err)
-			return
-		}
-	}
-	if form.Sources == nil {
-		form.Sources = []sourceEditRow{blankRow(0)}
-		if existing != nil {
-			sources, err := s.Store.ListSources(r.Context(), existing.ID)
-			if err != nil {
-				s.fail(w, err)
-				return
-			}
-			form.Sources = sourceRowsOf(store.BuildOutline(sections, sources))
-		}
-	}
+// existing one. With a problem, the submitted values are shown again
+// alongside it so nothing has to be re-entered.
+func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing *store.Feed, problem string) {
+	form := feedForm{Action: "/feeds", Cancel: "/feeds"}
 	settings, err := s.Store.GetSettings(r.Context())
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
 	form.Settings = settings
-	// Rows show what they'd inherit: the feed's saved limit, else the global one.
-	rowDefault := settings.MaxPerSource
-	if existing != nil {
-		rowDefault = settings.FeedPerSource(*existing)
-	}
-	options := sectionOptions(sections)
-	for i := range form.Sources {
-		form.Sources[i].Sections, form.Sources[i].Default = options, rowDefault
-	}
-	form.NewRow.Sections, form.NewRow.Default = options, rowDefault
 	switch {
 	case problem != "":
 		tz := strings.TrimSpace(r.FormValue("timezone"))
@@ -164,12 +124,12 @@ func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing
 		form.Editing = true
 		form.Action, form.Cancel = feedPath(*existing), feedPath(*existing)
 		form.Current = feedRowOf(*existing, time.Now())
-		title = "Edit " + existing.Name
+		title = existing.Name + " settings"
 	}
 	if problem != "" {
 		w.WriteHeader(http.StatusUnprocessableEntity)
 	}
-	s.render(w, r, "feedform", page{Title: title, Nav: "feeds", Wide: true, Error: problem, Data: form})
+	s.render(w, r, "feedform", page{Title: title, Nav: "feeds", Error: problem, Data: form})
 }
 
 func (s *Server) createFeed(w http.ResponseWriter, r *http.Request) { s.saveFeed(w, r, nil) }
@@ -183,28 +143,14 @@ func (s *Server) updateFeed(w http.ResponseWriter, r *http.Request) {
 }
 
 // saveFeed creates a feed (existing == nil) or updates one from the posted
-// form, including its sources table and an optional OPML import.
+// form, with an optional OPML import.
 func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *store.Feed) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
 	if err := r.ParseMultipartForm(maxUpload); err != nil {
-		s.renderFeedForm(w, r, existing, "Couldn't read the form: "+err.Error(), nil)
+		s.renderFeedForm(w, r, existing, "Couldn't read the form: "+err.Error())
 		return
 	}
-	var saved []store.Source
-	var sections []store.Section
-	if existing != nil {
-		var err error
-		if saved, err = s.Store.ListSources(r.Context(), existing.ID); err != nil {
-			s.fail(w, err)
-			return
-		}
-		if sections, err = s.Store.ListSections(r.Context(), existing.ID); err != nil {
-			s.fail(w, err)
-			return
-		}
-	}
-	rows, edits, problems := readSourceRows(r.Form, saved, sections)
-	problem := func(msg string) { s.renderFeedForm(w, r, existing, msg, rows) }
+	problem := func(msg string) { s.renderFeedForm(w, r, existing, msg) }
 
 	name := strings.TrimSpace(r.FormValue("name"))
 	if name == "" {
@@ -227,10 +173,6 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 	maxPerSource, err := parseLimit(r.FormValue("max_per_source"), false)
 	if err != nil {
 		problem(capitalize(err.Error()) + ".")
-		return
-	}
-	if len(problems) > 0 {
-		problem(strings.Join(problems, " "))
 		return
 	}
 	// Parse the OPML file before saving anything, so a bad file changes nothing.
@@ -259,15 +201,6 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 		return
 	}
 	f.MaxPerSource = maxPerSource
-	unfetched, err := s.Store.EditSources(r.Context(), f.ID, edits)
-	if errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrExists) {
-		// Someone changed the sources in another tab; show the form again.
-		problem("The sources changed while you were editing. Check the table and save again.")
-		return
-	} else if err != nil {
-		s.fail(w, err)
-		return
-	}
 
 	notice := "Saved."
 	if existing == nil {
@@ -284,14 +217,6 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 			notice += fmt.Sprintf(" (%d already present)", dup)
 		}
 		notice += "."
-	}
-	failed, err := s.fetchNew(r, f.ID, unfetched)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	if failed > 0 {
-		notice += fmt.Sprintf(" %d new or changed %s couldn't be fetched; see below.", failed, plural(failed, "source", "sources"))
 	}
 	redirect(w, r, feedPath(f), notice)
 }
