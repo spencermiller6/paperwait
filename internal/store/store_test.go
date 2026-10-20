@@ -514,7 +514,7 @@ func TestFilters(t *testing.T) {
 		t.Fatalf("filters %+v %v", filters, err)
 	}
 	shorts := filters[0]
-	if shorts.Name != "YouTube Shorts" || shorts.Enabled || shorts.Action != Hide ||
+	if shorts.Name != "Hide YouTube Shorts" || shorts.Enabled || shorts.Action != Hide ||
 		shorts.Describe() != `Hides stories whose link contains "youtube.com/shorts/"` {
 		t.Errorf("preset: %+v", shorts)
 	}
@@ -581,7 +581,7 @@ func TestFilters(t *testing.T) {
 		}
 		return strings.Join(out, ",")
 	}
-	if got := names(Active(filters, nil, nil)); got != "YouTube Shorts" {
+	if got := names(Active(filters, nil, nil)); got != "Hide YouTube Shorts" {
 		t.Errorf("defaults: %q", got)
 	}
 	if err := st.SetFeedChoices(ctx, f.ID, Choices{shorts.ID: false, goOnly.ID: true}); err != nil {
@@ -593,7 +593,7 @@ func TestFilters(t *testing.T) {
 	if got := names(Active(filters, feed, bySource[srcs[0].ID])); got != "Go only" {
 		t.Errorf("source a: %q", got)
 	}
-	if got := names(Active(filters, feed, bySource[srcs[1].ID])); got != "Go only,YouTube Shorts" {
+	if got := names(Active(filters, feed, bySource[srcs[1].ID])); got != "Go only,Hide YouTube Shorts" {
 		t.Errorf("source b: %q", got)
 	}
 
@@ -617,10 +617,10 @@ func TestFilters(t *testing.T) {
 	}
 	filters, _ = st.ListFilters(ctx)
 	bySource, _ = st.SourceChoices(ctx, f.ID)
-	if got := names(Active(filters, feed, bySource[srcs[1].ID])); got != "Go only,Top 100,YouTube Shorts" {
+	if got := names(Active(filters, feed, bySource[srcs[1].ID])); got != "Go only,Hide YouTube Shorts,Top 100" {
 		t.Errorf("source b, with the filter added there: %q", got)
 	}
-	if got := names(Active(filters, nil, nil)); got != "YouTube Shorts" {
+	if got := names(Active(filters, nil, nil)); got != "Hide YouTube Shorts" {
 		t.Errorf("another feed: %q", got)
 	}
 	st.SetFeedChoice(ctx, other.ID, top100.ID, true)
@@ -658,7 +658,7 @@ func TestFilters(t *testing.T) {
 	// Deleting a feed or source leaves the filters, without its choices.
 	st.RemoveSource(ctx, f.ID, "http://b")
 	st.DeleteFeed(ctx, other.ID)
-	if filters, _ := st.ListFilters(ctx); names(filters) != "Go only,Top 100,YouTube Shorts" {
+	if filters, _ := st.ListFilters(ctx); names(filters) != "Go only,Hide YouTube Shorts,Top 100" {
 		t.Errorf("filters stay when their feed or source goes: %q", names(filters))
 	}
 	if uses, _ := st.FilterUses(ctx); len(uses[top100.ID]) != 0 {

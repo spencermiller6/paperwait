@@ -929,9 +929,9 @@ func TestFilters(t *testing.T) {
 	filters, _ := st.ListFilters(ctx)
 	shorts := itoa(filters[0].ID)
 
-	// Settings lists every filter, starting with YouTube Shorts.
+	// Settings lists every filter, starting with Hide YouTube Shorts.
 	page := get(t, h, "/settings").body
-	for _, want := range []string{`<h2 id="filters">Filters</h2>`, "YouTube Shorts", `· off by default · not on anywhere`,
+	for _, want := range []string{`<h2 id="filters">Filters</h2>`, "Hide YouTube Shorts", `· off by default · not on anywhere`,
 		`Hides stories whose link contains &#34;youtube.com/shorts/&#34;`, `href="/settings/filters/` + shorts + `">Edit</a>`,
 		`href="/settings/filters/new">+ Add filter</a>`} {
 		if !strings.Contains(page, want) {
@@ -941,16 +941,16 @@ func TestFilters(t *testing.T) {
 
 	// Switch it on for everything.
 	edit := get(t, h, "/settings/filters/"+shorts).body
-	for _, want := range []string{`<h1>YouTube Shorts</h1>`, `href="/settings#filters">Settings</a>`, `value="hide" checked`,
+	for _, want := range []string{`<h1>Hide YouTube Shorts</h1>`, `href="/settings#filters">Settings</a>`, `value="hide" checked`,
 		`<option value="link" selected>`, `name="pattern" value="youtube.com/shorts/"`, "On by default, everywhere",
 		"not on anywhere yet"} {
 		if !strings.Contains(edit, want) {
 			t.Errorf("filter page should contain %q", want)
 		}
 	}
-	shortsForm := url.Values{"name": {"YouTube Shorts"}, "action": {"hide"}, "field": {"link"}, "match": {"contains"},
+	shortsForm := url.Values{"name": {"Hide YouTube Shorts"}, "action": {"hide"}, "field": {"link"}, "match": {"contains"},
 		"pattern": {"youtube.com/shorts/"}, "enabled": {"on"}}
-	if r := post(t, h, "/settings/filters/"+shorts, shortsForm); message(r) != "Saved the YouTube Shorts filter." || r.location != "/settings?msg=Saved+the+YouTube+Shorts+filter.#filters" {
+	if r := post(t, h, "/settings/filters/"+shorts, shortsForm); message(r) != "Saved the Hide YouTube Shorts filter." || r.location != "/settings?msg=Saved+the+Hide+YouTube+Shorts+filter.#filters" {
 		t.Errorf("save: %q %s", message(r), r.location)
 	}
 
@@ -961,7 +961,7 @@ func TestFilters(t *testing.T) {
 	}{
 		{url.Values{"name": {""}, "action": {"hide"}, "field": {"link"}, "match": {"contains"}, "pattern": {"x"}}, "A filter needs a name."},
 		{url.Values{"name": {"x"}, "action": {"hide"}, "field": {"link"}, "match": {"contains"}, "pattern": {" "}}, "A filter needs some text to look for."},
-		{url.Values{"name": {"youtube shorts"}, "action": {"hide"}, "field": {"link"}, "match": {"contains"}, "pattern": {"x"}}, `There's already a filter called "youtube shorts". Filter names are shared`},
+		{url.Values{"name": {"hide youtube shorts"}, "action": {"hide"}, "field": {"link"}, "match": {"contains"}, "pattern": {"x"}}, `There's already a filter called "hide youtube shorts". Filter names are shared`},
 		{url.Values{"name": {"x"}, "action": {"hide"}, "field": {"summary"}, "match": {"regex"}, "pattern": {"(sponsor"}}, `"(sponsor" isn't a regular expression myfeed understands (missing closing )`},
 	} {
 		if r := post(t, h, "/settings/filters", tt.form); r.code != http.StatusUnprocessableEntity || !strings.HasPrefix(formError(r), tt.want) {

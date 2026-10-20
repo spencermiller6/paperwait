@@ -245,7 +245,7 @@ CREATE UNIQUE INDEX filter_choices_feed ON filter_choices (filter_id, feed_id) W
 CREATE UNIQUE INDEX filter_choices_source ON filter_choices (filter_id, source_id) WHERE source_id IS NOT NULL;
 -- Ships off; switch it on in Settings to hide Shorts everywhere.
 INSERT INTO filters (name, action, field, match, pattern, enabled, created_at)
-VALUES ('YouTube Shorts', 'hide', 'link', 'contains', 'youtube.com/shorts/', 0, CAST(strftime('%s', 'now') AS INTEGER));
+VALUES ('Hide YouTube Shorts', 'hide', 'link', 'contains', 'youtube.com/shorts/', 0, CAST(strftime('%s', 'now') AS INTEGER));
 `}}
 
 // foldersToSections turns each source's folder path ("News / Local") into

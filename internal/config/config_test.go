@@ -254,8 +254,8 @@ func TestFiltersRoundTrip(t *testing.T) {
 	var buf bytes.Buffer
 	Write(&buf, cfg)
 	out := buf.String()
-	for _, want := range []string{`"filters": [`, `"name": "YouTube Shorts"`, `"pattern": "youtube.com/shorts/"`,
-		`"filterChoices": {`, `"YouTube Shorts": false`, `"YouTube Shorts": true`, `"No ads": false`, `"Top 100": true`,
+	for _, want := range []string{`"filters": [`, `"name": "Hide YouTube Shorts"`, `"pattern": "youtube.com/shorts/"`,
+		`"filterChoices": {`, `"Hide YouTube Shorts": false`, `"Hide YouTube Shorts": true`, `"No ads": false`, `"Top 100": true`,
 		`"name": "Top 100"`, `"action": "only"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("export should contain %s:\n%s", want, out)
@@ -284,7 +284,7 @@ func TestFiltersRoundTrip(t *testing.T) {
 
 	// Choices must be about filters that exist, in the file or already saved.
 	bad := `{"version": 1, "feeds": [{"name": "NFL", "filterChoices": {"Nope": true},
-		"sources": [{"url": "http://nfl", "filterChoices": {"Missing": true, "youtube shorts": false}}]}]}`
+		"sources": [{"url": "http://nfl", "filterChoices": {"Missing": true, "hide youtube shorts": false}}]}]}`
 	read, err = Read(strings.NewReader(bad))
 	if err != nil {
 		t.Fatal(err)
@@ -295,7 +295,7 @@ func TestFiltersRoundTrip(t *testing.T) {
 			t.Errorf("error %v should contain %q", err, want)
 		}
 	}
-	if err != nil && strings.Contains(err.Error(), "youtube shorts") {
+	if err != nil && strings.Contains(err.Error(), "hide youtube shorts") {
 		t.Error("filter names are matched ignoring case")
 	}
 	_, err = Read(strings.NewReader(`{"version": 1, "feeds": [], "filters": [
