@@ -24,4 +24,4 @@
 {{.Date}}
 {{- template "section" .Body}}
 
-{{.Count}} stories
+{{.Count}} stories{{if .Hidden}} · {{.Hidden}} hidden by filters{{end}}

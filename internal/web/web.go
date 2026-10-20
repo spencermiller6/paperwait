@@ -31,9 +31,9 @@ var funcs = template.FuncMap{
 }
 
 func init() {
-	for _, name := range []string{"editions", "feeds", "feed", "feedform", "source", "settings"} {
+	for _, name := range []string{"editions", "feeds", "feed", "feedform", "source", "settings", "filter"} {
 		pages[name] = template.Must(template.New(name).Funcs(funcs).ParseFS(templates, "templates/layout.html.tmpl",
-			"templates/schedule.html.tmpl", "templates/"+name+".html.tmpl"))
+			"templates/schedule.html.tmpl", "templates/filters.html.tmpl", "templates/"+name+".html.tmpl"))
 	}
 }
 
@@ -56,6 +56,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /settings/themes", s.importTheme)
 	mux.HandleFunc("POST /settings/themes/{slug}/delete", s.deleteTheme)
 	mux.HandleFunc("POST /settings/css", s.saveCustomCSS)
+	// Filters, wherever they belong: everything, a feed or a source.
+	for _, base := range []string{"/settings/filters", "/feeds/{id}/filters", "/feeds/{id}/sources/{sid}/filters"} {
+		mux.HandleFunc("GET "+base+"/new", s.newFilterPage)
+		mux.HandleFunc("POST "+base, s.saveFilter)
+		mux.HandleFunc("GET "+base+"/{fid}", s.filterPage)
+		mux.HandleFunc("POST "+base+"/{fid}", s.saveFilter)
+		mux.HandleFunc("POST "+base+"/{fid}/delete", s.deleteFilter)
+	}
 
 	mux.HandleFunc("GET /feeds", s.feeds)
 	mux.HandleFunc("GET /feeds/new", s.newFeedPage)

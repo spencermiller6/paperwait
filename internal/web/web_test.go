@@ -914,3 +914,129 @@ func TestThemes(t *testing.T) {
 		t.Errorf("saving editions settings changed the theme: %+v", set)
 	}
 }
+
+func TestFilters(t *testing.T) {
+	ctx := context.Background()
+	s, st := newServer(t)
+	h := s.Handler()
+	f, _ := st.CreateFeed(ctx, "NFL", "", "UTC")
+	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://nfl", Title: "NFL channel"})
+	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://other"})
+	srcs, _ := st.ListSources(ctx, f.ID)
+	path := "/feeds/" + itoa(f.ID)
+	nflPath := path + "/sources/" + itoa(srcs[0].ID)
+	filters, _ := st.ListFilters(ctx)
+	shorts := itoa(filters[0].ID)
+
+	// Settings lists the shared filters, starting with YouTube Shorts.
+	page := get(t, h, "/settings").body
+	for _, want := range []string{`<h2 id="filters">Filters</h2>`, "YouTube Shorts", `· off`,
+		`Hides stories whose link contains &#34;youtube.com/shorts/&#34;`, `href="/settings/filters/` + shorts + `">Edit</a>`,
+		`href="/settings/filters/new">+ Add filter</a>`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("settings page should contain %q", want)
+		}
+	}
+
+	// Switch it on for everything.
+	edit := get(t, h, "/settings/filters/"+shorts).body
+	for _, want := range []string{`<h1>YouTube Shorts</h1>`, `href="/settings#filters">every feed</a>`, `value="hide" checked`,
+		`<option value="link" selected>`, `name="pattern" value="youtube.com/shorts/"`, "On for every feed"} {
+		if !strings.Contains(edit, want) {
+			t.Errorf("filter page should contain %q", want)
+		}
+	}
+	shortsForm := url.Values{"name": {"YouTube Shorts"}, "action": {"hide"}, "field": {"link"}, "match": {"contains"},
+		"pattern": {"youtube.com/shorts/"}, "enabled": {"on"}}
+	if r := post(t, h, "/settings/filters/"+shorts, shortsForm); message(r) != "Saved the YouTube Shorts filter." || r.location != "/settings?msg=Saved+the+YouTube+Shorts+filter.#filters" {
+		t.Errorf("save: %q %s", message(r), r.location)
+	}
+
+	// Problems come back on the form.
+	for _, tt := range []struct {
+		form url.Values
+		want string
+	}{
+		{url.Values{"name": {""}, "action": {"hide"}, "field": {"link"}, "match": {"contains"}, "pattern": {"x"}}, "A filter needs a name."},
+		{url.Values{"name": {"x"}, "action": {"hide"}, "field": {"link"}, "match": {"contains"}, "pattern": {" "}}, "A filter needs some text to look for."},
+		{url.Values{"name": {"youtube shorts"}, "action": {"hide"}, "field": {"link"}, "match": {"contains"}, "pattern": {"x"}}, `There's already a filter called "youtube shorts" here.`},
+	} {
+		if r := post(t, h, "/settings/filters", tt.form); r.code != http.StatusUnprocessableEntity || formError(r) != tt.want {
+			t.Errorf("%v: %d %q, want %q", tt.form, r.code, formError(r), tt.want)
+		}
+	}
+
+	// The feed turns Shorts off for itself; the NFL channel turns it back on
+	// and gets its own filter for one series.
+	settings := get(t, h, path+"/settings").body
+	for _, want := range []string{`name="filter_` + shorts + `" value="inherit" checked`, "Default (on)", "on by default, from Settings",
+		`href="` + path + `/filters/new">+ Add filter</a>`} {
+		if !strings.Contains(settings, want) {
+			t.Errorf("feed settings should contain %q", want)
+		}
+	}
+	postFile(t, h, path, url.Values{"name": {"NFL"}, "frequency": {"manual"}, "filter_" + shorts: {"off"}}, "")
+	if c, _ := st.FeedChoices(ctx, f.ID); len(c) != 1 || c[filters[0].ID] {
+		t.Errorf("feed choices: %v", c)
+	}
+	sourcePage := get(t, h, nflPath).body
+	for _, want := range []string{"Default (off)", "off by default, from NFL&#39;s settings", `href="` + nflPath + `/filters/new">+ Add filter</a>`} {
+		if !strings.Contains(sourcePage, want) {
+			t.Errorf("source page should contain %q", want)
+		}
+	}
+	post(t, h, nflPath, url.Values{"url": {"http://nfl"}, "title": {"NFL channel"}, "filter_" + shorts: {"on"}})
+	if r := get(t, h, nflPath+"/filters/new").body; !strings.Contains(r, `href="`+nflPath+`#filters">NFL channel</a>`) || !strings.Contains(r, "belongs to this source alone") {
+		t.Error("a source's new filter page should say where it belongs")
+	}
+	r := post(t, h, nflPath+"/filters", url.Values{"name": {"Top 100 only"}, "action": {"only"}, "field": {"title"},
+		"match": {"contains"}, "pattern": {"NFL Top 100"}, "enabled": {"on"}})
+	if message(r) != "Added the Top 100 only filter." || !strings.HasPrefix(r.location, nflPath+"?") || !strings.HasSuffix(r.location, "#filters") {
+		t.Errorf("add source filter: %q %s", message(r), r.location)
+	}
+	filters, _ = st.ListFilters(ctx)
+	var top100 store.Filter
+	for _, fl := range filters {
+		if fl.Name == "Top 100 only" {
+			top100 = fl
+		}
+	}
+	if top100.SourceID != srcs[0].ID || top100.Action != store.Only || top100.Pattern != "NFL Top 100" {
+		t.Fatalf("source filter: %+v", top100)
+	}
+	sourcePage = get(t, h, nflPath).body
+	if !strings.Contains(sourcePage, `name="filter_`+shorts+`" value="on" checked`) || !strings.Contains(sourcePage, `href="`+nflPath+`/filters/`+itoa(top100.ID)+`">Edit</a>`) {
+		t.Error("source page should show its choice and its own filter")
+	}
+	// A source's filter is only reachable from that source, and isn't offered elsewhere.
+	otherPath := path + "/sources/" + itoa(srcs[1].ID)
+	for _, p := range []string{otherPath + "/filters/" + itoa(top100.ID), path + "/filters/" + itoa(top100.ID), "/settings/filters/" + itoa(top100.ID)} {
+		if r := get(t, h, p); r.code != 404 {
+			t.Errorf("%s: %d", p, r.code)
+		}
+	}
+	if strings.Contains(get(t, h, otherPath).body, "Top 100") || strings.Contains(get(t, h, "/settings").body, "Top 100") {
+		t.Error("a source's own filter should only show on its page")
+	}
+
+	// Only the NFL channel's Top 100 videos, with no Shorts, make the edition.
+	now := time.Now()
+	st.UpsertItems(ctx, srcs[0].ID, []store.NewItem{
+		{GUID: "1", Title: "NFL Top 100: #1", Link: "https://www.youtube.com/watch?v=a", PublishedAt: now},
+		{GUID: "2", Title: "NFL Top 100: #2", Link: "https://www.youtube.com/shorts/b", PublishedAt: now},
+		{GUID: "3", Title: "Game highlights", Link: "https://www.youtube.com/watch?v=c", PublishedAt: now},
+	})
+	st.UpsertItems(ctx, srcs[1].ID, []store.NewItem{{GUID: "1", Title: "A short", Link: "https://www.youtube.com/shorts/d", PublishedAt: now}})
+	if r := post(t, h, path+"/preview", nil); !strings.Contains(r.body, "NFL Top 100: #1") || strings.Contains(r.body, "#2") ||
+		strings.Contains(r.body, "Game highlights") || !strings.Contains(r.body, "A short") || !strings.Contains(r.body, "2 hidden by filters") {
+		t.Errorf("preview: %s", r.body)
+	}
+
+	// Deleting a filter takes it off every page.
+	if r := post(t, h, nflPath+"/filters/"+itoa(top100.ID)+"/delete", nil); message(r) != "Deleted the Top 100 only filter." {
+		t.Errorf("delete: %q", message(r))
+	}
+	if strings.Contains(get(t, h, nflPath).body, "Top 100 only") {
+		t.Error("deleted filter still shown")
+	}
+}

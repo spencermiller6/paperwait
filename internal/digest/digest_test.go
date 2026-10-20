@@ -145,3 +145,50 @@ func TestBuildNestsSections(t *testing.T) {
 		t.Errorf("html should nest headings:\n%s", msg.HTML)
 	}
 }
+
+func TestBuildFilters(t *testing.T) {
+	ctx := context.Background()
+	st, _ := store.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
+	defer st.Close()
+	feed, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	st.SetFeedMaxPerSource(ctx, feed.ID, 2)
+	feed, _ = st.GetFeedByID(ctx, feed.ID)
+	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://tube", Title: "Tube"})
+	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://shorts-fan", Title: "Fan"})
+	srcs, _ := st.ListSources(ctx, feed.ID)
+	now := time.Now()
+	for _, src := range srcs {
+		st.UpsertItems(ctx, src.ID, []store.NewItem{
+			{GUID: "1", Title: "short 1", Link: "https://www.youtube.com/shorts/a", PublishedAt: now},
+			{GUID: "2", Title: "short 2", Link: "https://www.youtube.com/shorts/b", PublishedAt: now.Add(-time.Minute)},
+			{GUID: "3", Title: "video", Link: "https://www.youtube.com/watch?v=c", PublishedAt: now.Add(-2 * time.Minute)},
+		})
+	}
+	filters, _ := st.ListFilters(ctx)
+	shorts := filters[0]
+	shorts.Enabled = true
+	st.SaveFilter(ctx, shorts)
+	// One source wants its Shorts anyway.
+	st.SetSourceChoices(ctx, srcs[1].ID, store.Choices{shorts.ID: false})
+
+	d, err := Build(ctx, st, feed, Options{Now: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, g := range d.Body.Sources {
+		for _, e := range g.Entries {
+			got = append(got, g.Source+":"+e.Title)
+		}
+	}
+	// Filtering happens before the cap of 2, so Tube still gets its video.
+	if want := "Tube:video,Fan:short 1,Fan:short 2"; strings.Join(got, ",") != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if d.Hidden != 2 || len(d.ItemIDs) != 3 {
+		t.Errorf("hidden %d, items %d", d.Hidden, len(d.ItemIDs))
+	}
+	if msg, _ := d.Render(); !strings.Contains(msg.Text, "3 stories · 2 hidden by filters") || !strings.Contains(msg.HTML, "2 hidden by filters") {
+		t.Errorf("footer should count hidden stories:\n%s", msg.Text)
+	}
+}

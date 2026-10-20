@@ -503,3 +503,142 @@ func TestThemeSettings(t *testing.T) {
 		t.Errorf("deleting twice: %v", err)
 	}
 }
+
+func TestFilters(t *testing.T) {
+	ctx := context.Background()
+	st := newStore(t)
+
+	// The Shorts filter ships, switched off.
+	filters, err := st.ListFilters(ctx)
+	if err != nil || len(filters) != 1 {
+		t.Fatalf("filters %+v %v", filters, err)
+	}
+	shorts := filters[0]
+	if shorts.Name != "YouTube Shorts" || shorts.Enabled || shorts.Action != Hide ||
+		shorts.Describe() != `Hides stories whose link contains "youtube.com/shorts/"` {
+		t.Errorf("preset: %+v", shorts)
+	}
+	short := Item{Link: "https://www.YouTube.com/shorts/2McJ8QpzSWo", Title: "A short"}
+	video := Item{Link: "https://www.youtube.com/watch?v=_E_NhN4s4pM", Title: "Go tips"}
+	if !shorts.Matches(short) || shorts.Matches(video) || shorts.Keeps(short) || !shorts.Keeps(video) {
+		t.Error("the Shorts filter should match only Shorts, ignoring case")
+	}
+
+	goOnly, err := st.SaveFilter(ctx, Filter{Name: " Go only ", Action: Only, Field: FieldTitle, Match: MatchPrefix, Pattern: "go "})
+	if err != nil || goOnly.ID == 0 || goOnly.Name != "Go only" {
+		t.Fatalf("save: %+v %v", goOnly, err)
+	}
+	if !goOnly.Keeps(video) || goOnly.Keeps(short) || goOnly.Describe() != `Only shows stories whose title starts with "go "` {
+		t.Error("an Only filter keeps just what it matches")
+	}
+	if _, err := st.SaveFilter(ctx, Filter{Name: "go ONLY", Action: Hide, Field: FieldLink, Match: MatchContains, Pattern: "x"}); !errors.Is(err, ErrExists) {
+		t.Errorf("duplicate name: %v", err)
+	}
+	for _, bad := range []Filter{{Action: Hide, Field: FieldLink, Match: MatchContains, Pattern: "x"},
+		{Name: "a", Action: "drop", Field: FieldLink, Match: MatchContains, Pattern: "x"},
+		{Name: "a", Action: Hide, Field: "body", Match: MatchContains, Pattern: "x"},
+		{Name: "a", Action: Hide, Field: FieldLink, Match: "regex", Pattern: "x"},
+		{Name: "a", Action: Hide, Field: FieldLink, Match: MatchContains}} {
+		if _, err := st.SaveFilter(ctx, bad); err == nil {
+			t.Errorf("%+v should be rejected", bad)
+		}
+	}
+	shorts.Enabled = true
+	if _, err := st.SaveFilter(ctx, shorts); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SaveFilter(ctx, Filter{ID: 999, Name: "z", Action: Hide, Field: FieldLink, Match: MatchContains, Pattern: "x"}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("missing filter: %v", err)
+	}
+	filters, _ = st.ListFilters(ctx)
+
+	// The nearest choice wins: the source's, else the feed's, else the filter's.
+	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	st.AddSource(ctx, f.ID, SourceFields{URL: "http://a"})
+	st.AddSource(ctx, f.ID, SourceFields{URL: "http://b"})
+	srcs, _ := st.ListSources(ctx, f.ID)
+	names := func(fs []Filter) string {
+		var out []string
+		for _, f := range fs {
+			out = append(out, f.Name)
+		}
+		return strings.Join(out, ",")
+	}
+	if got := names(Active(filters, f.ID, srcs[0].ID, nil, nil)); got != "YouTube Shorts" {
+		t.Errorf("defaults: %q", got)
+	}
+	if err := st.SetFeedChoices(ctx, f.ID, Choices{shorts.ID: false, goOnly.ID: true}); err != nil {
+		t.Fatal(err)
+	}
+	st.SetSourceChoices(ctx, srcs[1].ID, Choices{shorts.ID: true})
+	feed, _ := st.FeedChoices(ctx, f.ID)
+	bySource, _ := st.SourceChoices(ctx, f.ID)
+	if got := names(Active(filters, f.ID, srcs[0].ID, feed, bySource[srcs[0].ID])); got != "Go only" {
+		t.Errorf("source a: %q", got)
+	}
+	if got := names(Active(filters, f.ID, srcs[1].ID, feed, bySource[srcs[1].ID])); got != "Go only,YouTube Shorts" {
+		t.Errorf("source b: %q", got)
+	}
+
+	// A feed's and a source's own filters reach only them. A source can turn
+	// off its feed's filter, but a source's own filter is just on or off.
+	other, _ := st.CreateFeed(ctx, "Other", "", "UTC")
+	st.AddSource(ctx, other.ID, SourceFields{URL: "http://c"})
+	otherSrcs, _ := st.ListSources(ctx, other.ID)
+	noAds, err := st.SaveFilter(ctx, Filter{FeedID: f.ID, Name: "No ads", Action: Hide, Field: FieldTitle, Match: MatchContains, Pattern: "sponsored", Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	top100, err := st.SaveFilter(ctx, Filter{SourceID: srcs[1].ID, Name: "Go only", Action: Only, Field: FieldTitle, Match: MatchContains, Pattern: "NFL Top 100", Enabled: true})
+	if err != nil {
+		t.Fatalf("the same name as a shared filter is fine on a source: %v", err)
+	}
+	if _, err := st.SaveFilter(ctx, Filter{FeedID: 999, Name: "x", Action: Hide, Field: FieldLink, Match: MatchContains, Pattern: "x"}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a missing feed's filter: %v", err)
+	}
+	if _, err := st.SaveFilter(ctx, Filter{FeedID: f.ID, SourceID: srcs[1].ID, Name: "x", Action: Hide, Field: FieldLink, Match: MatchContains, Pattern: "x"}); err == nil {
+		t.Error("a filter can't belong to both a feed and a source")
+	}
+	filters, _ = st.ListFilters(ctx)
+	st.SetSourceChoices(ctx, srcs[0].ID, Choices{noAds.ID: false, top100.ID: true})
+	st.SetSourceChoices(ctx, srcs[1].ID, Choices{shorts.ID: true, top100.ID: false})
+	bySource, _ = st.SourceChoices(ctx, f.ID)
+	if got := names(Active(filters, f.ID, srcs[0].ID, feed, bySource[srcs[0].ID])); got != "Go only" {
+		t.Errorf("source a, which turned off the feed's filter: %q", got)
+	}
+	if got := names(Active(filters, f.ID, srcs[1].ID, feed, bySource[srcs[1].ID])); got != "Go only,Go only,No ads,YouTube Shorts" {
+		t.Errorf("source b, with its own filter: %q", got)
+	}
+	if got := names(Active(filters, other.ID, otherSrcs[0].ID, nil, nil)); got != "YouTube Shorts" {
+		t.Errorf("another feed: %q", got)
+	}
+	st.RemoveSource(ctx, f.ID, "http://b")
+	st.DeleteFeed(ctx, other.ID)
+	if filters, _ := st.ListFilters(ctx); names(filters) != "Go only,No ads,YouTube Shorts" {
+		t.Errorf("a removed source's own filter should go with it: %q", names(filters))
+	}
+	st.AddSource(ctx, f.ID, SourceFields{URL: "http://b"})
+	srcs, _ = st.ListSources(ctx, f.ID)
+	// Setting choices replaces them all.
+	st.SetFeedChoices(ctx, f.ID, Choices{goOnly.ID: false})
+	if feed, _ := st.FeedChoices(ctx, f.ID); len(feed) != 1 || feed[goOnly.ID] {
+		t.Errorf("replaced choices: %v", feed)
+	}
+	if err := st.SetFeedChoices(ctx, f.ID, Choices{999: true}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("unknown filter: %v", err)
+	}
+
+	// Deleting a filter, source or feed takes its choices with it.
+	st.DeleteFilter(ctx, goOnly.ID)
+	if feed, _ := st.FeedChoices(ctx, f.ID); len(feed) != 0 {
+		t.Errorf("choices of a deleted filter: %v", feed)
+	}
+	st.SetSourceChoices(ctx, srcs[1].ID, Choices{shorts.ID: true})
+	st.RemoveSource(ctx, f.ID, "http://b")
+	if bySource, _ := st.SourceChoices(ctx, f.ID); len(bySource[srcs[1].ID]) != 0 {
+		t.Errorf("choices of a removed source: %v", bySource)
+	}
+	if err := st.DeleteFilter(ctx, goOnly.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("deleting twice: %v", err)
+	}
+}

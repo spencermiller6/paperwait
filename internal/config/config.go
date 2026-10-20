@@ -29,6 +29,7 @@ type Config struct {
 	Version  int      `json:"version"`
 	Settings Settings `json:"settings"`
 	Themes   []Theme  `json:"themes,omitempty"`
+	Filters  []Filter `json:"filters,omitempty"` // shared by every feed
 	Feeds    []Feed   `json:"feeds"`
 }
 
@@ -49,14 +50,17 @@ type Theme struct {
 }
 
 // A Feed's sources and sections are its top level; a zero MaxPerSource
-// means it uses Settings.
+// means it uses Settings. FilterChoices turn shared filters, by name, on or
+// off for the feed; Filters are its own.
 type Feed struct {
-	Name         string    `json:"name"`
-	Schedule     string    `json:"schedule,omitempty"` // 5-field cron; empty for manual
-	Timezone     string    `json:"timezone,omitempty"` // defaults to UTC
-	MaxPerSource int       `json:"maxPerSource,omitempty"`
-	Sources      []Source  `json:"sources,omitempty"`
-	Sections     []Section `json:"sections,omitempty"`
+	Name          string          `json:"name"`
+	Schedule      string          `json:"schedule,omitempty"` // 5-field cron; empty for manual
+	Timezone      string          `json:"timezone,omitempty"` // defaults to UTC
+	MaxPerSource  int             `json:"maxPerSource,omitempty"`
+	FilterChoices map[string]bool `json:"filterChoices,omitempty"`
+	Filters       []Filter        `json:"filters,omitempty"`
+	Sources       []Source        `json:"sources,omitempty"`
+	Sections      []Section       `json:"sections,omitempty"`
 }
 
 type Section struct {
@@ -67,13 +71,17 @@ type Section struct {
 
 // A Source's Title is the name you gave it; FeedTitle is the one the source
 // reports, which fetching keeps up to date. A zero MaxPerSource means it uses
-// its feed's.
+// its feed's. FilterChoices turn shared filters, by name, on or off for the
+// source, and FeedFilterChoices its feed's own; Filters are its own.
 type Source struct {
-	URL          string `json:"url"`
-	Title        string `json:"title,omitempty"`
-	FeedTitle    string `json:"feedTitle,omitempty"`
-	SiteURL      string `json:"siteUrl,omitempty"`
-	MaxPerSource int    `json:"maxPerSource,omitempty"`
+	URL               string          `json:"url"`
+	Title             string          `json:"title,omitempty"`
+	FeedTitle         string          `json:"feedTitle,omitempty"`
+	SiteURL           string          `json:"siteUrl,omitempty"`
+	MaxPerSource      int             `json:"maxPerSource,omitempty"`
+	FilterChoices     map[string]bool `json:"filterChoices,omitempty"`
+	FeedFilterChoices map[string]bool `json:"feedFilterChoices,omitempty"`
+	Filters           []Filter        `json:"filters,omitempty"`
 }
 
 // Export reads the whole setup from the store.
@@ -91,6 +99,32 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 	for _, t := range themes {
 		cfg.Themes = append(cfg.Themes, Theme{Name: t.Name, Author: t.Author, Variant: t.Variant, Palette: t.Palette})
 	}
+	filters, err := st.ListFilters(ctx)
+	if err != nil {
+		return cfg, err
+	}
+	byID := map[int64]store.Filter{}
+	for _, fl := range filters {
+		byID[fl.ID] = fl
+		if fl.Shared() {
+			cfg.Filters = append(cfg.Filters, filterOf(fl))
+		}
+	}
+	// names turns choices into names, split by whether they're about shared filters.
+	names := func(c store.Choices) (shared, feeds map[string]bool) {
+		for id, on := range c {
+			fl := byID[id]
+			m := &feeds
+			if fl.Shared() {
+				m = &shared
+			}
+			if *m == nil {
+				*m = map[string]bool{}
+			}
+			(*m)[fl.Name] = on
+		}
+		return shared, feeds
+	}
 	feeds, err := st.ListFeeds(ctx)
 	if err != nil {
 		return cfg, err
@@ -105,21 +139,47 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 		if err != nil {
 			return cfg, err
 		}
-		body := section(store.BuildOutline(sections, sources))
-		cfg.Feeds = append(cfg.Feeds, Feed{Name: f.Name, Schedule: f.Schedule, Timezone: f.Timezone,
-			MaxPerSource: f.MaxPerSource, Sources: body.Sources, Sections: body.Sections})
+		feedChoices, err := st.FeedChoices(ctx, f.ID)
+		if err != nil {
+			return cfg, err
+		}
+		sourceChoices, err := st.SourceChoices(ctx, f.ID)
+		if err != nil {
+			return cfg, err
+		}
+		// decorate adds a source's filters and choices.
+		decorate := func(src store.Source, out *Source) {
+			out.FilterChoices, out.FeedFilterChoices = names(sourceChoices[src.ID])
+			for _, fl := range filters {
+				if fl.SourceID == src.ID {
+					out.Filters = append(out.Filters, filterOf(fl))
+				}
+			}
+		}
+		body := section(store.BuildOutline(sections, sources), decorate)
+		feed := Feed{Name: f.Name, Schedule: f.Schedule, Timezone: f.Timezone,
+			MaxPerSource: f.MaxPerSource, Sources: body.Sources, Sections: body.Sections}
+		feed.FilterChoices, _ = names(feedChoices)
+		for _, fl := range filters {
+			if fl.FeedID == f.ID {
+				feed.Filters = append(feed.Filters, filterOf(fl))
+			}
+		}
+		cfg.Feeds = append(cfg.Feeds, feed)
 	}
 	return cfg, nil
 }
 
-func section(o *store.Outline) Section {
+func section(o *store.Outline, decorate func(store.Source, *Source)) Section {
 	sec := Section{Name: o.Section.Name}
 	for _, src := range o.Sources {
-		sec.Sources = append(sec.Sources, Source{URL: src.URL, Title: src.Title, FeedTitle: src.FeedTitle,
-			SiteURL: src.SiteURL, MaxPerSource: src.MaxPerSource})
+		out := Source{URL: src.URL, Title: src.Title, FeedTitle: src.FeedTitle,
+			SiteURL: src.SiteURL, MaxPerSource: src.MaxPerSource}
+		decorate(src, &out)
+		sec.Sources = append(sec.Sources, out)
 	}
 	for _, child := range o.Children {
-		sec.Sections = append(sec.Sections, section(child))
+		sec.Sections = append(sec.Sections, section(child, decorate))
 	}
 	return sec
 }
@@ -177,6 +237,7 @@ func (cfg *Config) check() []string {
 		*t = Theme{Name: s.Name, Author: strings.TrimSpace(s.Author), Variant: s.Variant, Palette: s.Palette}
 	}
 
+	problems = append(problems, checkFilters("filters", cfg.Filters)...)
 	feedNames := map[string]bool{}
 	for i := range cfg.Feeds {
 		f := &cfg.Feeds[i]
@@ -197,6 +258,7 @@ func (cfg *Config) check() []string {
 			fail("%s: %v", where, err)
 		}
 		limit(where, f.MaxPerSource)
+		problems = append(problems, checkFilters(where, f.Filters)...)
 
 		urls := map[string]bool{}
 		var walk func(sources []Source, sections []Section)
@@ -216,6 +278,7 @@ func (cfg *Config) check() []string {
 					fail("%s: the website of %s isn't an http:// or https:// address", where, src.URL)
 				}
 				limit(where+": source "+src.URL, src.MaxPerSource)
+				problems = append(problems, checkFilters(where+": source "+src.URL, src.Filters)...)
 			}
 			names := map[string]bool{}
 			for j := range sections {
@@ -295,6 +358,23 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 			return res, fmt.Errorf("settings: there's no theme %q", slug)
 		}
 	}
+	// So must every filter a choice is about.
+	fi, err := newFilterImport(ctx, st)
+	if err != nil {
+		return res, err
+	}
+	feedIDs := map[string]int64{}
+	for _, fc := range cfg.Feeds {
+		if f, err := st.GetFeed(ctx, fc.Name); err == nil {
+			feedIDs[fc.Name] = f.ID
+		}
+	}
+	if problems := fi.checkChoices(cfg, feedIDs); len(problems) > 0 {
+		return res, errors.New(strings.Join(problems, "; "))
+	}
+	if err := fi.saveFilters(ctx, 0, 0, cfg.Filters); err != nil {
+		return res, err
+	}
 
 	for _, t := range cfg.Themes {
 		if err := st.SaveTheme(ctx, store.Theme{Slug: theme.SlugFor(t.Name), Name: t.Name, Author: t.Author,
@@ -332,6 +412,18 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 		}
 		if err := st.SetFeedMaxPerSource(ctx, f.ID, fc.MaxPerSource); err != nil {
 			return res, err
+		}
+		if err := fi.saveFilters(ctx, f.ID, 0, fc.Filters); err != nil {
+			return res, fmt.Errorf("feed %q: %w", fc.Name, err)
+		}
+		if len(fc.FilterChoices) > 0 {
+			saved, err := st.FeedChoices(ctx, f.ID)
+			if err == nil {
+				err = st.SetFeedChoices(ctx, f.ID, merge(saved, fi.resolve(f.ID, fc.FilterChoices, nil)))
+			}
+			if err != nil {
+				return res, err
+			}
 		}
 
 		saved, err := st.ListSources(ctx, f.ID)
@@ -377,18 +469,8 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 		if err := walk(nil, fc.Sources, fc.Sections); err != nil {
 			return res, fmt.Errorf("feed %q: %w", fc.Name, err)
 		}
-		if len(feedTitles) > 0 {
-			sources, err := st.ListSources(ctx, f.ID)
-			if err != nil {
-				return res, err
-			}
-			for _, src := range sources {
-				if title := feedTitles[src.URL]; title != "" {
-					if err := st.SuggestFeedTitle(ctx, src.ID, title); err != nil {
-						return res, err
-					}
-				}
-			}
+		if err := fi.importSources(ctx, f, fc, feedTitles); err != nil {
+			return res, fmt.Errorf("feed %q: %w", fc.Name, err)
 		}
 	}
 	return res, nil

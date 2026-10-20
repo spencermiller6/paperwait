@@ -76,6 +76,7 @@ type Digest struct {
 	Created   time.Time
 	Body      Section
 	ItemIDs   []int64 // every item included, so they can be marked delivered
+	Hidden    int     // stories left out by filters
 	itemCount int
 }
 
@@ -104,6 +105,18 @@ func Build(ctx context.Context, st *store.Store, feed store.Feed, opt Options) (
 	if err != nil {
 		return nil, err
 	}
+	filters, err := st.ListFilters(ctx)
+	if err != nil {
+		return nil, err
+	}
+	feedChoices, err := st.FeedChoices(ctx, feed.ID)
+	if err != nil {
+		return nil, err
+	}
+	sourceChoices, err := st.SourceChoices(ctx, feed.ID)
+	if err != nil {
+		return nil, err
+	}
 	bySource := map[int64][]store.Item{}
 	for _, it := range items {
 		bySource[it.SourceID] = append(bySource[it.SourceID], it)
@@ -114,9 +127,35 @@ func Build(ctx context.Context, st *store.Store, feed store.Feed, opt Options) (
 		Date:    opt.Now.In(loc).Format("Monday, 2 January 2006"),
 		Created: opt.Now.In(loc),
 	}
+	// Filters come first, so a source's stories cap counts only stories shown.
+	for _, src := range sources {
+		active := store.Active(filters, feed.ID, src.ID, feedChoices, sourceChoices[src.ID])
+		if len(active) == 0 {
+			continue
+		}
+		var kept []store.Item
+		for _, it := range bySource[src.ID] {
+			if passes(active, it) {
+				kept = append(kept, it)
+			} else {
+				d.Hidden++
+			}
+		}
+		bySource[src.ID] = kept
+	}
 	limit := func(src store.Source) int { return settings.PerSource(feed, src) }
 	d.Body = d.section(store.BuildOutline(sections, sources), 0, bySource, limit, loc)
 	return d, nil
+}
+
+// passes reports whether a story gets past every filter.
+func passes(filters []store.Filter, it store.Item) bool {
+	for _, f := range filters {
+		if !f.Keeps(it) {
+			return false
+		}
+	}
+	return true
 }
 
 // section turns one node of the feed's outline into a Section, leaving out
@@ -169,8 +208,9 @@ func (d *Digest) Render() (deliver.Message, error) {
 		Subject string
 		Date    string
 		Count   int
+		Hidden  int
 		Body    Section
-	}{d.Feed.Name, d.Subject(), d.Date, d.itemCount, d.Body}
+	}{d.Feed.Name, d.Subject(), d.Date, d.itemCount, d.Hidden, d.Body}
 
 	var htmlBuf, textBuf bytes.Buffer
 	if err := htmlTmpl.Execute(&htmlBuf, view); err != nil {

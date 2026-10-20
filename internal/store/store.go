@@ -217,6 +217,39 @@ CREATE TABLE themes (
 	variant TEXT NOT NULL DEFAULT '',
 	palette TEXT NOT NULL
 );
+`}, {sql: `
+-- Filters hide stories from editions, or show only some. A filter belongs
+-- to everything (feed_id and source_id NULL), to one feed, or to one source,
+-- and is on or off there; a feed or source can choose differently for itself
+-- about a filter from above in filter_choices, where no row means it goes
+-- along with the level above.
+CREATE TABLE filters (
+	id         INTEGER PRIMARY KEY,
+	feed_id    INTEGER REFERENCES feeds(id) ON DELETE CASCADE,
+	source_id  INTEGER REFERENCES sources(id) ON DELETE CASCADE,
+	name       TEXT NOT NULL,
+	action     TEXT NOT NULL, -- 'hide' or 'only'
+	field      TEXT NOT NULL, -- 'link' or 'title'
+	match      TEXT NOT NULL, -- 'contains' or 'prefix'
+	pattern    TEXT NOT NULL,
+	enabled    INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	CHECK (feed_id IS NULL OR source_id IS NULL)
+);
+-- Names are unique where a filter belongs, ignoring case.
+CREATE UNIQUE INDEX filters_name ON filters (COALESCE(feed_id, 0), COALESCE(source_id, 0), name COLLATE NOCASE);
+CREATE TABLE filter_choices (
+	filter_id INTEGER NOT NULL REFERENCES filters(id) ON DELETE CASCADE,
+	feed_id   INTEGER REFERENCES feeds(id) ON DELETE CASCADE,
+	source_id INTEGER REFERENCES sources(id) ON DELETE CASCADE,
+	enabled   INTEGER NOT NULL,
+	CHECK ((feed_id IS NULL) != (source_id IS NULL))
+);
+CREATE UNIQUE INDEX filter_choices_feed ON filter_choices (filter_id, feed_id) WHERE feed_id IS NOT NULL;
+CREATE UNIQUE INDEX filter_choices_source ON filter_choices (filter_id, source_id) WHERE source_id IS NOT NULL;
+-- Ships off; switch it on in Settings to hide Shorts everywhere.
+INSERT INTO filters (name, action, field, match, pattern, enabled, created_at)
+VALUES ('YouTube Shorts', 'hide', 'link', 'contains', 'youtube.com/shorts/', 0, CAST(strftime('%s', 'now') AS INTEGER));
 `}}
 
 // foldersToSections turns each source's folder path ("News / Local") into

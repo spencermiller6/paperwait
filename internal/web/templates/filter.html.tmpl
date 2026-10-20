@@ -1,0 +1,50 @@
+{{define "content"}}
+  <div class="masthead">
+    <h1>{{if .New}}Add a filter{{else}}{{.Name}}{{end}}</h1>
+    <p>A filter for <a href="{{.Scope.Back}}">{{.Scope.Where}}</a></p>
+  </div>
+
+  <form method="post" action="{{.Post}}">
+    <label for="name">Name</label>
+    <input type="text" id="name" name="name" value="{{.Name}}" required placeholder="YouTube Shorts" {{if .New}}autofocus{{end}}>
+
+    <fieldset class="rule">
+      <legend>Rule</legend>
+      <div class="segmented">
+        <label><input type="radio" name="action" value="hide" {{if eq .Filter.Action "hide"}}checked{{end}}><span>Hide</span></label>
+        <label><input type="radio" name="action" value="only" {{if eq .Filter.Action "only"}}checked{{end}}><span>Only show</span></label>
+      </div>
+      <span>stories whose</span>
+      <select name="field" aria-label="Part of the story">
+        <option value="link" {{if eq .Field "link"}}selected{{end}}>link</option>
+        <option value="title" {{if eq .Field "title"}}selected{{end}}>title</option>
+      </select>
+      <select name="match" aria-label="How to match">
+        <option value="contains" {{if eq .Match "contains"}}selected{{end}}>contains</option>
+        <option value="prefix" {{if eq .Match "prefix"}}selected{{end}}>starts with</option>
+      </select>
+      <input type="text" name="pattern" value="{{.Pattern}}" required aria-label="Text" placeholder="youtube.com/shorts/">
+    </fieldset>
+    <p class="hint">Upper and lower case are treated the same. A story only appears if no Hide filter matches it
+      and every Only show filter does.</p>
+
+    <label class="check"><input type="checkbox" name="enabled" value="on" {{if .Enabled}}checked{{end}}> {{.Scope.EnabledLabel}}</label>
+    <p class="hint">
+{{- if .Scope.SourceID}}This filter belongs to this source alone.
+{{- else if .Scope.FeedID}}Each of this feed's sources can still turn it on or off for itself, on the source's page.
+{{- else}}Each feed, and each source, can still turn it on or off for itself: on the feed's Settings page or the source's page.{{end}}</p>
+
+    <div class="formactions">
+      <button>{{if .New}}Add filter{{else}}Save changes{{end}}</button>
+      <a class="button secondary" href="{{.Scope.Back}}">Cancel</a>
+    </div>
+  </form>
+
+{{- if not .New}}
+  <h2>Delete</h2>
+  <form method="post" action="{{.Post}}/delete" onsubmit="return confirm({{printf "Delete the %s filter?" .Name}})">
+    <p class="hint">Removes the filter, and every feed's and source's choice about it.</p>
+    <div class="submit"><button class="danger">Delete filter</button></div>
+  </form>
+{{- end}}
+{{end}}

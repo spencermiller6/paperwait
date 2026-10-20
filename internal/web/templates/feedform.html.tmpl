@@ -23,6 +23,15 @@
 {{- end}}
 {{template "schedule-fields" .Schedule}}
 
+    <h2 id="filters">Filters</h2>
+    <p class="hint">Filters hide stories from this feed's editions, or show only some. Turn shared ones from
+      <a href="/settings#filters">Settings</a> on or off for this feed{{if .Editing}}, or add filters of its own{{end}}.
+      Each source can still choose for itself, on its page.</p>
+{{template "filters-panel" .Filters}}
+{{- if not .Editing}}
+    <p class="hint">Once the feed is created, it can have filters of its own.</p>
+{{- end}}
+
     <h2>Sources</h2>
     <label for="opml">OPML file (optional)</label>
     <div class="inline">

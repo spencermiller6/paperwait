@@ -234,3 +234,73 @@ func TestThemesRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+func TestFiltersRoundTrip(t *testing.T) {
+	ctx := context.Background()
+	st := newStore(t)
+	filters, _ := st.ListFilters(ctx)
+	shorts := filters[0]
+	shorts.Enabled = true
+	st.SaveFilter(ctx, shorts)
+	f, _ := st.CreateFeed(ctx, "NFL", "", "UTC")
+	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://nfl"})
+	srcs, _ := st.ListSources(ctx, f.ID)
+	noAds, _ := st.SaveFilter(ctx, store.Filter{FeedID: f.ID, Name: "No ads", Action: store.Hide, Field: store.FieldTitle, Match: store.MatchContains, Pattern: "sponsored", Enabled: true})
+	st.SaveFilter(ctx, store.Filter{SourceID: srcs[0].ID, Name: "Top 100", Action: store.Only, Field: store.FieldTitle, Match: store.MatchContains, Pattern: "NFL Top 100", Enabled: true})
+	st.SetFeedChoices(ctx, f.ID, store.Choices{shorts.ID: false})
+	st.SetSourceChoices(ctx, srcs[0].ID, store.Choices{shorts.ID: true, noAds.ID: false})
+
+	cfg, _ := Export(ctx, st)
+	var buf bytes.Buffer
+	Write(&buf, cfg)
+	out := buf.String()
+	for _, want := range []string{`"filters": [`, `"name": "YouTube Shorts"`, `"pattern": "youtube.com/shorts/"`,
+		`"filterChoices": {`, `"YouTube Shorts": false`, `"YouTube Shorts": true`, `"feedFilterChoices": {`, `"No ads": false`,
+		`"name": "Top 100"`, `"action": "only"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("export should contain %s:\n%s", want, out)
+		}
+	}
+
+	read, err := Read(strings.NewReader(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh := newStore(t)
+	if _, err := Import(ctx, fresh, read); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := Export(ctx, fresh); !reflect.DeepEqual(again, cfg) {
+		t.Errorf("round trip:\ngot  %+v\nwant %+v", again, cfg)
+	}
+	// Importing again matches filters by name instead of adding more.
+	Import(ctx, fresh, read)
+	if fs, _ := fresh.ListFilters(ctx); len(fs) != 3 {
+		t.Errorf("want 3 filters after a second import, got %d", len(fs))
+	}
+
+	// Choices must be about filters that exist, in the file or already saved.
+	bad := `{"version": 1, "feeds": [{"name": "NFL", "filterChoices": {"Nope": true},
+		"sources": [{"url": "http://nfl", "feedFilterChoices": {"Missing": true}, "filterChoices": {"youtube shorts": false}}]}]}`
+	read, err = Read(strings.NewReader(bad))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = Import(ctx, fresh, read)
+	for _, want := range []string{`feed "NFL": there's no shared filter "Nope"`, `source http://nfl: there's no feed filter "Missing"`} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("error %v should contain %q", err, want)
+		}
+	}
+	if err != nil && strings.Contains(err.Error(), "youtube shorts") {
+		t.Error("filter names are matched ignoring case")
+	}
+	_, err = Read(strings.NewReader(`{"version": 1, "feeds": [], "filters": [
+		{"name": "A", "action": "drop", "field": "link", "match": "contains", "pattern": "x"},
+		{"name": "a", "action": "hide", "field": "link", "match": "contains", "pattern": "x"}]}`))
+	for _, want := range []string{`filters: filter "A": unknown action "drop"`, `filters: filter "a" is listed twice`} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("error %v should contain %q", err, want)
+		}
+	}
+}

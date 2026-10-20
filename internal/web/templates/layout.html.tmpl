@@ -139,6 +139,18 @@
   li.dragging { background: var(--tint); box-shadow: 0 2px 10px var(--shadow); position: relative; z-index: 1; }
   body.sorting, body.sorting * { cursor: grabbing !important; user-select: none; }
   body.sorting .outline ul.rows:empty { min-height: 40px; margin: 6px 0; border: 1px dashed var(--field-border); }
+  /* Filters: Default/On/Off choices on feed and source pages, and the rule
+     on a filter's page, which reads as a sentence. */
+  .segmented.small span { padding: 3px 9px; font-size: 12px; }
+  .choices { margin: 8px 0; }
+  .choice { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--rule); }
+  fieldset.rule { border: 0; margin: 12px 0 0; padding: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+                  font: 14px var(--font-ui); color: var(--text-2); }
+  fieldset.rule legend { font: 13px var(--font-ui); color: var(--text-2); padding: 0; margin-bottom: 6px; }
+  fieldset.rule select { width: auto; }
+  fieldset.rule input[type=text] { flex: 1; min-width: 160px; width: auto; }
+  label.check { display: flex; gap: 8px; align-items: center; margin-top: 16px; font-size: 14px; }
+  label.check input { accent-color: var(--primary); margin: 0; }
   /* Theme picker and custom CSS on the settings page. */
   fieldset.themes { border: 0; margin: 0; padding: 0; min-width: 0; }
   fieldset.themes legend { font: 13px var(--font-ui); color: var(--text-2); padding: 0; margin: 12px 0 4px; }

@@ -44,6 +44,15 @@
     <p class="hint">Leave Name empty to use the feed's own title, and Stories per edition empty to use the
       feed's setting ({{.Inherit}}). Sections are added and arranged on the <a href="{{.FeedPath}}">feed's page</a>.</p>
 
+    <h2 id="filters">Filters</h2>
+    <p class="hint">Filters hide some of this source's stories from editions, or show only some. Turn the ones
+      from Settings and from {{.Feed.Name}} on or off for this source{{if not .New}}, or add filters of its own,
+      such as showing only one series{{end}}.</p>
+{{template "filters-panel" .Filters}}
+{{- if .New}}
+    <p class="hint">Once it's added, the source can have filters of its own.</p>
+{{- end}}
+
     <div class="formactions">
       <button data-busy="{{if .New}}Adding…{{else}}Saving…{{end}}">{{if .New}}Add source{{else}}Save changes{{end}}</button>
       <a class="button secondary" href="{{.FeedPath}}">Cancel</a>

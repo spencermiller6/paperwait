@@ -34,6 +34,7 @@ type sourceForm struct {
 	Inherit   int    // what the feed gives sources without their own
 	LastFetch string // empty if never fetched
 	Failed    string // the last fetch's error
+	Filters   filtersPanel
 }
 
 // Name is how the page refers to the source.
@@ -121,6 +122,18 @@ func (s *Server) renderSourceForm(w http.ResponseWriter, r *http.Request, f stor
 		s.fail(w, err)
 		return
 	}
+	filters, feedChoices, saved, err := s.sourceChoices(r, f, src)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	var source store.Source
+	if src != nil {
+		source = *src
+	}
+	form.Filters = panelChoices(r, problem, func(c store.Choices) filtersPanel {
+		return sourceFilters(filters, f, source, feedChoices, c)
+	}, saved)
 	form.Feed, form.FeedPath = f, feedPath(f)
 	form.Sections = sectionOptions(sections)
 	form.Inherit = settings.FeedPerSource(f)
@@ -193,6 +206,9 @@ func (s *Server) createSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	src, err := s.sourceByURL(r, f, fields.URL)
+	if err == nil {
+		err = s.saveSourceChoices(r, f, src)
+	}
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -222,7 +238,10 @@ func (s *Server) updateSource(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if src, err = s.sourceByURL(r, f, fields.URL); err != nil {
+	if src, err = s.sourceByURL(r, f, fields.URL); err == nil {
+		err = s.saveSourceChoices(r, f, src)
+	}
+	if err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -244,6 +263,31 @@ func (s *Server) deleteSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirect(w, r, feedPath(f), fmt.Sprintf("Deleted %s.", src.DisplayName()))
+}
+
+// sourceChoices returns the filters, the feed's filter choices and the
+// source's own (none for a source not added yet).
+func (s *Server) sourceChoices(r *http.Request, f store.Feed, src *store.Source) ([]store.Filter, store.Choices, store.Choices, error) {
+	filters, err := s.Store.ListFilters(r.Context())
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	feedChoices, err := s.Store.FeedChoices(r.Context(), f.ID)
+	if err != nil || src == nil {
+		return filters, feedChoices, nil, err
+	}
+	bySource, err := s.Store.SourceChoices(r.Context(), f.ID)
+	return filters, feedChoices, bySource[src.ID], err
+}
+
+// saveSourceChoices saves the filter choices posted with a source's form.
+func (s *Server) saveSourceChoices(r *http.Request, f store.Feed, src store.Source) error {
+	filters, feedChoices, _, err := s.sourceChoices(r, f, nil)
+	if err != nil {
+		return err
+	}
+	offered := sourceFilters(filters, f, src, feedChoices, nil).Choices
+	return s.Store.SetSourceChoices(r.Context(), src.ID, readChoices(r, offered))
 }
 
 func (s *Server) sourceByURL(r *http.Request, f store.Feed, url string) (store.Source, error) {

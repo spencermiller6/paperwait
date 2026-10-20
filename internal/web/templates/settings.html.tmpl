@@ -63,6 +63,12 @@
     <div class="formactions"><button data-apply data-busy="Applying…">Apply</button></div>
   </form>
 
+  <h2 id="filters">Filters</h2>
+  <p class="hint">Filters hide stories from editions, or show only some, such as hiding YouTube Shorts. These are
+    shared by every feed: each one marked on applies everywhere, and any feed or source can turn it on or off for
+    itself. Feeds and sources can also have filters of their own, on their pages.</p>
+{{template "own-filters" .Filters}}
+
   <h2 id="config">Backup and restore</h2>
   <p class="hint">Your whole setup as one JSON file: these settings, imported themes, and every feed with its schedule,
     sections and sources. Use it for backups, moving to another machine or keeping in git.

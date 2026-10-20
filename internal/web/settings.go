@@ -69,11 +69,23 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	for i := range choices {
 		choices[i].Checked = choices[i].Slug == set.Theme
 	}
+	filters, err := s.Store.ListFilters(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	shared := filtersPanel{Base: "/settings/filters"}
+	for _, f := range filters {
+		if f.Shared() {
+			shared.Own = append(shared.Own, f)
+		}
+	}
 	data := struct {
 		store.Settings
 		Themes     []themeChoice
 		PreviewCSS template.CSS
-	}{set, choices, template.CSS(theme.PreviewCSS(themes))}
+		Filters    filtersPanel
+	}{set, choices, template.CSS(theme.PreviewCSS(themes)), shared}
 	s.render(w, r, "settings", page{Title: "Settings", Nav: "settings", Data: data})
 }
 

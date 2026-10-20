@@ -30,6 +30,7 @@ type feedForm struct {
 	Settings store.Settings
 	Current  feedRow // the saved feed, when editing
 	Schedule scheduleView
+	Filters  filtersPanel
 }
 
 // choice is one radio button or checkbox in the schedule picker.
@@ -103,6 +104,21 @@ func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing
 		return
 	}
 	form.Settings = settings
+	filters, err := s.Store.ListFilters(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	var feed store.Feed
+	var saved store.Choices
+	if existing != nil {
+		feed = *existing
+		if saved, err = s.Store.FeedChoices(r.Context(), feed.ID); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
+	form.Filters = panelChoices(r, problem, func(c store.Choices) filtersPanel { return feedFilters(filters, feed, c) }, saved)
 	switch {
 	case problem != "":
 		tz := strings.TrimSpace(r.FormValue("timezone"))
@@ -201,6 +217,15 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 		return
 	}
 	f.MaxPerSource = maxPerSource
+	filters, err := s.Store.ListFilters(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if err := s.Store.SetFeedChoices(r.Context(), f.ID, readChoices(r, feedFilters(filters, f, nil).Choices)); err != nil {
+		s.fail(w, err)
+		return
+	}
 
 	notice := "Saved."
 	if existing == nil {
