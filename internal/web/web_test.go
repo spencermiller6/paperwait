@@ -960,8 +960,9 @@ func TestFilters(t *testing.T) {
 		{url.Values{"name": {""}, "action": {"hide"}, "field": {"link"}, "match": {"contains"}, "pattern": {"x"}}, "A filter needs a name."},
 		{url.Values{"name": {"x"}, "action": {"hide"}, "field": {"link"}, "match": {"contains"}, "pattern": {" "}}, "A filter needs some text to look for."},
 		{url.Values{"name": {"youtube shorts"}, "action": {"hide"}, "field": {"link"}, "match": {"contains"}, "pattern": {"x"}}, `There's already a filter called "youtube shorts" here.`},
+		{url.Values{"name": {"x"}, "action": {"hide"}, "field": {"summary"}, "match": {"regex"}, "pattern": {"(sponsor"}}, `"(sponsor" isn't a regular expression myfeed understands (missing closing )`},
 	} {
-		if r := post(t, h, "/settings/filters", tt.form); r.code != http.StatusUnprocessableEntity || formError(r) != tt.want {
+		if r := post(t, h, "/settings/filters", tt.form); r.code != http.StatusUnprocessableEntity || !strings.HasPrefix(formError(r), tt.want) {
 			t.Errorf("%v: %d %q, want %q", tt.form, r.code, formError(r), tt.want)
 		}
 	}
@@ -1030,6 +1031,27 @@ func TestFilters(t *testing.T) {
 	if r := post(t, h, path+"/preview", nil); !strings.Contains(r.body, "NFL Top 100: #1") || strings.Contains(r.body, "#2") ||
 		strings.Contains(r.body, "Game highlights") || !strings.Contains(r.body, "A short") || !strings.Contains(r.body, "2 hidden by filters") {
 		t.Errorf("preview: %s", r.body)
+	}
+
+	// A regex filter on the summary, from the filter page.
+	r = post(t, h, "/settings/filters", url.Values{"name": {"No sponsors"}, "action": {"hide"}, "field": {"summary"},
+		"match": {"regex"}, "pattern": {`\bsponsor(ed)?\b`}, "enabled": {"on"}})
+	if message(r) != "Added the No sponsors filter." {
+		t.Fatalf("regex filter: %q %q", message(r), formError(r))
+	}
+	if page := get(t, h, "/settings").body; !strings.Contains(page, `Hides stories whose summary matches the pattern &#34;\bsponsor(ed)?\b&#34;`) {
+		t.Error("settings should describe the regex filter")
+	}
+	filters, _ = st.ListFilters(ctx)
+	var noSponsors store.Filter
+	for _, fl := range filters {
+		if fl.Name == "No sponsors" {
+			noSponsors = fl
+		}
+	}
+	if edit := get(t, h, "/settings/filters/"+itoa(noSponsors.ID)).body; !strings.Contains(edit, `<option value="summary" selected>`) ||
+		!strings.Contains(edit, `<option value="regex" selected>matches the pattern</option>`) {
+		t.Error("filter page should show the summary field and regex match")
 	}
 
 	// Deleting a filter takes it off every page.

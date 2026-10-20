@@ -537,12 +537,29 @@ func TestFilters(t *testing.T) {
 	for _, bad := range []Filter{{Action: Hide, Field: FieldLink, Match: MatchContains, Pattern: "x"},
 		{Name: "a", Action: "drop", Field: FieldLink, Match: MatchContains, Pattern: "x"},
 		{Name: "a", Action: Hide, Field: "body", Match: MatchContains, Pattern: "x"},
-		{Name: "a", Action: Hide, Field: FieldLink, Match: "regex", Pattern: "x"},
+		{Name: "a", Action: Hide, Field: FieldLink, Match: "glob", Pattern: "x"},
 		{Name: "a", Action: Hide, Field: FieldLink, Match: MatchContains}} {
 		if _, err := st.SaveFilter(ctx, bad); err == nil {
 			t.Errorf("%+v should be rejected", bad)
 		}
 	}
+	// Regular expressions, and the author and summary fields.
+	numbered := Filter{Name: "n", Action: Hide, Field: FieldTitle, Match: MatchRegex, Pattern: `#\d+$`}
+	byBob := Filter{Name: "b", Action: Only, Field: FieldAuthor, Match: MatchContains, Pattern: "bob"}
+	sponsored := Filter{Name: "s", Action: Hide, Field: FieldSummary, Match: MatchRegex, Pattern: `\b(sponsor|ad)\b`}
+	story := Item{Title: "Top 100: #12", Author: "Bob Ross", Summary: "Today's video is brought to you by our SPONSOR."}
+	if !numbered.Matches(story) || numbered.Matches(Item{Title: "#12 again"}) || !byBob.Keeps(story) || sponsored.Keeps(story) ||
+		!sponsored.Keeps(Item{Summary: "a sponsorship"}) {
+		t.Error("regex, author and summary filters should match as written, ignoring case")
+	}
+	if got := numbered.Describe(); got != `Hides stories whose title matches the pattern "#\d+$"` {
+		t.Errorf("describe: %s", got)
+	}
+	if err := (Filter{Name: "x", Action: Hide, Field: FieldSummary, Match: MatchRegex, Pattern: "(a"}).Check(); err == nil ||
+		!strings.HasPrefix(err.Error(), `"(a" isn't a regular expression myfeed understands (missing closing )`) {
+		t.Errorf("bad regex: %v", err)
+	}
+
 	shorts.Enabled = true
 	if _, err := st.SaveFilter(ctx, shorts); err != nil {
 		t.Fatal(err)

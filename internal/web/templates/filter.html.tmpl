@@ -18,15 +18,22 @@
       <select name="field" aria-label="Part of the story">
         <option value="link" {{if eq .Field "link"}}selected{{end}}>link</option>
         <option value="title" {{if eq .Field "title"}}selected{{end}}>title</option>
+        <option value="author" {{if eq .Field "author"}}selected{{end}}>author</option>
+        <option value="summary" {{if eq .Field "summary"}}selected{{end}}>summary</option>
       </select>
       <select name="match" aria-label="How to match">
         <option value="contains" {{if eq .Match "contains"}}selected{{end}}>contains</option>
         <option value="prefix" {{if eq .Match "prefix"}}selected{{end}}>starts with</option>
+        <option value="regex" {{if eq .Match "regex"}}selected{{end}}>matches the pattern</option>
       </select>
       <input type="text" name="pattern" value="{{.Pattern}}" required aria-label="Text" placeholder="youtube.com/shorts/">
     </fieldset>
     <p class="hint">Upper and lower case are treated the same. A story only appears if no Hide filter matches it
       and every Only show filter does.</p>
+    <p class="hint">The summary is the start of a story's text, up to 1,000 characters, without formatting; for
+      YouTube, it's the video's description. "Matches the pattern" takes a
+      <a href="https://github.com/google/re2/wiki/Syntax" rel="noreferrer">regular expression</a>: for example
+      <code>#\d+$</code> for titles ending in a number, or <code>\b(sponsor|ad)\b</code> for either whole word.</p>
 
     <label class="check"><input type="checkbox" name="enabled" value="on" {{if .Enabled}}checked{{end}}> {{.Scope.EnabledLabel}}</label>
     <p class="hint">

@@ -5,7 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -19,8 +22,16 @@ const (
 const (
 	FieldLink     = "link"
 	FieldTitle    = "title"
+	FieldAuthor   = "author"
+	FieldSummary  = "summary"
 	MatchContains = "contains"
 	MatchPrefix   = "prefix" // starts with
+	MatchRegex    = "regex"  // a Go (RE2) regular expression
+)
+
+var (
+	fields  = []string{FieldLink, FieldTitle, FieldAuthor, FieldSummary}
+	matches = []string{MatchContains, MatchPrefix, MatchRegex}
 )
 
 // A Filter decides which stories make it into editions. It belongs to
@@ -34,8 +45,8 @@ type Filter struct {
 	SourceID int64 // set for a source's own filter
 	Name     string
 	Action   string // Hide or Only
-	Field    string // FieldLink or FieldTitle
-	Match    string // MatchContains or MatchPrefix
+	Field    string // FieldLink, FieldTitle, FieldAuthor or FieldSummary
+	Match    string // MatchContains, MatchPrefix or MatchRegex
 	Pattern  string
 	Enabled  bool
 }
@@ -47,28 +58,49 @@ func (f Filter) Check() error {
 		return errors.New("a filter needs a name")
 	case f.Action != Hide && f.Action != Only:
 		return fmt.Errorf("unknown action %q", f.Action)
-	case f.Field != FieldLink && f.Field != FieldTitle:
+	case !slices.Contains(fields, f.Field):
 		return fmt.Errorf("unknown field %q", f.Field)
-	case f.Match != MatchContains && f.Match != MatchPrefix:
+	case !slices.Contains(matches, f.Match):
 		return fmt.Errorf("unknown match %q", f.Match)
 	case f.Pattern == "":
 		return errors.New("a filter needs some text to look for")
+	case f.Match == MatchRegex:
+		if _, err := compile(f.Pattern); err != nil {
+			return fmt.Errorf("%q isn't a regular expression myfeed understands (%s)", f.Pattern,
+				strings.TrimPrefix(err.Error(), "error parsing regexp: "))
+		}
 	}
 	return nil
 }
 
-// Matches reports whether the story's link or title fits the pattern,
-// ignoring case.
+// regexps caches compiled patterns, as each is used on many stories.
+var regexps sync.Map // pattern -> *regexp.Regexp
+
+// compile compiles a filter's regular expression, ignoring case.
+func compile(pattern string) (*regexp.Regexp, error) {
+	if re, ok := regexps.Load(pattern); ok {
+		return re.(*regexp.Regexp), nil
+	}
+	re, err := regexp.Compile("(?i)" + pattern)
+	if err != nil {
+		return nil, err
+	}
+	regexps.Store(pattern, re)
+	return re, nil
+}
+
+// Matches reports whether the story's field fits the pattern, ignoring case.
+// A summary is the start of the story's text, without its formatting.
 func (f Filter) Matches(it Item) bool {
-	text := it.Link
-	if f.Field == FieldTitle {
-		text = it.Title
+	text := map[string]string{FieldLink: it.Link, FieldTitle: it.Title, FieldAuthor: it.Author, FieldSummary: it.Summary}[f.Field]
+	switch f.Match {
+	case MatchRegex:
+		re, err := compile(f.Pattern)
+		return err == nil && re.MatchString(text)
+	case MatchPrefix:
+		return strings.HasPrefix(strings.ToLower(text), strings.ToLower(f.Pattern))
 	}
-	text, pattern := strings.ToLower(text), strings.ToLower(f.Pattern)
-	if f.Match == MatchPrefix {
-		return strings.HasPrefix(text, pattern)
-	}
-	return strings.Contains(text, pattern)
+	return strings.Contains(strings.ToLower(text), strings.ToLower(f.Pattern))
 }
 
 // Keeps reports whether a story passes the filter.
@@ -81,10 +113,14 @@ func (f Filter) Describe() string {
 	if f.Action == Only {
 		verb = "Only shows"
 	}
-	if f.Match == MatchPrefix {
+	switch f.Match {
+	case MatchPrefix:
 		how = "starts with"
+	case MatchRegex:
+		how = "matches the pattern"
 	}
-	return fmt.Sprintf("%s stories whose %s %s %q", verb, f.Field, how, f.Pattern)
+	// Quoted as typed: Go's %q would double a regex's backslashes.
+	return fmt.Sprintf(`%s stories whose %s %s "%s"`, verb, f.Field, how, f.Pattern)
 }
 
 // Choices are a feed's or source's own on/off choices, by filter ID. A filter

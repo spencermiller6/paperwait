@@ -114,6 +114,9 @@ func toNewItem(it *gofeed.Item, now time.Time) store.NewItem {
 	if body == "" {
 		body = it.Content
 	}
+	if body == "" {
+		body = mediaDescription(it)
+	}
 
 	author := ""
 	if it.Author != nil {
@@ -135,6 +138,24 @@ func toNewItem(it *gofeed.Item, now time.Time) store.NewItem {
 		Author:      textutil.StripHTML(author),
 		PublishedAt: published,
 	}
+}
+
+// mediaDescription returns an item's Media RSS description, which is where
+// YouTube puts a video's description (<media:group><media:description>).
+func mediaDescription(it *gofeed.Item) string {
+	for _, group := range it.Extensions["media"]["group"] {
+		for _, d := range group.Children["description"] {
+			if d.Value != "" {
+				return d.Value
+			}
+		}
+	}
+	for _, d := range it.Extensions["media"]["description"] {
+		if d.Value != "" {
+			return d.Value
+		}
+	}
+	return ""
 }
 
 // safeLink drops anything that isn't an http(s) URL (javascript:, data:, ...).
