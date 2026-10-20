@@ -75,7 +75,8 @@
   button.small, a.button.small, summary.button.small, label.button.small { padding: 3px 8px; font-size: 12px; }
   .formactions { display: flex; gap: 8px; margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--rule); }
   button.danger { background: var(--paper); color: var(--danger); border-color: var(--danger); }
-  button:disabled { opacity: .5; cursor: wait; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  form.busy button:disabled { cursor: wait; }
   select { box-sizing: border-box; width: 100%; padding: 7px 9px; font: 15px var(--font-ui);
            border: 1px solid var(--field-border); background: var(--field); color: var(--ink); border-radius: 0; }
   input[type=time] { box-sizing: border-box; width: 100%; padding: 6px 9px; font: 15px var(--font-ui);
@@ -203,6 +204,7 @@
   // Fetching and publishing can take a while; show that something is happening.
   for (const form of document.querySelectorAll("form:not([target])")) {
     form.addEventListener("submit", () => {
+      form.classList.add("busy");
       for (const b of form.querySelectorAll("button")) { b.disabled = true; }
       const b = form.querySelector("button[data-busy]");
       if (b) b.textContent = b.dataset.busy;
@@ -323,11 +325,10 @@
   }
   // File pickers: a file input marked data-picker="Label" gets a button like
   // our others in place of the browser's own, with the chosen file's name
-  // beside it, or data-chosen with {file} standing for the name. data-submit
-  // sends the form as soon as a file is chosen, so buttons marked
-  // data-picker-replaces are hidden. data-load-into reads a text file into
-  // that field instead of uploading it. A file can also be dropped on the
-  // button. Without JavaScript the browser's own picker is used.
+  // beside it, or data-chosen with {file} standing for the name. The file is
+  // only sent when the form is, by its Apply button. data-load-into reads a
+  // text file into that field instead of uploading it. A file can also be
+  // dropped on the button. Without JavaScript the browser's own picker is used.
   for (const input of document.querySelectorAll("input[type=file][data-picker]")) {
     const button = document.createElement("label");
     button.htmlFor = input.id;
@@ -338,9 +339,6 @@
     status.setAttribute("aria-live", "polite");
     input.classList.add("picker");
     input.after(button, status);
-    if ("submit" in input.dataset) {
-      for (const el of input.form.querySelectorAll("[data-picker-replaces]")) el.hidden = true;
-    }
     input.addEventListener("change", async () => {
       const file = input.files[0];
       status.textContent = file ? (input.dataset.chosen || "{file}").replace("{file}", file.name) : "";
@@ -348,10 +346,7 @@
       if (input.dataset.loadInto) {
         document.getElementById(input.dataset.loadInto).value = await file.text();
         input.value = "";
-        status.textContent = `Loaded ${file.name}. Save to keep it.`;
-      } else if ("submit" in input.dataset) {
-        status.textContent = `Importing ${file.name}…`;
-        input.form.requestSubmit();
+        status.textContent = `Loaded ${file.name}. Apply to use it.`;
       }
     });
     button.addEventListener("dragover", e => {
@@ -364,8 +359,18 @@
       button.classList.remove("dropping");
       if (!e.dataTransfer.files.length) return;
       input.files = e.dataTransfer.files;
-      input.dispatchEvent(new Event("change"));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
     });
+  }
+  // An Apply button (data-apply) is greyed out until something in its form
+  // changes, such as a file being imported or a theme chosen, so it shows
+  // when there's something to apply. Applying reloads the page, which greys
+  // it out again. Without JavaScript it's always available.
+  for (const apply of document.querySelectorAll("button[data-apply]")) {
+    apply.disabled = true;
+    const ready = () => { if (!apply.form.classList.contains("busy")) apply.disabled = false; };
+    apply.form.addEventListener("input", ready);
+    apply.form.addEventListener("change", ready);
   }
   // Choosing a theme on the settings page previews it straight away.
   for (const radio of document.querySelectorAll("input[name=theme]")) {

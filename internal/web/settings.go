@@ -197,7 +197,7 @@ func (s *Server) saveCustomCSS(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	msg := "Custom CSS saved."
+	msg := "Custom CSS applied."
 	if css == "" {
 		msg = "Custom CSS removed."
 	}

@@ -761,22 +761,27 @@ func TestConfigFile(t *testing.T) {
 		t.Errorf("copy: %+v %+v %v", c, srcs, err)
 	}
 	settingsPage := get(t, h, "/settings").body
-	if !strings.Contains(settingsPage, `<button data-busy="Importing…" data-picker-replaces>Import</button>
+	// Import, then Apply, then Export, in that order.
+	if !strings.Contains(settingsPage, `data-picker="Import">
+      <button data-apply data-busy="Applying…">Apply</button>
       <a class="button secondary" href="/settings/export">Export</a>`) {
-		t.Error("settings page should offer Export next to Import")
+		t.Error("settings page should offer Import, Apply and Export together")
 	}
 	// With JavaScript, file inputs become buttons that all say Import, each
-	// under a label saying what kind of file it takes. The configuration and
-	// theme imports send as soon as a file is chosen; the CSS one fills the box.
+	// under a label saying what kind of file it takes; Apply sends the file,
+	// except for CSS, which Import loads into the box. Every settings form is
+	// applied with an Apply button.
 	for _, want := range []string{
 		`<h2 id="config">Backup and restore</h2>`,
 		`<label for="config-file">Configuration file (.json)</label>`,
 		`id="config-file" name="config" accept=".json,application/json" required
-             data-picker="Import" data-submit>`,
+             data-picker="Import">`,
 		`<label for="scheme-file">Theme file</label>`,
 		`id="scheme-file" name="scheme" accept=".yaml,.yml,application/yaml,text/yaml" required
-             data-picker="Import" data-submit>`,
-		`data-picker="Import" data-load-into="custom_css"`,
+             data-picker="Import">
+      <button data-apply data-busy="Applying…">Apply</button>`,
+		`data-picker="Import" data-load-into="custom_css">
+      <button data-apply data-busy="Applying…">Apply</button>`,
 	} {
 		if !strings.Contains(settingsPage, want) {
 			t.Errorf("settings page should contain %q", want)
@@ -792,10 +797,13 @@ func TestConfigFile(t *testing.T) {
 	if page := get(t, h, "/feeds/new").body; !strings.Contains(page, `will be imported when you create the feed.`) {
 		t.Error("a new feed's OPML import happens when it's created")
 	}
+	if n := strings.Count(settingsPage, `<button data-apply data-busy="Applying…">Apply</button>`); n != 5 {
+		t.Errorf("settings page has %d Apply buttons, want 5 (theme, theme file, CSS, editions, configuration)", n)
+	}
 	// No picker uses its old wording.
 	for _, path := range []string{"/settings", feedPath + "/edit", "/feeds/new"} {
 		page := get(t, h, path).body
-		for _, old := range []string{"Choose file…", "Load file…", "Import theme…", "Import…"} {
+		for _, old := range []string{"Choose file…", "Load file…", "Import theme…", "Import…", "Save CSS", "Save theme", "Save settings", "data-submit"} {
 			if strings.Contains(page, old) {
 				t.Errorf("%s still says %q", path, old)
 			}
@@ -915,7 +923,7 @@ func TestThemes(t *testing.T) {
 	}
 
 	// Custom CSS goes after everything else, from the box or a file.
-	if r := postUpload(t, h, "/settings/css", url.Values{"custom_css": {":root { --ink: #123456; }\r\n"}}, "", "", ""); message(r) != "Custom CSS saved." {
+	if r := postUpload(t, h, "/settings/css", url.Values{"custom_css": {":root { --ink: #123456; }\r\n"}}, "", "", ""); message(r) != "Custom CSS applied." {
 		t.Errorf("save css: %q", message(r))
 	}
 	page = get(t, h, "/").body
