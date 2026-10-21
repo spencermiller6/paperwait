@@ -16,21 +16,23 @@ import (
 )
 
 // The feed settings form creates a feed (/feeds/new) or changes one
-// (/feeds/{id}/settings): its name, stories per source, schedule and time
-// zone, plus importing sources from OPML. Sources and sections themselves
+// (/feeds/{id}/settings): its name, stories per source, order, schedule and
+// time zone, plus importing sources from OPML. Sources and sections themselves
 // are arranged on the feed page.
 
 // feedForm is what the "feedform" template needs.
 type feedForm struct {
-	Editing  bool
-	Action   string // where the form posts
-	Cancel   string // where "Cancel" goes
-	Name     string
-	Max      string // stories per source, as entered; empty to use Settings
-	Settings store.Settings
-	Current  feedRow // the saved feed, when editing
-	Schedule scheduleView
-	Filters  filtersPanel
+	Editing      bool
+	Action       string // where the form posts
+	Cancel       string // where "Cancel" goes
+	Name         string
+	Max          string   // stories per source, as entered; empty to use Settings
+	SortSources  []choice // the orders sources can be kept in, current one checked
+	SortSections []choice // likewise for sections
+	Settings     store.Settings
+	Current      feedRow // the saved feed, when editing
+	Schedule     scheduleView
+	Filters      filtersPanel
 }
 
 // choice is one radio button or checkbox in the schedule picker.
@@ -58,6 +60,29 @@ var frequencyLabels = map[string]string{
 	schedule.Weekly:   "Weekly",
 	schedule.Monthly:  "Monthly",
 	schedule.Custom:   "Custom",
+}
+
+var sortLabels = map[store.SortOrder]string{
+	store.SortManual: "As arranged",
+	store.SortName:   "A–Z by name",
+}
+
+// sortChoices lists the orders, with the current one checked.
+func sortChoices(current store.SortOrder) []choice {
+	var out []choice
+	for _, o := range []store.SortOrder{store.SortManual, store.SortName} {
+		out = append(out, choice{Value: string(o), Label: sortLabels[o], Checked: o == current})
+	}
+	return out
+}
+
+// formSort reads one of the order menus.
+func formSort(r *http.Request, name string) (store.SortOrder, error) {
+	o := store.SortOrder(r.FormValue(name))
+	if !o.Valid() {
+		return "", fmt.Errorf("there's no order called %q", o)
+	}
+	return o, nil
 }
 
 func newScheduleView(f schedule.Form, tz string) scheduleView {
@@ -119,8 +144,10 @@ func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing
 		}
 	}
 	form.Filters = panelChoices(r, problem, func(c store.Choices) filtersPanel { return feedFilters(filters, feed, c) }, saved)
+	sortSources, sortSections := feed.SortSources, feed.SortSections
 	switch {
 	case problem != "":
+		sortSources, sortSections = store.SortOrder(r.FormValue("sort_sources")), store.SortOrder(r.FormValue("sort_sections"))
 		tz := strings.TrimSpace(r.FormValue("timezone"))
 		form.Name = strings.TrimSpace(r.FormValue("name"))
 		form.Max = strings.TrimSpace(r.FormValue("max_per_source"))
@@ -135,6 +162,7 @@ func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing
 		form.Schedule = newScheduleView(schedule.FromCron("0 6 * * *"), "UTC")
 		form.Schedule.LocalTZ = true
 	}
+	form.SortSources, form.SortSections = sortChoices(sortSources), sortChoices(sortSections)
 	title := "New feed"
 	if existing != nil {
 		form.Editing = true
@@ -191,6 +219,16 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 		problem(capitalize(err.Error()) + ".")
 		return
 	}
+	sortSources, err := formSort(r, "sort_sources")
+	if err != nil {
+		problem(capitalize(err.Error()) + ".")
+		return
+	}
+	sortSections, err := formSort(r, "sort_sections")
+	if err != nil {
+		problem(capitalize(err.Error()) + ".")
+		return
+	}
 	// Parse the OPML file before saving anything, so a bad file changes nothing.
 	root, err := uploadedOPML(r)
 	if err != nil {
@@ -217,6 +255,10 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 		return
 	}
 	f.MaxPerSource = maxPerSource
+	if err := s.Store.SetFeedSort(r.Context(), f.ID, sortSources, sortSections); err != nil {
+		s.fail(w, err)
+		return
+	}
 	filters, err := s.Store.ListFilters(r.Context())
 	if err != nil {
 		s.fail(w, err)

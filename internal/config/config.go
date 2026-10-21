@@ -57,6 +57,8 @@ type Feed struct {
 	Schedule      string          `json:"schedule,omitempty"` // 5-field cron; empty for manual
 	Timezone      string          `json:"timezone,omitempty"` // defaults to UTC
 	MaxPerSource  int             `json:"maxPerSource,omitempty"`
+	SortSources   string          `json:"sortSources,omitempty"`  // "name" for A–Z; empty as listed
+	SortSections  string          `json:"sortSections,omitempty"` // likewise
 	FilterChoices map[string]bool `json:"filterChoices,omitempty"`
 	Sources       []Source        `json:"sources,omitempty"`
 	Sections      []Section       `json:"sections,omitempty"`
@@ -140,7 +142,8 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 		}
 		body := section(store.BuildOutline(sections, sources), decorate)
 		feed := Feed{Name: f.Name, Schedule: f.Schedule, Timezone: f.Timezone,
-			MaxPerSource: f.MaxPerSource, Sources: body.Sources, Sections: body.Sections}
+			MaxPerSource: f.MaxPerSource, SortSources: string(f.SortSources), SortSections: string(f.SortSections),
+			Sources: body.Sources, Sections: body.Sections}
 		feed.FilterChoices = names(feedChoices)
 		cfg.Feeds = append(cfg.Feeds, feed)
 	}
@@ -235,6 +238,11 @@ func (cfg *Config) check() []string {
 			fail("%s: %v", where, err)
 		}
 		limit(where, f.MaxPerSource)
+		for _, o := range []string{f.SortSources, f.SortSections} {
+			if !store.SortOrder(o).Valid() {
+				fail("%s: unknown sort order %q", where, o)
+			}
+		}
 
 		urls := map[string]bool{}
 		var walk func(sources []Source, sections []Section)
@@ -380,6 +388,9 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 			res.FeedsUpdated++
 		}
 		if err := st.SetFeedMaxPerSource(ctx, f.ID, fc.MaxPerSource); err != nil {
+			return res, err
+		}
+		if err := st.SetFeedSort(ctx, f.ID, store.SortOrder(fc.SortSources), store.SortOrder(fc.SortSections)); err != nil {
 			return res, err
 		}
 		if len(fc.FilterChoices) > 0 {

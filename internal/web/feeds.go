@@ -97,6 +97,7 @@ type sectionView struct {
 	Sources     []sourceRow
 	Children    []sectionView
 	First, Last bool            // among its siblings, for the move buttons
+	Sorted      bool            // the feed keeps sections A–Z, so there are no move buttons
 	Count       int             // sources in it and its subsections
 	Subsections int             // sections inside it, at any depth
 	Parents     []sectionOption // where it can be moved: anywhere but inside itself
@@ -142,6 +143,7 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 	}
 	loc := location(f.Timezone)
 	outline := store.BuildOutline(sections, sources)
+	outline.Sort(f)
 	options := sectionOptions(sections)
 
 	var sectionViews func(parent *store.Outline) []sectionView
@@ -151,7 +153,8 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 			v := sectionView{
 				ID: node.Section.ID, Name: node.Section.Name, ParentID: node.Section.ParentID,
 				ParentName: parent.Section.Name, First: i == 0, Last: i == len(parent.Children)-1,
-				Count: node.SourceCount(), Children: sectionViews(node),
+				Sorted: f.SortSections != store.SortManual,
+				Count:  node.SourceCount(), Children: sectionViews(node),
 			}
 			inside := map[int64]bool{node.Section.ID: true}
 			node.Walk(func(n *store.Outline, _ int) {
@@ -175,10 +178,12 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		Feed      feedRow
 		PerSource int // stories per source, for sources without their own
 		Count     int
+		Sorted    bool        // the feed keeps sources A–Z, so they can't be dragged
 		Sources   []sourceRow // at the top of the feed
 		Sections  []sectionView
 		Options   []sectionOption
-	}{Feed: feedRowOf(f, time.Now()), PerSource: settings.FeedPerSource(f), Count: len(sources), Sections: sectionViews(outline), Options: options}
+	}{Feed: feedRowOf(f, time.Now()), PerSource: settings.FeedPerSource(f), Count: len(sources),
+		Sorted: f.SortSources != store.SortManual, Sections: sectionViews(outline), Options: options}
 	for _, src := range outline.Sources {
 		data.Sources = append(data.Sources, sourceRowOf(src, loc))
 	}

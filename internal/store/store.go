@@ -29,9 +29,26 @@ type Feed struct {
 	// MaxPerSource caps the stories each source gets in an edition, unless
 	// the source sets its own; zero means use the global setting.
 	MaxPerSource int
+	// SortSources and SortSections keep the feed's sources, and its
+	// sections, in an order of their own instead of the one they were
+	// arranged in.
+	SortSources  SortOrder
+	SortSections SortOrder
 	CreatedAt    time.Time
 	SourceCount  int
 }
+
+// A SortOrder is how a feed keeps its sources, or its sections, ordered
+// among their siblings.
+type SortOrder string
+
+const (
+	SortManual SortOrder = ""     // as arranged on the feed page
+	SortName   SortOrder = "name" // A–Z by name, ignoring case
+)
+
+// Valid reports whether o is one of the orders above.
+func (o SortOrder) Valid() bool { return o == SortManual || o == SortName }
 
 // A Source is a single RSS/Atom URL belonging to a feed. Its fields mirror an
 // OPML outline: Title is text/title, URL is xmlUrl, SiteURL is htmlUrl, and
@@ -246,6 +263,11 @@ CREATE UNIQUE INDEX filter_choices_source ON filter_choices (filter_id, source_i
 -- Ships off; switch it on in Settings to hide Shorts everywhere.
 INSERT INTO filters (name, action, field, match, pattern, enabled, created_at)
 VALUES ('Hide YouTube Shorts', 'hide', 'link', 'contains', 'youtube.com/shorts/', 0, CAST(strftime('%s', 'now') AS INTEGER));
+`}, {sql: `
+-- How a feed keeps its sources and its sections ordered: '' as arranged, or
+-- 'name' for A–Z. Positions are kept either way, for going back to manual.
+ALTER TABLE feeds ADD COLUMN sort_sources  TEXT NOT NULL DEFAULT '';
+ALTER TABLE feeds ADD COLUMN sort_sections TEXT NOT NULL DEFAULT '';
 `}}
 
 // foldersToSections turns each source's folder path ("News / Local") into
@@ -318,13 +340,13 @@ func migrate(ctx context.Context, db *sql.DB) error {
 
 // ---- feeds ----
 
-const feedCols = `f.id, f.name, f.schedule, f.timezone, COALESCE(f.max_per_source, 0), f.created_at,
+const feedCols = `f.id, f.name, f.schedule, f.timezone, COALESCE(f.max_per_source, 0), f.sort_sources, f.sort_sections, f.created_at,
 	(SELECT COUNT(*) FROM sources WHERE feed_id = f.id)`
 
 func scanFeed(sc interface{ Scan(...any) error }) (Feed, error) {
 	var f Feed
 	var created int64
-	err := sc.Scan(&f.ID, &f.Name, &f.Schedule, &f.Timezone, &f.MaxPerSource, &created, &f.SourceCount)
+	err := sc.Scan(&f.ID, &f.Name, &f.Schedule, &f.Timezone, &f.MaxPerSource, &f.SortSources, &f.SortSections, &created, &f.SourceCount)
 	f.CreatedAt = time.Unix(created, 0)
 	return f, err
 }
@@ -395,6 +417,13 @@ func (s *Store) UpdateFeed(ctx context.Context, id int64, name, schedule, tz str
 // per edition; zero goes back to the global setting.
 func (s *Store) SetFeedMaxPerSource(ctx context.Context, id int64, n int) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE feeds SET max_per_source = NULLIF(?, 0) WHERE id = ?`, n, id)
+	return err
+}
+
+// SetFeedSort sets how the feed keeps its sources and its sections ordered.
+func (s *Store) SetFeedSort(ctx context.Context, id int64, sources, sections SortOrder) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE feeds SET sort_sources = ?, sort_sections = ? WHERE id = ?`,
+		sources, sections, id)
 	return err
 }
 

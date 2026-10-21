@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -327,6 +328,21 @@ func BuildOutline(sections []Section, sources []Source) *Outline {
 		node.Sources = append(node.Sources, src)
 	}
 	return root
+}
+
+// Sort orders each section's sources, and its subsections, the way the feed
+// keeps them; what it keeps as arranged stays in the order it was listed.
+func (o *Outline) Sort(f Feed) {
+	byName := func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) }
+	if f.SortSources == SortName {
+		slices.SortStableFunc(o.Sources, func(a, b Source) int { return byName(a.DisplayName(), b.DisplayName()) })
+	}
+	if f.SortSections == SortName {
+		slices.SortStableFunc(o.Children, func(a, b *Outline) int { return byName(a.Section.Name, b.Section.Name) })
+	}
+	for _, c := range o.Children {
+		c.Sort(f)
+	}
 }
 
 // Walk calls fn for each section below o, depth first, with depth 1 for o's

@@ -144,7 +144,9 @@ func Build(ctx context.Context, st *store.Store, feed store.Feed, opt Options) (
 		bySource[src.ID] = kept
 	}
 	limit := func(src store.Source) int { return settings.PerSource(feed, src) }
-	d.Body = d.section(store.BuildOutline(sections, sources), 0, bySource, limit, loc)
+	outline := store.BuildOutline(sections, sources)
+	outline.Sort(feed)
+	d.Body = d.section(outline, 0, bySource, limit, loc)
 	return d, nil
 }
 

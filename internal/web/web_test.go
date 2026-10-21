@@ -612,6 +612,62 @@ func TestMoveSource(t *testing.T) {
 	}
 }
 
+func TestSortOrder(t *testing.T) {
+	ctx := context.Background()
+	s, st := newServer(t)
+	h := s.Handler()
+	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	st.CreateSection(ctx, f.ID, 0, "Zed")
+	st.CreateSection(ctx, f.ID, 0, "Alpha")
+	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://b", Title: "Bravo"})
+	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a", Title: "Able"})
+	path := "/feeds/" + itoa(f.ID)
+	save := func(sources, sections string) response {
+		return postFile(t, h, path, url.Values{"name": {"F"}, "frequency": {"manual"},
+			"sort_sources": {sources}, "sort_sections": {sections}}, "")
+	}
+	// before reports whether a comes before b on the feed page.
+	before := func(page, a, b string) bool {
+		i, j := strings.Index(page, a), strings.Index(page, b)
+		return i >= 0 && j >= 0 && i < j
+	}
+
+	page := get(t, h, path).body
+	if !before(page, "Bravo", "Able") || !before(page, "<h3 class=\"grow\">Zed", "<h3 class=\"grow\">Alpha") {
+		t.Error("sources and sections should start as arranged")
+	}
+	if !strings.Contains(page, "data-move=") || !strings.Contains(page, `title="Move up"`) {
+		t.Error("as arranged, sources can be dragged and sections moved")
+	}
+
+	if r := save("name", "name"); r.code != http.StatusSeeOther {
+		t.Fatalf("save: code %d %s", r.code, formError(r))
+	}
+	if form := get(t, h, path+"/settings").body; strings.Count(form, `value="name" selected`) != 2 {
+		t.Error("the settings form should show both orders as A–Z")
+	}
+	page = get(t, h, path).body
+	if !before(page, "Able", "Bravo") || !before(page, "<h3 class=\"grow\">Alpha", "<h3 class=\"grow\">Zed") {
+		t.Error("sources and sections should be A–Z")
+	}
+	if strings.Contains(page, "data-move=") || strings.Contains(page, `title="Move up"`) {
+		t.Error("kept A–Z, sources can't be dragged nor sections moved")
+	}
+	if !strings.Contains(page, "Sources are kept A–Z.") {
+		t.Error("the page should say why sources can't be dragged")
+	}
+
+	if r := save("", ""); r.code != http.StatusSeeOther {
+		t.Fatalf("save: code %d %s", r.code, formError(r))
+	}
+	if page := get(t, h, path).body; !before(page, "Bravo", "Able") {
+		t.Error("going back to as arranged should restore the order")
+	}
+	if r := save("author", ""); r.code != http.StatusUnprocessableEntity || !strings.Contains(formError(r), "no order called") {
+		t.Errorf("unknown order: code %d, error %q", r.code, formError(r))
+	}
+}
+
 func TestPerSourceLimits(t *testing.T) {
 	ctx := context.Background()
 	s, st := newServer(t)

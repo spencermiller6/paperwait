@@ -431,6 +431,60 @@ func TestMoveSource(t *testing.T) {
 	}
 }
 
+func TestSortOutline(t *testing.T) {
+	ctx := context.Background()
+	st := newStore(t)
+	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	zed, _ := st.CreateSection(ctx, f.ID, 0, "zed")
+	st.CreateSection(ctx, f.ID, zed.ID, "Inner B")
+	st.CreateSection(ctx, f.ID, zed.ID, "inner a")
+	st.CreateSection(ctx, f.ID, 0, "Alpha")
+	st.AddSource(ctx, f.ID, SourceFields{URL: "http://c", Title: "carrot"})
+	st.AddSource(ctx, f.ID, SourceFields{URL: "http://b", Title: "Banana"})
+	st.AddSource(ctx, f.ID, SourceFields{URL: "http://a"}) // no title, so sorted by URL
+	st.AddSource(ctx, f.ID, SourceFields{URL: "http://z", Title: "Zucchini", SectionID: zed.ID})
+	st.AddSource(ctx, f.ID, SourceFields{URL: "http://y", Title: "yam", SectionID: zed.ID})
+
+	layout := func(sources, sections SortOrder) string {
+		if err := st.SetFeedSort(ctx, f.ID, sources, sections); err != nil {
+			t.Fatal(err)
+		}
+		f, _ := st.GetFeedByID(ctx, f.ID)
+		if f.SortSources != sources || f.SortSections != sections {
+			t.Fatalf("saved %q, %q; want %q, %q", f.SortSources, f.SortSections, sources, sections)
+		}
+		secs, _ := st.ListSections(ctx, f.ID)
+		srcs, _ := st.ListSources(ctx, f.ID)
+		root := BuildOutline(secs, srcs)
+		root.Sort(f)
+		list := func(o *Outline) string {
+			var names []string
+			for _, s := range o.Sources {
+				names = append(names, s.DisplayName())
+			}
+			return strings.Join(names, ",")
+		}
+		out := list(root)
+		root.Walk(func(n *Outline, _ int) { out += " " + n.Section.Name + ":" + list(n) })
+		return out
+	}
+	for _, tt := range []struct {
+		sources, sections SortOrder
+		want              string
+	}{
+		{SortManual, SortManual, "carrot,Banana,http://a zed:Zucchini,yam Inner B: inner a: Alpha:"},
+		{SortName, SortManual, "Banana,carrot,http://a zed:yam,Zucchini Inner B: inner a: Alpha:"},
+		{SortManual, SortName, "carrot,Banana,http://a Alpha: zed:Zucchini,yam inner a: Inner B:"},
+		{SortName, SortName, "Banana,carrot,http://a Alpha: zed:yam,Zucchini inner a: Inner B:"},
+		// Going back to manual restores the arranged order.
+		{SortManual, SortManual, "carrot,Banana,http://a zed:Zucchini,yam Inner B: inner a: Alpha:"},
+	} {
+		if got := layout(tt.sources, tt.sections); got != tt.want {
+			t.Errorf("sources %q, sections %q: got %q, want %q", tt.sources, tt.sections, got, tt.want)
+		}
+	}
+}
+
 func TestPerSourceLimits(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)

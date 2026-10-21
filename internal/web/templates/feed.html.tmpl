@@ -17,8 +17,13 @@
   <h2>Sources ({{.Count}})</h2>
   <div class="tablebar"><a class="button small" href="{{$path}}/sources/new">+ Add source</a></div>
 {{- if or .Sources .Sections}}
+{{- if .Sorted}}
+  <p class="hint">Sources are kept A–Z. To arrange them yourself, change the order in <a href="{{$path}}/settings">Settings</a>.</p>
+  <div class="outline">
+{{- else}}
   <p class="hint drag-hint" hidden>Drag ☰ to reorder sources or move them between sections.</p>
   <div class="outline" data-move="{{$path}}/sources/move">
+{{- end}}
 {{template "source-list" (list $path 0 .Sources)}}
 {{- range .Sections}}
 {{template "section" (list $path .)}}
@@ -79,10 +84,12 @@
     <div class="sechead">
       <h3 class="grow">{{.Name}} <span class="meta count">· {{.Count}} {{if eq .Count 1}}source{{else}}sources{{end}}</span></h3>
       <a class="button small secondary" href="{{$path}}/sources/new?section={{.ID}}" title="Add a source to {{.Name}}">+ Source</a>
+{{- if not .Sorted}}
       <form method="post" action="{{$sec}}/move"><input type="hidden" name="dir" value="up">
         <button class="small secondary" title="Move up" aria-label="Move {{.Name}} up" {{if .First}}disabled{{end}}>↑</button></form>
       <form method="post" action="{{$sec}}/move"><input type="hidden" name="dir" value="down">
         <button class="small secondary" title="Move down" aria-label="Move {{.Name}} down" {{if .Last}}disabled{{end}}>↓</button></form>
+{{- end}}
       <details>
         <summary class="button small secondary">Edit</summary>
         <div class="secedit">
