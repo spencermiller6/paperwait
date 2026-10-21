@@ -28,21 +28,17 @@
       </select>
       <input type="text" name="pattern" value="{{.Pattern}}" required aria-label="Text" placeholder="youtube.com/shorts/">
     </fieldset>
-    <p class="hint">Upper and lower case are treated the same. A story only appears if no Hide filter matches it
-      and every Only show filter does.</p>
-    <p class="hint">The summary is the start of a story's text, up to 1,000 characters, without formatting; for
-      YouTube, it's the video's description. "Matches the pattern" takes a
-      <a href="https://github.com/google/re2/wiki/Syntax" rel="noreferrer">regular expression</a>: for example
-      <code>#\d+$</code> for titles ending in a number, or <code>\b(sponsor|ad)\b</code> for either whole word.</p>
+    <p class="hint">Case doesn't matter. A story shows only if no Hide filter matches it and every Only show
+      filter does. The summary is the first 1,000 characters of its text (for YouTube, the description).
+      Patterns are <a href="https://github.com/google/re2/wiki/Syntax" rel="noreferrer">regular expressions</a>,
+      such as <code>#\d+$</code> for titles ending in a number.</p>
 
     <label class="check"><input type="checkbox" name="enabled" value="on" {{if .Enabled}}checked{{end}}> On by default, everywhere</label>
 {{- if and .New .Scope.Feed.ID}}
     <label class="check"><input type="checkbox" name="here" value="on" {{if .Here}}checked{{end}}> Also turn on for {{.Scope.Where}}</label>
 {{- end}}
-    <p class="hint">Each feed, and each source, can still turn it on or off for itself, from its own list of filters.</p>
-{{- if not .New}}
-    <p class="hint">Changes to the name or rule apply everywhere the filter is used.</p>
-{{- end}}
+    <p class="hint">Feeds and sources can still turn it on or off for themselves.
+{{- if not .New}} Changes apply everywhere it's used.{{end}}</p>
 
     <div class="formactions">
       <button>{{if .New}}Add filter{{else}}Save changes{{end}}</button>
@@ -63,7 +59,7 @@
 
   <h2>Delete</h2>
   <form method="post" action="{{.Post}}/delete" onsubmit="return confirm({{printf "Delete the %s filter everywhere?" .Name}})">
-    <p class="hint">Removes the filter from every feed and source, along with each one's choice about it.</p>
+    <p class="hint">Removes it from every feed and source.</p>
     <div class="submit"><button class="danger">Delete filter</button></div>
   </form>
 {{- end}}

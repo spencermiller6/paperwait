@@ -12,14 +12,12 @@
     <form method="post" action="{{$path}}/publish"><button data-busy="Publishing…">Publish now</button></form>
     <a class="button secondary" href="{{$path}}/settings">Settings</a>
   </div>
-  <p class="hint" style="text-align:center">Preview shows what the next edition would contain without marking anything as sent.
-    Publish now makes a real edition, like the schedule does.</p>
+  <p class="hint" style="text-align:center">Preview doesn't mark anything as sent; Publish now makes a real edition.</p>
 
   <h2>Sources ({{.Count}})</h2>
   <div class="tablebar"><a class="button small" href="{{$path}}/sources/new">+ Add source</a></div>
 {{- if or .Sources .Sections}}
-  <p class="hint drag-hint" hidden>Drag the ☰ handles to reorder sources or move them between sections.
-    Edit opens a source's own page, for its name, address and other settings.</p>
+  <p class="hint drag-hint" hidden>Drag ☰ to reorder sources or move them between sections.</p>
   <div class="outline" data-move="{{$path}}/sources/move">
 {{template "source-list" (list $path 0 .Sources)}}
 {{- range .Sections}}
@@ -45,8 +43,7 @@
 {{- end}}
       <button>Add</button>
     </div>
-    <p class="hint">Sections group sources under headings in each edition, and can hold sections of their own.
-      Drag sources into a section, or choose it on the source's page.</p>
+    <p class="hint">Sections group sources under headings in each edition, and can be nested.</p>
   </form>
 {{end}}
 

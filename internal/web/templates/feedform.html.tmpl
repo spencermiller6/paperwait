@@ -13,8 +13,7 @@
     <label for="max_per_source">Stories per source</label>
     <input type="number" id="max_per_source" name="max_per_source" value="{{.Max}}" min="1" max="100" class="short"
            placeholder="Default ({{.Settings.MaxPerSource}})">
-    <p class="hint">The most stories each source gets in an edition. Leave empty to use the
-      <a href="/settings">setting for all feeds</a> ({{.Settings.MaxPerSource}}); a source can also set its own on its page.</p>
+    <p class="hint">Empty uses the <a href="/settings">default for all feeds</a>. Sources can set their own.</p>
 
     <h2>Schedule</h2>
 {{- if and .Editing .Current.Upcoming}}
@@ -24,12 +23,11 @@
 {{template "schedule-fields" .Schedule}}
 
     <h2 id="filters">Filters</h2>
-    <p class="hint">Filters hide stories from this feed's editions, or show only some. These are the ones that
-      apply to it{{if .Editing}}; turn others on, or add new ones, under Manage filters{{end}}. Each source can still
-      choose for itself, on its page.</p>
+    <p class="hint">The filters that apply to this feed{{if .Editing}}; change them under Manage filters{{end}}.
+      Sources can still choose for themselves.</p>
 {{template "filters-panel" .Filters}}
 {{- if not .Editing}}
-    <p class="hint">Once the feed is created, you can choose its filters.</p>
+    <p class="hint">You can choose its filters once the feed is created.</p>
 {{- end}}
 
     <h2>Sources</h2>
@@ -41,10 +39,8 @@
       <a class="button secondary" href="{{.Cancel}}/opml">Export</a>
 {{- end}}
     </div>
-    <p class="hint">OPML is the subscription list other feed readers import and export. Import adds the sources in one
-      when you {{if .Editing}}save{{else}}create the feed{{end}}: sources already in the feed are skipped, folders become
-      sections, and websites are kept.{{if .Editing}} Export downloads this feed's sources as OPML.{{end}}
-      {{- if not .Editing}} You can also add sources one at a time once the feed exists.{{end}}</p>
+    <p class="hint">A subscription list from another feed reader. Sources already here are skipped, and folders become
+      sections.</p>
 
     <div class="formactions">
       <button data-busy="Saving…">{{if .Editing}}Save changes{{else}}Create feed{{end}}</button>

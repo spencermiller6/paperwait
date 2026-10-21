@@ -17,7 +17,7 @@
       </label>
 {{- end}}
     </fieldset>
-    <p class="hint">Choosing a theme previews it on this page; Apply uses it everywhere.</p>
+    <p class="hint">Choosing a theme previews it here; Apply uses it everywhere.</p>
     <div class="submit"><button data-apply data-busy="Applying…">Apply</button></div>
   </form>
 {{- range .Themes}}{{if .Imported}}
@@ -32,11 +32,9 @@
              data-picker="Import">
       <button data-apply data-busy="Applying…">Apply</button>
     </div>
-    <p class="hint">Import a Base16 or Base24 colour scheme (a .yaml file), then Apply to add it to the themes above
-      and switch to it.
-      Hundreds are available, such as Nord, Gruvbox, Solarized and Catppuccin, in the
-      <a href="https://github.com/tinted-theming/schemes" rel="noreferrer">Tinted Theming schemes collection</a>.
-      Importing a scheme with the same name again replaces it.</p>
+    <p class="hint">A Base16 or Base24 .yaml scheme, such as Nord or Gruvbox from the
+      <a href="https://github.com/tinted-theming/schemes" rel="noreferrer">Tinted Theming collection</a>.
+      Importing one with the same name replaces it.</p>
   </form>
 
   <form method="post" action="/settings/css" enctype="multipart/form-data" id="css">
@@ -48,31 +46,27 @@
              data-picker="Import" data-load-into="custom_css">
       <button data-apply data-busy="Applying…">Apply</button>
     </div>
-    <p class="hint">Import fills the box from a .css file, replacing what's there; Apply puts what's in the box to use.
-      It's added after the theme, so it can change anything. The theme's colours are variables you can override, such as <code>--paper</code>, <code>--ink</code>,
-      <code>--primary</code> and <code>--link</code>, and so are the fonts, <code>--font-body</code> and
-      <code>--font-ui</code>. CSS can also load things from other websites, so only add CSS you trust.</p>
+    <p class="hint">Added after the theme, so it can override anything, including the variables <code>--paper</code>,
+      <code>--ink</code>, <code>--primary</code>, <code>--link</code>, <code>--font-body</code> and <code>--font-ui</code>.
+      Import replaces the box with a .css file. CSS can load things from other websites, so only add CSS you trust.</p>
   </form>
 
   <form method="post" action="/settings">
     <h2>Editions</h2>
     <label for="max_per_source">Stories per source</label>
     <input type="number" id="max_per_source" name="max_per_source" value="{{.MaxPerSource}}" min="1" max="100" required class="short">
-    <p class="hint">The most stories each source gets in one edition, so a busy source can't crowd out the rest.
-      A feed can set its own number, and so can each source in it.</p>
+    <p class="hint">So a busy source can't crowd out the rest. Feeds and sources can set their own.</p>
     <div class="formactions"><button data-apply data-busy="Applying…">Apply</button></div>
   </form>
 
   <h2 id="filters">Filters</h2>
-  <p class="hint">Filters hide stories from editions, or show only some, such as hiding YouTube Shorts. Every filter
-    is available to every feed and source; the ones on by default apply everywhere, unless a feed or source turns
-    them off. Each feed and source can turn any filter on or off for itself.</p>
+  <p class="hint">Filters hide stories from editions, or show only some. Ones on by default apply everywhere, and
+    any feed or source can turn a filter on or off for itself.</p>
 {{template "filters-panel" .Filters}}
 
   <h2 id="config">Backup and restore</h2>
-  <p class="hint">Your whole setup as one JSON file: these settings, imported themes, and every feed with its schedule,
-    sections and sources. Use it for backups, moving to another machine or keeping in git.
-    Fetched stories and past editions aren't included.</p>
+  <p class="hint">Settings, imported themes, and every feed with its schedule, sections and sources, as one JSON
+    file. Fetched stories and past editions aren't included.</p>
 
   <form method="post" action="/settings/import" enctype="multipart/form-data">
     <label for="config-file">Configuration file (.json)</label>
@@ -82,10 +76,8 @@
       <button data-apply data-busy="Applying…">Apply</button>
       <a class="button secondary" href="/settings/export">Export</a>
     </div>
-    <p class="hint">Export downloads the current setup. To restore one, Import the file, then Apply: feeds are
-      matched by name and sources by URL, and everything in the file is added or updated to match it. Nothing is
-      deleted, so feeds and sources the file doesn't mention stay as they are.
-      Sections are matched by name too, so a section renamed in the file is added as a new one, and the old one
-      is left empty for you to delete. The file is checked first, and if anything in it is wrong, nothing changes.</p>
+    <p class="hint">Restoring adds or updates what's in the file, matching feeds and sections by name and sources by
+      URL, so a renamed section is added as a new one. Nothing is deleted, and if the file has an error, nothing
+      changes.</p>
   </form>
 {{end}}

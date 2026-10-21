@@ -12,8 +12,7 @@
   <form method="post" action="{{.Action}}">
     <label for="url">Feed URL</label>
     <input type="url" id="url" name="url" value="{{.URL}}" required placeholder="https://example.com/feed.xml" {{if .New}}autofocus{{end}}>
-    <p class="hint">The address of the RSS or Atom feed.{{if .New}} It's fetched when you add it, to check it.{{else}}
-      A new address is fetched when you save, to check it.{{end}}</p>
+    <p class="hint">An RSS or Atom feed. It's checked when you {{if .New}}add it{{else}}save a new address{{end}}.</p>
 
     <div class="fields">
       <div>
@@ -41,16 +40,13 @@
                placeholder="Default ({{.Inherit}})">
       </div>
     </div>
-    <p class="hint">Leave Name empty to use the feed's own title, and Stories per edition empty to use the
-      feed's setting ({{.Inherit}}). Sections are added and arranged on the <a href="{{.FeedPath}}">feed's page</a>.</p>
+    <p class="hint">Empty fields use the defaults shown. Sections are arranged on the <a href="{{.FeedPath}}">feed's page</a>.</p>
 
     <h2 id="filters">Filters</h2>
-    <p class="hint">Filters hide some of this source's stories from editions, or show only some. These are the
-      ones that apply to it{{if not .New}}; turn others on, or add new ones such as showing only one series, under
-      Manage filters{{end}}.</p>
+    <p class="hint">The filters that apply to this source{{if not .New}}; change them under Manage filters{{end}}.</p>
 {{template "filters-panel" .Filters}}
 {{- if .New}}
-    <p class="hint">Once it's added, you can choose its filters.</p>
+    <p class="hint">You can choose its filters once it's added.</p>
 {{- end}}
 
     <div class="formactions">
