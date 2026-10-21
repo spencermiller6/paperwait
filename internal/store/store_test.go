@@ -630,14 +630,10 @@ func TestFilters(t *testing.T) {
 	if got := names(Active(filters, otherFeed, otherBySource[otherSrcs[0].ID])); got != "Top 100" {
 		t.Errorf("another feed, which turned it on: %q", got)
 	}
-	// Setting one choice leaves the others; clearing one goes back to the default.
+	// Setting one choice leaves the others.
 	st.SetSourceChoice(ctx, srcs[1].ID, top100.ID, false)
 	if c, _ := st.SourceChoices(ctx, f.ID); len(c[srcs[1].ID]) != 2 || c[srcs[1].ID][top100.ID] || !c[srcs[1].ID][shorts.ID] {
 		t.Errorf("after setting one choice: %v", c[srcs[1].ID])
-	}
-	st.ClearSourceChoice(ctx, srcs[1].ID, top100.ID)
-	if c, _ := st.SourceChoices(ctx, f.ID); len(c[srcs[1].ID]) != 1 {
-		t.Errorf("after clearing one choice: %v", c[srcs[1].ID])
 	}
 
 	// Each filter's uses: a feed's choice before its sources', feeds by name.

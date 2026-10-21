@@ -288,27 +288,17 @@ func (s *Store) FilterUses(ctx context.Context) (map[int64][]Use, error) {
 
 // SetFeedChoice sets one feed's choice about a filter, leaving its others.
 func (s *Store) SetFeedChoice(ctx context.Context, feedID, filterID int64, on bool) error {
-	return s.setChoice(ctx, "feed_id", feedID, filterID, &on)
+	return s.setChoice(ctx, "feed_id", feedID, filterID, on)
 }
 
 // SetSourceChoice sets one source's choice about a filter, leaving its others.
 func (s *Store) SetSourceChoice(ctx context.Context, sourceID, filterID int64, on bool) error {
-	return s.setChoice(ctx, "source_id", sourceID, filterID, &on)
+	return s.setChoice(ctx, "source_id", sourceID, filterID, on)
 }
 
-// ClearFeedChoice drops a feed's choice about a filter, so it goes along with the default.
-func (s *Store) ClearFeedChoice(ctx context.Context, feedID, filterID int64) error {
-	return s.setChoice(ctx, "feed_id", feedID, filterID, nil)
-}
-
-// ClearSourceChoice drops a source's choice about a filter, so it goes along with its feed.
-func (s *Store) ClearSourceChoice(ctx context.Context, sourceID, filterID int64) error {
-	return s.setChoice(ctx, "source_id", sourceID, filterID, nil)
-}
-
-// setChoice sets (or, with nil, clears) one choice of one feed or source;
-// column is "feed_id" or "source_id", never anything from a request.
-func (s *Store) setChoice(ctx context.Context, column string, owner, filter int64, on *bool) error {
+// setChoice sets one choice of one feed or source; column is "feed_id" or
+// "source_id", never anything from a request.
+func (s *Store) setChoice(ctx context.Context, column string, owner, filter int64, on bool) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -317,14 +307,12 @@ func (s *Store) setChoice(ctx context.Context, column string, owner, filter int6
 	if _, err := tx.ExecContext(ctx, `DELETE FROM filter_choices WHERE filter_id = ? AND `+column+` = ?`, filter, owner); err != nil {
 		return err
 	}
-	if on != nil {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO filter_choices (filter_id, `+column+`, enabled) VALUES (?, ?, ?)`,
-			filter, owner, *on); err != nil {
-			if strings.Contains(err.Error(), "FOREIGN KEY constraint failed") {
-				return fmt.Errorf("filter %d or its %s: %w", filter, strings.TrimSuffix(column, "_id"), ErrNotFound)
-			}
-			return err
+	if _, err := tx.ExecContext(ctx, `INSERT INTO filter_choices (filter_id, `+column+`, enabled) VALUES (?, ?, ?)`,
+		filter, owner, on); err != nil {
+		if strings.Contains(err.Error(), "FOREIGN KEY constraint failed") {
+			return fmt.Errorf("filter %d or its %s: %w", filter, strings.TrimSuffix(column, "_id"), ErrNotFound)
 		}
+		return err
 	}
 	return tx.Commit()
 }

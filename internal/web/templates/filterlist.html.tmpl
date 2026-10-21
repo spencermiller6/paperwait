@@ -10,8 +10,8 @@
 {{- if .Scope.Feed.ID}}
   <p class="hint">Turn any filter on or off for this {{if .Scope.Source.ID}}source; Default goes along with
     {{.Scope.Feed.Name}}{{else}}feed; Default goes along with <a href="/filters">Filters</a>, and each source can
-    still choose for itself{{end}}. A filter added here starts out on just for this {{if .Scope.Source.ID}}source{{else}}feed{{end}},
-    and every other feed and source can use it too.</p>
+    still choose for itself{{end}}. A filter added here can be turned on for this {{if .Scope.Source.ID}}source{{else}}feed{{end}}
+    as you add it, and every other feed and source can use it too.</p>
   <form method="post" action="{{$base}}/choices">
 {{- if .Choices}}
     <div class="choices">
@@ -26,8 +26,7 @@
 {{- else}}
   <p class="hint">Filters hide stories from editions, or show only some, such as hiding YouTube Shorts. Every
     filter is available to every feed and source: one that's on by default applies everywhere, and any feed or
-    source can turn a filter on or off for itself, from its own list of filters. A filter added from a feed or
-    source starts out on just there.</p>
+    source can turn a filter on or off for itself, from its own list of filters.</p>
 {{- if .Rows}}
   <ul class="rows">
 {{- range .Rows}}

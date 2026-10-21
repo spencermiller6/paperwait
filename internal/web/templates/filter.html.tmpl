@@ -35,22 +35,11 @@
       <a href="https://github.com/google/re2/wiki/Syntax" rel="noreferrer">regular expression</a>: for example
       <code>#\d+$</code> for titles ending in a number, or <code>\b(sponsor|ad)\b</code> for either whole word.</p>
 
-{{- if .Scope.Feed.ID}}
-    <fieldset class="rule">
-      <legend>For {{.Scope.Where}}</legend>
-      <div class="segmented small" role="radiogroup" aria-label="For {{.Scope.Where}}">
-        <label><input type="radio" name="choice" value="inherit" {{if eq .Choice.Choice "inherit"}}checked{{end}}><span>Default ({{if .Choice.Default}}on{{else}}off{{end}})</span></label>
-        <label><input type="radio" name="choice" value="on" {{if eq .Choice.Choice "on"}}checked{{end}}><span>On</span></label>
-        <label><input type="radio" name="choice" value="off" {{if eq .Choice.Choice "off"}}checked{{end}}><span>Off</span></label>
-      </div>
-    </fieldset>
-    <p class="hint">Whether it's on for this {{if .Scope.Source.ID}}source{{else}}feed{{end}}; the default comes from {{.Choice.From}}.
-{{- if .New}} A filter added here is off by default everywhere else, and every feed and source can turn it on
-      for itself.{{end}}</p>
-{{- else}}
     <label class="check"><input type="checkbox" name="enabled" value="on" {{if .Enabled}}checked{{end}}> On by default, everywhere</label>
-    <p class="hint">Each feed, and each source, can still turn it on or off for itself, from its own list of filters.</p>
+{{- if and .New .Scope.Feed.ID}}
+    <label class="check"><input type="checkbox" name="here" value="on" {{if .Here}}checked{{end}}> Also turn on for {{.Scope.Where}}</label>
 {{- end}}
+    <p class="hint">Each feed, and each source, can still turn it on or off for itself, from its own list of filters.</p>
 {{- if not .New}}
     <p class="hint">Changes to the name or rule apply everywhere the filter is used.</p>
 {{- end}}

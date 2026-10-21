@@ -1000,11 +1000,16 @@ func TestFilters(t *testing.T) {
 	contains("source page", get(t, h, nflPath).body, "No filters apply here.", `href="`+nflPath+`/filters">Manage filters</a>`)
 	contains("source's filters", get(t, h, nflPath+"/filters").body, "Default (off)", "off by default, from NFL")
 	post(t, h, nflPath+"/filters/choices", url.Values{"filter_" + shorts: {"on"}})
-	contains("source's new filter page", get(t, h, nflPath+"/filters/new").body,
-		`back to <a href="`+nflPath+`/filters">Filters for NFL channel</a>`, `name="choice" value="on" checked`,
-		"Default (off)", "off by default everywhere else")
+	// The page for a new filter is the same from every list, except that
+	// from a feed's or source's it can be turned on there too.
+	newPage := get(t, h, nflPath+"/filters/new").body
+	contains("source's new filter page", newPage, `back to <a href="`+nflPath+`/filters">Filters for NFL channel</a>`,
+		`name="enabled" value="on" > On by default, everywhere`, `name="here" value="on" checked> Also turn on for NFL channel`)
+	if global := get(t, h, "/filters/new").body; strings.Contains(global, `name="here"`) || !strings.Contains(global, `name="enabled" value="on" > On by default`) {
+		t.Error("a new filter from the Filters page starts off, with nowhere else to turn it on")
+	}
 	r := post(t, h, nflPath+"/filters", url.Values{"name": {"Top 100 only"}, "action": {"only"}, "field": {"title"},
-		"match": {"contains"}, "pattern": {"NFL Top 100"}, "choice": {"on"}})
+		"match": {"contains"}, "pattern": {"NFL Top 100"}, "here": {"on"}})
 	if message(r) != "Added the Top 100 only filter." || !strings.HasPrefix(r.location, nflPath+"/filters?") {
 		t.Errorf("add source filter: %q %s", message(r), r.location)
 	}
@@ -1040,8 +1045,10 @@ func TestFilters(t *testing.T) {
 	}
 	contains("Shorts' page", get(t, h, "/filters/"+shorts).body, `Turned on for: <a href="`+nflPath+`#filters">NFL channel (in NFL)</a>`,
 		`Turned off for: <a href="`+path+`/settings#filters">NFL</a>`, "except where turned off")
-	for _, p := range []string{otherPath + "/filters/" + top, path + "/filters/" + top} {
-		if r := get(t, h, p); r.code != 200 || !strings.Contains(r.body, `name="choice" value="inherit" checked`) {
+	// Editing it is the same page from every list, with no choices of its own.
+	for _, p := range []string{otherPath + "/filters/" + top, path + "/filters/" + top, "/filters/" + top} {
+		if r := get(t, h, p); r.code != 200 || strings.Contains(r.body, `name="here"`) || strings.Contains(r.body, `name="choice"`) ||
+			!strings.Contains(r.body, "On by default, everywhere") {
 			t.Errorf("%s: %d", p, r.code)
 		}
 	}
@@ -1059,23 +1066,19 @@ func TestFilters(t *testing.T) {
 		t.Errorf("preview: %s", r.body)
 	}
 
-	// The other source turns it on from the filter page; Default clears that again.
+	// Saving it from another source's list changes the filter, not that
+	// source's choices, and goes back to that list.
 	topForm := url.Values{"name": {"Top 100 only"}, "action": {"only"}, "field": {"title"}, "match": {"contains"},
-		"pattern": {"NFL Top 100"}, "choice": {"on"}}
+		"pattern": {"NFL Top 100"}, "here": {"on"}}
 	if r := post(t, h, otherPath+"/filters/"+top, topForm); message(r) != "Saved the Top 100 only filter." ||
 		!strings.HasPrefix(r.location, otherPath+"/filters?") {
-		t.Errorf("turning it on elsewhere: %q %s", message(r), r.location)
+		t.Errorf("saving from elsewhere: %q %s", message(r), r.location)
 	}
-	if c, _ := st.SourceChoices(ctx, f.ID); !c[srcs[1].ID][top100.ID] {
+	if c, _ := st.SourceChoices(ctx, f.ID); len(c[srcs[1].ID]) != 0 {
 		t.Errorf("other source's choices: %v", c)
 	}
-	topForm.Set("choice", "inherit")
-	post(t, h, otherPath+"/filters/"+top, topForm)
-	if c, _ := st.SourceChoices(ctx, f.ID); len(c[srcs[1].ID]) != 0 {
-		t.Errorf("other source's choices after Default: %v", c)
-	}
 	if fs, _ := st.ListFilters(ctx); slices.ContainsFunc(fs, func(fl store.Filter) bool { return fl.ID == top100.ID && fl.Enabled }) {
-		t.Error("saving from a source shouldn't change the default")
+		t.Error("the default stays off unless ticked")
 	}
 	// Choosing Default on the source's own page drops its choice there.
 	post(t, h, nflPath, url.Values{"url": {"http://nfl"}, "title": {"NFL channel"}, "filter_" + top: {"inherit"}, "filter_" + shorts: {"on"}})

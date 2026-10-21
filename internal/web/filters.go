@@ -17,9 +17,10 @@ import (
 // /feeds/{id}/sources/{sid}/filters, where each filter can be turned on or
 // off for just that feed or source; their own pages show only the filters
 // that apply there. A filter is edited on a page under the list it was
-// reached from, Base+"/{fid}", with "new" in place of {fid} to add one.
-// Under a feed or source, the page's on/off choice is that feed's or
-// source's, and a filter added there starts off by default and on just there.
+// reached from, Base+"/{fid}", with "new" in place of {fid} to add one. The
+// page is the same from every list, defining the filter and whether it's on
+// by default; added from a feed's or source's list, it can also be turned on
+// there.
 
 // filterScope is the list of filters a page is under: everything, a
 // feed's or a source's.
@@ -67,12 +68,6 @@ func (s *Server) scopeChoices(r *http.Request, sc filterScope) (own, above store
 	}
 	bySource, err := s.Store.SourceChoices(r.Context(), sc.Feed.ID)
 	return bySource[sc.Source.ID], feed, sc.Feed.Name, err
-}
-
-// scopeChoice is the scope's own choice about a filter.
-func (s *Server) scopeChoice(r *http.Request, sc filterScope, f store.Filter) (filterChoice, error) {
-	own, above, from, err := s.scopeChoices(r, sc)
-	return choiceOf(f, own, above, from), err
 }
 
 // filterList is what the "filterlist" template needs: every filter, with
@@ -153,8 +148,8 @@ type filterForm struct {
 	store.Filter
 	Scope  filterScope
 	New    bool
-	Post   string       // where the form posts
-	Choice filterChoice // the scope's own choice, under a feed or source
+	Post   string // where the form posts
+	Here   bool   // when adding one under a feed or source, turn it on there
 	OnFor  []filterUse
 	OffFor []filterUse
 }
@@ -180,20 +175,10 @@ func (s *Server) filterFromPath(w http.ResponseWriter, r *http.Request) (store.F
 }
 
 func (s *Server) newFilterPage(w http.ResponseWriter, r *http.Request) {
-	scope, ok := s.scopeFromPath(w, r)
-	if !ok {
-		return
+	if scope, ok := s.scopeFromPath(w, r); ok {
+		f := store.Filter{Action: store.Hide, Field: store.FieldLink, Match: store.MatchContains}
+		s.renderFilterForm(w, r, scope, f, true, "")
 	}
-	// On the settings page a new filter starts on everywhere; under a feed
-	// or source, on just there.
-	f := store.Filter{Action: store.Hide, Field: store.FieldLink, Match: store.MatchContains, Enabled: scope.Feed.ID == 0}
-	c, err := s.scopeChoice(r, scope, f)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	c.Choice = "on"
-	s.renderFilterForm(w, r, scope, f, c, "")
 }
 
 func (s *Server) filterPage(w http.ResponseWriter, r *http.Request) {
@@ -201,20 +186,13 @@ func (s *Server) filterPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	f, ok := s.filterFromPath(w, r)
-	if !ok {
-		return
+	if f, ok := s.filterFromPath(w, r); ok {
+		s.renderFilterForm(w, r, scope, f, false, "")
 	}
-	c, err := s.scopeChoice(r, scope, f)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	s.renderFilterForm(w, r, scope, f, c, "")
 }
 
-func (s *Server) renderFilterForm(w http.ResponseWriter, r *http.Request, scope filterScope, f store.Filter, c filterChoice, problem string) {
-	form := filterForm{Filter: f, Scope: scope, New: f.ID == 0, Post: scope.Base, Choice: c}
+func (s *Server) renderFilterForm(w http.ResponseWriter, r *http.Request, scope filterScope, f store.Filter, here bool, problem string) {
+	form := filterForm{Filter: f, Scope: scope, New: f.ID == 0, Post: scope.Base, Here: here && scope.Feed.ID != 0}
 	title := "Add a filter"
 	if !form.New {
 		form.Post += "/" + strconv.FormatInt(f.ID, 10)
@@ -243,8 +221,7 @@ func (s *Server) renderFilterForm(w http.ResponseWriter, r *http.Request, scope 
 }
 
 // saveFilter adds a filter (no {fid}) or changes one from the posted form.
-// On the settings page the form sets whether it's on by default; under a
-// feed or source, that feed's or source's choice.
+// One added under a feed or source with "here" ticked is turned on there.
 func (s *Server) saveFilter(w http.ResponseWriter, r *http.Request) {
 	scope, ok := s.scopeFromPath(w, r)
 	if !ok {
@@ -259,59 +236,30 @@ func (s *Server) saveFilter(w http.ResponseWriter, r *http.Request) {
 	f.Name = strings.TrimSpace(r.FormValue("name"))
 	f.Action, f.Field, f.Match = r.FormValue("action"), r.FormValue("field"), r.FormValue("match")
 	f.Pattern = strings.TrimSpace(r.FormValue("pattern"))
-	if scope.Feed.ID == 0 {
-		f.Enabled = r.FormValue("enabled") == "on"
-	}
-	choice := r.FormValue("choice")
-	rejected := func(problem string) {
-		c, err := s.scopeChoice(r, scope, f)
-		if err != nil {
-			s.fail(w, err)
-			return
-		}
-		if choice != "" {
-			c.Choice = choice
-		}
-		s.renderFilterForm(w, r, scope, f, c, problem)
-	}
+	f.Enabled = r.FormValue("enabled") == "on"
+	here := f.ID == 0 && scope.Feed.ID != 0 && r.FormValue("here") == "on"
 	saved, err := s.Store.SaveFilter(r.Context(), f)
 	switch {
 	case errors.Is(err, store.ErrExists):
-		rejected(fmt.Sprintf("There's already a filter called %q. Filter names are shared by every feed and source.", f.Name))
+		s.renderFilterForm(w, r, scope, f, here, fmt.Sprintf("There's already a filter called %q. Filter names are shared by every feed and source.", f.Name))
 		return
 	case err != nil && f.Check() != nil:
-		rejected(capitalize(f.Check().Error()) + ".")
+		s.renderFilterForm(w, r, scope, f, here, capitalize(f.Check().Error())+".")
 		return
-	case err != nil:
+	case err == nil && here && scope.Source.ID != 0:
+		err = s.Store.SetSourceChoice(r.Context(), scope.Source.ID, saved.ID, true)
+	case err == nil && here:
+		err = s.Store.SetFeedChoice(r.Context(), scope.Feed.ID, saved.ID, true)
+	}
+	if err != nil {
 		s.fail(w, err)
 		return
-	}
-	if scope.Feed.ID != 0 {
-		if err := s.saveScopeChoice(r, scope, saved.ID, choice); err != nil {
-			s.fail(w, err)
-			return
-		}
 	}
 	verb := "Saved"
 	if f.ID == 0 {
 		verb = "Added"
 	}
 	redirect(w, r, scope.Base, fmt.Sprintf("%s the %s filter.", verb, saved.Name))
-}
-
-// saveScopeChoice saves a feed's or source's "inherit", "on" or "off" choice
-// about a filter.
-func (s *Server) saveScopeChoice(r *http.Request, scope filterScope, filterID int64, choice string) error {
-	ctx := r.Context()
-	switch {
-	case choice != "on" && choice != "off" && scope.Source.ID != 0:
-		return s.Store.ClearSourceChoice(ctx, scope.Source.ID, filterID)
-	case choice != "on" && choice != "off":
-		return s.Store.ClearFeedChoice(ctx, scope.Feed.ID, filterID)
-	case scope.Source.ID != 0:
-		return s.Store.SetSourceChoice(ctx, scope.Source.ID, filterID, choice == "on")
-	}
-	return s.Store.SetFeedChoice(ctx, scope.Feed.ID, filterID, choice == "on")
 }
 
 func (s *Server) deleteFilter(w http.ResponseWriter, r *http.Request) {
