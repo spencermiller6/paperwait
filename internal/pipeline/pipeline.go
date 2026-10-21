@@ -32,7 +32,7 @@ type RefreshStats struct {
 func (p *Pipeline) Refresh(ctx context.Context, sources []store.Source) (RefreshStats, error) {
 	stats := RefreshStats{Sources: len(sources)}
 	for _, r := range p.Fetcher.FetchAll(ctx, sources) {
-		if err := p.Store.RecordFetch(ctx, r.Source.ID, r.Title, r.Link, r.Err); err != nil {
+		if err := p.Store.RecordFetch(ctx, r.Source.ID, r.Title, r.Author, r.Link, r.Err); err != nil {
 			return stats, err
 		}
 		if r.Err != nil {

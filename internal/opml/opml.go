@@ -3,7 +3,7 @@
 // Settings OPML has no place for are written in myfeed's own namespace,
 // which other readers ignore: a feed's stories per source as
 // <myfeed:maxPerSource> in the head, and a source's as a myfeed:maxPerSource
-// attribute on its outline.
+// attribute on its outline, beside its author as myfeed:author.
 package opml
 
 import (
@@ -35,6 +35,7 @@ type Subscription struct {
 	Title        string
 	URL          string // xmlUrl
 	SiteURL      string // htmlUrl
+	Author       string // empty if not given
 	MaxPerSource int    // zero if not given
 }
 
@@ -117,7 +118,7 @@ func Parse(r io.Reader) (Document, error) {
 			switch url := o.attr("xmlUrl"); {
 			case url != "":
 				f.Subs = append(f.Subs, Subscription{Title: title, URL: url, SiteURL: o.attr("htmlUrl"),
-					MaxPerSource: limit(o.ownAttr("maxPerSource"))})
+					Author: o.ownAttr("author"), MaxPerSource: limit(o.ownAttr("maxPerSource"))})
 				fill(f, o.Children)
 			case title != "":
 				sub := Folder{Title: title}
@@ -141,6 +142,7 @@ type outOutline struct {
 	Type     string        `xml:"type,attr,omitempty"`
 	XMLURL   string        `xml:"xmlUrl,attr,omitempty"`
 	HTMLURL  string        `xml:"htmlUrl,attr,omitempty"`
+	Author   string        `xml:"myfeed:author,attr,omitempty"`
 	Max      int           `xml:"myfeed:maxPerSource,attr,omitempty"`
 	Children []*outOutline `xml:"outline"`
 }
@@ -189,7 +191,8 @@ func outlines(f Folder) []*outOutline {
 		if text == "" {
 			text = s.URL
 		}
-		out = append(out, &outOutline{Text: text, Title: text, Type: "rss", XMLURL: s.URL, HTMLURL: s.SiteURL, Max: s.MaxPerSource})
+		out = append(out, &outOutline{Text: text, Title: text, Type: "rss", XMLURL: s.URL, HTMLURL: s.SiteURL,
+			Author: s.Author, Max: s.MaxPerSource})
 	}
 	for _, sub := range f.Folders {
 		out = append(out, &outOutline{Text: sub.Title, Title: sub.Title, Children: outlines(sub)})
@@ -205,7 +208,7 @@ func FromFeed(f store.Feed, o *store.Outline) Document {
 func fromOutline(o *store.Outline) Folder {
 	f := Folder{Title: o.Section.Name}
 	for _, src := range o.Sources {
-		sub := Subscription{URL: src.URL, SiteURL: src.SiteURL, MaxPerSource: src.MaxPerSource}
+		sub := Subscription{URL: src.URL, SiteURL: src.SiteURL, Author: src.DisplayAuthor(), MaxPerSource: src.MaxPerSource}
 		if name := src.DisplayName(); name != src.URL {
 			sub.Title = name
 		}
@@ -237,7 +240,7 @@ func Import(ctx context.Context, st *store.Store, f store.Feed, d Document) (add
 		}
 		for _, sub := range f.Subs {
 			ok, err := st.AddSource(ctx, feedID, store.SourceFields{
-				URL: sub.URL, Title: sub.Title, SiteURL: sub.SiteURL, SectionID: sectionID, MaxPerSource: sub.MaxPerSource})
+				URL: sub.URL, Title: sub.Title, Author: sub.Author, SiteURL: sub.SiteURL, SectionID: sectionID, MaxPerSource: sub.MaxPerSource})
 			if err != nil {
 				return err
 			}

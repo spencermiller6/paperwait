@@ -152,8 +152,8 @@ func TestEditSources(t *testing.T) {
 	st.AddSource(ctx, other.ID, SourceFields{URL: "http://x/feed"})
 	srcs, _ := st.ListSources(ctx, f.ID)
 	a, b, c := srcs[0], srcs[1], srcs[2]
-	st.RecordFetch(ctx, a.ID, "A's own title", "http://a/", nil)
-	st.RecordFetch(ctx, b.ID, "B's own title", "", nil)
+	st.RecordFetch(ctx, a.ID, "A's own title", "", "http://a/", nil)
+	st.RecordFetch(ctx, b.ID, "B's own title", "", "", nil)
 	otherSrcs, _ := st.ListSources(ctx, other.ID)
 
 	// A duplicate URL rolls everything back.
@@ -203,7 +203,7 @@ func TestEditSources(t *testing.T) {
 	}
 
 	// Fetching never overwrites the user's title or website.
-	st.RecordFetch(ctx, a.ID, "Renamed upstream", "http://elsewhere/", nil)
+	st.RecordFetch(ctx, a.ID, "Renamed upstream", "", "http://elsewhere/", nil)
 	got, _ = st.ListSources(ctx, f.ID)
 	if g := got[0]; g.DisplayName() != "Mine" || g.FeedTitle != "Renamed upstream" || g.SiteURL != "http://a/" {
 		t.Errorf("after fetch: %+v", g)
@@ -482,6 +482,55 @@ func TestSortOutline(t *testing.T) {
 		if got := layout(tt.sources, tt.sections); got != tt.want {
 			t.Errorf("sources %q, sections %q: got %q, want %q", tt.sources, tt.sections, got, tt.want)
 		}
+	}
+}
+
+func TestAuthors(t *testing.T) {
+	ctx := context.Background()
+	st := newStore(t)
+	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	st.AddSource(ctx, f.ID, SourceFields{URL: "http://none", Title: "Aardvark"})
+	st.AddSource(ctx, f.ID, SourceFields{URL: "http://worked", Title: "How Business Worked"})
+	st.AddSource(ctx, f.ID, SourceFields{URL: "http://works", Title: "How Money Works"})
+	st.AddSource(ctx, f.ID, SourceFields{URL: "http://jo", Title: "Zed", Author: "alice"})
+	ids := map[string]int64{}
+	srcs, _ := st.ListSources(ctx, f.ID)
+	for _, s := range srcs {
+		ids[s.URL] = s.ID
+	}
+	// Fetching fills in the feed's author but never replaces the user's, and
+	// a fetch that doesn't say keeps the last one.
+	st.RecordFetch(ctx, ids["http://works"], "", "Money Co", "", nil)
+	st.RecordFetch(ctx, ids["http://worked"], "", "Money Co", "", nil)
+	st.RecordFetch(ctx, ids["http://jo"], "", "Not Alice", "", nil)
+	st.RecordFetch(ctx, ids["http://works"], "", "", "", nil)
+
+	f.SortSources = SortAuthor
+	order := func() string {
+		srcs, _ := st.ListSources(ctx, f.ID)
+		root := BuildOutline(nil, srcs)
+		root.Sort(f)
+		var out []string
+		for _, s := range root.Sources {
+			out = append(out, s.DisplayName()+"/"+s.DisplayAuthor())
+		}
+		return strings.Join(out, ", ")
+	}
+	// By author ignoring case, then by name; no author last.
+	if got, want := order(), "Zed/alice, How Business Worked/Money Co, How Money Works/Money Co, Aardvark/"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+
+	// A new address forgets the old feed's author, but not the user's.
+	_, err := st.EditSources(ctx, f.ID, []SourceEdit{
+		{ID: ids["http://worked"], SourceFields: SourceFields{URL: "http://moved", Title: "How Business Worked"}},
+		{ID: ids["http://jo"], SourceFields: SourceFields{URL: "http://jo2", Title: "Zed", Author: "alice"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := order(), "Zed/alice, How Money Works/Money Co, Aardvark/, How Business Worked/"; got != want {
+		t.Errorf("after edit: got %q, want %q", got, want)
 	}
 }
 

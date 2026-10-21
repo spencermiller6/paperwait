@@ -42,6 +42,7 @@ func New() *Fetcher {
 type Result struct {
 	Source store.Source
 	Title  string // the feed's own title, if it has one
+	Author string // who the feed says makes it, if it says
 	Link   string // the feed's website, if it says
 	Items  []store.NewItem
 	Err    error
@@ -90,6 +91,7 @@ func (f *Fetcher) fetchOne(ctx context.Context, src store.Source) Result {
 		return res
 	}
 	res.Title = textutil.StripHTML(parsed.Title)
+	res.Author = feedAuthor(parsed)
 	res.Link = safeLink(parsed.Link)
 	now := time.Now()
 	for _, it := range parsed.Items {
@@ -99,6 +101,23 @@ func (f *Fetcher) fetchOne(ctx context.Context, src store.Source) Result {
 		res.Items = append(res.Items, toNewItem(it, now))
 	}
 	return res
+}
+
+// feedAuthor is the author a feed gives for itself, rather than for one
+// story: Atom's author (a YouTube channel's name), RSS's managingEditor, or
+// a podcast's itunes:author.
+func feedAuthor(feed *gofeed.Feed) string {
+	var name string
+	switch {
+	case feed.Author != nil:
+		name = feed.Author.Name
+	case len(feed.Authors) > 0 && feed.Authors[0] != nil:
+		name = feed.Authors[0].Name
+	}
+	if name == "" && feed.ITunesExt != nil {
+		name = feed.ITunesExt.Author
+	}
+	return textutil.StripHTML(name)
 }
 
 func toNewItem(it *gofeed.Item, now time.Time) store.NewItem {

@@ -47,3 +47,23 @@ func TestYouTubeDescriptions(t *testing.T) {
 		t.Errorf("short: %+v", short)
 	}
 }
+
+func TestFeedAuthor(t *testing.T) {
+	for _, tt := range []struct{ name, feed, want string }{
+		{"atom", `<feed xmlns="http://www.w3.org/2005/Atom"><title>Videos</title>
+			<author><name>How Money Works</name></author></feed>`, "How Money Works"},
+		{"rss", `<rss version="2.0"><channel><title>Blog</title>
+			<managingEditor>jo@example.com (Jo Bloggs)</managingEditor></channel></rss>`, "Jo Bloggs"},
+		{"podcast", `<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel>
+			<title>Show</title><itunes:author>A &lt;b&gt;Host&lt;/b&gt;</itunes:author></channel></rss>`, "A Host"},
+		{"none", `<rss version="2.0"><channel><title>Blog</title></channel></rss>`, ""},
+	} {
+		feed, err := gofeed.NewParser().ParseString(tt.feed)
+		if err != nil {
+			t.Fatalf("%s: %v", tt.name, err)
+		}
+		if got := feedAuthor(feed); got != tt.want {
+			t.Errorf("%s: got %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}

@@ -15,26 +15,28 @@ import (
 )
 
 // The source page adds one source to a feed (/feeds/{id}/sources/new) or
-// edits one (/feeds/{id}/sources/{sid}): its name, address, website,
+// edits one (/feeds/{id}/sources/{sid}): its name, author, address, website,
 // section and stories per edition. Arranging sources happens on the feed page.
 
 // sourceForm is what the "source" template needs.
 type sourceForm struct {
-	Feed      store.Feed
-	FeedPath  string
-	Action    string
-	New       bool
-	Title     string // as entered; empty uses FeedTitle
-	FeedTitle string // what the source calls itself
-	URL       string
-	SiteURL   string
-	SectionID int64
-	Sections  []sectionOption
-	Max       string // stories per edition as entered; empty uses Inherit
-	Inherit   int    // what the feed gives sources without their own
-	LastFetch string // empty if never fetched
-	Failed    string // the last fetch's error
-	Filters   filtersPanel
+	Feed       store.Feed
+	FeedPath   string
+	Action     string
+	New        bool
+	Title      string // as entered; empty uses FeedTitle
+	FeedTitle  string // what the source calls itself
+	Author     string // as entered; empty uses FeedAuthor
+	FeedAuthor string // who the source says makes it
+	URL        string
+	SiteURL    string
+	SectionID  int64
+	Sections   []sectionOption
+	Max        string // stories per edition as entered; empty uses Inherit
+	Inherit    int    // what the feed gives sources without their own
+	LastFetch  string // empty if never fetched
+	Failed     string // the last fetch's error
+	Filters    filtersPanel
 }
 
 // Name is how the page refers to the source.
@@ -105,7 +107,7 @@ func (s *Server) sourcePage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.renderSourceForm(w, r, f, &src, sourceForm{Title: src.Title, URL: src.URL, SiteURL: src.SiteURL,
+	s.renderSourceForm(w, r, f, &src, sourceForm{Title: src.Title, Author: src.Author, URL: src.URL, SiteURL: src.SiteURL,
 		SectionID: src.SectionID, Max: limitText(src.MaxPerSource)}, "")
 }
 
@@ -142,7 +144,7 @@ func (s *Server) renderSourceForm(w http.ResponseWriter, r *http.Request, f stor
 	title := "Add a source"
 	if src != nil {
 		form.Action = sourcePath(f, src.ID)
-		form.FeedTitle, form.Failed = src.FeedTitle, src.LastError
+		form.FeedTitle, form.FeedAuthor, form.Failed = src.FeedTitle, src.FeedAuthor, src.LastError
 		if !src.LastFetchedAt.IsZero() {
 			form.LastFetch = src.LastFetchedAt.In(location(f.Timezone)).Format("Jan 2, 15:04")
 		}
@@ -163,12 +165,13 @@ func sourcePath(f store.Feed, id int64) string {
 func readSourceForm(r *http.Request) (sourceForm, store.SourceFields, string) {
 	form := sourceForm{
 		Title:   strings.TrimSpace(r.FormValue("title")),
+		Author:  strings.TrimSpace(r.FormValue("author")),
 		URL:     strings.TrimSpace(r.FormValue("url")),
 		SiteURL: strings.TrimSpace(r.FormValue("site")),
 		Max:     strings.TrimSpace(r.FormValue("max_per_source")),
 	}
 	form.SectionID, _ = strconv.ParseInt(r.FormValue("section"), 10, 64)
-	fields := store.SourceFields{URL: form.URL, Title: form.Title, SiteURL: form.SiteURL, SectionID: form.SectionID}
+	fields := store.SourceFields{URL: form.URL, Title: form.Title, Author: form.Author, SiteURL: form.SiteURL, SectionID: form.SectionID}
 	var err error
 	switch fields.MaxPerSource, err = parseLimit(form.Max, false); {
 	case form.URL == "":

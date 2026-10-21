@@ -65,12 +65,13 @@ var frequencyLabels = map[string]string{
 var sortLabels = map[store.SortOrder]string{
 	store.SortManual: "As arranged",
 	store.SortName:   "A–Z by name",
+	store.SortAuthor: "By author, then name",
 }
 
-// sortChoices lists the orders, with the current one checked.
-func sortChoices(current store.SortOrder) []choice {
+// sortChoices lists the given orders, with the current one checked.
+func sortChoices(current store.SortOrder, orders ...store.SortOrder) []choice {
 	var out []choice
-	for _, o := range []store.SortOrder{store.SortManual, store.SortName} {
+	for _, o := range orders {
 		out = append(out, choice{Value: string(o), Label: sortLabels[o], Checked: o == current})
 	}
 	return out
@@ -162,7 +163,9 @@ func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing
 		form.Schedule = newScheduleView(schedule.FromCron("0 6 * * *"), "UTC")
 		form.Schedule.LocalTZ = true
 	}
-	form.SortSources, form.SortSections = sortChoices(sortSources), sortChoices(sortSections)
+	// Sections have no author, so they can only be kept by name.
+	form.SortSources = sortChoices(sortSources, store.SortManual, store.SortName, store.SortAuthor)
+	form.SortSections = sortChoices(sortSections, store.SortManual, store.SortName)
 	title := "New feed"
 	if existing != nil {
 		form.Editing = true
@@ -225,6 +228,9 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 		return
 	}
 	sortSections, err := formSort(r, "sort_sections")
+	if err == nil && sortSections == store.SortAuthor {
+		err = errors.New("sections can't be kept by author")
+	}
 	if err != nil {
 		problem(capitalize(err.Error()) + ".")
 		return

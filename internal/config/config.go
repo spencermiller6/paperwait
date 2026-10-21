@@ -71,12 +71,14 @@ type Section struct {
 }
 
 // A Source's Title is the name you gave it; FeedTitle is the one the source
-// reports, which fetching keeps up to date. A zero MaxPerSource means it uses
+// reports, which fetching keeps up to date. Author is who you said makes it;
+// the one the feed reports is left out, as fetching learns it again. A zero MaxPerSource means it uses
 // its feed's. FilterChoices turn filters, by name, on or off for the source.
 type Source struct {
 	URL           string          `json:"url"`
 	Title         string          `json:"title,omitempty"`
 	FeedTitle     string          `json:"feedTitle,omitempty"`
+	Author        string          `json:"author,omitempty"`
 	SiteURL       string          `json:"siteUrl,omitempty"`
 	MaxPerSource  int             `json:"maxPerSource,omitempty"`
 	FilterChoices map[string]bool `json:"filterChoices,omitempty"`
@@ -153,7 +155,7 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 func section(o *store.Outline, decorate func(store.Source, *Source)) Section {
 	sec := Section{Name: o.Section.Name}
 	for _, src := range o.Sources {
-		out := Source{URL: src.URL, Title: src.Title, FeedTitle: src.FeedTitle,
+		out := Source{URL: src.URL, Title: src.Title, FeedTitle: src.FeedTitle, Author: src.Author,
 			SiteURL: src.SiteURL, MaxPerSource: src.MaxPerSource}
 		decorate(src, &out)
 		sec.Sources = append(sec.Sources, out)
@@ -250,7 +252,7 @@ func (cfg *Config) check() []string {
 			for j := range sources {
 				src := &sources[j]
 				src.URL, src.Title, src.SiteURL = strings.TrimSpace(src.URL), strings.TrimSpace(src.Title), strings.TrimSpace(src.SiteURL)
-				src.FeedTitle = strings.TrimSpace(src.FeedTitle)
+				src.FeedTitle, src.Author = strings.TrimSpace(src.FeedTitle), strings.TrimSpace(src.Author)
 				switch {
 				case !isWebURL(src.URL):
 					fail("%s: source %q isn't an http:// or https:// address", where, src.URL)
@@ -422,7 +424,7 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 				if sc.FeedTitle != "" {
 					feedTitles[sc.URL] = sc.FeedTitle
 				}
-				fields := store.SourceFields{URL: sc.URL, Title: sc.Title, SiteURL: sc.SiteURL,
+				fields := store.SourceFields{URL: sc.URL, Title: sc.Title, Author: sc.Author, SiteURL: sc.SiteURL,
 					SectionID: sectionID, MaxPerSource: sc.MaxPerSource}
 				if id, ok := byURL[sc.URL]; ok {
 					if _, err := st.EditSources(ctx, f.ID, []store.SourceEdit{{ID: id, SourceFields: fields}}); err != nil {

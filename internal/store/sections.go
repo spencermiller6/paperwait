@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -334,10 +335,22 @@ func BuildOutline(sections []Section, sources []Source) *Outline {
 // keeps them; what it keeps as arranged stays in the order it was listed.
 func (o *Outline) Sort(f Feed) {
 	byName := func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) }
-	if f.SortSources == SortName {
+	switch f.SortSources {
+	case SortName:
 		slices.SortStableFunc(o.Sources, func(a, b Source) int { return byName(a.DisplayName(), b.DisplayName()) })
+	case SortAuthor:
+		slices.SortStableFunc(o.Sources, func(a, b Source) int {
+			x, y := a.DisplayAuthor(), b.DisplayAuthor()
+			switch {
+			case x == "" && y != "":
+				return 1 // no author goes last
+			case x != "" && y == "":
+				return -1
+			}
+			return cmp.Or(byName(x, y), byName(a.DisplayName(), b.DisplayName()))
+		})
 	}
-	if f.SortSections == SortName {
+	if f.SortSections != SortManual {
 		slices.SortStableFunc(o.Children, func(a, b *Outline) int { return byName(a.Section.Name, b.Section.Name) })
 	}
 	for _, c := range o.Children {

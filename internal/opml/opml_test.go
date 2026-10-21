@@ -144,7 +144,7 @@ func TestSettingsRoundTrip(t *testing.T) {
 	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
 	st.SetFeedMaxPerSource(ctx, f.ID, 5)
 	f, _ = st.GetFeedByID(ctx, f.ID)
-	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a/feed", MaxPerSource: 2})
+	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a/feed", Author: "Ann", MaxPerSource: 2})
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://b/feed"})
 	srcs, _ := st.ListSources(ctx, f.ID)
 
@@ -155,7 +155,7 @@ func TestSettingsRoundTrip(t *testing.T) {
 	out := buf.String()
 	// The namespace is declared once, and each setting uses its prefix.
 	for _, want := range []string{`<opml version="2.0" xmlns:myfeed="` + Namespace + `">`,
-		`<myfeed:maxPerSource>5</myfeed:maxPerSource>`, `xmlUrl="http://a/feed" myfeed:maxPerSource="2"`} {
+		`<myfeed:maxPerSource>5</myfeed:maxPerSource>`, `xmlUrl="http://a/feed" myfeed:author="Ann" myfeed:maxPerSource="2"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output should contain %q:\n%s", want, out)
 		}
@@ -168,7 +168,8 @@ func TestSettingsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if doc.MaxPerSource != 5 || doc.Body.Subs[0].MaxPerSource != 2 || doc.Body.Subs[1].MaxPerSource != 0 {
+	if doc.MaxPerSource != 5 || doc.Body.Subs[0].MaxPerSource != 2 || doc.Body.Subs[1].MaxPerSource != 0 ||
+		doc.Body.Subs[0].Author != "Ann" || doc.Body.Subs[1].Author != "" {
 		t.Errorf("parsed %+v", doc)
 	}
 
@@ -180,7 +181,7 @@ func TestSettingsRoundTrip(t *testing.T) {
 	}
 	g, _ = st.GetFeedByID(ctx, g.ID)
 	gs, _ := st.ListSources(ctx, g.ID)
-	if g.MaxPerSource != 5 || gs[0].MaxPerSource != 2 || gs[1].MaxPerSource != 0 {
+	if g.MaxPerSource != 5 || gs[0].MaxPerSource != 2 || gs[1].MaxPerSource != 0 || gs[0].Author != "Ann" {
 		t.Errorf("imported: feed %d, sources %+v", g.MaxPerSource, gs)
 	}
 	st.SetFeedMaxPerSource(ctx, g.ID, 3)

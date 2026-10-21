@@ -18,7 +18,7 @@
   <div class="tablebar"><a class="button small" href="{{$path}}/sources/new">+ Add source</a></div>
 {{- if or .Sources .Sections}}
 {{- if .Sorted}}
-  <p class="hint">Sources are kept A–Z. To arrange them yourself, change the order in <a href="{{$path}}/settings">Settings</a>.</p>
+  <p class="hint">Sources are kept sorted. To arrange them yourself, change the order in <a href="{{$path}}/settings">Settings</a>.</p>
   <div class="outline">
 {{- else}}
   <p class="hint drag-hint" hidden>Drag ☰ to reorder sources or move them between sections.</p>
@@ -62,7 +62,7 @@
         <svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 1.5h14M1 6h14M1 10.5h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
       </button>
       <div class="grow">
-        <div>{{.Name}}</div>
+        <div>{{.Name}}{{if .Author}} <span class="meta">· {{.Author}}</span>{{end}}</div>
         <div class="url">{{.URL}}</div>
         <div class="meta">
           {{- if .Error}}<span class="fail">Failed{{if .LastFetch}} {{.LastFetch}}{{end}}: {{.Error}}</span>

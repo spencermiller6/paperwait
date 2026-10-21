@@ -653,7 +653,7 @@ func TestSortOrder(t *testing.T) {
 	if strings.Contains(page, "data-move=") || strings.Contains(page, `title="Move up"`) {
 		t.Error("kept A–Z, sources can't be dragged nor sections moved")
 	}
-	if !strings.Contains(page, "Sources are kept A–Z.") {
+	if !strings.Contains(page, "Sources are kept sorted.") {
 		t.Error("the page should say why sources can't be dragged")
 	}
 
@@ -663,8 +663,39 @@ func TestSortOrder(t *testing.T) {
 	if page := get(t, h, path).body; !before(page, "Bravo", "Able") {
 		t.Error("going back to as arranged should restore the order")
 	}
-	if r := save("author", ""); r.code != http.StatusUnprocessableEntity || !strings.Contains(formError(r), "no order called") {
+	if r := save("", "author"); r.code != http.StatusUnprocessableEntity || formError(r) != "Sections can't be kept by author." {
+		t.Errorf("sections by author: code %d, error %q", r.code, formError(r))
+	}
+	if r := save("newest", ""); r.code != http.StatusUnprocessableEntity || !strings.Contains(formError(r), "no order called") {
 		t.Errorf("unknown order: code %d, error %q", r.code, formError(r))
+	}
+}
+
+func TestSourceAuthor(t *testing.T) {
+	ctx := context.Background()
+	s, st := newServer(t)
+	h := s.Handler()
+	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a", Title: "How Money Works"})
+	srcs, _ := st.ListSources(ctx, f.ID)
+	st.RecordFetch(ctx, srcs[0].ID, "", "Reported", "", nil)
+	path := sourcePath(f, srcs[0].ID)
+
+	// The author the feed reports shows until the user gives one.
+	if page := get(t, h, path).body; !strings.Contains(page, `name="author" value=""`) || !strings.Contains(page, `placeholder="Reported"`) {
+		t.Error("the source page should offer the feed's author as a placeholder")
+	}
+	if page := get(t, h, feedPath(f)).body; !strings.Contains(page, `How Money Works <span class="meta">· Reported</span>`) {
+		t.Error("the feed page should show the feed's author")
+	}
+	if r := post(t, h, path, url.Values{"url": {"http://a"}, "title": {"How Money Works"}, "author": {" Mine "}}); r.code != http.StatusSeeOther {
+		t.Fatalf("save: code %d %s", r.code, formError(r))
+	}
+	if srcs, _ = st.ListSources(ctx, f.ID); srcs[0].Author != "Mine" || srcs[0].FeedAuthor != "Reported" {
+		t.Errorf("saved: %+v", srcs[0])
+	}
+	if page := get(t, h, feedPath(f)).body; !strings.Contains(page, `How Money Works <span class="meta">· Mine</span>`) {
+		t.Error("the feed page should show the user's author")
 	}
 }
 

@@ -71,6 +71,7 @@ func (s *Server) feeds(w http.ResponseWriter, r *http.Request) {
 type sourceRow struct {
 	ID        int64
 	Name      string
+	Author    string // empty if unknown
 	URL       string
 	SiteURL   string
 	LastFetch string // empty if never fetched
@@ -79,7 +80,7 @@ type sourceRow struct {
 }
 
 func sourceRowOf(src store.Source, loc *time.Location) sourceRow {
-	row := sourceRow{ID: src.ID, Name: src.DisplayName(), URL: src.URL, SiteURL: src.SiteURL, Error: src.LastError,
+	row := sourceRow{ID: src.ID, Name: src.DisplayName(), Author: src.DisplayAuthor(), URL: src.URL, SiteURL: src.SiteURL, Error: src.LastError,
 		Max: src.MaxPerSource}
 	if !src.LastFetchedAt.IsZero() {
 		row.LastFetch = src.LastFetchedAt.In(loc).Format("Jan 2, 15:04")

@@ -31,10 +31,11 @@ func TestRoundTrip(t *testing.T) {
 	music, _ := st.CreateSection(ctx, f.ID, 0, "Music")
 	bass, _ := st.CreateSection(ctx, f.ID, music.ID, "Bass")
 	st.CreateSection(ctx, f.ID, 0, "Empty")
-	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://top?a=1&b=2", Title: "Top", SiteURL: "http://top/"})
+	st.SetFeedSort(ctx, f.ID, store.SortAuthor, store.SortName)
+	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://top?a=1&b=2", Title: "Top", Author: "Tess", SiteURL: "http://top/"})
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://bass", SectionID: bass.ID, MaxPerSource: 2})
 	srcs, _ := st.ListSources(ctx, f.ID)
-	st.RecordFetch(ctx, srcs[1].ID, "Bass Weekly", "", nil)
+	st.RecordFetch(ctx, srcs[1].ID, "Bass Weekly", "Bassist", "", nil)
 	st.CreateFeed(ctx, "Evening", "", "UTC")
 
 	cfg, err := Export(ctx, st)
@@ -46,10 +47,15 @@ func TestRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := buf.String()
-	for _, want := range []string{`"version": 1`, `"maxPerSource": 7`, `"url": "http://top?a=1&b=2"`, `"name": "Empty"`, `"timezone": "Europe/London"`, `"feedTitle": "Bass Weekly"`} {
+	for _, want := range []string{`"version": 1`, `"maxPerSource": 7`, `"url": "http://top?a=1&b=2"`, `"name": "Empty"`, `"timezone": "Europe/London"`, `"feedTitle": "Bass Weekly"`,
+		`"author": "Tess"`, `"sortSources": "author"`, `"sortSections": "name"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output should contain %s:\n%s", want, out)
 		}
+	}
+
+	if strings.Contains(out, "Bassist") {
+		t.Error("the author a feed reports should be left out, as fetching learns it again")
 	}
 
 	// Importing into an empty store rebuilds the same setup.
@@ -76,12 +82,12 @@ func TestRoundTrip(t *testing.T) {
 	if freshSrcs[1].DisplayName() != "Bass Weekly" {
 		t.Errorf("imported feed title: %+v", freshSrcs[1])
 	}
-	fresh.RecordFetch(ctx, freshSrcs[1].ID, "Bass Monthly", "", nil)
+	fresh.RecordFetch(ctx, freshSrcs[1].ID, "Bass Monthly", "", "", nil)
 	Import(ctx, fresh, read)
 	if freshSrcs, _ = fresh.ListSources(ctx, fs.ID); freshSrcs[1].FeedTitle != "Bass Monthly" {
 		t.Errorf("an import replaced a fetched title: %+v", freshSrcs[1])
 	}
-	fresh.RecordFetch(ctx, freshSrcs[1].ID, "Bass Weekly", "", nil)
+	fresh.RecordFetch(ctx, freshSrcs[1].ID, "Bass Weekly", "", "", nil)
 
 	// Importing the same file again changes nothing but counts updates.
 	if res, _ := Import(ctx, fresh, read); res != (Result{FeedsUpdated: 2, SourcesUpdated: 2}) {
