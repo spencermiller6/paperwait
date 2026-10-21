@@ -2,14 +2,12 @@
 {{- $base := .Scope.Base}}
   <div class="masthead">
     <h1>{{.Scope.Title}}</h1>
-{{- if .Scope.Feed.ID}}
     <p>Back to <a href="{{.Scope.Owner}}">{{.Scope.Where}}</a></p>
-{{- end}}
   </div>
 
 {{- if .Scope.Feed.ID}}
   <p class="hint">Turn any filter on or off for this {{if .Scope.Source.ID}}source; Default goes along with
-    {{.Scope.Feed.Name}}{{else}}feed; Default goes along with <a href="/filters">Filters</a>, and each source can
+    {{.Scope.Feed.Name}}{{else}}feed; Default goes along with <a href="/settings/filters">Settings</a>, and each source can
     still choose for itself{{end}}. A filter added here can be turned on for this {{if .Scope.Source.ID}}source{{else}}feed{{end}}
     as you add it, and every other feed and source can use it too.</p>
   <form method="post" action="{{$base}}/choices">

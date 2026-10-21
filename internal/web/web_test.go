@@ -940,22 +940,24 @@ func TestFilters(t *testing.T) {
 	}
 
 	// The Filters page lists every filter, starting with Hide YouTube Shorts.
-	contains("Filters page", get(t, h, "/filters").body, `<a href="/filters" class="current">Filters</a>`, "Hide YouTube Shorts",
+	contains("Filters page", get(t, h, "/settings/filters").body, `<a href="/settings" class="current">Settings</a>`, "Hide YouTube Shorts",
 		`· off by default · not on anywhere`, `Hides stories whose link contains &#34;youtube.com/shorts/&#34;`,
-		`href="/filters/`+shorts+`">Edit</a>`, `href="/filters/new">+ Add filter</a>`)
-	if strings.Contains(get(t, h, "/settings").body, "Hide YouTube Shorts") {
-		t.Error("filters have moved off the settings page")
-	}
+		`href="/settings/filters/`+shorts+`">Edit</a>`, `href="/settings/filters/new">+ Add filter</a>`)
+	// Settings shows only the filters on by default, and links to the list.
+	contains("settings page", get(t, h, "/settings").body, `<h2 id="filters">Filters</h2>`, "No filters are on by default.",
+		`href="/settings/filters">Manage filters</a>`)
 
 	// Switch it on for everything.
-	contains("filter page", get(t, h, "/filters/"+shorts).body, `<h1>Hide YouTube Shorts</h1>`, `back to <a href="/filters">Filters</a>`,
+	contains("filter page", get(t, h, "/settings/filters/"+shorts).body, `<h1>Hide YouTube Shorts</h1>`, `back to <a href="/settings/filters">Filters</a>`,
 		`value="hide" checked`, `<option value="link" selected>`, `name="pattern" value="youtube.com/shorts/"`,
 		"On by default, everywhere", "not on anywhere yet")
 	shortsForm := url.Values{"name": {"Hide YouTube Shorts"}, "action": {"hide"}, "field": {"link"}, "match": {"contains"},
 		"pattern": {"youtube.com/shorts/"}, "enabled": {"on"}}
-	if r := post(t, h, "/filters/"+shorts, shortsForm); message(r) != "Saved the Hide YouTube Shorts filter." || r.location != "/filters?msg=Saved+the+Hide+YouTube+Shorts+filter." {
+	if r := post(t, h, "/settings/filters/"+shorts, shortsForm); message(r) != "Saved the Hide YouTube Shorts filter." || r.location != "/settings/filters?msg=Saved+the+Hide+YouTube+Shorts+filter." {
 		t.Errorf("save: %q %s", message(r), r.location)
 	}
+
+	contains("settings page", get(t, h, "/settings").body, `On by default: <a href="/settings/filters/`+shorts+`">Hide YouTube Shorts</a></p>`)
 
 	// Problems come back on the form.
 	for _, tt := range []struct {
@@ -967,7 +969,7 @@ func TestFilters(t *testing.T) {
 		{url.Values{"name": {"hide youtube shorts"}, "action": {"hide"}, "field": {"link"}, "match": {"contains"}, "pattern": {"x"}}, `There's already a filter called "hide youtube shorts". Filter names are shared`},
 		{url.Values{"name": {"x"}, "action": {"hide"}, "field": {"summary"}, "match": {"regex"}, "pattern": {"(sponsor"}}, `"(sponsor" isn't a regular expression myfeed understands (missing closing )`},
 	} {
-		if r := post(t, h, "/filters", tt.form); r.code != http.StatusUnprocessableEntity || !strings.HasPrefix(formError(r), tt.want) {
+		if r := post(t, h, "/settings/filters", tt.form); r.code != http.StatusUnprocessableEntity || !strings.HasPrefix(formError(r), tt.want) {
 			t.Errorf("%v: %d %q, want %q", tt.form, r.code, formError(r), tt.want)
 		}
 	}
@@ -975,13 +977,13 @@ func TestFilters(t *testing.T) {
 	// A feed's page shows the filters on there by default, without choices,
 	// and links to its own list of filters, where it can choose.
 	settings := get(t, h, path+"/settings").body
-	contains("feed settings", settings, `On here by default: <a href="`+path+`/filters/`+shorts+`">Hide YouTube Shorts</a> <span class="meta">(from Filters)</span>`,
+	contains("feed settings", settings, `On here by default: <a href="`+path+`/filters/`+shorts+`">Hide YouTube Shorts</a> <span class="meta">(from Settings)</span>`,
 		`href="`+path+`/filters">Manage filters</a>`)
 	if strings.Contains(settings, `name="filter_`+shorts+`"`) {
 		t.Error("a filter the feed hasn't chosen about has no choice on its page")
 	}
 	contains("feed's filters", get(t, h, path+"/filters").body, `<h1>Filters for NFL</h1>`, `href="`+path+`/settings#filters">NFL</a>`,
-		`action="`+path+`/filters/choices"`, `name="filter_`+shorts+`" value="inherit" checked`, "Default (on)", "on by default, from Filters",
+		`action="`+path+`/filters/choices"`, `name="filter_`+shorts+`" value="inherit" checked`, "Default (on)", "on by default, from Settings",
 		`href="`+path+`/filters/new">+ Add filter</a>`)
 	if r := post(t, h, path+"/filters/choices", url.Values{"filter_" + shorts: {"off"}}); r.location != path+"/settings?msg=Saved+the+filters+for+NFL.#filters" {
 		t.Errorf("saving the feed's choices: %s", r.location)
@@ -1005,7 +1007,7 @@ func TestFilters(t *testing.T) {
 	newPage := get(t, h, nflPath+"/filters/new").body
 	contains("source's new filter page", newPage, `back to <a href="`+nflPath+`/filters">Filters for NFL channel</a>`,
 		`name="enabled" value="on" > On by default, everywhere`, `name="here" value="on" checked> Also turn on for NFL channel`)
-	if global := get(t, h, "/filters/new").body; strings.Contains(global, `name="here"`) || !strings.Contains(global, `name="enabled" value="on" > On by default`) {
+	if global := get(t, h, "/settings/filters/new").body; strings.Contains(global, `name="here"`) || !strings.Contains(global, `name="enabled" value="on" > On by default`) {
 		t.Error("a new filter from the Filters page starts off, with nowhere else to turn it on")
 	}
 	r := post(t, h, nflPath+"/filters", url.Values{"name": {"Top 100 only"}, "action": {"only"}, "field": {"title"},
@@ -1037,16 +1039,16 @@ func TestFilters(t *testing.T) {
 		t.Error("another source's page only shows filters that apply to it")
 	}
 	contains("another source's filters", get(t, h, otherPath+"/filters").body, `name="filter_`+top+`" value="inherit" checked`)
-	contains("Filters page", get(t, h, "/filters").body, `Top 100 only <span class="meta">· off by default · on for 1 source</span>`)
-	edit := get(t, h, "/filters/"+top).body
+	contains("Filters page", get(t, h, "/settings/filters").body, `Top 100 only <span class="meta">· off by default · on for 1 source</span>`)
+	edit := get(t, h, "/settings/filters/"+top).body
 	contains("filter page", edit, `Turned on for: <a href="`+nflPath+`#filters">NFL channel (in NFL)</a>`)
 	if strings.Contains(edit, "Turned off for") {
 		t.Error("Top 100 isn't turned off anywhere")
 	}
-	contains("Shorts' page", get(t, h, "/filters/"+shorts).body, `Turned on for: <a href="`+nflPath+`#filters">NFL channel (in NFL)</a>`,
+	contains("Shorts' page", get(t, h, "/settings/filters/"+shorts).body, `Turned on for: <a href="`+nflPath+`#filters">NFL channel (in NFL)</a>`,
 		`Turned off for: <a href="`+path+`/settings#filters">NFL</a>`, "except where turned off")
 	// Editing it is the same page from every list, with no choices of its own.
-	for _, p := range []string{otherPath + "/filters/" + top, path + "/filters/" + top, "/filters/" + top} {
+	for _, p := range []string{otherPath + "/filters/" + top, path + "/filters/" + top, "/settings/filters/" + top} {
 		if r := get(t, h, p); r.code != 200 || strings.Contains(r.body, `name="here"`) || strings.Contains(r.body, `name="choice"`) ||
 			!strings.Contains(r.body, "On by default, everywhere") {
 			t.Errorf("%s: %d", p, r.code)
@@ -1087,12 +1089,12 @@ func TestFilters(t *testing.T) {
 	}
 
 	// A regex filter on the summary, from the Filters page.
-	r = post(t, h, "/filters", url.Values{"name": {"No sponsors"}, "action": {"hide"}, "field": {"summary"},
+	r = post(t, h, "/settings/filters", url.Values{"name": {"No sponsors"}, "action": {"hide"}, "field": {"summary"},
 		"match": {"regex"}, "pattern": {`\bsponsor(ed)?\b`}, "enabled": {"on"}})
 	if message(r) != "Added the No sponsors filter." {
 		t.Fatalf("regex filter: %q %q", message(r), formError(r))
 	}
-	contains("Filters page", get(t, h, "/filters").body, `Hides stories whose summary matches the pattern &#34;\bsponsor(ed)?\b&#34;`)
+	contains("Filters page", get(t, h, "/settings/filters").body, `Hides stories whose summary matches the pattern &#34;\bsponsor(ed)?\b&#34;`)
 	filters, _ = st.ListFilters(ctx)
 	var noSponsors store.Filter
 	for _, fl := range filters {
@@ -1100,7 +1102,7 @@ func TestFilters(t *testing.T) {
 			noSponsors = fl
 		}
 	}
-	contains("filter page", get(t, h, "/filters/"+itoa(noSponsors.ID)).body, `<option value="summary" selected>`,
+	contains("filter page", get(t, h, "/settings/filters/"+itoa(noSponsors.ID)).body, `<option value="summary" selected>`,
 		`<option value="regex" selected>matches the pattern</option>`)
 
 	// Deleting a filter takes it off every page.

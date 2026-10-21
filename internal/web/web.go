@@ -57,9 +57,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /settings/themes/{slug}/delete", s.deleteTheme)
 	mux.HandleFunc("POST /settings/css", s.saveCustomCSS)
 	// Every filter, and a feed's or source's choices about them.
-	for _, base := range []string{"/filters", "/feeds/{id}/filters", "/feeds/{id}/sources/{sid}/filters"} {
+	for _, base := range []string{"/settings/filters", "/feeds/{id}/filters", "/feeds/{id}/sources/{sid}/filters"} {
 		mux.HandleFunc("GET "+base, s.filtersPage)
-		if base != "/filters" {
+		if base != "/settings/filters" {
 			mux.HandleFunc("POST "+base+"/choices", s.saveFilterChoices)
 		}
 		mux.HandleFunc("GET "+base+"/new", s.newFilterPage)

@@ -12,7 +12,7 @@ import (
 
 // Every filter is available everywhere: it's on or off by default, and each
 // feed and source can turn it on or off for itself. All of them are listed
-// on the Filters page, /filters, where each is on or off by default. A feed
+// under Settings, /settings/filters, where each is on or off by default. A feed
 // and a source have their own list too, /feeds/{id}/filters and
 // /feeds/{id}/sources/{sid}/filters, where each filter can be turned on or
 // off for just that feed or source; their own pages show only the filters
@@ -25,11 +25,11 @@ import (
 // filterScope is the list of filters a page is under: everything, a
 // feed's or a source's.
 type filterScope struct {
-	Feed   store.Feed   // zero for the Filters page
+	Feed   store.Feed   // zero for Settings' list
 	Source store.Source // zero unless a source's
 	Base   string       // the list: Base+"/new", Base+"/{fid}"
-	Owner  string       // the feed's or source's own page, at its filters
-	Where  string       // the feed's or source's name
+	Owner  string       // the page it belongs to, at its filters
+	Where  string       // "Settings", or the feed's or source's name
 	Nav    string       // which nav link is current
 }
 
@@ -45,7 +45,7 @@ func (sc filterScope) Title() string {
 // writing a 404 and returning false if that feed or source doesn't exist.
 func (s *Server) scopeFromPath(w http.ResponseWriter, r *http.Request) (filterScope, bool) {
 	if r.PathValue("id") == "" {
-		return filterScope{Base: "/filters", Nav: "filters"}, true
+		return filterScope{Base: "/settings/filters", Owner: "/settings#filters", Where: "Settings", Nav: "settings"}, true
 	}
 	if r.PathValue("sid") == "" {
 		f, ok := s.feedFromPath(w, r)
@@ -71,10 +71,10 @@ func (s *Server) scopeChoices(r *http.Request, sc filterScope) (own, above store
 }
 
 // filterList is what the "filterlist" template needs: every filter, with
-// where it's on (on the Filters page) or the scope's choice about it.
+// where it's on (under Settings) or the scope's choice about it.
 type filterList struct {
 	Scope   filterScope
-	Rows    []filterRow    // on the Filters page
+	Rows    []filterRow    // under Settings
 	Choices []filterChoice // under a feed or source
 }
 
@@ -280,14 +280,14 @@ func (s *Server) deleteFilter(w http.ResponseWriter, r *http.Request) {
 
 // ---- listing filters ----
 
-// filterRow is a filter on the Filters page, with where it's on.
+// filterRow is a filter in Settings' list, with where it's on.
 type filterRow struct {
 	store.Filter
 	Summary string // such as "off by default · on for 1 feed and 2 sources"
 	Unused  bool   // off by default, and not turned on anywhere
 }
 
-// filterRows lists every filter for the Filters page.
+// filterRows lists every filter for Settings' list.
 func filterRows(filters []store.Filter, uses map[int64][]store.Use) []filterRow {
 	var out []filterRow
 	for _, f := range filters {
@@ -342,7 +342,7 @@ type filterChoice struct {
 	store.Filter
 	Choice  string // "inherit", "on" or "off"
 	Default bool   // whether "inherit" means on
-	From    string // where the default comes from, such as "Filters"
+	From    string // where the default comes from, such as "Settings"
 }
 
 // On reports whether the filter is on there, by its choice or default.
@@ -353,13 +353,22 @@ func (c filterChoice) On() bool {
 	return c.Choice == "on"
 }
 
-// filtersPanel is what a feed's or source's page shows about filters: the
-// ones it turns on or off itself, which it can change there, and the ones on
-// there by default. The rest are on its own list of filters.
+// filtersPanel is what the settings page, or a feed's or source's page,
+// shows about filters: the ones a feed or source turns on or off itself,
+// which it can change there, and the ones on there by default. The rest are
+// on its own list of filters.
 type filtersPanel struct {
-	Chosen []filterChoice
-	AlsoOn []filterChoice
-	List   string // URL of its list of filters; empty before it's saved
+	Chosen   []filterChoice
+	AlsoOn   []filterChoice
+	List     string // URL of its list of filters; empty before it's saved
+	Settings bool   // the settings page's, which has only defaults
+}
+
+// settingsFilters builds the settings page's panel: the filters on by default.
+func settingsFilters(filters []store.Filter) filtersPanel {
+	p := filtersPanel{List: "/settings/filters", Settings: true}
+	p.add(filters, nil, nil, "")
+	return p
 }
 
 // feedFilters builds a feed's panel. A feed not created yet (ID zero) has no
@@ -400,7 +409,7 @@ func (p *filtersPanel) add(filters []store.Filter, own, above store.Choices, fro
 // the level above's choices (the feed's, for a source) or nil, and from
 // names it.
 func choiceOf(f store.Filter, own, above store.Choices, from string) filterChoice {
-	c := filterChoice{Filter: f, Choice: "inherit", Default: f.Enabled, From: "Filters"}
+	c := filterChoice{Filter: f, Choice: "inherit", Default: f.Enabled, From: "Settings"}
 	if on, ok := above[f.ID]; ok {
 		c.Default, c.From = on, from
 	}
