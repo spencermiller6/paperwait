@@ -282,12 +282,11 @@ func (s *Server) sourceChoices(r *http.Request, f store.Feed, src *store.Source)
 
 // saveSourceChoices saves the filter choices posted with a source's form.
 func (s *Server) saveSourceChoices(r *http.Request, f store.Feed, src store.Source) error {
-	filters, feedChoices, _, err := s.sourceChoices(r, f, nil)
+	filters, _, saved, err := s.sourceChoices(r, f, &src)
 	if err != nil {
 		return err
 	}
-	offered := sourceFilters(filters, f, src, feedChoices, nil).All()
-	return s.Store.SetSourceChoices(r.Context(), src.ID, readChoices(r, offered))
+	return s.Store.SetSourceChoices(r.Context(), src.ID, readChoices(r, filters, saved))
 }
 
 func (s *Server) sourceByURL(r *http.Request, f store.Feed, url string) (store.Source, error) {

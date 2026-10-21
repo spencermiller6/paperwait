@@ -10,62 +10,136 @@ import (
 	"myfeed/internal/store"
 )
 
-// Every filter is available everywhere: it's on or off by default (set on
-// the settings page), and each feed (on its settings page) and source (on
-// its page) can turn it on or off for itself. A filter is edited on a filter
-// page under the page it was reached from: /settings/filters/{fid},
-// /feeds/{id}/filters/{fid} or /feeds/{id}/sources/{sid}/filters/{fid}, with
-// "new" in place of {fid} to add one. Under a feed or source, the page's
-// on/off choice is that feed's or source's, and a filter added there starts
-// off by default and on just there.
+// Every filter is available everywhere: it's on or off by default, and each
+// feed and source can turn it on or off for itself. All of them are listed
+// on the Filters page, /filters, where each is on or off by default. A feed
+// and a source have their own list too, /feeds/{id}/filters and
+// /feeds/{id}/sources/{sid}/filters, where each filter can be turned on or
+// off for just that feed or source; their own pages show only the filters
+// that apply there. A filter is edited on a page under the list it was
+// reached from, Base+"/{fid}", with "new" in place of {fid} to add one.
+// Under a feed or source, the page's on/off choice is that feed's or
+// source's, and a filter added there starts off by default and on just there.
 
-// filterScope is the page a filter page was reached from.
+// filterScope is the list of filters a page is under: everything, a
+// feed's or a source's.
 type filterScope struct {
-	Feed   store.Feed   // zero on the settings page
-	Source store.Source // zero unless reached from a source
-	Base   string       // URL of its filter pages: Base+"/new", Base+"/{fid}"
-	Back   string       // the page listing them
-	Where  string       // "Settings", or the feed's or source's name
+	Feed   store.Feed   // zero for the Filters page
+	Source store.Source // zero unless a source's
+	Base   string       // the list: Base+"/new", Base+"/{fid}"
+	Owner  string       // the feed's or source's own page, at its filters
+	Where  string       // the feed's or source's name
+	Nav    string       // which nav link is current
 }
 
-// level names the scope's kind, for the page's wording.
-func (sc filterScope) Level() string {
-	switch {
-	case sc.Source.ID != 0:
-		return "source"
-	case sc.Feed.ID != 0:
-		return "feed"
+// Title names the scope's list.
+func (sc filterScope) Title() string {
+	if sc.Feed.ID == 0 {
+		return "Filters"
 	}
-	return ""
+	return "Filters for " + sc.Where
 }
 
 // scopeFromPath works out which page the requested filter URL is under,
 // writing a 404 and returning false if that feed or source doesn't exist.
 func (s *Server) scopeFromPath(w http.ResponseWriter, r *http.Request) (filterScope, bool) {
 	if r.PathValue("id") == "" {
-		return filterScope{Base: "/settings/filters", Back: "/settings#filters", Where: "Settings"}, true
+		return filterScope{Base: "/filters", Nav: "filters"}, true
 	}
 	if r.PathValue("sid") == "" {
 		f, ok := s.feedFromPath(w, r)
-		return filterScope{Feed: f, Base: feedPath(f) + "/filters", Back: feedPath(f) + "/settings#filters", Where: f.Name}, ok
+		return filterScope{Feed: f, Base: feedPath(f) + "/filters", Owner: feedPath(f) + "/settings#filters", Where: f.Name, Nav: "feeds"}, ok
 	}
 	f, src, ok := s.sourceFromPath(w, r)
-	return filterScope{Feed: f, Source: src, Base: sourcePath(f, src.ID) + "/filters", Back: sourcePath(f, src.ID) + "#filters",
-		Where: src.DisplayName()}, ok
+	return filterScope{Feed: f, Source: src, Base: sourcePath(f, src.ID) + "/filters", Owner: sourcePath(f, src.ID) + "#filters",
+		Where: src.DisplayName(), Nav: "feeds"}, ok
 }
 
-// scopeChoice is the scope's own choice about a filter, as on its page's
-// panel; the settings page has none.
-func (s *Server) scopeChoice(r *http.Request, sc filterScope, f store.Filter) (filterChoice, error) {
+// scopeChoices are the scope's own choices and those of the level above
+// (the feed's, for a source), and names that level; none for the Filters page.
+func (s *Server) scopeChoices(r *http.Request, sc filterScope) (own, above store.Choices, from string, err error) {
 	if sc.Feed.ID == 0 {
-		return filterChoice{}, nil
+		return nil, nil, "", nil
 	}
 	feed, err := s.Store.FeedChoices(r.Context(), sc.Feed.ID)
 	if err != nil || sc.Source.ID == 0 {
-		return choiceOf(f, feed, nil, ""), err
+		return feed, nil, "", err
 	}
 	bySource, err := s.Store.SourceChoices(r.Context(), sc.Feed.ID)
-	return choiceOf(f, bySource[sc.Source.ID], feed, sc.Feed.Name+"'s settings"), err
+	return bySource[sc.Source.ID], feed, sc.Feed.Name, err
+}
+
+// scopeChoice is the scope's own choice about a filter.
+func (s *Server) scopeChoice(r *http.Request, sc filterScope, f store.Filter) (filterChoice, error) {
+	own, above, from, err := s.scopeChoices(r, sc)
+	return choiceOf(f, own, above, from), err
+}
+
+// filterList is what the "filterlist" template needs: every filter, with
+// where it's on (on the Filters page) or the scope's choice about it.
+type filterList struct {
+	Scope   filterScope
+	Rows    []filterRow    // on the Filters page
+	Choices []filterChoice // under a feed or source
+}
+
+// filtersPage lists every filter, under a feed or source with its choices.
+func (s *Server) filtersPage(w http.ResponseWriter, r *http.Request) {
+	scope, ok := s.scopeFromPath(w, r)
+	if !ok {
+		return
+	}
+	filters, err := s.Store.ListFilters(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	list := filterList{Scope: scope}
+	if scope.Feed.ID == 0 {
+		uses, err := s.Store.FilterUses(r.Context())
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		list.Rows = filterRows(filters, uses)
+	} else {
+		own, above, from, err := s.scopeChoices(r, scope)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		for _, f := range filters {
+			list.Choices = append(list.Choices, choiceOf(f, own, above, from))
+		}
+	}
+	s.render(w, r, "filterlist", page{Title: scope.Title(), Nav: scope.Nav, Data: list})
+}
+
+// saveFilterChoices saves a feed's or source's choices from its list.
+func (s *Server) saveFilterChoices(w http.ResponseWriter, r *http.Request) {
+	scope, ok := s.scopeFromPath(w, r)
+	if !ok {
+		return
+	}
+	filters, err := s.Store.ListFilters(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	own, _, _, err := s.scopeChoices(r, scope)
+	if err == nil {
+		c := readChoices(r, filters, own)
+		if scope.Source.ID != 0 {
+			err = s.Store.SetSourceChoices(r.Context(), scope.Source.ID, c)
+		} else {
+			err = s.Store.SetFeedChoices(r.Context(), scope.Feed.ID, c)
+		}
+	}
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	redirect(w, r, scope.Owner, "Saved the filters for "+scope.Where+".")
 }
 
 // filterUse is a feed or source that chose to turn a filter on or off.
@@ -165,7 +239,7 @@ func (s *Server) renderFilterForm(w http.ResponseWriter, r *http.Request, scope 
 	if problem != "" {
 		w.WriteHeader(http.StatusUnprocessableEntity)
 	}
-	s.render(w, r, "filter", page{Title: title, Nav: "settings", Error: problem, Data: form})
+	s.render(w, r, "filter", page{Title: title, Nav: scope.Nav, Error: problem, Data: form})
 }
 
 // saveFilter adds a filter (no {fid}) or changes one from the posted form.
@@ -222,7 +296,7 @@ func (s *Server) saveFilter(w http.ResponseWriter, r *http.Request) {
 	if f.ID == 0 {
 		verb = "Added"
 	}
-	redirect(w, r, scope.Back, fmt.Sprintf("%s the %s filter.", verb, saved.Name))
+	redirect(w, r, scope.Base, fmt.Sprintf("%s the %s filter.", verb, saved.Name))
 }
 
 // saveScopeChoice saves a feed's or source's "inherit", "on" or "off" choice
@@ -253,19 +327,19 @@ func (s *Server) deleteFilter(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	redirect(w, r, scope.Back, fmt.Sprintf("Deleted the %s filter.", f.Name))
+	redirect(w, r, scope.Base, fmt.Sprintf("Deleted the %s filter.", f.Name))
 }
 
 // ---- listing filters ----
 
-// filterRow is a filter in the settings page's list, with where it's on.
+// filterRow is a filter on the Filters page, with where it's on.
 type filterRow struct {
 	store.Filter
 	Summary string // such as "off by default · on for 1 feed and 2 sources"
 	Unused  bool   // off by default, and not turned on anywhere
 }
 
-// filterRows lists every filter for the settings page.
+// filterRows lists every filter for the Filters page.
 func filterRows(filters []store.Filter, uses map[int64][]store.Use) []filterRow {
 	var out []filterRow
 	for _, f := range filters {
@@ -313,18 +387,17 @@ func places(feeds, sources int) string {
 	return strings.Join(parts, " and ")
 }
 
-// ---- choosing filters for a feed or source ----
+// ---- filters on a feed's or source's page ----
 
-// filterChoice is a filter on a feed's or source's page, with that page's
-// own choice about it.
+// filterChoice is a filter with a feed's or source's own choice about it.
 type filterChoice struct {
 	store.Filter
 	Choice  string // "inherit", "on" or "off"
 	Default bool   // whether "inherit" means on
-	From    string // where the default comes from, such as "Settings"
+	From    string // where the default comes from, such as "Filters"
 }
 
-// On reports whether the filter is on for the page, by its choice or default.
+// On reports whether the filter is on there, by its choice or default.
 func (c filterChoice) On() bool {
 	if c.Choice == "inherit" {
 		return c.Default
@@ -332,58 +405,54 @@ func (c filterChoice) On() bool {
 	return c.Choice == "on"
 }
 
-// filtersPanel is what a feed's or source's page shows about filters: first
-// the ones on there or chosen there, then the others, collapsed.
+// filtersPanel is what a feed's or source's page shows about filters: the
+// ones it turns on or off itself, which it can change there, and the ones on
+// there by default. The rest are on its own list of filters.
 type filtersPanel struct {
-	Here   []filterChoice
-	Others []filterChoice
-	Base   string // URL of its filter pages; empty before it's saved
-}
-
-// All is every filter the panel offers.
-func (p filtersPanel) All() []filterChoice {
-	return append(p.Here[:len(p.Here):len(p.Here)], p.Others...)
-}
-
-func (p *filtersPanel) add(c filterChoice) {
-	if c.On() || c.Choice != "inherit" {
-		p.Here = append(p.Here, c)
-	} else {
-		p.Others = append(p.Others, c)
-	}
+	Chosen []filterChoice
+	AlsoOn []filterChoice
+	List   string // URL of its list of filters; empty before it's saved
 }
 
 // feedFilters builds a feed's panel. A feed not created yet (ID zero) has no
-// filter pages to link to.
+// list of filters to link to.
 func feedFilters(filters []store.Filter, f store.Feed, own store.Choices) filtersPanel {
 	var p filtersPanel
 	if f.ID != 0 {
-		p.Base = feedPath(f) + "/filters"
+		p.List = feedPath(f) + "/filters"
 	}
-	for _, fl := range filters {
-		p.add(choiceOf(fl, own, nil, ""))
-	}
+	p.add(filters, own, nil, "")
 	return p
 }
 
 // sourceFilters builds a source's panel, where a filter's default may come
-// from the feed. A source not added yet (ID zero) has no filter pages to
+// from the feed. A source not added yet (ID zero) has no list of filters to
 // link to.
 func sourceFilters(filters []store.Filter, f store.Feed, src store.Source, feedOwn, own store.Choices) filtersPanel {
 	var p filtersPanel
 	if src.ID != 0 {
-		p.Base = sourcePath(f, src.ID) + "/filters"
+		p.List = sourcePath(f, src.ID) + "/filters"
 	}
-	for _, fl := range filters {
-		p.add(choiceOf(fl, own, feedOwn, f.Name+"'s settings"))
-	}
+	p.add(filters, own, feedOwn, f.Name)
 	return p
 }
 
-// choiceOf pairs a filter with a page's own choice. above holds the level
-// above's choices (the feed's, for a source) or nil, and from names it.
+func (p *filtersPanel) add(filters []store.Filter, own, above store.Choices, from string) {
+	for _, fl := range filters {
+		switch c := choiceOf(fl, own, above, from); {
+		case c.Choice != "inherit":
+			p.Chosen = append(p.Chosen, c)
+		case c.Default:
+			p.AlsoOn = append(p.AlsoOn, c)
+		}
+	}
+}
+
+// choiceOf pairs a filter with a feed's or source's own choice. above holds
+// the level above's choices (the feed's, for a source) or nil, and from
+// names it.
 func choiceOf(f store.Filter, own, above store.Choices, from string) filterChoice {
-	c := filterChoice{Filter: f, Choice: "inherit", Default: f.Enabled, From: "Settings"}
+	c := filterChoice{Filter: f, Choice: "inherit", Default: f.Enabled, From: "Filters"}
 	if on, ok := above[f.ID]; ok {
 		c.Default, c.From = on, from
 	}
@@ -393,27 +462,37 @@ func choiceOf(f store.Filter, own, above store.Choices, from string) filterChoic
 	return c
 }
 
-// readChoices reads the filter_<id> fields posted with a feed's or source's
-// form, for the filters its page offered. Filters not mentioned (such as ones
-// added since the page was shown) are left to inherit.
-func readChoices(r *http.Request, offered []filterChoice) store.Choices {
+// readChoices applies the filter_<id> fields posted for any of filters to a
+// feed's or source's saved choices: "inherit" drops a choice, "on" or "off"
+// makes one. Filters not posted keep their choice.
+func readChoices(r *http.Request, filters []store.Filter, saved store.Choices) store.Choices {
 	out := store.Choices{}
-	for _, c := range offered {
-		switch r.FormValue("filter_" + strconv.FormatInt(c.ID, 10)) {
+	for id, on := range saved {
+		out[id] = on
+	}
+	for _, f := range filters {
+		switch r.FormValue("filter_" + strconv.FormatInt(f.ID, 10)) {
+		case "inherit":
+			delete(out, f.ID)
 		case "on":
-			out[c.ID] = true
+			out[f.ID] = true
 		case "off":
-			out[c.ID] = false
+			out[f.ID] = false
 		}
 	}
 	return out
 }
 
 // panelChoices are the filter choices a feed's or source's page shows: as
-// posted, after a rejected save, else as saved.
+// saved, with the ones it showed as posted after a rejected save.
 func panelChoices(r *http.Request, problem string, offered func(store.Choices) filtersPanel, saved store.Choices) filtersPanel {
-	if problem == "" {
-		return offered(saved)
+	p := offered(saved)
+	if problem != "" {
+		for i := range p.Chosen {
+			if v := r.FormValue("filter_" + strconv.FormatInt(p.Chosen[i].ID, 10)); v != "" {
+				p.Chosen[i].Choice = v
+			}
+		}
 	}
-	return offered(readChoices(r, offered(nil).All()))
+	return p
 }

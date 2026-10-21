@@ -1,7 +1,7 @@
 {{define "content"}}
   <div class="masthead">
     <h1>{{if .New}}Add a filter{{else}}{{.Name}}{{end}}</h1>
-    <p>Shared by every feed and source · back to <a href="{{.Scope.Back}}">{{.Scope.Where}}</a></p>
+    <p>Shared by every feed and source · back to <a href="{{.Scope.Base}}">{{.Scope.Title}}</a></p>
   </div>
 
   <form method="post" action="{{.Post}}">
@@ -44,13 +44,12 @@
         <label><input type="radio" name="choice" value="off" {{if eq .Choice.Choice "off"}}checked{{end}}><span>Off</span></label>
       </div>
     </fieldset>
-    <p class="hint">Whether it's on for this {{.Scope.Level}}; the default comes from {{.Choice.From}}.
+    <p class="hint">Whether it's on for this {{if .Scope.Source.ID}}source{{else}}feed{{end}}; the default comes from {{.Choice.From}}.
 {{- if .New}} A filter added here is off by default everywhere else, and every feed and source can turn it on
       for itself.{{end}}</p>
 {{- else}}
     <label class="check"><input type="checkbox" name="enabled" value="on" {{if .Enabled}}checked{{end}}> On by default, everywhere</label>
-    <p class="hint">Each feed, and each source, can still turn it on or off for itself: on the feed's Settings page
-      or the source's page.</p>
+    <p class="hint">Each feed, and each source, can still turn it on or off for itself, from its own list of filters.</p>
 {{- end}}
 {{- if not .New}}
     <p class="hint">Changes to the name or rule apply everywhere the filter is used.</p>
@@ -58,7 +57,7 @@
 
     <div class="formactions">
       <button>{{if .New}}Add filter{{else}}Save changes{{end}}</button>
-      <a class="button secondary" href="{{.Scope.Back}}">Cancel</a>
+      <a class="button secondary" href="{{.Scope.Base}}">Cancel</a>
     </div>
   </form>
 

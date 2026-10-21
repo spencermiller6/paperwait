@@ -69,22 +69,11 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	for i := range choices {
 		choices[i].Checked = choices[i].Slug == set.Theme
 	}
-	filters, err := s.Store.ListFilters(r.Context())
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	uses, err := s.Store.FilterUses(r.Context())
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
 	data := struct {
 		store.Settings
 		Themes     []themeChoice
 		PreviewCSS template.CSS
-		Filters    []filterRow
-	}{set, choices, template.CSS(theme.PreviewCSS(themes)), filterRows(filters, uses)}
+	}{set, choices, template.CSS(theme.PreviewCSS(themes))}
 	s.render(w, r, "settings", page{Title: "Settings", Nav: "settings", Data: data})
 }
 

@@ -1,30 +1,29 @@
-{{/* Filters on a feed's settings page or a source's page: every filter, each
-     with a Default/On/Off choice posted with the page's form as filter_<id>.
-     The ones on there, or chosen there, come first; the rest are collapsed.
-     The Edit and Add links aren't form controls, so the panel can sit inside
-     the page's form. */}}
+{{/* Filters on a feed's settings page or a source's page: the ones it turns
+     on or off itself, each with a Default/On/Off choice posted with the
+     page's form as filter_<id>, then the ones on there by default. The rest
+     are on its own list of filters. The links aren't form controls, so the
+     panel can sit inside the page's form. */}}
 {{define "filters-panel"}}
-{{- $base := .Base}}
-{{- if .Here}}
+{{- $list := .List}}
+{{- if .Chosen}}
     <div class="choices">
-{{- range .Here}}{{template "filter-choice" (list . $base)}}{{end}}
+{{- range .Chosen}}{{template "filter-choice" (list . $list)}}{{end}}
     </div>
-{{- else}}
-    <p class="hint">No filters are on here.</p>
 {{- end}}
-{{- if .Others}}
-    <details class="others">
-      <summary>Other filters ({{len .Others}})</summary>
-      <div class="choices">
-{{- range .Others}}{{template "filter-choice" (list . $base)}}{{end}}
-      </div>
-    </details>
+{{- if .AlsoOn}}
+    <p class="uses">{{if .Chosen}}Also on{{else}}On{{end}} here by default:
+      {{- range $i, $c := .AlsoOn}}{{if $i}},{{end}} {{if $list}}<a href="{{$list}}/{{$c.ID}}">{{$c.Name}}</a>{{else}}{{$c.Name}}{{end}} <span class="meta">(from {{$c.From}})</span>{{end}}</p>
 {{- end}}
-{{- if $base}}
-    <div class="tablebar"><a class="button small secondary" href="{{$base}}/new">+ Add filter</a></div>
+{{- if not (or .Chosen .AlsoOn)}}
+    <p class="hint">No filters apply here.</p>
+{{- end}}
+{{- if $list}}
+    <div class="tablebar"><a class="button small secondary" href="{{$list}}">Manage filters</a></div>
 {{- end}}
 {{- end}}
 
+{{/* One filter with a Default/On/Off choice, given (list choice base), where
+     base is the URL of the list its Edit link is under, if any. */}}
 {{define "filter-choice"}}
 {{- $c := index . 0}}{{$base := index . 1}}
       <div class="choice">

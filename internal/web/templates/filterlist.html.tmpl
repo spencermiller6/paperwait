@@ -1,0 +1,46 @@
+{{define "content"}}
+{{- $base := .Scope.Base}}
+  <div class="masthead">
+    <h1>{{.Scope.Title}}</h1>
+{{- if .Scope.Feed.ID}}
+    <p>Back to <a href="{{.Scope.Owner}}">{{.Scope.Where}}</a></p>
+{{- end}}
+  </div>
+
+{{- if .Scope.Feed.ID}}
+  <p class="hint">Turn any filter on or off for this {{if .Scope.Source.ID}}source; Default goes along with
+    {{.Scope.Feed.Name}}{{else}}feed; Default goes along with <a href="/filters">Filters</a>, and each source can
+    still choose for itself{{end}}. A filter added here starts out on just for this {{if .Scope.Source.ID}}source{{else}}feed{{end}},
+    and every other feed and source can use it too.</p>
+  <form method="post" action="{{$base}}/choices">
+{{- if .Choices}}
+    <div class="choices">
+{{- range .Choices}}{{template "filter-choice" (list . $base)}}{{end}}
+    </div>
+{{- end}}
+    <div class="formactions">
+      <button>Save changes</button>
+      <a class="button secondary" href="{{.Scope.Owner}}">Cancel</a>
+    </div>
+  </form>
+{{- else}}
+  <p class="hint">Filters hide stories from editions, or show only some, such as hiding YouTube Shorts. Every
+    filter is available to every feed and source: one that's on by default applies everywhere, and any feed or
+    source can turn a filter on or off for itself, from its own list of filters. A filter added from a feed or
+    source starts out on just there.</p>
+{{- if .Rows}}
+  <ul class="rows">
+{{- range .Rows}}
+    <li class="row">
+      <div class="grow">
+        <div>{{.Name}} <span class="meta{{if .Unused}} unused{{end}}">· {{.Summary}}</span></div>
+        <div class="meta">{{.Describe}}</div>
+      </div>
+      <a class="button small secondary" href="{{$base}}/{{.ID}}">Edit</a>
+    </li>
+{{- end}}
+  </ul>
+{{- end}}
+{{- end}}
+  <div class="tablebar"><a class="button small secondary" href="{{$base}}/new">+ Add filter</a></div>
+{{end}}
