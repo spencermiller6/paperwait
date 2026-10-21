@@ -43,10 +43,10 @@
     <p class="hint">Empty fields use the defaults shown. Sections are arranged on the <a href="{{.FeedPath}}">feed's page</a>.</p>
 
     <h2 id="filters">Filters</h2>
-    <p class="hint">The filters that apply to this source{{if not .New}}; change them under Manage filters{{end}}.</p>
+    <p class="hint">The filters that apply to this source{{if not .New}}; turn on others under Manage filters{{end}}.</p>
 {{template "filters-panel" .Filters}}
 {{- if .New}}
-    <p class="hint">You can choose its filters once it's added.</p>
+    <p class="hint">You can turn on other filters once it's added.</p>
 {{- end}}
 
     <div class="formactions">

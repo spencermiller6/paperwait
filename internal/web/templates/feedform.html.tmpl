@@ -23,11 +23,11 @@
 {{template "schedule-fields" .Schedule}}
 
     <h2 id="filters">Filters</h2>
-    <p class="hint">The filters that apply to this feed{{if .Editing}}; change them under Manage filters{{end}}.
+    <p class="hint">The filters that apply to this feed{{if .Editing}}; turn on others under Manage filters{{end}}.
       Sources can still choose for themselves.</p>
 {{template "filters-panel" .Filters}}
 {{- if not .Editing}}
-    <p class="hint">You can choose its filters once the feed is created.</p>
+    <p class="hint">You can turn on other filters once the feed is created.</p>
 {{- end}}
 
     <h2>Sources</h2>

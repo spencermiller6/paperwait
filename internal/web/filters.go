@@ -354,12 +354,13 @@ func (c filterChoice) On() bool {
 }
 
 // filtersPanel is what the settings page, or a feed's or source's page,
-// shows about filters: the ones a feed or source turns on or off itself,
-// which it can change there, and the ones on there by default. The rest are
-// on its own list of filters.
+// shows about filters. A feed's or source's shows the ones that apply to it
+// or that it turns on or off itself, each of which it can change there; the
+// rest are on its own list of filters. The settings page names the ones on
+// by default.
 type filtersPanel struct {
-	Chosen   []filterChoice
-	AlsoOn   []filterChoice
+	Choices  []filterChoice
+	Defaults []filterChoice
 	List     string // URL of its list of filters; empty before it's saved
 	Settings bool   // the settings page's, which has only defaults
 }
@@ -367,7 +368,11 @@ type filtersPanel struct {
 // settingsFilters builds the settings page's panel: the filters on by default.
 func settingsFilters(filters []store.Filter) filtersPanel {
 	p := filtersPanel{List: "/settings/filters", Settings: true}
-	p.add(filters, nil, nil, "")
+	for _, fl := range filters {
+		if fl.Enabled {
+			p.Defaults = append(p.Defaults, choiceOf(fl, nil, nil, ""))
+		}
+	}
 	return p
 }
 
@@ -396,11 +401,8 @@ func sourceFilters(filters []store.Filter, f store.Feed, src store.Source, feedO
 
 func (p *filtersPanel) add(filters []store.Filter, own, above store.Choices, from string) {
 	for _, fl := range filters {
-		switch c := choiceOf(fl, own, above, from); {
-		case c.Choice != "inherit":
-			p.Chosen = append(p.Chosen, c)
-		case c.Default:
-			p.AlsoOn = append(p.AlsoOn, c)
+		if c := choiceOf(fl, own, above, from); c.Choice != "inherit" || c.Default {
+			p.Choices = append(p.Choices, c)
 		}
 	}
 }
@@ -445,9 +447,9 @@ func readChoices(r *http.Request, filters []store.Filter, saved store.Choices) s
 func panelChoices(r *http.Request, problem string, offered func(store.Choices) filtersPanel, saved store.Choices) filtersPanel {
 	p := offered(saved)
 	if problem != "" {
-		for i := range p.Chosen {
-			if v := r.FormValue("filter_" + strconv.FormatInt(p.Chosen[i].ID, 10)); v != "" {
-				p.Chosen[i].Choice = v
+		for i := range p.Choices {
+			if v := r.FormValue("filter_" + strconv.FormatInt(p.Choices[i].ID, 10)); v != "" {
+				p.Choices[i].Choice = v
 			}
 		}
 	}

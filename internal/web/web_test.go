@@ -974,14 +974,10 @@ func TestFilters(t *testing.T) {
 		}
 	}
 
-	// A feed's page shows the filters on there by default, without choices,
-	// and links to its own list of filters, where it can choose.
-	settings := get(t, h, path+"/settings").body
-	contains("feed settings", settings, `On here by default: <a href="`+path+`/filters/`+shorts+`">Hide YouTube Shorts</a> <span class="meta">(from Settings)</span>`,
-		`href="`+path+`/filters">Manage filters</a>`)
-	if strings.Contains(settings, `name="filter_`+shorts+`"`) {
-		t.Error("a filter the feed hasn't chosen about has no choice on its page")
-	}
+	// A feed's page lets it choose about the filters on there by default,
+	// and links to its own list of filters, for the rest.
+	contains("feed settings", get(t, h, path+"/settings").body, `name="filter_`+shorts+`" value="inherit" checked`,
+		"Default (on)", "on by default, from Settings", `href="`+path+`/filters">Manage filters</a>`)
 	contains("feed's filters", get(t, h, path+"/filters").body, `<h1>Filters for NFL</h1>`, `href="`+path+`/settings#filters">NFL</a>`,
 		`action="`+path+`/filters/choices"`, `name="filter_`+shorts+`" value="inherit" checked`, "Default (on)", "on by default, from Settings",
 		`href="`+path+`/filters/new">+ Add filter</a>`)

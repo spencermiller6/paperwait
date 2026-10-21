@@ -1,23 +1,22 @@
 {{/* Filters on the settings page, a feed's settings page or a source's
-     page: the ones a feed or source turns on or off itself, each with a
-     Default/On/Off choice posted with the page's form as filter_<id>, then
-     the ones on there by default. The rest are on its own list of filters.
-     The links aren't form controls, so the panel can sit inside the page's
-     form. */}}
+     page. A feed or source shows the ones that apply to it or that it turns
+     on or off itself, each with a Default/On/Off choice posted with the
+     page's form as filter_<id>; the rest are on its own list of filters.
+     Settings names the ones on by default. The links aren't form controls,
+     so the panel can sit inside the page's form. */}}
 {{define "filters-panel"}}
 {{- $list := .List}}
-{{- if .Chosen}}
+{{- if .Choices}}
     <div class="choices">
-{{- range .Chosen}}{{template "filter-choice" (list . $list)}}{{end}}
+{{- range .Choices}}{{template "filter-choice" (list . $list)}}{{end}}
     </div>
 {{- end}}
-{{- $settings := .Settings}}
-{{- if .AlsoOn}}
-    <p class="uses">{{if $settings}}On by default{{else if .Chosen}}Also on here by default{{else}}On here by default{{end}}:
-      {{- range $i, $c := .AlsoOn}}{{if $i}},{{end}} {{if $list}}<a href="{{$list}}/{{$c.ID}}">{{$c.Name}}</a>{{else}}{{$c.Name}}{{end}}{{if not $settings}} <span class="meta">(from {{$c.From}})</span>{{end}}{{end}}</p>
+{{- if .Defaults}}
+    <p class="uses">On by default:
+      {{- range $i, $c := .Defaults}}{{if $i}},{{end}} <a href="{{$list}}/{{$c.ID}}">{{$c.Name}}</a>{{end}}</p>
 {{- end}}
-{{- if not (or .Chosen .AlsoOn)}}
-    <p class="hint">{{if $settings}}No filters are on by default.{{else}}No filters apply here.{{end}}</p>
+{{- if not (or .Choices .Defaults)}}
+    <p class="hint">{{if .Settings}}No filters are on by default.{{else}}No filters apply here.{{end}}</p>
 {{- end}}
 {{- if $list}}
     <div class="tablebar"><a class="button small secondary" href="{{$list}}">Manage filters</a></div>
