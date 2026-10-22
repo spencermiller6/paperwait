@@ -56,9 +56,9 @@ type Result struct {
 	DeliveryID  int64 // zero for previews
 }
 
-// Publish refreshes the feed's sources, builds an edition from unsent items
-// and delivers it. With preview set, the items are not marked as delivered,
-// so the same edition can be regenerated while iterating on the design.
+// Publish refreshes the feed's sources, builds an edition from the stories
+// published in its current period and delivers it. With preview set, the
+// edition isn't recorded, so it doesn't count as the feed's latest.
 func (p *Pipeline) Publish(ctx context.Context, feed store.Feed, preview bool) (Result, error) {
 	sources, err := p.Store.ListSources(ctx, feed.ID)
 	if err != nil {
@@ -83,9 +83,9 @@ func (p *Pipeline) Publish(ctx context.Context, feed store.Feed, preview bool) (
 	if err != nil {
 		return Result{}, fmt.Errorf("deliver: %w", err)
 	}
-	res := Result{Destination: dest, Items: len(d.ItemIDs)}
+	res := Result{Destination: dest, Items: d.Count()}
 	if !preview {
-		if res.DeliveryID, err = p.Store.RecordDelivery(ctx, feed.ID, dest, d.ItemIDs); err != nil {
+		if res.DeliveryID, err = p.Store.RecordDelivery(ctx, feed.ID, dest, d.Count(), d.Period); err != nil {
 			return Result{}, fmt.Errorf("record delivery: %w", err)
 		}
 	}

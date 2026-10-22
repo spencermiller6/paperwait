@@ -1,4 +1,4 @@
-// Package store persists feeds, sources, items and delivery history in SQLite.
+// Package store persists feeds, sources, items and editions in SQLite.
 package store
 
 import (
@@ -335,6 +335,31 @@ FROM deliveries d JOIN feeds f ON f.id = d.feed_id;
 DROP TABLE deliveries;
 ALTER TABLE deliveries_new RENAME TO deliveries;
 CREATE INDEX deliveries_feed ON deliveries (feed_id, sent_at);
+`}, {rebuild: true, sql: `
+-- Editions take the stories published in a period, set by the feed's
+-- schedule, instead of whatever hasn't been sent: stories no longer say
+-- which edition they went in, and each edition says what period it covers.
+-- Older editions covered everything up to when they were sent.
+ALTER TABLE deliveries ADD COLUMN period_start INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE deliveries ADD COLUMN period_end   INTEGER NOT NULL DEFAULT 0;
+UPDATE deliveries SET period_end = sent_at;
+CREATE TABLE items_new (
+	id           INTEGER PRIMARY KEY,
+	source_id    INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+	guid         TEXT NOT NULL,
+	title        TEXT NOT NULL,
+	link         TEXT NOT NULL DEFAULT '',
+	summary      TEXT NOT NULL DEFAULT '',
+	author       TEXT NOT NULL DEFAULT '',
+	published_at INTEGER NOT NULL,
+	fetched_at   INTEGER NOT NULL,
+	UNIQUE (source_id, guid)
+);
+INSERT INTO items_new (id, source_id, guid, title, link, summary, author, published_at, fetched_at)
+SELECT id, source_id, guid, title, link, summary, author, published_at, fetched_at FROM items;
+DROP TABLE items;
+ALTER TABLE items_new RENAME TO items;
+CREATE INDEX items_published ON items (source_id, published_at);
 `}}
 
 // foldersToSections turns each source's folder path ("News / Local") into
@@ -835,15 +860,29 @@ func (s *Store) UpsertItems(ctx context.Context, sourceID int64, items []NewItem
 	return inserted, tx.Commit()
 }
 
-// PendingItems returns undelivered items in the feed published at or after
-// since, grouped by source (in source order), newest first within each.
-func (s *Store) PendingItems(ctx context.Context, feedID int64, since time.Time) ([]Item, error) {
+// A Period is the stretch of time an edition covers: stories published
+// after Start, up to and including End.
+type Period struct {
+	Start, End time.Time
+}
+
+// PeriodItems returns the feed's items published in p, grouped by source (in
+// source order), newest first within each. Stories published in the grace
+// before p are included too if they arrived late: after the edition whose
+// period they belong to was made, or with no such edition at all.
+func (s *Store) PeriodItems(ctx context.Context, feedID int64, p Period, grace time.Duration) ([]Item, error) {
+	start := p.Start.Unix()
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT i.id, i.source_id, COALESCE(NULLIF(s.title, ''), NULLIF(s.feed_title, ''), s.url),
 		       i.title, i.link, i.summary, i.author, i.published_at
 		FROM items i JOIN sources s ON s.id = i.source_id
-		WHERE s.feed_id = ? AND i.delivery_id IS NULL AND i.published_at >= ?
-		ORDER BY s.id, i.published_at DESC, i.id DESC`, feedID, since.Unix())
+		WHERE s.feed_id = ? AND i.published_at <= ? AND (i.published_at > ?
+			OR i.published_at > ? AND NOT EXISTS (
+				SELECT 1 FROM deliveries d
+				WHERE d.feed_id = s.feed_id AND d.period_start < i.published_at
+				  AND i.published_at <= d.period_end AND i.fetched_at <= d.sent_at))
+		ORDER BY s.id, i.published_at DESC, i.id DESC`,
+		feedID, p.End.Unix(), start, start-int64(grace/time.Second))
 	if err != nil {
 		return nil, err
 	}
@@ -862,40 +901,32 @@ func (s *Store) PendingItems(ctx context.Context, feedID int64, since time.Time)
 	return out, rows.Err()
 }
 
-// RecordDelivery notes that a digest was delivered, marks its items as sent
-// and returns the new delivery's ID. The edition keeps the feed's name and
-// zone, so it stays in the archive if the feed is deleted.
-func (s *Store) RecordDelivery(ctx context.Context, feedID int64, destination string, itemIDs []int64) (int64, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return 0, err
+// LastPeriodEnd returns the end of the latest period the feed has published
+// an edition for, and false if it has none.
+func (s *Store) LastPeriodEnd(ctx context.Context, feedID int64) (time.Time, bool, error) {
+	var end sql.NullInt64
+	err := s.db.QueryRowContext(ctx, `SELECT MAX(period_end) FROM deliveries WHERE feed_id = ?`, feedID).Scan(&end)
+	if err != nil || !end.Valid {
+		return time.Time{}, false, err
 	}
-	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `
-		INSERT INTO deliveries (feed_id, feed_name, timezone, destination, item_count, sent_at)
-		SELECT id, name, timezone, ?, ?, ? FROM feeds WHERE id = ?`,
-		destination, len(itemIDs), time.Now().Unix(), feedID)
+	return time.Unix(end.Int64, 0), true, nil
+}
+
+// RecordDelivery notes that an edition of items stories covering p was
+// delivered, and returns its ID. The edition keeps the feed's name and zone,
+// so it stays in the archive if the feed is deleted.
+func (s *Store) RecordDelivery(ctx context.Context, feedID int64, destination string, items int, p Period) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `
+		INSERT INTO deliveries (feed_id, feed_name, timezone, destination, item_count, sent_at, period_start, period_end)
+		SELECT id, name, timezone, ?, ?, ?, ?, ? FROM feeds WHERE id = ?`,
+		destination, items, time.Now().Unix(), p.Start.Unix(), p.End.Unix(), feedID)
 	if err != nil {
 		return 0, err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return 0, fmt.Errorf("feed %d: %w", feedID, ErrNotFound)
 	}
-	deliveryID, err := res.LastInsertId()
-	if err != nil {
-		return 0, err
-	}
-	stmt, err := tx.PrepareContext(ctx, `UPDATE items SET delivery_id = ? WHERE id = ?`)
-	if err != nil {
-		return 0, err
-	}
-	defer stmt.Close()
-	for _, id := range itemIDs {
-		if _, err := stmt.ExecContext(ctx, deliveryID, id); err != nil {
-			return 0, err
-		}
-	}
-	return deliveryID, tx.Commit()
+	return res.LastInsertId()
 }
 
 // ---- deliveries ----
@@ -911,18 +942,20 @@ type Delivery struct {
 	Destination string
 	ItemCount   int
 	SentAt      time.Time
+	Period      Period // what it covers; older editions start at the zero Unix time
 }
 
 const deliveryCols = `d.id, COALESCE(d.feed_id, 0), COALESCE(f.name, d.feed_name), COALESCE(f.timezone, d.timezone),
-	d.destination, d.item_count, d.sent_at`
+	d.destination, d.item_count, d.sent_at, d.period_start, d.period_end`
 
 const deliveryFrom = `FROM deliveries d LEFT JOIN feeds f ON f.id = d.feed_id`
 
 func scanDelivery(sc interface{ Scan(...any) error }) (Delivery, error) {
 	var d Delivery
-	var sent int64
-	err := sc.Scan(&d.ID, &d.FeedID, &d.FeedName, &d.Timezone, &d.Destination, &d.ItemCount, &sent)
+	var sent, start, end int64
+	err := sc.Scan(&d.ID, &d.FeedID, &d.FeedName, &d.Timezone, &d.Destination, &d.ItemCount, &sent, &start, &end)
 	d.SentAt = time.Unix(sent, 0)
+	d.Period = Period{Start: time.Unix(start, 0), End: time.Unix(end, 0)}
 	return d, err
 }
 

@@ -1,4 +1,4 @@
-// Package digest assembles pending items into a newspaper-style edition and renders it.
+// Package digest assembles a period's stories into a newspaper-style edition and renders it.
 package digest
 
 import (
@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"myfeed/internal/deliver"
+	"myfeed/internal/schedule"
 	"myfeed/internal/store"
 	"myfeed/internal/textutil"
 )
@@ -31,13 +32,23 @@ const summaryLen = 300
 // Options tune how editions are built. How many stories each source gets
 // is a setting in the store, for the app, a feed or a source.
 type Options struct {
-	MaxAge time.Duration // ignore items published longer ago than this
-	Now    time.Time     // defaults to time.Now()
+	// MaxAge is how far back an edition reaches when nothing else says:
+	// for a feed without a schedule or past editions.
+	MaxAge time.Duration
+	Now    time.Time // defaults to time.Now()
 }
+
+// Grace is how far before its period an edition looks for stories that
+// arrived too late for the edition before, as feeds often publish a story
+// with an earlier time than it appears.
+const Grace = time.Hour
+
+// DefaultMaxAge is the MaxAge of Options that don't set one.
+const DefaultMaxAge = 72 * time.Hour
 
 func (o Options) withDefaults() Options {
 	if o.MaxAge <= 0 {
-		o.MaxAge = 72 * time.Hour
+		o.MaxAge = DefaultMaxAge
 	}
 	if o.Now.IsZero() {
 		o.Now = time.Now()
@@ -74,22 +85,31 @@ type Digest struct {
 	Feed      store.Feed
 	Date      string
 	Created   time.Time
+	Period    store.Period // when the stories in it were published
 	Body      Section
-	ItemIDs   []int64 // every item included, so they can be marked delivered
-	Hidden    int     // stories left out by filters
+	Hidden    int // stories left out by filters
 	itemCount int
 }
 
 func (d *Digest) Empty() bool { return d.itemCount == 0 }
 
-// Build collects the feed's pending items into a Digest.
+// Count is how many stories the edition has.
+func (d *Digest) Count() int { return d.itemCount }
+
+// Build collects the stories published in the feed's current period into a
+// Digest.
 func Build(ctx context.Context, st *store.Store, feed store.Feed, opt Options) (*Digest, error) {
 	opt = opt.withDefaults()
 	loc, err := time.LoadLocation(feed.Timezone)
 	if err != nil {
 		loc = time.UTC
 	}
-	items, err := st.PendingItems(ctx, feed.ID, opt.Now.Add(-opt.MaxAge))
+	last, _, err := st.LastPeriodEnd(ctx, feed.ID)
+	if err != nil {
+		return nil, err
+	}
+	period := Period(feed, last, opt.Now, opt.MaxAge)
+	items, err := st.PeriodItems(ctx, feed.ID, period, Grace)
 	if err != nil {
 		return nil, err
 	}
@@ -130,6 +150,7 @@ func Build(ctx context.Context, st *store.Store, feed store.Feed, opt Options) (
 		Feed:    feed,
 		Date:    opt.Now.In(loc).Format("Monday, 2 January 2006"),
 		Created: opt.Now.In(loc),
+		Period:  period,
 	}
 	// Filters come first, so a source's stories cap counts only stories shown.
 	for _, src := range sources {
@@ -150,6 +171,29 @@ func Build(ctx context.Context, st *store.Store, feed store.Feed, opt Options) (
 	limit := func(src store.Source) int { return settings.PerSource(feed, src) }
 	d.Body = d.section(store.Arrange(feed, sections, sources, fields), 0, bySource, limit, loc)
 	return d, nil
+}
+
+// Period is what an edition of feed made at now covers: from the feed's
+// last scheduled run before now, up to now. So an edition published on
+// schedule covers the time since the run before, and one published early
+// by hand covers the current period so far, even if that repeats stories.
+// When last, the end of the feed's latest edition, is further back (runs
+// were missed), the period starts there instead, so nothing is skipped. A
+// feed with neither covers maxAge, or DefaultMaxAge if that isn't set.
+func Period(feed store.Feed, last, now time.Time, maxAge time.Duration) store.Period {
+	if maxAge <= 0 {
+		maxAge = DefaultMaxAge
+	}
+	// A run fires a moment after its minute starts, and belongs to the
+	// period that ends there, not the one it starts.
+	start := schedule.Prev(feed.Schedule, feed.Timezone, now.Truncate(time.Minute))
+	if !last.IsZero() && (start.IsZero() || last.Before(start)) {
+		start = last
+	}
+	if start.IsZero() {
+		start = now.Add(-maxAge)
+	}
+	return store.Period{Start: start, End: now}
 }
 
 // passes reports whether a story gets past every filter.
@@ -179,7 +223,6 @@ func (d *Digest) section(node *store.Outline, level int, bySource map[int64][]st
 				Summary: textutil.Truncate(it.Summary, summaryLen),
 				Meta:    meta(it, loc),
 			})
-			d.ItemIDs = append(d.ItemIDs, it.ID)
 			d.itemCount++
 		}
 		sec.Sources = append(sec.Sources, group)

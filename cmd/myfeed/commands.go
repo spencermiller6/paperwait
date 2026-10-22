@@ -359,7 +359,7 @@ func (a *app) fetchCmd(ctx context.Context, args []string) error {
 func (a *app) buildCmd(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("build", flag.ContinueOnError)
 	out := fs.String("out", a.outDir, "directory to write digests to")
-	preview := fs.Bool("preview", false, "don't mark items as delivered")
+	preview := fs.Bool("preview", false, "don't save the edition, so the next one covers the same period")
 	open := fs.Bool("open", false, "open the result in the default browser")
 	pos, err := parse(fs, args)
 	if err != nil {

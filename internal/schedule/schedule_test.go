@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func TestRoundTrip(t *testing.T) {
@@ -83,6 +84,41 @@ func TestOrdinal(t *testing.T) {
 	for n, want := range map[int]string{1: "1st", 2: "2nd", 3: "3rd", 4: "4th", 11: "11th", 12: "12th", 13: "13th", 21: "21st", 22: "22nd", 31: "31st"} {
 		if got := Ordinal(n); got != want {
 			t.Errorf("Ordinal(%d) = %q, want %q", n, got, want)
+		}
+	}
+}
+
+func TestPrev(t *testing.T) {
+	ny, _ := time.LoadLocation("America/New_York")
+	at := func(s string) time.Time {
+		t, err := time.ParseInLocation("2006-01-02 15:04", s, ny)
+		if err != nil {
+			panic(err)
+		}
+		return t
+	}
+	for _, tt := range []struct {
+		cron, now, want string
+	}{
+		{"0 6 * * *", "2026-10-22 07:00", "2026-10-22 06:00"},
+		{"0 6 * * *", "2026-10-22 06:00", "2026-10-21 06:00"}, // strictly before
+		{"0 6 * * *", "2026-10-22 05:59", "2026-10-21 06:00"},
+		{"*/15 * * * *", "2026-10-22 10:15", "2026-10-22 10:00"},
+		{"0 9 * * 1", "2026-10-22 12:00", "2026-10-19 09:00"},
+		{"0 9 31 * *", "2026-10-22 12:00", "2026-08-31 09:00"},
+		{"* * * * 1", "2026-10-22 12:00", "2026-10-19 23:59"}, // many runs, far back
+		{"0 6 * * *", "2026-11-01 12:00", "2026-11-01 06:00"}, // after DST ends
+		{"", "2026-10-22 12:00", ""},
+		{"0 6 30 2 *", "2026-10-22 12:00", ""}, // never runs
+		{"nonsense", "2026-10-22 12:00", ""},
+	} {
+		got := Prev(tt.cron, "America/New_York", at(tt.now))
+		want := time.Time{}
+		if tt.want != "" {
+			want = at(tt.want)
+		}
+		if !got.Equal(want) {
+			t.Errorf("Prev(%q, %s) = %v, want %v", tt.cron, tt.now, got, want)
 		}
 	}
 }

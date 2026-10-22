@@ -10,41 +10,24 @@ import (
 	"github.com/robfig/cron/v3"
 
 	"myfeed/internal/pipeline"
+	"myfeed/internal/schedule"
 	"myfeed/internal/store"
 )
 
 const resyncInterval = time.Minute
 
-// Spec builds the cron spec for a schedule evaluated in the given IANA zone.
-func Spec(schedule, tz string) string {
-	return "CRON_TZ=" + tz + " " + schedule
-}
-
 // Validate checks a schedule (empty means manual only) and timezone.
-func Validate(schedule, tz string) error {
+func Validate(sched, tz string) error {
 	if _, err := time.LoadLocation(tz); err != nil {
 		return fmt.Errorf("invalid timezone %q: %w", tz, err)
 	}
-	if schedule == "" {
+	if sched == "" {
 		return nil
 	}
-	if _, err := cron.ParseStandard(Spec(schedule, tz)); err != nil {
-		return fmt.Errorf("invalid schedule %q: %w", schedule, err)
+	if _, err := cron.ParseStandard(schedule.Spec(sched, tz)); err != nil {
+		return fmt.Errorf("invalid schedule %q: %w", sched, err)
 	}
 	return nil
-}
-
-// Next returns the first run of schedule after t, or the zero time for a
-// manual (empty) or invalid schedule.
-func Next(schedule, tz string, t time.Time) time.Time {
-	if schedule == "" {
-		return time.Time{}
-	}
-	sched, err := cron.ParseStandard(Spec(schedule, tz))
-	if err != nil {
-		return time.Time{}
-	}
-	return sched.Next(t)
 }
 
 type Scheduler struct {
@@ -76,7 +59,7 @@ func (s *Scheduler) Run(ctx context.Context) error {
 				continue
 			}
 			seen[f.ID] = true
-			spec := Spec(f.Schedule, f.Timezone)
+			spec := schedule.Spec(f.Schedule, f.Timezone)
 			if j, ok := jobs[f.ID]; ok {
 				if j.spec == spec {
 					continue

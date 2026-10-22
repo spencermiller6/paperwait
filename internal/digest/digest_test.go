@@ -65,8 +65,8 @@ func TestBuildAndRender(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Empty() || len(d.ItemIDs) != 7 {
-		t.Fatalf("want 7 items, got %d", len(d.ItemIDs))
+	if d.Empty() || d.Count() != 7 {
+		t.Fatalf("want 7 items, got %d", d.Count())
 	}
 
 	msg, err := d.Render()
@@ -206,10 +206,77 @@ func TestBuildFilters(t *testing.T) {
 	if want := "Tube:video,Fan:short 1,Fan:short 2"; strings.Join(got, ",") != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
-	if d.Hidden != 2 || len(d.ItemIDs) != 3 {
-		t.Errorf("hidden %d, items %d", d.Hidden, len(d.ItemIDs))
+	if d.Hidden != 2 || d.Count() != 3 {
+		t.Errorf("hidden %d, items %d", d.Hidden, d.Count())
 	}
 	if msg, _ := d.Render(); !strings.Contains(msg.Text, "3 stories · 2 hidden by filters") || !strings.Contains(msg.HTML, "2 hidden by filters") {
 		t.Errorf("footer should count hidden stories:\n%s", msg.Text)
+	}
+}
+
+func TestPeriod(t *testing.T) {
+	at := func(s string) time.Time {
+		t, err := time.Parse("2006-01-02 15:04:05", s)
+		if err != nil {
+			panic(err)
+		}
+		return t
+	}
+	daily := store.Feed{Schedule: "0 6 * * *", Timezone: "UTC"}
+	manual := store.Feed{Timezone: "UTC"}
+	for _, tt := range []struct {
+		name      string
+		feed      store.Feed
+		last, now string
+		wantStart string
+	}{
+		{"on schedule", daily, "2026-10-21 06:00:01", "2026-10-22 06:00:01", "2026-10-21 06:00:00"},
+		{"early, by hand", daily, "2026-10-21 06:00:01", "2026-10-22 05:00:00", "2026-10-21 06:00:00"},
+		{"later the same day", daily, "2026-10-22 06:00:01", "2026-10-22 09:30:00", "2026-10-22 06:00:00"},
+		// An early edition doesn't shorten the scheduled one after it.
+		{"after an early one", daily, "2026-10-22 05:00:00", "2026-10-22 06:00:01", "2026-10-21 06:00:00"},
+		{"after missed runs", daily, "2026-10-19 06:00:01", "2026-10-22 06:00:01", "2026-10-19 06:00:01"},
+		{"first edition", daily, "", "2026-10-22 06:00:01", "2026-10-21 06:00:00"},
+		{"manual", manual, "2026-10-21 12:00:00", "2026-10-22 08:00:00", "2026-10-21 12:00:00"},
+		{"manual, first edition", manual, "", "2026-10-22 08:00:00", "2026-10-19 08:00:00"},
+	} {
+		var last time.Time
+		if tt.last != "" {
+			last = at(tt.last)
+		}
+		now := at(tt.now)
+		p := Period(tt.feed, last, now, 0)
+		if !p.Start.Equal(at(tt.wantStart)) || !p.End.Equal(now) {
+			t.Errorf("%s: period %v – %v, want from %s", tt.name, p.Start, p.End, tt.wantStart)
+		}
+	}
+}
+
+func TestCopiedSourceBacklog(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	feed, _ := st.CreateFeed(ctx, "Daily", "0 6 * * *", "UTC")
+	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://a/feed", Title: "A"})
+	srcs, _ := st.ListSources(ctx, feed.ID)
+
+	// A source just added to the feed brings stories from days ago, which
+	// an edition only shows if they're in its period.
+	now := time.Date(2026, 10, 22, 12, 0, 0, 0, time.UTC)
+	var items []store.NewItem
+	for i := range 5 {
+		items = append(items, store.NewItem{GUID: fmt.Sprint(i), Title: fmt.Sprint("story ", i),
+			PublishedAt: now.Add(-time.Duration(i) * 24 * time.Hour)})
+	}
+	st.UpsertItems(ctx, srcs[0].ID, items)
+	d, err := Build(ctx, st, feed, Options{Now: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Count() != 1 || d.Body.Sources[0].Entries[0].Title != "story 0" {
+		t.Errorf("want only today's story, got %+v", d.Body.Sources)
 	}
 }

@@ -132,11 +132,11 @@ func TestEditions(t *testing.T) {
 	f, _ := st.CreateFeed(ctx, "Morning <Post>", "", "UTC")
 	path := filepath.Join(t.TempDir(), "edition.html")
 	os.WriteFile(path, []byte("<h1>the paper</h1>"), 0o644)
-	id, err := st.RecordDelivery(ctx, f.ID, path, nil)
+	id, err := st.RecordDelivery(ctx, f.ID, path, 0, store.Period{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	goneID, err := st.RecordDelivery(ctx, f.ID, filepath.Join(t.TempDir(), "deleted.html"), nil)
+	goneID, err := st.RecordDelivery(ctx, f.ID, filepath.Join(t.TempDir(), "deleted.html"), 0, store.Period{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +174,7 @@ func TestEditionsOutliveFeeds(t *testing.T) {
 		base := filepath.Join(dir, name)
 		os.WriteFile(base+".html", []byte("<h1>"+name+"</h1>"), 0o644)
 		os.WriteFile(base+".txt", []byte(name), 0o644)
-		id, err := st.RecordDelivery(ctx, feed.ID, base+".html", nil)
+		id, err := st.RecordDelivery(ctx, feed.ID, base+".html", 0, store.Period{})
 		if err != nil {
 			t.Fatal(err)
 		}

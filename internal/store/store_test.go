@@ -75,34 +75,77 @@ func TestFeedLifecycle(t *testing.T) {
 	}
 }
 
-func TestItemsDeliveredOnce(t *testing.T) {
+func TestPeriodItems(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	f, _ := st.CreateFeed(ctx, "F", "0 6 * * *", "UTC")
 	st.AddSource(ctx, f.ID, SourceFields{URL: "http://a/feed", Title: "A"})
 	srcs, _ := st.ListSources(ctx, f.ID)
 
-	now := time.Now()
-	items := []NewItem{
-		{GUID: "1", Title: "new", PublishedAt: now},
-		{GUID: "2", Title: "old", PublishedAt: now.Add(-30 * 24 * time.Hour)},
+	six := time.Date(2026, 10, 21, 6, 0, 0, 0, time.UTC)
+	// Each story is published, then fetched, some time from six.
+	add := func(title string, published, fetched time.Duration) {
+		t.Helper()
+		if n, err := st.UpsertItems(ctx, srcs[0].ID, []NewItem{{GUID: title, Title: title, PublishedAt: six.Add(published)}}); err != nil || n != 1 {
+			t.Fatalf("upsert %s: n=%d err=%v", title, n, err)
+		}
+		st.db.Exec(`UPDATE items SET fetched_at = ? WHERE guid = ?`, six.Add(fetched).Unix(), title)
 	}
-	if n, err := st.UpsertItems(ctx, srcs[0].ID, items); err != nil || n != 2 {
-		t.Fatalf("first upsert: n=%d err=%v", n, err)
+	titles := func(p Period) string {
+		t.Helper()
+		items, err := st.PeriodItems(ctx, f.ID, p, time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, it := range items {
+			out = append(out, it.Title)
+		}
+		return strings.Join(out, ",")
 	}
-	if n, _ := st.UpsertItems(ctx, srcs[0].ID, items); n != 0 {
+	if n, _ := st.UpsertItems(ctx, srcs[0].ID, []NewItem{{GUID: "x", Title: "x", PublishedAt: six}}); n != 1 {
+		t.Fatal("first upsert should insert")
+	}
+	if n, _ := st.UpsertItems(ctx, srcs[0].ID, []NewItem{{GUID: "x", Title: "x", PublishedAt: six}}); n != 0 {
 		t.Errorf("re-upsert inserted %d, want 0", n)
 	}
+	st.db.Exec(`DELETE FROM items`)
 
-	pending, err := st.PendingItems(ctx, f.ID, now.Add(-time.Hour))
-	if err != nil || len(pending) != 1 || pending[0].Title != "new" {
-		t.Fatalf("pending = %+v, err=%v", pending, err)
+	add("edge", 0, 0)
+	add("yesterday", -2*time.Hour, -2*time.Hour)
+	add("grace", -24*time.Hour-30*time.Minute, -24*time.Hour) // just before the first period
+	add("old", -30*time.Hour, -30*time.Hour)
+	add("tomorrow", time.Minute, time.Minute)
+	first := Period{Start: six.Add(-24 * time.Hour), End: six}
+	// Nothing came before the first edition, so its grace counts.
+	if got := titles(first); got != "edge,yesterday,grace" {
+		t.Errorf("first period: %s", got)
 	}
-	if _, err := st.RecordDelivery(ctx, f.ID, "x", []int64{pending[0].ID}); err != nil {
+	id, err := st.RecordDelivery(ctx, f.ID, "x", 3, first)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if pending, _ := st.PendingItems(ctx, f.ID, now.Add(-time.Hour)); len(pending) != 0 {
-		t.Errorf("delivered item still pending: %+v", pending)
+	st.db.Exec(`UPDATE deliveries SET sent_at = ? WHERE id = ?`, six.Unix(), id)
+	if end, ok, _ := st.LastPeriodEnd(ctx, f.ID); !ok || !end.Equal(six) {
+		t.Errorf("last period end = %v, %v", end, ok)
+	}
+
+	add("seen", -20*time.Minute, -time.Minute)  // in time for the edition at six
+	add("late", -10*time.Minute, 5*time.Minute) // dated before six, but turned up after
+	add("stale", -2*time.Hour, 10*time.Minute)  // turned up late, but too long ago
+	add("new", time.Hour, time.Hour)
+	second := Period{Start: six, End: six.Add(24 * time.Hour)}
+	if got := titles(second); got != "new,tomorrow,late" {
+		t.Errorf("second period: %s", got)
+	}
+	// Publishing again within a period repeats its stories.
+	if got := titles(first); got != "edge,late,seen,stale,yesterday,grace" {
+		t.Errorf("first period again: %s", got)
+	}
+
+	other, _ := st.CreateFeed(ctx, "Other", "", "UTC")
+	if _, ok, err := st.LastPeriodEnd(ctx, other.ID); ok || err != nil {
+		t.Errorf("a feed without editions has no last period: %v, %v", ok, err)
 	}
 }
 
@@ -111,10 +154,10 @@ func TestDeliveries(t *testing.T) {
 	st := newStore(t)
 	a, _ := st.CreateFeed(ctx, "A", "", "America/New_York")
 	b, _ := st.CreateFeed(ctx, "B", "", "UTC")
-	if _, err := st.RecordDelivery(ctx, a.ID, "/out/a.html", nil); err != nil {
+	if _, err := st.RecordDelivery(ctx, a.ID, "/out/a.html", 0, Period{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.RecordDelivery(ctx, b.ID, "/out/b.html", nil); err != nil {
+	if _, err := st.RecordDelivery(ctx, b.ID, "/out/b.html", 0, Period{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -139,7 +182,7 @@ func TestDeliveries(t *testing.T) {
 	if _, err := st.GetDelivery(ctx, 999); !errors.Is(err, ErrNotFound) {
 		t.Errorf("missing delivery: got %v, want ErrNotFound", err)
 	}
-	if _, err := st.RecordDelivery(ctx, 999, "/out/x.html", nil); !errors.Is(err, ErrNotFound) {
+	if _, err := st.RecordDelivery(ctx, 999, "/out/x.html", 0, Period{}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("delivery for a missing feed: got %v, want ErrNotFound", err)
 	}
 }
@@ -149,8 +192,8 @@ func TestEditionsOutliveFeeds(t *testing.T) {
 	st := newStore(t)
 	a, _ := st.CreateFeed(ctx, "A", "", "America/New_York")
 	b, _ := st.CreateFeed(ctx, "B", "", "UTC")
-	aID, _ := st.RecordDelivery(ctx, a.ID, "/out/a.html", nil)
-	st.RecordDelivery(ctx, b.ID, "/out/b.html", nil)
+	aID, _ := st.RecordDelivery(ctx, a.ID, "/out/a.html", 0, Period{})
+	st.RecordDelivery(ctx, b.ID, "/out/b.html", 0, Period{})
 
 	// A rename shows on past editions while the feed exists.
 	if err := st.UpdateFeed(ctx, a.ID, "Morning", "", "Europe/Paris"); err != nil {
@@ -187,7 +230,7 @@ func TestEditionsOutliveFeeds(t *testing.T) {
 	}
 }
 
-func TestMigrationKeepsEditionsAndSentStories(t *testing.T) {
+func TestMigrationKeepsEditionsAndStories(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "test.db")
 	db, err := sql.Open("sqlite", path)
@@ -216,10 +259,14 @@ func TestMigrationKeepsEditionsAndSentStories(t *testing.T) {
 	if d, err := st.GetDelivery(ctx, 7); err != nil || d.FeedName != "F" || d.Timezone != "Asia/Tokyo" {
 		t.Errorf("after migration: %+v, err=%v", d, err)
 	}
-	var sent int64
-	st.db.QueryRow(`SELECT delivery_id FROM items`).Scan(&sent)
-	if sent != 7 {
-		t.Errorf("the story lost its edition: delivery_id = %d", sent)
+	// Older editions covered everything up to when they were sent.
+	if d, _ := st.GetDelivery(ctx, 7); d.Period.Start.Unix() != 0 || d.Period.End.Unix() != 100 {
+		t.Errorf("old edition's period = %+v", d.Period)
+	}
+	var items int
+	st.db.QueryRow(`SELECT COUNT(*) FROM items`).Scan(&items)
+	if items != 1 {
+		t.Errorf("the story was lost: %d items", items)
 	}
 	var on int
 	st.db.QueryRow(`PRAGMA foreign_keys`).Scan(&on)

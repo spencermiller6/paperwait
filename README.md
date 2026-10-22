@@ -10,7 +10,7 @@ implement `deliver.Deliverer` and pick it in `cmd/myfeed/main.go`.
 go build -o bin/myfeed ./cmd/myfeed
 bin/myfeed feed add Morning -schedule "0 6 * * *" -tz America/Los_Angeles
 bin/myfeed import Morning subscriptions.opml     # or: source add Morning URL
-bin/myfeed build Morning -preview -open          # render now without marking items sent
+bin/myfeed build Morning -preview -open          # render now without saving the edition
 bin/myfeed run                                   # long-running scheduler + web UI
 ```
 

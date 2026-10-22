@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"myfeed/internal/deliver"
+	"myfeed/internal/digest"
 	"myfeed/internal/opml"
 	"myfeed/internal/schedule"
-	"myfeed/internal/scheduler"
 	"myfeed/internal/store"
 )
 
@@ -47,7 +47,7 @@ func feedRowOf(f store.Feed, now time.Time) feedRow {
 		Timezone: f.Timezone, Sources: f.SourceCount}
 	loc := location(f.Timezone)
 	for t := now; len(row.Upcoming) < 3; {
-		if t = scheduler.Next(f.Schedule, f.Timezone, t); t.IsZero() {
+		if t = schedule.Next(f.Schedule, f.Timezone, t); t.IsZero() {
 			break
 		}
 		row.Upcoming = append(row.Upcoming, t.In(loc).Format("Mon Jan 2, 15:04"))
@@ -203,8 +203,15 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		Options   []sectionOption
 		GroupedBy string      // the field the feed groups by, instead of its sections; empty if none
 		Groups    []groupView // its groups, when it has them
+		Since     string      // when the period an edition made now would cover starts
 	}{Feed: feedRowOf(f, time.Now()), PerSource: settings.FeedPerSource(f), Count: len(sources),
 		Sorted: f.SortSources != store.SortManual, Options: options}
+	last, _, err := s.Store.LastPeriodEnd(r.Context(), f.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	data.Since = digest.Period(f, last, time.Now(), s.Pipeline.Digest.MaxAge).Start.In(loc).Format("Mon Jan 2, 15:04")
 	if id, ok := f.Layout.FieldID(); ok {
 		for _, fl := range fields {
 			if fl.ID == id {

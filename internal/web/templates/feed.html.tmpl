@@ -13,7 +13,8 @@
     <a class="button secondary" href="/?feed={{.Feed.Name}}">Editions</a>
     <a class="button secondary" href="{{$path}}/settings">Settings</a>
   </div>
-  <p class="hint" style="text-align:center">Preview doesn't mark anything as sent; Publish now makes a real edition.</p>
+  <p class="hint" style="text-align:center">An edition made now would have the stories published since {{.Since}}.
+    Preview shows it without saving it; Publish now makes a real edition.</p>
 
   <h2>Sources ({{.Count}})</h2>
   <div class="tablebar"><a class="button small" href="{{$path}}/sources/new">+ Add source</a></div>
