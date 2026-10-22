@@ -64,8 +64,59 @@
     any feed or source can turn a filter on or off for itself.</p>
 {{template "filters-panel" .Filters}}
 
+  <h2 id="fields">Fields</h2>
+  <p class="hint">Things every source can have a value for, like who makes it. Values are optional and
+    given on each source's page. Feeds can sort their sources by any field.</p>
+{{- if .Fields.Rows}}
+  <ul class="rows">
+{{- range .Fields.Rows}}
+{{- $field := printf "/settings/fields/%d" .ID}}
+    <li class="row" id="field-{{.ID}}">
+      <div class="grow">
+        <div>{{.Name}}</div>
+        <div class="meta">{{if .Uses}}{{.Uses}} {{if eq .Uses 1}}source has{{else}}sources have{{end}} a value
+          {{- else}}No values yet{{end}}{{if .Fills}} · shows {{.Fills}} when a source has none{{end}}</div>
+      </div>
+      <form method="post" action="{{$field}}/move"><input type="hidden" name="dir" value="up">
+        <button class="small secondary" title="Move up" aria-label="Move {{.Name}} up" {{if .First}}disabled{{end}}>↑</button></form>
+      <form method="post" action="{{$field}}/move"><input type="hidden" name="dir" value="down">
+        <button class="small secondary" title="Move down" aria-label="Move {{.Name}} down" {{if .Last}}disabled{{end}}>↓</button></form>
+      <details>
+        <summary class="button small secondary">Edit</summary>
+        <div class="secedit">
+          <form method="post" action="{{$field}}">
+            <label for="field-name-{{.ID}}">Name</label>
+            <input type="text" id="field-name-{{.ID}}" name="name" value="{{.Name}}" required>
+            <div class="submit"><button class="small">Rename</button></div>
+          </form>
+          <form method="post" action="{{$field}}/delete" onsubmit="return confirm({{.DeleteConfirm}})">
+            <div class="submit"><button class="small danger">Delete field</button></div>
+            <p class="hint">Removes it from every source, along with their values. Feeds sorted by it go back to
+              their own order.</p>
+          </form>
+        </div>
+      </details>
+    </li>
+{{- end}}
+  </ul>
+{{- end}}
+  <form method="post" action="/settings/fields">
+    <label for="new-field">Add a field</label>
+    <div class="inline">
+      <input type="text" id="new-field" name="name" required placeholder="Release day">
+      <button>Add</button>
+    </div>
+  </form>
+{{- range .Fields.Missing}}
+  <form method="post" action="/settings/fields/restore">
+    <input type="hidden" name="fills" value="{{.Fills}}">
+    <p class="hint">{{.Name}} was built in and fills itself in from each feed.
+      <button class="small secondary">Add {{.Name}} back</button></p>
+  </form>
+{{- end}}
+
   <h2 id="config">Backup and restore</h2>
-  <p class="hint">Settings, imported themes, and every feed with its schedule, sections and sources, as one JSON
+  <p class="hint">Settings, imported themes, fields, and every feed with its schedule, sections and sources, as one JSON
     file. Fetched stories and past editions aren't included.</p>
 
   <form method="post" action="/settings/import" enctype="multipart/form-data">

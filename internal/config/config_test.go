@@ -31,8 +31,12 @@ func TestRoundTrip(t *testing.T) {
 	music, _ := st.CreateSection(ctx, f.ID, 0, "Music")
 	bass, _ := st.CreateSection(ctx, f.ID, music.ID, "Bass")
 	st.CreateSection(ctx, f.ID, 0, "Empty")
-	st.SetFeedSort(ctx, f.ID, store.SortAuthor, store.SortName)
-	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://top?a=1&b=2", Title: "Top", Author: "Tess", SiteURL: "http://top/"})
+	fields, _ := st.ListFields(ctx)
+	author := fields[0]
+	st.CreateField(ctx, "Release day", store.FillNone)
+	st.SetFeedSort(ctx, f.ID, store.SortByField(author.ID), store.SortName)
+	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://top?a=1&b=2", Title: "Top", SiteURL: "http://top/",
+		Values: map[int64]string{author.ID: "Tess"}})
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://bass", SectionID: bass.ID, MaxPerSource: 2})
 	srcs, _ := st.ListSources(ctx, f.ID)
 	st.RecordFetch(ctx, srcs[1].ID, "Bass Weekly", "Bassist", "", nil)
@@ -48,7 +52,8 @@ func TestRoundTrip(t *testing.T) {
 	}
 	out := buf.String()
 	for _, want := range []string{`"version": 1`, `"maxPerSource": 7`, `"url": "http://top?a=1&b=2"`, `"name": "Empty"`, `"timezone": "Europe/London"`, `"feedTitle": "Bass Weekly"`,
-		`"author": "Tess"`, `"sortSources": "author"`, `"sortSections": "name"`} {
+		`"Author": "Tess"`, `"sortSources": "field:Author"`, `"sortSections": "name"`, `"fills": "author"`,
+		`"name": "Release day"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output should contain %s:\n%s", want, out)
 		}
@@ -146,6 +151,43 @@ func TestImportMerges(t *testing.T) {
 	}
 }
 
+func TestImportFields(t *testing.T) {
+	ctx := context.Background()
+	st := newStore(t)
+	// Here, the built-in Author has been renamed, and the file has its own
+	// Author that fills the same thing, which only one field should do.
+	fields, _ := st.ListFields(ctx)
+	st.RenameField(ctx, fields[0].ID, "Creator")
+	cfg, err := Read(strings.NewReader(`{"version": 1, "fields": [{"name": "Author", "fills": "author"}, {"name": "Day"}],
+		"feeds": [{"name": "F", "sortSources": "field:Mood",
+		 "sources": [{"url": "http://a", "fields": {"creator": "Cy", "Day": "Friday", "Mood": "Calm"}}]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Import(ctx, st, cfg); err != nil {
+		t.Fatal(err)
+	}
+	fields, _ = st.ListFields(ctx)
+	var got []string
+	ids := map[string]int64{}
+	for _, f := range fields {
+		got = append(got, f.Name+"/"+string(f.Fills))
+		ids[f.Name] = f.ID
+	}
+	// Fields only used by a source or a sort are added too.
+	if want := "Creator/author Author/ Day/ Mood/"; strings.Join(got, " ") != want {
+		t.Errorf("fields %q, want %q", strings.Join(got, " "), want)
+	}
+	f, _ := st.GetFeed(ctx, "F")
+	srcs, _ := st.ListSources(ctx, f.ID)
+	if v := srcs[0].Values; v[ids["Creator"]] != "Cy" || v[ids["Day"]] != "Friday" || v[ids["Mood"]] != "Calm" {
+		t.Errorf("values %+v", v)
+	}
+	if f.SortSources != store.SortByField(ids["Mood"]) {
+		t.Errorf("sort %q", f.SortSources)
+	}
+}
+
 func TestReadRejects(t *testing.T) {
 	for _, tt := range []struct{ file, want string }{
 		{`nope`, "the file isn't valid: invalid character"},
@@ -168,6 +210,19 @@ func TestReadRejects(t *testing.T) {
 				`feed "A": source http://y is listed twice`,
 				`feed "A": section "s" is listed twice in the same place`,
 				`feed "A": a section has no name`,
+			}, "|")},
+		{`{"version": 1, "fields": [{"name": "Day"}, {"name": "day"}, {"name": " "}, {"name": "X", "fills": "mood"}],
+			"feeds": [{"name": "A", "sortSources": "field: ", "sortSections": "field:Day",
+			 "sources": [{"url": "http://a", "fields": {" ": "v"}}]},
+			{"name": "B", "sortSources": "newest"}]}`,
+			strings.Join([]string{
+				`field "day" is listed twice`,
+				`field #3 has no name`,
+				`field "X": unknown fills "mood"`,
+				`feed "A": sortSources names no field`,
+				`feed "A": unknown sortSections "field:Day"`,
+				`feed "A": source http://a has a value for a field with no name`,
+				`feed "B": unknown sortSources "newest"`,
 			}, "|")},
 	} {
 		_, err := Read(strings.NewReader(tt.file))

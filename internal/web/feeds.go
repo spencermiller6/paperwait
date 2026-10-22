@@ -71,7 +71,7 @@ func (s *Server) feeds(w http.ResponseWriter, r *http.Request) {
 type sourceRow struct {
 	ID        int64
 	Name      string
-	Author    string // empty if unknown
+	Values    []string // its fields' values, in order, leaving out empty ones
 	URL       string
 	SiteURL   string
 	LastFetch string // empty if never fetched
@@ -79,11 +79,16 @@ type sourceRow struct {
 	Max       int // the source's own stories per edition, zero if it inherits
 }
 
-func sourceRowOf(src store.Source, loc *time.Location) sourceRow {
-	row := sourceRow{ID: src.ID, Name: src.DisplayName(), Author: src.DisplayAuthor(), URL: src.URL, SiteURL: src.SiteURL, Error: src.LastError,
+func sourceRowOf(src store.Source, fields []store.Field, loc *time.Location) sourceRow {
+	row := sourceRow{ID: src.ID, Name: src.DisplayName(), URL: src.URL, SiteURL: src.SiteURL, Error: src.LastError,
 		Max: src.MaxPerSource}
 	if !src.LastFetchedAt.IsZero() {
 		row.LastFetch = src.LastFetchedAt.In(loc).Format("Jan 2, 15:04")
+	}
+	for _, f := range fields {
+		if v := src.Value(f); v != "" {
+			row.Values = append(row.Values, v)
+		}
 	}
 	return row
 }
@@ -142,9 +147,14 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	fields, err := s.Store.ListFields(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	loc := location(f.Timezone)
 	outline := store.BuildOutline(sections, sources)
-	outline.Sort(f)
+	outline.Sort(f, fields)
 	options := sectionOptions(sections)
 
 	var sectionViews func(parent *store.Outline) []sectionView
@@ -168,7 +178,7 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			for _, src := range node.Sources {
-				v.Sources = append(v.Sources, sourceRowOf(src, loc))
+				v.Sources = append(v.Sources, sourceRowOf(src, fields, loc))
 			}
 			out = append(out, v)
 		}
@@ -186,7 +196,7 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 	}{Feed: feedRowOf(f, time.Now()), PerSource: settings.FeedPerSource(f), Count: len(sources),
 		Sorted: f.SortSources != store.SortManual, Sections: sectionViews(outline), Options: options}
 	for _, src := range outline.Sources {
-		data.Sources = append(data.Sources, sourceRowOf(src, loc))
+		data.Sources = append(data.Sources, sourceRowOf(src, fields, loc))
 	}
 	s.render(w, r, "feed", page{Title: f.Name, Nav: "feeds", Data: data})
 }

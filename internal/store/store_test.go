@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -456,7 +457,7 @@ func TestSortOutline(t *testing.T) {
 		secs, _ := st.ListSections(ctx, f.ID)
 		srcs, _ := st.ListSources(ctx, f.ID)
 		root := BuildOutline(secs, srcs)
-		root.Sort(f)
+		root.Sort(f, nil)
 		list := func(o *Outline) string {
 			var names []string
 			for _, s := range o.Sources {
@@ -485,18 +486,34 @@ func TestSortOutline(t *testing.T) {
 	}
 }
 
-func TestAuthors(t *testing.T) {
+func TestFields(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
+	// Author is built in, and filled in from the feed.
+	fields, _ := st.ListFields(ctx)
+	if len(fields) != 1 || fields[0].Name != "Author" || fields[0].Fills != FillAuthor {
+		t.Fatalf("built-in fields: %+v", fields)
+	}
+	author := fields[0]
+	if _, err := st.CreateField(ctx, "author", FillNone); !errors.Is(err, ErrExists) {
+		t.Errorf("same name, other case: %v", err)
+	}
+	schedule, _ := st.CreateField(ctx, "Schedule", FillNone)
+
 	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
 	st.AddSource(ctx, f.ID, SourceFields{URL: "http://none", Title: "Aardvark"})
-	st.AddSource(ctx, f.ID, SourceFields{URL: "http://worked", Title: "How Business Worked"})
+	st.AddSource(ctx, f.ID, SourceFields{URL: "http://worked", Title: "How Business Worked",
+		Values: map[int64]string{schedule.ID: "Weekly"}})
 	st.AddSource(ctx, f.ID, SourceFields{URL: "http://works", Title: "How Money Works"})
-	st.AddSource(ctx, f.ID, SourceFields{URL: "http://jo", Title: "Zed", Author: "alice"})
+	st.AddSource(ctx, f.ID, SourceFields{URL: "http://jo", Title: "Zed",
+		Values: map[int64]string{author.ID: "alice", schedule.ID: " ", 999: "gone"}})
 	ids := map[string]int64{}
 	srcs, _ := st.ListSources(ctx, f.ID)
 	for _, s := range srcs {
 		ids[s.URL] = s.ID
+	}
+	if v := srcs[3].Values; len(v) != 1 || v[author.ID] != "alice" {
+		t.Errorf("blank values and unknown fields should be left out: %+v", v)
 	}
 	// Fetching fills in the feed's author but never replaces the user's, and
 	// a fetch that doesn't say keeps the last one.
@@ -505,32 +522,121 @@ func TestAuthors(t *testing.T) {
 	st.RecordFetch(ctx, ids["http://jo"], "", "Not Alice", "", nil)
 	st.RecordFetch(ctx, ids["http://works"], "", "", "", nil)
 
-	f.SortSources = SortAuthor
-	order := func() string {
+	order := func(by Field) string {
+		fields, _ := st.ListFields(ctx)
 		srcs, _ := st.ListSources(ctx, f.ID)
 		root := BuildOutline(nil, srcs)
-		root.Sort(f)
+		root.Sort(Feed{SortSources: SortByField(by.ID)}, fields)
 		var out []string
 		for _, s := range root.Sources {
-			out = append(out, s.DisplayName()+"/"+s.DisplayAuthor())
+			out = append(out, s.DisplayName()+"/"+s.Value(by))
 		}
 		return strings.Join(out, ", ")
 	}
-	// By author ignoring case, then by name; no author last.
-	if got, want := order(), "Zed/alice, How Business Worked/Money Co, How Money Works/Money Co, Aardvark/"; got != want {
-		t.Errorf("got %q, want %q", got, want)
+	// By value ignoring case, then by name; no value last.
+	if got, want := order(author), "Zed/alice, How Business Worked/Money Co, How Money Works/Money Co, Aardvark/"; got != want {
+		t.Errorf("by author: got %q, want %q", got, want)
+	}
+	if got, want := order(schedule), "How Business Worked/Weekly, Aardvark/, How Money Works/, Zed/"; got != want {
+		t.Errorf("by schedule: got %q, want %q", got, want)
 	}
 
-	// A new address forgets the old feed's author, but not the user's.
+	// A new address forgets the old feed's author, but not the user's values.
 	_, err := st.EditSources(ctx, f.ID, []SourceEdit{
 		{ID: ids["http://worked"], SourceFields: SourceFields{URL: "http://moved", Title: "How Business Worked"}},
-		{ID: ids["http://jo"], SourceFields: SourceFields{URL: "http://jo2", Title: "Zed", Author: "alice"}},
+		{ID: ids["http://jo"], SourceFields: SourceFields{URL: "http://jo2", Title: "Zed", Values: map[int64]string{author.ID: "alice"}}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := order(), "Zed/alice, How Money Works/Money Co, Aardvark/, How Business Worked/"; got != want {
+	if got, want := order(author), "Zed/alice, How Money Works/Money Co, Aardvark/, How Business Worked/"; got != want {
 		t.Errorf("after edit: got %q, want %q", got, want)
+	}
+
+	// Renaming, reordering and deleting. Deleting a field drops its values
+	// and puts feeds sorted by it back to as arranged.
+	if err := st.RenameField(ctx, schedule.ID, "Author"); !errors.Is(err, ErrExists) {
+		t.Errorf("rename to a taken name: %v", err)
+	}
+	st.RenameField(ctx, schedule.ID, "Uploads")
+	st.MoveField(ctx, schedule.ID, true)
+	if fields, _ := st.ListFields(ctx); fields[0].Name != "Uploads" || fields[1].Name != "Author" {
+		t.Errorf("after rename and move: %+v", fields)
+	}
+	st.SetFeedSort(ctx, f.ID, SortByField(author.ID), SortManual)
+	if err := st.DeleteField(ctx, author.ID); err != nil {
+		t.Fatal(err)
+	}
+	if f, _ := st.GetFeedByID(ctx, f.ID); f.SortSources != SortManual {
+		t.Errorf("sorted by a deleted field: %q", f.SortSources)
+	}
+	if srcs, _ := st.ListSources(ctx, f.ID); len(srcs[3].Values) != 0 {
+		t.Errorf("a deleted field's values remain: %+v", srcs[3].Values)
+	}
+
+	// The built-in field can come back, once.
+	back, err := st.RestoreField(ctx, FillAuthor)
+	if err != nil || back.Name != "Author" || back.Fills != FillAuthor {
+		t.Fatalf("restore: %+v, %v", back, err)
+	}
+	if again, _ := st.RestoreField(ctx, FillAuthor); again.ID != back.ID {
+		t.Errorf("restoring twice made another field: %+v", again)
+	}
+	if got, _ := st.EnsureField(ctx, "uploads"); got.ID != schedule.ID {
+		t.Errorf("ensure should find a field ignoring case: %+v", got)
+	}
+}
+
+// migrateTo applies the first n migrations, as an older myfeed would have.
+func migrateTo(t *testing.T, db *sql.DB, n int) {
+	t.Helper()
+	for i, m := range migrations[:n] {
+		tx, err := db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(m.sql); err != nil {
+			t.Fatalf("migration %d: %v", i, err)
+		}
+		if m.code != nil {
+			if err := m.code(context.Background(), tx); err != nil {
+				t.Fatalf("migration %d: %v", i, err)
+			}
+		}
+		if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", i+1)); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestMigrationMovesAuthorsToFields(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "test.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	migrateTo(t, db, len(migrations)-1) // just before fields
+	db.Exec(`INSERT INTO feeds (id, name, created_at, sort_sources) VALUES (1, 'F', 0, 'author')`)
+	db.Exec(`INSERT INTO sources (id, feed_id, url, author, feed_author, created_at) VALUES
+		(1, 1, 'http://a', 'Mine', 'Theirs', 0), (2, 1, 'http://b', '', 'Theirs', 0)`)
+	db.Close()
+
+	st, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	fields, _ := st.ListFields(ctx)
+	srcs, _ := st.ListSources(ctx, 1)
+	if len(fields) != 1 || srcs[0].Value(fields[0]) != "Mine" || srcs[1].Value(fields[0]) != "Theirs" {
+		t.Errorf("fields %+v, sources %+v", fields, srcs)
+	}
+	if f, _ := st.GetFeedByID(ctx, 1); f.SortSources != SortByField(fields[0].ID) {
+		t.Errorf("sort %q", f.SortSources)
 	}
 }
 

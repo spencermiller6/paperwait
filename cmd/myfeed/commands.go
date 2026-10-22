@@ -242,6 +242,10 @@ func (a *app) exportCmd(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	fields, err := a.st.ListFields(ctx)
+	if err != nil {
+		return err
+	}
 	out := os.Stdout
 	if len(args) == 2 {
 		if out, err = os.Create(args[1]); err != nil {
@@ -249,7 +253,7 @@ func (a *app) exportCmd(ctx context.Context, args []string) error {
 		}
 		defer out.Close()
 	}
-	if err := opml.Write(out, opml.FromFeed(f, store.BuildOutline(sections, sources)), time.Now()); err != nil {
+	if err := opml.Write(out, opml.FromFeed(f, store.BuildOutline(sections, sources), fields), time.Now()); err != nil {
 		return err
 	}
 	if out != os.Stdout {

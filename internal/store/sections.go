@@ -333,28 +333,31 @@ func BuildOutline(sections []Section, sources []Source) *Outline {
 
 // Sort orders each section's sources, and its subsections, the way the feed
 // keeps them; what it keeps as arranged stays in the order it was listed.
-func (o *Outline) Sort(f Feed) {
+// fields are every field, for a feed whose sources are sorted by one.
+func (o *Outline) Sort(f Feed, fields []Field) {
 	byName := func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) }
-	switch f.SortSources {
-	case SortName:
+	if f.SortSources == SortName {
 		slices.SortStableFunc(o.Sources, func(a, b Source) int { return byName(a.DisplayName(), b.DisplayName()) })
-	case SortAuthor:
-		slices.SortStableFunc(o.Sources, func(a, b Source) int {
-			x, y := a.DisplayAuthor(), b.DisplayAuthor()
-			switch {
-			case x == "" && y != "":
-				return 1 // no author goes last
-			case x != "" && y == "":
-				return -1
-			}
-			return cmp.Or(byName(x, y), byName(a.DisplayName(), b.DisplayName()))
-		})
+	} else if id, ok := f.SortSources.FieldID(); ok {
+		if i := slices.IndexFunc(fields, func(fl Field) bool { return fl.ID == id }); i >= 0 {
+			field := fields[i]
+			slices.SortStableFunc(o.Sources, func(a, b Source) int {
+				x, y := a.Value(field), b.Value(field)
+				switch {
+				case x == "" && y != "":
+					return 1 // no value goes last
+				case x != "" && y == "":
+					return -1
+				}
+				return cmp.Or(byName(x, y), byName(a.DisplayName(), b.DisplayName()))
+			})
+		}
 	}
 	if f.SortSections != SortManual {
 		slices.SortStableFunc(o.Children, func(a, b *Outline) int { return byName(a.Section.Name, b.Section.Name) })
 	}
 	for _, c := range o.Children {
-		c.Sort(f)
+		c.Sort(f, fields)
 	}
 }
 

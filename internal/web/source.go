@@ -15,28 +15,31 @@ import (
 )
 
 // The source page adds one source to a feed (/feeds/{id}/sources/new) or
-// edits one (/feeds/{id}/sources/{sid}): its name, author, address, website,
-// section and stories per edition. Arranging sources happens on the feed page.
+// edits one (/feeds/{id}/sources/{sid}): its name, address, website,
+// section, stories per edition and fields, where a new field can be added
+// too. Arranging sources happens on the feed page.
 
 // sourceForm is what the "source" template needs.
 type sourceForm struct {
-	Feed       store.Feed
-	FeedPath   string
-	Action     string
-	New        bool
-	Title      string // as entered; empty uses FeedTitle
-	FeedTitle  string // what the source calls itself
-	Author     string // as entered; empty uses FeedAuthor
-	FeedAuthor string // who the source says makes it
-	URL        string
-	SiteURL    string
-	SectionID  int64
-	Sections   []sectionOption
-	Max        string // stories per edition as entered; empty uses Inherit
-	Inherit    int    // what the feed gives sources without their own
-	LastFetch  string // empty if never fetched
-	Failed     string // the last fetch's error
-	Filters    filtersPanel
+	Feed      store.Feed
+	FeedPath  string
+	Action    string
+	New       bool
+	Title     string           // as entered; empty uses FeedTitle
+	FeedTitle string           // what the source calls itself
+	Values    map[int64]string // field values as entered, by field ID
+	Fields    []fieldInput     // a box for each field
+	NewField  string           // the name of a field to add, as entered
+	NewValue  string           // the source's value for it
+	URL       string
+	SiteURL   string
+	SectionID int64
+	Sections  []sectionOption
+	Max       string // stories per edition as entered; empty uses Inherit
+	Inherit   int    // what the feed gives sources without their own
+	LastFetch string // empty if never fetched
+	Failed    string // the last fetch's error
+	Filters   filtersPanel
 }
 
 // Name is how the page refers to the source.
@@ -48,6 +51,14 @@ func (f sourceForm) Name() string {
 		return f.FeedTitle
 	}
 	return f.URL
+}
+
+// fieldInput is one field's box on the source form.
+type fieldInput struct {
+	ID          int64
+	Name        string
+	Value       string
+	Placeholder string // what the feed reports for it, if anything
 }
 
 // sectionOption is a section offered in a dropdown, labelled with its path.
@@ -107,7 +118,7 @@ func (s *Server) sourcePage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.renderSourceForm(w, r, f, &src, sourceForm{Title: src.Title, Author: src.Author, URL: src.URL, SiteURL: src.SiteURL,
+	s.renderSourceForm(w, r, f, &src, sourceForm{Title: src.Title, Values: src.Values, URL: src.URL, SiteURL: src.SiteURL,
 		SectionID: src.SectionID, Max: limitText(src.MaxPerSource)}, "")
 }
 
@@ -136,6 +147,17 @@ func (s *Server) renderSourceForm(w http.ResponseWriter, r *http.Request, f stor
 	form.Filters = panelChoices(r, problem, func(c store.Choices) filtersPanel {
 		return sourceFilters(filters, f, source, feedChoices, c)
 	}, saved)
+	fields, err := s.Store.ListFields(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	// What the feed reports, without the source's own values.
+	reported := store.Source{FeedAuthor: source.FeedAuthor}
+	for _, fl := range fields {
+		form.Fields = append(form.Fields, fieldInput{ID: fl.ID, Name: fl.Name, Value: form.Values[fl.ID],
+			Placeholder: reported.Value(fl)})
+	}
 	form.Feed, form.FeedPath = f, feedPath(f)
 	form.Sections = sectionOptions(sections)
 	form.Inherit = settings.FeedPerSource(f)
@@ -144,7 +166,7 @@ func (s *Server) renderSourceForm(w http.ResponseWriter, r *http.Request, f stor
 	title := "Add a source"
 	if src != nil {
 		form.Action = sourcePath(f, src.ID)
-		form.FeedTitle, form.FeedAuthor, form.Failed = src.FeedTitle, src.FeedAuthor, src.LastError
+		form.FeedTitle, form.Failed = src.FeedTitle, src.LastError
 		if !src.LastFetchedAt.IsZero() {
 			form.LastFetch = src.LastFetchedAt.In(location(f.Timezone)).Format("Jan 2, 15:04")
 		}
@@ -164,14 +186,23 @@ func sourcePath(f store.Feed, id int64) string {
 // again if anything is wrong), the source to save and any problem.
 func readSourceForm(r *http.Request) (sourceForm, store.SourceFields, string) {
 	form := sourceForm{
-		Title:   strings.TrimSpace(r.FormValue("title")),
-		Author:  strings.TrimSpace(r.FormValue("author")),
-		URL:     strings.TrimSpace(r.FormValue("url")),
-		SiteURL: strings.TrimSpace(r.FormValue("site")),
-		Max:     strings.TrimSpace(r.FormValue("max_per_source")),
+		Title:    strings.TrimSpace(r.FormValue("title")),
+		Values:   map[int64]string{},
+		NewField: strings.TrimSpace(r.FormValue("new_field")),
+		NewValue: strings.TrimSpace(r.FormValue("new_value")),
+		URL:      strings.TrimSpace(r.FormValue("url")),
+		SiteURL:  strings.TrimSpace(r.FormValue("site")),
+		Max:      strings.TrimSpace(r.FormValue("max_per_source")),
 	}
 	form.SectionID, _ = strconv.ParseInt(r.FormValue("section"), 10, 64)
-	fields := store.SourceFields{URL: form.URL, Title: form.Title, Author: form.Author, SiteURL: form.SiteURL, SectionID: form.SectionID}
+	for key, vs := range r.PostForm {
+		if raw, ok := strings.CutPrefix(key, "field-"); ok && len(vs) > 0 {
+			if id, err := strconv.ParseInt(raw, 10, 64); err == nil {
+				form.Values[id] = strings.TrimSpace(vs[0])
+			}
+		}
+	}
+	fields := store.SourceFields{URL: form.URL, Title: form.Title, Values: form.Values, SiteURL: form.SiteURL, SectionID: form.SectionID}
 	var err error
 	switch fields.MaxPerSource, err = parseLimit(form.Max, false); {
 	case form.URL == "":
@@ -182,8 +213,28 @@ func readSourceForm(r *http.Request) (sourceForm, store.SourceFields, string) {
 		return form, fields, fmt.Sprintf("The website %q should start with http:// or https://.", form.SiteURL)
 	case err != nil:
 		return form, fields, capitalize(err.Error()) + "."
+	case form.NewValue != "" && form.NewField == "":
+		return form, fields, "Give the new field a name."
 	}
 	return form, fields, ""
+}
+
+// addNewField adds the field named on the form, if there is one and it
+// doesn't exist yet, and gives the source the value entered for it. Either
+// way, it then shows as the field's own box.
+func (s *Server) addNewField(r *http.Request, form *sourceForm) error {
+	if form.NewField == "" {
+		return nil
+	}
+	fl, err := s.Store.EnsureField(r.Context(), form.NewField)
+	if err != nil {
+		return err
+	}
+	if form.NewValue != "" {
+		form.Values[fl.ID] = form.NewValue
+	}
+	form.NewField, form.NewValue = "", ""
+	return nil
 }
 
 func (s *Server) createSource(w http.ResponseWriter, r *http.Request) {
@@ -194,6 +245,10 @@ func (s *Server) createSource(w http.ResponseWriter, r *http.Request) {
 	form, fields, problem := readSourceForm(r)
 	if problem != "" {
 		s.renderSourceForm(w, r, f, nil, form, problem)
+		return
+	}
+	if err := s.addNewField(r, &form); err != nil {
+		s.fail(w, err)
 		return
 	}
 	added, err := s.Store.AddSource(r.Context(), f.ID, fields)
@@ -227,6 +282,10 @@ func (s *Server) updateSource(w http.ResponseWriter, r *http.Request) {
 	form, fields, problem := readSourceForm(r)
 	if problem != "" {
 		s.renderSourceForm(w, r, f, &src, form, problem)
+		return
+	}
+	if err := s.addNewField(r, &form); err != nil {
+		s.fail(w, err)
 		return
 	}
 	unfetched, err := s.Store.EditSources(r.Context(), f.ID, []store.SourceEdit{{ID: src.ID, SourceFields: fields}})
@@ -354,8 +413,13 @@ func (s *Server) downloadOPML(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	fields, err := s.Store.ListFields(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	var buf bytes.Buffer
-	if err := opml.Write(&buf, opml.FromFeed(f, store.BuildOutline(sections, sources)), time.Now()); err != nil {
+	if err := opml.Write(&buf, opml.FromFeed(f, store.BuildOutline(sections, sources), fields), time.Now()); err != nil {
 		s.fail(w, err)
 		return
 	}

@@ -101,6 +101,10 @@ func Build(ctx context.Context, st *store.Store, feed store.Feed, opt Options) (
 	if err != nil {
 		return nil, err
 	}
+	fields, err := st.ListFields(ctx)
+	if err != nil {
+		return nil, err
+	}
 	settings, err := st.GetSettings(ctx)
 	if err != nil {
 		return nil, err
@@ -145,7 +149,7 @@ func Build(ctx context.Context, st *store.Store, feed store.Feed, opt Options) (
 	}
 	limit := func(src store.Source) int { return settings.PerSource(feed, src) }
 	outline := store.BuildOutline(sections, sources)
-	outline.Sort(feed)
+	outline.Sort(feed, fields)
 	d.Body = d.section(outline, 0, bySource, limit, loc)
 	return d, nil
 }

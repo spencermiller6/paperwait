@@ -30,7 +30,16 @@ type Config struct {
 	Settings Settings `json:"settings"`
 	Themes   []Theme  `json:"themes,omitempty"`
 	Filters  []Filter `json:"filters,omitempty"` // every filter, available to every feed and source
+	Fields   []Field  `json:"fields,omitempty"`  // every field, in order
 	Feeds    []Feed   `json:"feeds"`
+}
+
+// A Field is something every source can have a value for. Fills is what a
+// source shows without a value of its own: "author" for the author its feed
+// reports, or empty for nothing.
+type Field struct {
+	Name  string `json:"name"`
+	Fills string `json:"fills,omitempty"`
 }
 
 // Empty settings are left as they are on import.
@@ -57,8 +66,8 @@ type Feed struct {
 	Schedule      string          `json:"schedule,omitempty"` // 5-field cron; empty for manual
 	Timezone      string          `json:"timezone,omitempty"` // defaults to UTC
 	MaxPerSource  int             `json:"maxPerSource,omitempty"`
-	SortSources   string          `json:"sortSources,omitempty"`  // "name" for A–Z; empty as listed
-	SortSections  string          `json:"sortSections,omitempty"` // likewise
+	SortSources   string          `json:"sortSources,omitempty"`  // "name", or "field:" and a field's name; empty as listed
+	SortSections  string          `json:"sortSections,omitempty"` // "name" for A–Z; empty as listed
 	FilterChoices map[string]bool `json:"filterChoices,omitempty"`
 	Sources       []Source        `json:"sources,omitempty"`
 	Sections      []Section       `json:"sections,omitempty"`
@@ -71,17 +80,18 @@ type Section struct {
 }
 
 // A Source's Title is the name you gave it; FeedTitle is the one the source
-// reports, which fetching keeps up to date. Author is who you said makes it;
-// the one the feed reports is left out, as fetching learns it again. A zero MaxPerSource means it uses
+// reports, which fetching keeps up to date. Fields are its own values, by
+// field name; what the feed reports for them is left out, as fetching
+// learns it again. A zero MaxPerSource means it uses
 // its feed's. FilterChoices turn filters, by name, on or off for the source.
 type Source struct {
-	URL           string          `json:"url"`
-	Title         string          `json:"title,omitempty"`
-	FeedTitle     string          `json:"feedTitle,omitempty"`
-	Author        string          `json:"author,omitempty"`
-	SiteURL       string          `json:"siteUrl,omitempty"`
-	MaxPerSource  int             `json:"maxPerSource,omitempty"`
-	FilterChoices map[string]bool `json:"filterChoices,omitempty"`
+	URL           string            `json:"url"`
+	Title         string            `json:"title,omitempty"`
+	FeedTitle     string            `json:"feedTitle,omitempty"`
+	Fields        map[string]string `json:"fields,omitempty"`
+	SiteURL       string            `json:"siteUrl,omitempty"`
+	MaxPerSource  int               `json:"maxPerSource,omitempty"`
+	FilterChoices map[string]bool   `json:"filterChoices,omitempty"`
 }
 
 // Export reads the whole setup from the store.
@@ -116,6 +126,15 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 		}
 		return out
 	}
+	fields, err := st.ListFields(ctx)
+	if err != nil {
+		return cfg, err
+	}
+	fieldNames := map[int64]string{}
+	for _, fl := range fields {
+		fieldNames[fl.ID] = fl.Name
+		cfg.Fields = append(cfg.Fields, Field{Name: fl.Name, Fills: string(fl.Fills)})
+	}
 	feeds, err := st.ListFeeds(ctx)
 	if err != nil {
 		return cfg, err
@@ -141,12 +160,21 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 		// decorate adds a source's filter choices.
 		decorate := func(src store.Source, out *Source) {
 			out.FilterChoices = names(sourceChoices[src.ID])
+			for id, v := range src.Values {
+				if out.Fields == nil {
+					out.Fields = map[string]string{}
+				}
+				out.Fields[fieldNames[id]] = v
+			}
 		}
 		body := section(store.BuildOutline(sections, sources), decorate)
 		feed := Feed{Name: f.Name, Schedule: f.Schedule, Timezone: f.Timezone,
 			MaxPerSource: f.MaxPerSource, SortSources: string(f.SortSources), SortSections: string(f.SortSections),
 			Sources: body.Sources, Sections: body.Sections}
 		feed.FilterChoices = names(feedChoices)
+		if id, ok := f.SortSources.FieldID(); ok {
+			feed.SortSources = "field:" + fieldNames[id]
+		}
 		cfg.Feeds = append(cfg.Feeds, feed)
 	}
 	return cfg, nil
@@ -155,7 +183,7 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 func section(o *store.Outline, decorate func(store.Source, *Source)) Section {
 	sec := Section{Name: o.Section.Name}
 	for _, src := range o.Sources {
-		out := Source{URL: src.URL, Title: src.Title, FeedTitle: src.FeedTitle, Author: src.Author,
+		out := Source{URL: src.URL, Title: src.Title, FeedTitle: src.FeedTitle,
 			SiteURL: src.SiteURL, MaxPerSource: src.MaxPerSource}
 		decorate(src, &out)
 		sec.Sources = append(sec.Sources, out)
@@ -220,6 +248,22 @@ func (cfg *Config) check() []string {
 	}
 
 	problems = append(problems, checkFilters("filters", cfg.Filters)...)
+	fieldNames := map[string]bool{}
+	for i := range cfg.Fields {
+		fl := &cfg.Fields[i]
+		fl.Name = strings.TrimSpace(fl.Name)
+		switch key := strings.ToLower(fl.Name); {
+		case fl.Name == "":
+			fail("field #%d has no name", i+1)
+		case fieldNames[key]:
+			fail("field %q is listed twice", fl.Name)
+		default:
+			fieldNames[key] = true
+		}
+		if !store.Fill(fl.Fills).Valid() {
+			fail("field %q: unknown fills %q", fl.Name, fl.Fills)
+		}
+	}
 	feedNames := map[string]bool{}
 	for i := range cfg.Feeds {
 		f := &cfg.Feeds[i]
@@ -240,10 +284,15 @@ func (cfg *Config) check() []string {
 			fail("%s: %v", where, err)
 		}
 		limit(where, f.MaxPerSource)
-		for _, o := range []string{f.SortSources, f.SortSections} {
-			if !store.SortOrder(o).Valid() {
-				fail("%s: unknown sort order %q", where, o)
+		if name, byField := strings.CutPrefix(f.SortSources, "field:"); byField {
+			if f.SortSources = "field:" + strings.TrimSpace(name); f.SortSources == "field:" {
+				fail("%s: sortSources names no field", where)
 			}
+		} else if f.SortSources != "" && f.SortSources != string(store.SortName) {
+			fail("%s: unknown sortSources %q", where, f.SortSources)
+		}
+		if f.SortSections != "" && f.SortSections != string(store.SortName) {
+			fail("%s: unknown sortSections %q", where, f.SortSections)
 		}
 
 		urls := map[string]bool{}
@@ -252,7 +301,18 @@ func (cfg *Config) check() []string {
 			for j := range sources {
 				src := &sources[j]
 				src.URL, src.Title, src.SiteURL = strings.TrimSpace(src.URL), strings.TrimSpace(src.Title), strings.TrimSpace(src.SiteURL)
-				src.FeedTitle, src.Author = strings.TrimSpace(src.FeedTitle), strings.TrimSpace(src.Author)
+				src.FeedTitle = strings.TrimSpace(src.FeedTitle)
+				if len(src.Fields) > 0 {
+					trimmed := map[string]string{}
+					for name, v := range src.Fields {
+						if name, v = strings.TrimSpace(name), strings.TrimSpace(v); name == "" {
+							fail("%s: source %s has a value for a field with no name", where, src.URL)
+						} else if v != "" {
+							trimmed[name] = v
+						}
+					}
+					src.Fields = trimmed
+				}
 				switch {
 				case !isWebURL(src.URL):
 					fail("%s: source %q isn't an http:// or https:// address", where, src.URL)
@@ -373,6 +433,41 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 	if err := st.SaveSettings(ctx, set); err != nil {
 		return res, err
 	}
+	// Fields are matched by name, ignoring case. A new one fills what the
+	// file says, unless another field already does.
+	saved, err := st.ListFields(ctx)
+	if err != nil {
+		return res, err
+	}
+	fieldIDs, filled := map[string]int64{}, map[store.Fill]bool{}
+	for _, fl := range saved {
+		fieldIDs[strings.ToLower(fl.Name)] = fl.ID
+		filled[fl.Fills] = true
+	}
+	for _, fc := range cfg.Fields {
+		if _, ok := fieldIDs[strings.ToLower(fc.Name)]; ok {
+			continue
+		}
+		fills := store.Fill(fc.Fills)
+		if filled[fills] {
+			fills = store.FillNone
+		}
+		fl, err := st.CreateField(ctx, fc.Name, fills)
+		if err != nil {
+			return res, err
+		}
+		fieldIDs[strings.ToLower(fl.Name)], filled[fills] = fl.ID, true
+	}
+	// field finds a field by name, adding it if the file only uses it.
+	field := func(name string) (int64, error) {
+		if id, ok := fieldIDs[strings.ToLower(name)]; ok {
+			return id, nil
+		}
+		fl, err := st.EnsureField(ctx, name)
+		fieldIDs[strings.ToLower(name)] = fl.ID
+		return fl.ID, err
+	}
+
 	for _, fc := range cfg.Feeds {
 		f, err := st.GetFeed(ctx, fc.Name)
 		switch {
@@ -392,7 +487,15 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 		if err := st.SetFeedMaxPerSource(ctx, f.ID, fc.MaxPerSource); err != nil {
 			return res, err
 		}
-		if err := st.SetFeedSort(ctx, f.ID, store.SortOrder(fc.SortSources), store.SortOrder(fc.SortSections)); err != nil {
+		sortSources := store.SortOrder(fc.SortSources)
+		if name, byField := strings.CutPrefix(fc.SortSources, "field:"); byField {
+			id, err := field(name)
+			if err != nil {
+				return res, err
+			}
+			sortSources = store.SortByField(id)
+		}
+		if err := st.SetFeedSort(ctx, f.ID, sortSources, store.SortOrder(fc.SortSections)); err != nil {
 			return res, err
 		}
 		if len(fc.FilterChoices) > 0 {
@@ -424,7 +527,18 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 				if sc.FeedTitle != "" {
 					feedTitles[sc.URL] = sc.FeedTitle
 				}
-				fields := store.SourceFields{URL: sc.URL, Title: sc.Title, Author: sc.Author, SiteURL: sc.SiteURL,
+				var values map[int64]string
+				for name, v := range sc.Fields {
+					id, err := field(name)
+					if err != nil {
+						return err
+					}
+					if values == nil {
+						values = map[int64]string{}
+					}
+					values[id] = v
+				}
+				fields := store.SourceFields{URL: sc.URL, Title: sc.Title, Values: values, SiteURL: sc.SiteURL,
 					SectionID: sectionID, MaxPerSource: sc.MaxPerSource}
 				if id, ok := byURL[sc.URL]; ok {
 					if _, err := st.EditSources(ctx, f.ID, []store.SourceEdit{{ID: id, SourceFields: fields}}); err != nil {

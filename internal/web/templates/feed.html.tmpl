@@ -62,7 +62,7 @@
         <svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 1.5h14M1 6h14M1 10.5h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
       </button>
       <div class="grow">
-        <div>{{.Name}}{{if .Author}} <span class="meta">· {{.Author}}</span>{{end}}</div>
+        <div>{{.Name}}{{range .Values}} <span class="meta">· {{.}}</span>{{end}}</div>
         <div class="url">{{.URL}}</div>
         <div class="meta">
           {{- if .Error}}<span class="fail">Failed{{if .LastFetch}} {{.LastFetch}}{{end}}: {{.Error}}</span>

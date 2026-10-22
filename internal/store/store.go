@@ -45,13 +45,15 @@ type SortOrder string
 const (
 	SortManual SortOrder = ""     // as arranged on the feed page
 	SortName   SortOrder = "name" // A–Z by name, ignoring case
-	// A–Z by author and then by name, with sources that have no author
-	// last. Sections have no author, so for them it's the same as SortName.
-	SortAuthor SortOrder = "author"
+	// SortByField makes the rest. Sections have no fields, so for them a
+	// field's order is the same as SortName.
 )
 
-// Valid reports whether o is one of the orders above.
-func (o SortOrder) Valid() bool { return o == SortManual || o == SortName || o == SortAuthor }
+// Valid reports whether o is one of the orders above, or sorts by a field.
+func (o SortOrder) Valid() bool {
+	_, byField := o.FieldID()
+	return o == SortManual || o == SortName || byField
+}
 
 // A Source is a single RSS/Atom URL belonging to a feed. Its fields mirror an
 // OPML outline: Title is text/title, URL is xmlUrl, SiteURL is htmlUrl, and
@@ -60,10 +62,10 @@ type Source struct {
 	ID            int64
 	FeedID        int64
 	URL           string
-	Title         string // chosen by the user; empty means use FeedTitle
-	FeedTitle     string // the title the feed itself reports, updated on fetch
-	Author        string // who makes it, chosen by the user; empty means use FeedAuthor
-	FeedAuthor    string // the author the feed itself reports, updated on fetch
+	Title         string           // chosen by the user; empty means use FeedTitle
+	FeedTitle     string           // the title the feed itself reports, updated on fetch
+	Values        map[int64]string // the user's own value for each field, by its ID
+	FeedAuthor    string           // the author the feed itself reports, updated on fetch
 	SiteURL       string
 	SectionID     int64     // zero for a source at the top of the feed
 	SectionPath   []string  // names from the top-level section down to its own
@@ -83,15 +85,6 @@ func (s Source) DisplayName() string {
 	return s.URL
 }
 
-// DisplayAuthor is the chosen author, else the feed's own; it's empty when
-// neither says.
-func (s Source) DisplayAuthor() string {
-	if s.Author != "" {
-		return s.Author
-	}
-	return s.FeedAuthor
-}
-
 // SectionName is the source's section path for display, like "Tech / Go".
 func (s Source) SectionName() string { return strings.Join(s.SectionPath, " / ") }
 
@@ -99,7 +92,7 @@ func (s Source) SectionName() string { return strings.Join(s.SectionPath, " / ")
 type SourceFields struct {
 	URL          string
 	Title        string
-	Author       string
+	Values       map[int64]string // by field ID; empty ones are left out
 	SiteURL      string
 	SectionID    int64 // zero for the top of the feed; must belong to the same feed
 	MaxPerSource int   // zero to use the feed's
@@ -288,6 +281,32 @@ ALTER TABLE feeds ADD COLUMN sort_sections TEXT NOT NULL DEFAULT '';
 -- feed reports, kept apart like title and feed_title.
 ALTER TABLE sources ADD COLUMN author      TEXT NOT NULL DEFAULT '';
 ALTER TABLE sources ADD COLUMN feed_author TEXT NOT NULL DEFAULT '';
+`}, {sql: `
+-- Fields are things every source can have a value for, shared by all feeds.
+-- fills is what a source shows without a value of its own: '' for nothing,
+-- or 'author' for the author its feed reports (sources.feed_author).
+CREATE TABLE fields (
+	id         INTEGER PRIMARY KEY,
+	name       TEXT NOT NULL,
+	fills      TEXT NOT NULL DEFAULT '',
+	position   INTEGER NOT NULL,
+	created_at INTEGER NOT NULL
+);
+-- Names are unique, ignoring case.
+CREATE UNIQUE INDEX fields_name ON fields (name COLLATE NOCASE);
+CREATE TABLE field_values (
+	source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+	field_id  INTEGER NOT NULL REFERENCES fields(id) ON DELETE CASCADE,
+	value     TEXT NOT NULL,
+	PRIMARY KEY (source_id, field_id)
+);
+-- Author becomes the first field, and a feed sorted by author is now sorted by it.
+INSERT INTO fields (name, fills, position, created_at)
+VALUES ('Author', 'author', 1, CAST(strftime('%s', 'now') AS INTEGER));
+INSERT INTO field_values (source_id, field_id, value)
+SELECT id, (SELECT id FROM fields WHERE fills = 'author'), author FROM sources WHERE author != '';
+UPDATE feeds SET sort_sources = 'field:' || (SELECT id FROM fields WHERE fills = 'author') WHERE sort_sources = 'author';
+ALTER TABLE sources DROP COLUMN author;
 `}}
 
 // foldersToSections turns each source's folder path ("News / Local") into
@@ -460,14 +479,20 @@ func (s *Store) AddSource(ctx context.Context, feedID int64, f SourceFields) (ad
 		return false, err
 	}
 	res, err := s.db.ExecContext(ctx, `
-		INSERT OR IGNORE INTO sources (feed_id, url, title, author, site_url, section_id, max_per_source, position, created_at)
-		VALUES (?, ?, ?, ?, ?, NULLIF(?, 0), NULLIF(?, 0), `+nextSourcePosition+`, ?)`,
-		feedID, f.URL, f.Title, f.Author, f.SiteURL, f.SectionID, f.MaxPerSource, feedID, time.Now().Unix())
+		INSERT OR IGNORE INTO sources (feed_id, url, title, site_url, section_id, max_per_source, position, created_at)
+		VALUES (?, ?, ?, ?, NULLIF(?, 0), NULLIF(?, 0), `+nextSourcePosition+`, ?)`,
+		feedID, f.URL, f.Title, f.SiteURL, f.SectionID, f.MaxPerSource, feedID, time.Now().Unix())
 	if err != nil {
 		return false, err
 	}
-	n, err := res.RowsAffected()
-	return n > 0, err
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return false, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return false, err
+	}
+	return true, setValues(ctx, s.db, id, f.Values)
 }
 
 // EditSources applies a bulk edit to a feed's sources in one transaction:
@@ -506,17 +531,20 @@ func (s *Store) EditSources(ctx context.Context, feedID int64, edits []SourceEdi
 		} else if err != nil {
 			return nil, err
 		}
-		query := `UPDATE sources SET url = ?, title = ?, author = ?, site_url = ?, section_id = NULLIF(?, 0),
+		query := `UPDATE sources SET url = ?, title = ?, site_url = ?, section_id = NULLIF(?, 0),
 			max_per_source = NULLIF(?, 0) WHERE id = ?`
 		if e.URL != oldURL {
 			// A new URL is effectively a new feed, so forget what the old one reported.
-			query = `UPDATE sources SET url = ?, title = ?, author = ?, site_url = ?, section_id = NULLIF(?, 0),
+			query = `UPDATE sources SET url = ?, title = ?, site_url = ?, section_id = NULLIF(?, 0),
 				max_per_source = NULLIF(?, 0), feed_title = '', feed_author = '', last_fetched_at = NULL, last_error = ''
 				WHERE id = ?`
 			unfetched = append(unfetched, e.ID)
 		}
-		if _, err := tx.ExecContext(ctx, query, e.URL, e.Title, e.Author, e.SiteURL, e.SectionID, e.MaxPerSource, e.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, query, e.URL, e.Title, e.SiteURL, e.SectionID, e.MaxPerSource, e.ID); err != nil {
 			return nil, uniqueErr(err, e.URL)
+		}
+		if err := setValues(ctx, tx, e.ID, e.Values); err != nil {
+			return nil, err
 		}
 	}
 	for _, e := range edits {
@@ -524,14 +552,17 @@ func (s *Store) EditSources(ctx context.Context, feedID int64, edits []SourceEdi
 			continue
 		}
 		res, err := tx.ExecContext(ctx, `
-			INSERT INTO sources (feed_id, url, title, author, site_url, section_id, max_per_source, position, created_at)
-			VALUES (?, ?, ?, ?, ?, NULLIF(?, 0), NULLIF(?, 0), `+nextSourcePosition+`, ?)`,
-			feedID, e.URL, e.Title, e.Author, e.SiteURL, e.SectionID, e.MaxPerSource, feedID, time.Now().Unix())
+			INSERT INTO sources (feed_id, url, title, site_url, section_id, max_per_source, position, created_at)
+			VALUES (?, ?, ?, ?, NULLIF(?, 0), NULLIF(?, 0), `+nextSourcePosition+`, ?)`,
+			feedID, e.URL, e.Title, e.SiteURL, e.SectionID, e.MaxPerSource, feedID, time.Now().Unix())
 		if err != nil {
 			return nil, uniqueErr(err, e.URL)
 		}
 		id, err := res.LastInsertId()
 		if err != nil {
+			return nil, err
+		}
+		if err := setValues(ctx, tx, id, e.Values); err != nil {
 			return nil, err
 		}
 		unfetched = append(unfetched, id)
@@ -653,6 +684,9 @@ func (s *Store) querySources(ctx context.Context, where string, args ...any) ([]
 	if err != nil {
 		return nil, err
 	}
+	if err := loadValues(ctx, s.db, out, where, args...); err != nil {
+		return nil, err
+	}
 	sections, err := s.querySections(ctx, where, args...)
 	if err != nil {
 		return nil, err
@@ -666,7 +700,7 @@ func (s *Store) querySources(ctx context.Context, where string, args ...any) ([]
 
 func (s *Store) scanSources(ctx context.Context, where string, args ...any) ([]Source, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, feed_id, url, title, feed_title, author, feed_author, site_url, COALESCE(section_id, 0), COALESCE(max_per_source, 0),
+		`SELECT id, feed_id, url, title, feed_title, feed_author, site_url, COALESCE(section_id, 0), COALESCE(max_per_source, 0),
 		        last_fetched_at, last_error
 		 FROM sources `+where+` ORDER BY position, id`, args...)
 	if err != nil {
@@ -677,7 +711,7 @@ func (s *Store) scanSources(ctx context.Context, where string, args ...any) ([]S
 	for rows.Next() {
 		var src Source
 		var fetched sql.NullInt64
-		if err := rows.Scan(&src.ID, &src.FeedID, &src.URL, &src.Title, &src.FeedTitle, &src.Author, &src.FeedAuthor, &src.SiteURL,
+		if err := rows.Scan(&src.ID, &src.FeedID, &src.URL, &src.Title, &src.FeedTitle, &src.FeedAuthor, &src.SiteURL,
 			&src.SectionID, &src.MaxPerSource, &fetched, &src.LastError); err != nil {
 			return nil, err
 		}

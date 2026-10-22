@@ -663,39 +663,137 @@ func TestSortOrder(t *testing.T) {
 	if page := get(t, h, path).body; !before(page, "Bravo", "Able") {
 		t.Error("going back to as arranged should restore the order")
 	}
-	if r := save("", "author"); r.code != http.StatusUnprocessableEntity || formError(r) != "Sections can't be kept by author." {
+	// Sources can be kept in the order of any field; sections only by name.
+	fields, _ := st.ListFields(ctx)
+	byAuthor := string(store.SortByField(fields[0].ID))
+	if form := get(t, h, path+"/settings").body; !strings.Contains(form, `<option value="`+byAuthor+`" >By Author, then name</option>`) {
+		t.Error("the sources menu should offer each field")
+	}
+	if r := save(byAuthor, ""); r.code != http.StatusSeeOther {
+		t.Errorf("sources by author: code %d, error %q", r.code, formError(r))
+	}
+	if r := save("", byAuthor); r.code != http.StatusUnprocessableEntity || !strings.Contains(formError(r), "no order called") {
 		t.Errorf("sections by author: code %d, error %q", r.code, formError(r))
+	}
+	if r := save("field:999", ""); formError(r) != "That field no longer exists; pick another order." {
+		t.Errorf("a deleted field: code %d, error %q", r.code, formError(r))
 	}
 	if r := save("newest", ""); r.code != http.StatusUnprocessableEntity || !strings.Contains(formError(r), "no order called") {
 		t.Errorf("unknown order: code %d, error %q", r.code, formError(r))
 	}
 }
 
-func TestSourceAuthor(t *testing.T) {
+func TestSourceFields(t *testing.T) {
 	ctx := context.Background()
 	s, st := newServer(t)
 	h := s.Handler()
+	fields, _ := st.ListFields(ctx)
+	author := fields[0]
 	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a", Title: "How Money Works"})
 	srcs, _ := st.ListSources(ctx, f.ID)
 	st.RecordFetch(ctx, srcs[0].ID, "", "Reported", "", nil)
 	path := sourcePath(f, srcs[0].ID)
+	box := "field-" + itoa(author.ID)
 
 	// The author the feed reports shows until the user gives one.
-	if page := get(t, h, path).body; !strings.Contains(page, `name="author" value=""`) || !strings.Contains(page, `placeholder="Reported"`) {
-		t.Error("the source page should offer the feed's author as a placeholder")
+	if page := get(t, h, path).body; !strings.Contains(page, `<label for="`+box+`">Author</label>`) ||
+		!strings.Contains(page, `name="`+box+`" value="" placeholder="Reported"`) {
+		t.Error("the source page should have an Author box, with the feed's author as a placeholder")
 	}
 	if page := get(t, h, feedPath(f)).body; !strings.Contains(page, `How Money Works <span class="meta">· Reported</span>`) {
 		t.Error("the feed page should show the feed's author")
 	}
-	if r := post(t, h, path, url.Values{"url": {"http://a"}, "title": {"How Money Works"}, "author": {" Mine "}}); r.code != http.StatusSeeOther {
+
+	// Saving gives the source its own value, and can add a field at the same time.
+	save := func(form url.Values) response {
+		form.Set("url", "http://a")
+		form.Set("title", "How Money Works")
+		return post(t, h, path, form)
+	}
+	if r := save(url.Values{box: {" Mine "}, "new_field": {"Release day"}, "new_value": {"Friday"}}); r.code != http.StatusSeeOther {
 		t.Fatalf("save: code %d %s", r.code, formError(r))
 	}
-	if srcs, _ = st.ListSources(ctx, f.ID); srcs[0].Author != "Mine" || srcs[0].FeedAuthor != "Reported" {
+	fields, _ = st.ListFields(ctx)
+	if len(fields) != 2 || fields[1].Name != "Release day" {
+		t.Fatalf("fields: %+v", fields)
+	}
+	day := fields[1]
+	if srcs, _ = st.ListSources(ctx, f.ID); srcs[0].Values[author.ID] != "Mine" || srcs[0].Values[day.ID] != "Friday" ||
+		srcs[0].FeedAuthor != "Reported" {
 		t.Errorf("saved: %+v", srcs[0])
 	}
-	if page := get(t, h, feedPath(f)).body; !strings.Contains(page, `How Money Works <span class="meta">· Mine</span>`) {
-		t.Error("the feed page should show the user's author")
+	if page := get(t, h, feedPath(f)).body; !strings.Contains(page, `How Money Works <span class="meta">· Mine</span> <span class="meta">· Friday</span>`) {
+		t.Error("the feed page should show every field's value, in order")
+	}
+	// Adding a field that exists, in another case, sets its value instead.
+	save(url.Values{"new_field": {"release DAY"}, "new_value": {"Monday"}})
+	if fields, _ = st.ListFields(ctx); len(fields) != 2 {
+		t.Errorf("an existing field was added again: %+v", fields)
+	}
+	if srcs, _ = st.ListSources(ctx, f.ID); len(srcs[0].Values) != 1 || srcs[0].Values[day.ID] != "Monday" {
+		t.Errorf("after setting an existing field: %+v", srcs[0].Values)
+	}
+	r := save(url.Values{"new_value": {"Orphan"}, box: {"Kept"}})
+	if r.code != http.StatusUnprocessableEntity || formError(r) != "Give the new field a name." ||
+		!strings.Contains(r.body, `value="Kept"`) || !strings.Contains(r.body, `value="Orphan"`) {
+		t.Errorf("a value with no field name: code %d, error %q", r.code, formError(r))
+	}
+}
+
+func TestFieldSettings(t *testing.T) {
+	ctx := context.Background()
+	s, st := newServer(t)
+	h := s.Handler()
+	fields, _ := st.ListFields(ctx)
+	author := fields[0]
+	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a", Values: map[int64]string{author.ID: "Ann"}})
+
+	page := get(t, h, "/settings").body
+	for _, want := range []string{`<h2 id="fields">Fields</h2>`, `id="field-` + itoa(author.ID) + `"`,
+		"1 source has a value · shows the feed&#39;s own author when a source has none"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("settings should contain %q", want)
+		}
+	}
+	if strings.Contains(page, "Add Author back") {
+		t.Error("Author is there, so there's nothing to add back")
+	}
+
+	for _, tt := range []struct {
+		path string
+		form url.Values
+		want string
+	}{
+		{"/settings/fields", url.Values{"name": {" "}}, "A field needs a name."},
+		{"/settings/fields", url.Values{"name": {"author"}}, `There's already a field called "author".`},
+		{"/settings/fields", url.Values{"name": {"Day"}}, "Added the field Day."},
+		{"/settings/fields/" + itoa(author.ID), url.Values{"name": {"day"}}, `There's already a field called "day".`},
+		{"/settings/fields/" + itoa(author.ID), url.Values{"name": {"Creator"}}, "Renamed Author to Creator."},
+	} {
+		if r := post(t, h, tt.path, tt.form); message(r) != tt.want {
+			t.Errorf("%s %v: %q, want %q", tt.path, tt.form, message(r), tt.want)
+		}
+	}
+	post(t, h, "/settings/fields/"+itoa(author.ID)+"/move", url.Values{"dir": {"down"}})
+	if fields, _ = st.ListFields(ctx); fields[0].Name != "Day" || fields[1].Name != "Creator" {
+		t.Errorf("after move: %+v", fields)
+	}
+	if r := post(t, h, "/settings/fields/999/delete", nil); r.code != http.StatusNotFound {
+		t.Errorf("deleting a missing field: code %d", r.code)
+	}
+	if r := post(t, h, "/settings/fields/"+itoa(author.ID)+"/delete", nil); message(r) != "Deleted the field Creator." {
+		t.Errorf("delete: %q", message(r))
+	}
+	if page := get(t, h, "/settings").body; !strings.Contains(page, "Add Author back") {
+		t.Error("a deleted built-in field should be offered back")
+	}
+	if r := post(t, h, "/settings/fields/restore", url.Values{"fills": {"author"}}); message(r) != "Added the field Author back." {
+		t.Errorf("restore: %q", message(r))
+	}
+	if r := post(t, h, "/settings/fields/restore", url.Values{"fills": {"mood"}}); r.code != http.StatusBadRequest {
+		t.Errorf("restoring an unknown field: code %d", r.code)
 	}
 }
 

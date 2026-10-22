@@ -3,8 +3,10 @@ package opml
 import (
 	"bytes"
 	"context"
+	"maps"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -128,7 +130,7 @@ func TestImportCreatesSections(t *testing.T) {
 
 	// Export gives the same tree back.
 	secs, _ := st.ListSections(ctx, f.ID)
-	tree := FromFeed(f, store.BuildOutline(secs, srcs)).Body
+	tree := FromFeed(f, store.BuildOutline(secs, srcs), nil).Body
 	if tree.Count() != 3 || len(tree.Folders) != 2 || tree.Folders[0].Folders[0].Title != "Local" || tree.Folders[1].Title != "Empty" {
 		t.Errorf("export tree %+v", tree)
 	}
@@ -144,18 +146,29 @@ func TestSettingsRoundTrip(t *testing.T) {
 	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
 	st.SetFeedMaxPerSource(ctx, f.ID, 5)
 	f, _ = st.GetFeedByID(ctx, f.ID)
-	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a/feed", Author: "Ann", MaxPerSource: 2})
+	fields, _ := st.ListFields(ctx)
+	author := fields[0]
+	day, _ := st.CreateField(ctx, "Release day", store.FillNone)
+	st.CreateField(ctx, "Unused", store.FillNone)
+	fields, _ = st.ListFields(ctx)
+	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a/feed", MaxPerSource: 2,
+		Values: map[int64]string{author.ID: "Ann", day.ID: "Friday"}})
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://b/feed"})
 	srcs, _ := st.ListSources(ctx, f.ID)
+	st.RecordFetch(ctx, srcs[1].ID, "", "Reported", "", nil)
+	srcs, _ = st.ListSources(ctx, f.ID)
 
 	var buf bytes.Buffer
-	if err := Write(&buf, FromFeed(f, store.BuildOutline(nil, srcs)), time.Now()); err != nil {
+	if err := Write(&buf, FromFeed(f, store.BuildOutline(nil, srcs), fields), time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	out := buf.String()
 	// The namespace is declared once, and each setting uses its prefix.
 	for _, want := range []string{`<opml version="2.0" xmlns:myfeed="` + Namespace + `">`,
-		`<myfeed:maxPerSource>5</myfeed:maxPerSource>`, `xmlUrl="http://a/feed" myfeed:author="Ann" myfeed:maxPerSource="2"`} {
+		`<myfeed:maxPerSource>5</myfeed:maxPerSource>`, `<myfeed:field name="Release day" attr="release-day">`,
+		`xmlUrl="http://a/feed" myfeed:author="Ann" myfeed:release-day="Friday" myfeed:maxPerSource="2"`,
+		// Like titles, a field shows what the feed reports when there's no value of the source's own.
+		`xmlUrl="http://b/feed" myfeed:author="Reported">`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output should contain %q:\n%s", want, out)
 		}
@@ -169,7 +182,8 @@ func TestSettingsRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	if doc.MaxPerSource != 5 || doc.Body.Subs[0].MaxPerSource != 2 || doc.Body.Subs[1].MaxPerSource != 0 ||
-		doc.Body.Subs[0].Author != "Ann" || doc.Body.Subs[1].Author != "" {
+		!slices.Equal(doc.Fields, []string{"Author", "Release day", "Unused"}) ||
+		!maps.Equal(doc.Body.Subs[0].Fields, map[string]string{"Author": "Ann", "Release day": "Friday"}) {
 		t.Errorf("parsed %+v", doc)
 	}
 
@@ -181,7 +195,8 @@ func TestSettingsRoundTrip(t *testing.T) {
 	}
 	g, _ = st.GetFeedByID(ctx, g.ID)
 	gs, _ := st.ListSources(ctx, g.ID)
-	if g.MaxPerSource != 5 || gs[0].MaxPerSource != 2 || gs[1].MaxPerSource != 0 || gs[0].Author != "Ann" {
+	if g.MaxPerSource != 5 || gs[0].MaxPerSource != 2 || gs[1].MaxPerSource != 0 ||
+		gs[0].Values[author.ID] != "Ann" || gs[0].Values[day.ID] != "Friday" {
 		t.Errorf("imported: feed %d, sources %+v", g.MaxPerSource, gs)
 	}
 	st.SetFeedMaxPerSource(ctx, g.ID, 3)
@@ -193,8 +208,9 @@ func TestSettingsRoundTrip(t *testing.T) {
 
 	// Another program's prefix for the same namespace is understood too.
 	other := `<opml xmlns:x="` + Namespace + `"><head><x:maxPerSource>4</x:maxPerSource></head>
-		<body><outline text="A" xmlUrl="http://a" x:maxPerSource="1" maxPerSource="9"/></body></opml>`
-	if doc, err := Parse(strings.NewReader(other)); err != nil || doc.MaxPerSource != 4 || doc.Body.Subs[0].MaxPerSource != 1 {
+		<body><outline text="A" xmlUrl="http://a" x:maxPerSource="1" maxPerSource="9" x:author="Bo"/></body></opml>`
+	if doc, err := Parse(strings.NewReader(other)); err != nil || doc.MaxPerSource != 4 || doc.Body.Subs[0].MaxPerSource != 1 ||
+		doc.Body.Subs[0].Fields["author"] != "Bo" {
 		t.Errorf("other prefix: %+v %v", doc, err)
 	}
 }

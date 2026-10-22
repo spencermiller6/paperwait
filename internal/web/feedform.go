@@ -62,28 +62,35 @@ var frequencyLabels = map[string]string{
 	schedule.Custom:   "Custom",
 }
 
-var sortLabels = map[store.SortOrder]string{
-	store.SortManual: "As arranged",
-	store.SortName:   "A–Z by name",
-	store.SortAuthor: "By author, then name",
-}
-
-// sortChoices lists the given orders, with the current one checked.
-func sortChoices(current store.SortOrder, orders ...store.SortOrder) []choice {
-	var out []choice
-	for _, o := range orders {
-		out = append(out, choice{Value: string(o), Label: sortLabels[o], Checked: o == current})
+// sortChoices lists the orders to keep things in, with the current one
+// checked: as arranged, by name, and by each of fields (nil for sections,
+// which have none).
+func sortChoices(current store.SortOrder, fields []store.Field) []choice {
+	out := []choice{
+		{Value: string(store.SortManual), Label: "As arranged", Checked: current == store.SortManual},
+		{Value: string(store.SortName), Label: "A–Z by name", Checked: current == store.SortName},
+	}
+	for _, f := range fields {
+		o := store.SortByField(f.ID)
+		out = append(out, choice{Value: string(o), Label: "By " + f.Name + ", then name", Checked: current == o})
 	}
 	return out
 }
 
-// formSort reads one of the order menus.
-func formSort(r *http.Request, name string) (store.SortOrder, error) {
+// formSort reads one of the order menus, which offers fields (nil for
+// sections) as well as as arranged and by name.
+func formSort(r *http.Request, name string, fields []store.Field) (store.SortOrder, error) {
 	o := store.SortOrder(r.FormValue(name))
-	if !o.Valid() {
-		return "", fmt.Errorf("there's no order called %q", o)
+	if o == store.SortManual || o == store.SortName {
+		return o, nil
 	}
-	return o, nil
+	if id, ok := o.FieldID(); ok && slices.ContainsFunc(fields, func(f store.Field) bool { return f.ID == id }) {
+		return o, nil
+	}
+	if _, ok := o.FieldID(); ok && fields != nil {
+		return "", errors.New("that field no longer exists; pick another order")
+	}
+	return "", fmt.Errorf("there's no order called %q", o)
 }
 
 func newScheduleView(f schedule.Form, tz string) scheduleView {
@@ -163,9 +170,12 @@ func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing
 		form.Schedule = newScheduleView(schedule.FromCron("0 6 * * *"), "UTC")
 		form.Schedule.LocalTZ = true
 	}
-	// Sections have no author, so they can only be kept by name.
-	form.SortSources = sortChoices(sortSources, store.SortManual, store.SortName, store.SortAuthor)
-	form.SortSections = sortChoices(sortSections, store.SortManual, store.SortName)
+	fields, err := s.Store.ListFields(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	form.SortSources, form.SortSections = sortChoices(sortSources, fields), sortChoices(sortSections, nil)
 	title := "New feed"
 	if existing != nil {
 		form.Editing = true
@@ -222,15 +232,17 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 		problem(capitalize(err.Error()) + ".")
 		return
 	}
-	sortSources, err := formSort(r, "sort_sources")
+	fields, err := s.Store.ListFields(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	sortSources, err := formSort(r, "sort_sources", fields)
 	if err != nil {
 		problem(capitalize(err.Error()) + ".")
 		return
 	}
-	sortSections, err := formSort(r, "sort_sections")
-	if err == nil && sortSections == store.SortAuthor {
-		err = errors.New("sections can't be kept by author")
-	}
+	sortSections, err := formSort(r, "sort_sections", nil)
 	if err != nil {
 		problem(capitalize(err.Error()) + ".")
 		return
