@@ -394,7 +394,7 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
 		redirect(w, r, feedPath(f), "Nothing new to publish.")
 		return
 	}
-	http.Redirect(w, r, "/editions/"+strconv.FormatInt(res.DeliveryID, 10), http.StatusSeeOther)
+	http.Redirect(w, r, "/editions/"+strconv.FormatInt(res.EditionID, 10), http.StatusSeeOther)
 }
 
 // ---- helpers ----

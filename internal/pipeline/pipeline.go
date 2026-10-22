@@ -54,13 +54,13 @@ func (p *Pipeline) Refresh(ctx context.Context, sources []store.Source) (Refresh
 type Result struct {
 	Destination string
 	Items       int
-	DeliveryID  int64 // zero for previews
+	EditionID   int64 // zero for previews
 }
 
 // Publish refreshes the feed's sources, then builds and delivers an edition
 // made now: for a scheduled feed, its current block so far, which the
-// complete edition replaces when the block ends. With preview set, the
-// edition isn't recorded.
+// complete edition replaces in the archive when the block ends. With
+// preview set, the edition isn't archived or recorded.
 func (p *Pipeline) Publish(ctx context.Context, feed store.Feed, preview bool) (Result, error) {
 	if err := p.refreshFeed(ctx, feed); err != nil {
 		return Result{}, err
@@ -122,21 +122,15 @@ func (p *Pipeline) publish(ctx context.Context, feed store.Feed, period store.Pe
 	if preview {
 		return res, nil
 	}
-	var replaced []string
-	if res.DeliveryID, replaced, err = p.Store.RecordDelivery(ctx, feed.ID, dest, d.Count(), period, blockEnd); err != nil {
-		return Result{}, fmt.Errorf("record delivery: %w", err)
+	// Hand the edition to the archive with all it needs, then note it in
+	// the feed's own record.
+	res.EditionID, err = p.Store.AddEdition(ctx, store.Edition{Series: feed.ID, FeedName: feed.Name, Timezone: feed.Timezone,
+		Destination: dest, ItemCount: d.Count(), Period: period, BlockEnd: blockEnd})
+	if err != nil {
+		return Result{}, fmt.Errorf("archive edition: %w", err)
 	}
-	// Take back the editions this one replaces, unless it was delivered to
-	// the same place.
-	if rm, ok := p.Deliverer.(deliver.Remover); ok {
-		for _, old := range replaced {
-			if old == dest {
-				continue
-			}
-			if err := rm.Remove(old); err != nil {
-				p.Log.Warn("remove replaced edition", "feed", feed.Name, "err", err)
-			}
-		}
+	if err := p.Store.RecordPublished(ctx, feed.ID, period, blockEnd); err != nil {
+		return Result{}, fmt.Errorf("record published: %w", err)
 	}
 	return res, nil
 }

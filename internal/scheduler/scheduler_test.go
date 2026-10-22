@@ -34,16 +34,16 @@ func TestCatchUp(t *testing.T) {
 		{GUID: "mon", Title: "mon", PublishedAt: day(19).Add(2 * time.Hour)},
 		{GUID: "tue", Title: "tue", PublishedAt: day(20).Add(2 * time.Hour)},
 	})
-	// The last edition was Monday's.
-	if _, _, err := st.RecordDelivery(ctx, f.ID, "/elsewhere/mon.html", 1, store.Period{Start: day(18), End: day(19)}, day(19)); err != nil {
+	// The last block published was Monday's.
+	if err := st.RecordPublished(ctx, f.ID, store.Period{Start: day(18), End: day(19)}, day(19)); err != nil {
 		t.Fatal(err)
 	}
 
 	// Back on Thursday: Tuesday's and Wednesday's blocks get an edition
 	// each, and Thursday's has no stories.
 	s.catchUp(ctx, day(22).Add(5*time.Second))
-	ds, _ := st.ListDeliveries(ctx, 10, "")
-	if len(ds) != 3 {
+	ds, _ := st.ListEditions(ctx, 10, 0)
+	if len(ds) != 2 {
 		t.Fatalf("editions: %+v", ds)
 	}
 	if !ds[0].BlockEnd.Equal(day(21)) || ds[0].ItemCount != 1 || !ds[0].Period.Start.Equal(day(20)) {
@@ -57,7 +57,7 @@ func TestCatchUp(t *testing.T) {
 	}
 	// Nothing more until Friday's run.
 	s.catchUp(ctx, day(22).Add(time.Hour))
-	if ds, _ := st.ListDeliveries(ctx, 10, ""); len(ds) != 3 {
+	if ds, _ := st.ListEditions(ctx, 10, 0); len(ds) != 2 {
 		t.Errorf("made more editions: %d", len(ds))
 	}
 

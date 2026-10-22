@@ -10,7 +10,7 @@
     <form method="post" action="{{$path}}/fetch"><button class="secondary" data-busy="Fetching…">Fetch now</button></form>
     <form method="post" action="{{$path}}/preview" target="_blank"><button class="secondary">Preview ↗</button></form>
     <form method="post" action="{{$path}}/publish"><button data-busy="Publishing…">Publish now</button></form>
-    <a class="button secondary" href="/?feed={{.Feed.Name}}">Editions</a>
+    <a class="button secondary" href="/?series={{.Feed.ID}}">Editions</a>
     <a class="button secondary" href="{{$path}}/settings">Settings</a>
   </div>
 {{- if .BlockEnd}}

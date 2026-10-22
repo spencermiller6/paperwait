@@ -121,11 +121,10 @@ func TestPeriodItems(t *testing.T) {
 	if got := titles(first); got != "edge,yesterday,grace" {
 		t.Errorf("first period: %s", got)
 	}
-	id, _, err := st.RecordDelivery(ctx, f.ID, "x", 3, first, time.Time{})
-	if err != nil {
+	if err := st.RecordPublished(ctx, f.ID, first, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
-	st.db.Exec(`UPDATE deliveries SET sent_at = ? WHERE id = ?`, six.Unix(), id)
+	st.db.Exec(`UPDATE published SET made_at = ?`, six.Unix())
 	if end, ok, _ := st.LastPeriodEnd(ctx, f.ID); !ok || !end.Equal(six) {
 		t.Errorf("last period end = %v, %v", end, ok)
 	}
@@ -149,84 +148,82 @@ func TestPeriodItems(t *testing.T) {
 	}
 }
 
-func TestDeliveries(t *testing.T) {
-	ctx := context.Background()
-	st := newStore(t)
-	a, _ := st.CreateFeed(ctx, "A", "", "America/New_York")
-	b, _ := st.CreateFeed(ctx, "B", "", "UTC")
-	if _, _, err := st.RecordDelivery(ctx, a.ID, "/out/a.html", 0, Period{}, time.Time{}); err != nil {
+// addEdition archives an edition of f, as published at the time.
+func addEdition(t *testing.T, st *Store, f Feed, dest string, p Period, blockEnd time.Time) int64 {
+	t.Helper()
+	id, err := st.AddEdition(context.Background(), Edition{Series: f.ID, FeedName: f.Name, Timezone: f.Timezone,
+		Destination: dest, ItemCount: 1, Period: p, BlockEnd: blockEnd})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := st.RecordDelivery(ctx, b.ID, "/out/b.html", 0, Period{}, time.Time{}); err != nil {
-		t.Fatal(err)
-	}
-
-	ds, err := st.ListDeliveries(ctx, 10, "")
-	if err != nil || len(ds) != 2 {
-		t.Fatalf("list = %+v, err=%v", ds, err)
-	}
-	if ds[0].FeedName != "B" || ds[1].FeedName != "A" {
-		t.Errorf("want newest first, got %s, %s", ds[0].FeedName, ds[1].FeedName)
-	}
-	if ds[1].Timezone != "America/New_York" || ds[1].Destination != "/out/a.html" {
-		t.Errorf("unexpected delivery %+v", ds[1])
-	}
-	if ds, _ := st.ListDeliveries(ctx, 1, ""); len(ds) != 1 {
-		t.Errorf("limit ignored: got %d", len(ds))
-	}
-
-	got, err := st.GetDelivery(ctx, ds[0].ID)
-	if err != nil || got.FeedName != "B" {
-		t.Errorf("get = %+v, err=%v", got, err)
-	}
-	if _, err := st.GetDelivery(ctx, 999); !errors.Is(err, ErrNotFound) {
-		t.Errorf("missing delivery: got %v, want ErrNotFound", err)
-	}
-	if _, _, err := st.RecordDelivery(ctx, 999, "/out/x.html", 0, Period{}, time.Time{}); !errors.Is(err, ErrNotFound) {
-		t.Errorf("delivery for a missing feed: got %v, want ErrNotFound", err)
-	}
+	return id
 }
 
-func TestEditionsOutliveFeeds(t *testing.T) {
+func TestEditions(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
 	a, _ := st.CreateFeed(ctx, "A", "", "America/New_York")
 	b, _ := st.CreateFeed(ctx, "B", "", "UTC")
-	aID, _, _ := st.RecordDelivery(ctx, a.ID, "/out/a.html", 0, Period{}, time.Time{})
-	st.RecordDelivery(ctx, b.ID, "/out/b.html", 0, Period{}, time.Time{})
+	day := func(d int) Period { return Period{End: time.Date(2026, 10, d, 6, 0, 0, 0, time.UTC)} }
+	aID := addEdition(t, st, a, "/out/a.html", day(20), time.Time{})
+	addEdition(t, st, b, "/out/b.html", day(21), time.Time{})
 
-	// A rename shows on past editions while the feed exists.
+	es, err := st.ListEditions(ctx, 10, 0)
+	if err != nil || len(es) != 2 || es[0].FeedName != "B" || es[1].FeedName != "A" {
+		t.Fatalf("want newest first: %+v, err=%v", es, err)
+	}
+	if es[1].Timezone != "America/New_York" || es[1].Destination != "/out/a.html" || es[1].Series != a.ID {
+		t.Errorf("unexpected edition %+v", es[1])
+	}
+	if es, _ := st.ListEditions(ctx, 1, 0); len(es) != 1 {
+		t.Errorf("limit ignored: got %d", len(es))
+	}
+	if es, _ := st.ListEditions(ctx, 10, a.ID); len(es) != 1 || es[0].ID != aID {
+		t.Errorf("one series: %+v", es)
+	}
+	if _, err := st.GetEdition(ctx, 999); !errors.Is(err, ErrNotFound) {
+		t.Errorf("missing edition: got %v, want ErrNotFound", err)
+	}
+
+	// An edition is as it was published: renaming or deleting its feed
+	// changes nothing about it.
 	if err := st.UpdateFeed(ctx, a.ID, "Morning", "", "Europe/Paris"); err != nil {
 		t.Fatal(err)
 	}
-	if d, _ := st.GetDelivery(ctx, aID); d.FeedName != "Morning" || d.Timezone != "Europe/Paris" || d.FeedID != a.ID {
-		t.Errorf("renamed feed's edition = %+v", d)
+	st.DeleteFeed(ctx, a.ID)
+	e, err := st.GetEdition(ctx, aID)
+	if err != nil || e.FeedName != "A" || e.Timezone != "America/New_York" || e.Series != a.ID {
+		t.Errorf("edition after its feed was renamed and deleted = %+v, err=%v", e, err)
 	}
-	// Deleting the feed keeps its editions, with the name and zone it had
-	// then.
-	if err := st.DeleteFeed(ctx, a.ID); err != nil {
-		t.Fatal(err)
-	}
-	d, err := st.GetDelivery(ctx, aID)
-	if err != nil || d.FeedName != "Morning" || d.Timezone != "Europe/Paris" || d.FeedID != 0 {
-		t.Errorf("deleted feed's edition = %+v, err=%v", d, err)
-	}
-	if ds, _ := st.ListDeliveries(ctx, 10, "morning"); len(ds) != 1 || ds[0].ID != aID {
-		t.Errorf("filtered by name, ignoring case: %+v", ds)
-	}
-	if ds, _ := st.ListDeliveries(ctx, 10, ""); len(ds) != 2 {
-		t.Errorf("all editions: %+v", ds)
+	// Nor will another feed take its series, even when it was the newest.
+	c, _ := st.CreateFeed(ctx, "C", "", "UTC")
+	addEdition(t, st, c, "/out/c.html", day(22), time.Time{})
+	st.DeleteFeed(ctx, c.ID)
+	if d, _ := st.CreateFeed(ctx, "D", "", "UTC"); d.ID == c.ID || d.ID == a.ID {
+		t.Errorf("a feed took the ID of one with editions: %d", d.ID)
 	}
 
-	got, err := st.DeleteDelivery(ctx, aID)
-	if err != nil || got.Destination != "/out/a.html" {
-		t.Errorf("delete = %+v, err=%v", got, err)
+	gone, err := st.DeleteEdition(ctx, aID)
+	if err != nil || len(gone) != 1 || gone[0].Destination != "/out/a.html" {
+		t.Errorf("delete = %+v, err=%v", gone, err)
 	}
-	if _, err := st.GetDelivery(ctx, aID); !errors.Is(err, ErrNotFound) {
-		t.Errorf("deleted edition still there: %v", err)
-	}
-	if _, err := st.DeleteDelivery(ctx, aID); !errors.Is(err, ErrNotFound) {
+	if _, err := st.DeleteEdition(ctx, aID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("deleting twice: got %v, want ErrNotFound", err)
+	}
+}
+
+// Deleting editions is the archive's business: the feed carries on from
+// what it published.
+func TestDeletingEditionsLeavesPublishing(t *testing.T) {
+	ctx := context.Background()
+	st := newStore(t)
+	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	p := Period{Start: time.Date(2026, 10, 21, 0, 0, 0, 0, time.UTC), End: time.Date(2026, 10, 22, 0, 0, 0, 0, time.UTC)}
+	id := addEdition(t, st, f, "/out/f.html", p, time.Time{})
+	st.RecordPublished(ctx, f.ID, p, time.Time{})
+	st.DeleteEdition(ctx, id)
+	if end, ok, _ := st.LastPeriodEnd(ctx, f.ID); !ok || !end.Equal(p.End) {
+		t.Errorf("last period end = %v, %v", end, ok)
 	}
 }
 
@@ -240,14 +237,21 @@ func TestMigrationKeepsEditionsAndStories(t *testing.T) {
 	// Just before editions kept their feed's name.
 	migrateTo(t, db, slices.IndexFunc(migrations, func(m migration) bool { return strings.Contains(m.sql, "deliveries_new") }))
 	for _, q := range []string{
-		`INSERT INTO feeds (id, name, timezone, created_at) VALUES (1, 'F', 'Asia/Tokyo', 0)`,
+		`INSERT INTO feeds (id, name, timezone, created_at) VALUES (1, 'F', 'Asia/Tokyo', 0), (2, 'Gone', 'UTC', 0)`,
 		`INSERT INTO sources (id, feed_id, url, created_at) VALUES (1, 1, 'http://a', 0)`,
-		`INSERT INTO deliveries (id, feed_id, destination, item_count, sent_at) VALUES (7, 1, '/out/f.html', 1, 100)`,
+		`INSERT INTO deliveries (id, feed_id, destination, item_count, sent_at) VALUES
+			(7, 1, '/out/f.html', 1, 100), (8, 2, '/out/g1.html', 1, 100), (9, 2, '/out/g2.html', 1, 200)`,
 		`INSERT INTO items (source_id, guid, title, published_at, fetched_at, delivery_id) VALUES (1, 'g', 'T', 50, 50, 7)`,
 	} {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
 		}
+	}
+	// Up to just before series, then delete a feed as that version would.
+	migrateTo(t, db, slices.IndexFunc(migrations, func(m migration) bool { return strings.Contains(m.sql, "CREATE TABLE published") }))
+	db.Exec(`PRAGMA foreign_keys = ON`)
+	if _, err := db.Exec(`DELETE FROM feeds WHERE id = 2`); err != nil {
+		t.Fatal(err)
 	}
 	db.Close()
 
@@ -256,12 +260,22 @@ func TestMigrationKeepsEditionsAndStories(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	if d, err := st.GetDelivery(ctx, 7); err != nil || d.FeedName != "F" || d.Timezone != "Asia/Tokyo" {
-		t.Errorf("after migration: %+v, err=%v", d, err)
+	e, err := st.GetEdition(ctx, 7)
+	if err != nil || e.FeedName != "F" || e.Timezone != "Asia/Tokyo" || e.Series != 1 {
+		t.Errorf("after migration: %+v, err=%v", e, err)
 	}
 	// Older editions covered everything up to when they were sent.
-	if d, _ := st.GetDelivery(ctx, 7); d.Period.Start.Unix() != 0 || d.Period.End.Unix() != 100 {
-		t.Errorf("old edition's period = %+v", d.Period)
+	if e.Period.Start.Unix() != 0 || e.Period.End.Unix() != 100 {
+		t.Errorf("old edition's period = %+v", e.Period)
+	}
+	if end, ok, _ := st.LastPeriodEnd(ctx, 1); !ok || end.Unix() != 100 {
+		t.Errorf("the feed's record of what it published: %v, %v", end, ok)
+	}
+	// The deleted feed's editions still go together.
+	g1, _ := st.GetEdition(ctx, 8)
+	g2, _ := st.GetEdition(ctx, 9)
+	if g1.Series >= 0 || g1.Series != g2.Series || g1.FeedName != "Gone" {
+		t.Errorf("deleted feed's editions: %+v, %+v", g1, g2)
 	}
 	var items int
 	st.db.QueryRow(`SELECT COUNT(*) FROM items`).Scan(&items)
@@ -273,9 +287,8 @@ func TestMigrationKeepsEditionsAndStories(t *testing.T) {
 	if on != 1 {
 		t.Error("foreign keys should be back on after the migration")
 	}
-	st.DeleteFeed(ctx, 1)
-	if _, err := st.GetDelivery(ctx, 7); err != nil {
-		t.Errorf("the edition went with its feed: %v", err)
+	if f, _ := st.CreateFeed(ctx, "New", "", "UTC"); f.ID == g1.Series || f.ID == 1 {
+		t.Errorf("new feed took an old series: %d", f.ID)
 	}
 }
 
@@ -724,10 +737,14 @@ func TestFields(t *testing.T) {
 	}
 }
 
-// migrateTo applies the first n migrations, as an older myfeed would have.
+// migrateTo applies the first n migrations, as an older myfeed would have,
+// carrying on from those already applied.
 func migrateTo(t *testing.T, db *sql.DB, n int) {
 	t.Helper()
-	for i, m := range migrations[:n] {
+	var v int
+	db.QueryRow("PRAGMA user_version").Scan(&v)
+	for i := v; i < n; i++ {
+		m := migrations[i]
 		if err := runMigration(context.Background(), db, m, i+1); err != nil {
 			t.Fatalf("migration %d: %v", i, err)
 		}
@@ -1086,50 +1103,53 @@ func TestEditionBlocks(t *testing.T) {
 	day := func(d int) time.Time { return time.Date(2026, 10, d, 6, 0, 0, 0, time.UTC) }
 	block := func(d int) Period { return Period{Start: day(d - 1), End: day(d)} }
 
+	// The publisher's record.
 	if _, ok, _ := st.LastBlockEnd(ctx, f.ID); ok {
-		t.Error("no editions, no last block")
+		t.Error("nothing published, no last block")
 	}
-	mon, _, _ := st.RecordDelivery(ctx, f.ID, "/out/mon.html", 1, block(19), day(19))
-	// Published early, twice: the second replaces the first.
-	early := Period{Start: day(19), End: day(20).Add(-time.Hour)}
-	st.RecordDelivery(ctx, f.ID, "/out/early1.html", 1, early, day(20))
-	early.End = day(20).Add(-time.Minute)
-	earlyID, replaced, err := st.RecordDelivery(ctx, f.ID, "/out/early2.html", 2, early, day(20))
-	if err != nil || len(replaced) != 1 || replaced[0] != "/out/early1.html" {
-		t.Errorf("second early edition replaced %v, err=%v", replaced, err)
-	}
-	if d, _ := st.GetDelivery(ctx, earlyID); !d.Partial() || !d.BlockEnd.Equal(day(20)) {
-		t.Errorf("early edition = %+v", d)
-	}
-	// Partial editions don't count as done.
+	st.RecordPublished(ctx, f.ID, block(19), day(19))
+	st.RecordPublished(ctx, f.ID, Period{Start: day(19), End: day(20).Add(-time.Hour)}, day(20))
+	// Early editions don't count as done.
 	if end, ok, _ := st.LastBlockEnd(ctx, f.ID); !ok || !end.Equal(day(19)) {
 		t.Errorf("last block = %v, %v", end, ok)
 	}
-	tue, replaced, _ := st.RecordDelivery(ctx, f.ID, "/out/tue.html", 3, block(20), day(20))
-	if len(replaced) != 1 || replaced[0] != "/out/early2.html" {
-		t.Errorf("complete edition replaced %v", replaced)
-	}
+	st.RecordPublished(ctx, f.ID, block(20), day(20))
 	if end, _, _ := st.LastBlockEnd(ctx, f.ID); !end.Equal(day(20)) {
 		t.Errorf("last block = %v", end)
 	}
+
+	// The archive.
+	mon := addEdition(t, st, f, "/out/mon.html", block(19), day(19))
+	early1 := addEdition(t, st, f, "/out/early1.html", Period{Start: day(19), End: day(20).Add(-time.Hour)}, day(20))
+	early2 := addEdition(t, st, f, "/out/early2.html", Period{Start: day(19), End: day(20).Add(-time.Minute)}, day(20))
+	if e, _ := st.GetEdition(ctx, early2); !e.Partial() || !e.BlockEnd.Equal(day(20)) || e.ReplacedBy != 0 {
+		t.Errorf("early edition = %+v", e)
+	}
+	tue := addEdition(t, st, f, "/out/tue.html", block(20), day(20))
+	// Every earlier version points to the latest, and stays.
+	for _, id := range []int64{early1, early2} {
+		if e, err := st.GetEdition(ctx, id); err != nil || e.ReplacedBy != tue {
+			t.Errorf("replaced edition %d = %+v, err=%v", id, e, err)
+		}
+	}
 	// Made late, Wednesday's still goes between them by period.
-	wed, _, _ := st.RecordDelivery(ctx, f.ID, "/out/wed.html", 1, block(21), day(21))
-	thu, _, _ := st.RecordDelivery(ctx, f.ID, "/out/thu.html", 1, block(22), day(22))
+	wed := addEdition(t, st, f, "/out/wed.html", block(21), day(21))
+	thu := addEdition(t, st, f, "/out/thu.html", block(22), day(22))
 	st.db.Exec(`UPDATE deliveries SET sent_at = sent_at + 100 WHERE id = ?`, wed)
 	other, _ := st.CreateFeed(ctx, "Other", "", "UTC")
-	st.RecordDelivery(ctx, other.ID, "/out/other.html", 1, block(21), time.Time{})
+	addEdition(t, st, other, "/out/other.html", block(21), time.Time{})
 
-	ds, _ := st.ListDeliveries(ctx, 10, "F")
+	es, _ := st.ListEditions(ctx, 10, f.ID)
 	var order []int64
-	for _, d := range ds {
-		order = append(order, d.ID)
+	for _, e := range es {
+		order = append(order, e.ID)
 	}
 	if want := []int64{thu, wed, tue, mon}; !slices.Equal(order, want) {
-		t.Errorf("editions newest period first: %v, want %v", order, want)
+		t.Errorf("editions newest period first, without replaced ones: %v, want %v", order, want)
 	}
 	steps := func(id int64) string {
-		d, _ := st.GetDelivery(ctx, id)
-		older, newer, hasOlder, hasNewer, err := st.AdjacentDeliveries(ctx, d)
+		e, _ := st.GetEdition(ctx, id)
+		older, newer, hasOlder, hasNewer, err := st.AdjacentEditions(ctx, e)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1150,9 +1170,12 @@ func TestEditionBlocks(t *testing.T) {
 			t.Errorf("around %d: %s, want %s", id, got, want)
 		}
 	}
-	// A deleted feed's editions still step through together.
-	st.DeleteFeed(ctx, f.ID)
-	if got := steps(wed); got != "tue.html thu.html" {
-		t.Errorf("after deleting the feed: %s", got)
+	// Deleting an edition takes the versions it replaced with it.
+	gone, err := st.DeleteEdition(ctx, tue)
+	if err != nil || len(gone) != 3 {
+		t.Errorf("deleted %+v, err=%v", gone, err)
+	}
+	if _, err := st.GetEdition(ctx, early1); !errors.Is(err, ErrNotFound) {
+		t.Errorf("replaced version left behind: %v", err)
 	}
 }

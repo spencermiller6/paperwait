@@ -132,11 +132,12 @@ func TestEditions(t *testing.T) {
 	f, _ := st.CreateFeed(ctx, "Morning <Post>", "", "UTC")
 	path := filepath.Join(t.TempDir(), "edition.html")
 	os.WriteFile(path, []byte("<h1>the paper</h1>"), 0o644)
-	id, _, err := st.RecordDelivery(ctx, f.ID, path, 0, store.Period{}, time.Time{})
+	id, err := st.AddEdition(ctx, store.Edition{Series: f.ID, FeedName: f.Name, Timezone: f.Timezone, Destination: path})
 	if err != nil {
 		t.Fatal(err)
 	}
-	goneID, _, err := st.RecordDelivery(ctx, f.ID, filepath.Join(t.TempDir(), "deleted.html"), 0, store.Period{}, time.Time{})
+	goneID, err := st.AddEdition(ctx, store.Edition{Series: f.ID, FeedName: f.Name, Timezone: f.Timezone,
+		Destination: filepath.Join(t.TempDir(), "deleted.html")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +151,7 @@ func TestEditions(t *testing.T) {
 	}
 
 	if r := get(t, h, "/editions/"+itoa(id)); r.code != 200 || !strings.HasSuffix(r.body, "</nav>\n<h1>the paper</h1>") ||
-		!strings.Contains(r.body, `href="/?feed=Morning%20%3cPost%3e"`) || !strings.Contains(r.body, `href="/editions/`+itoa(goneID)+`" rel="next"`) {
+		!strings.Contains(r.body, `href="/?series=`+itoa(f.ID)+`"`) || !strings.Contains(r.body, `href="/editions/`+itoa(goneID)+`" rel="next"`) {
 		t.Errorf("edition: code=%d body=%q", r.code, r.body)
 	}
 	if r := get(t, h, "/editions/"+itoa(goneID)); r.code != http.StatusGone {
@@ -175,7 +176,8 @@ func TestEditionsOutliveFeeds(t *testing.T) {
 		base := filepath.Join(dir, name)
 		os.WriteFile(base+".html", []byte("<h1>"+name+"</h1>"), 0o644)
 		os.WriteFile(base+".txt", []byte(name), 0o644)
-		id, _, err := st.RecordDelivery(ctx, feed.ID, base+".html", 0, store.Period{}, time.Time{})
+		id, err := st.AddEdition(ctx, store.Edition{Series: feed.ID, FeedName: feed.Name, Timezone: feed.Timezone,
+			Destination: base + ".html"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -188,7 +190,7 @@ func TestEditionsOutliveFeeds(t *testing.T) {
 	if r := post(t, h, "/feeds/"+itoa(f.ID)+"/delete", nil); r.code != http.StatusSeeOther {
 		t.Fatalf("delete feed: code=%d", r.code)
 	}
-	r := get(t, h, "/?feed=morning")
+	r := get(t, h, "/?series="+itoa(f.ID))
 	if r.code != 200 || !strings.Contains(r.body, "/editions/"+itoa(keep)) || strings.Contains(r.body, "Evening") {
 		t.Errorf("a deleted feed's editions, by name: code=%d body=%q", r.code, r.body)
 	}
@@ -196,11 +198,11 @@ func TestEditionsOutliveFeeds(t *testing.T) {
 		t.Errorf("a deleted feed's edition: code=%d body=%q", r.code, r.body)
 	}
 
-	r = post(t, h, "/editions/"+itoa(drop)+"/delete", url.Values{"feed": {"Morning"}})
-	if r.code != http.StatusSeeOther || !strings.HasPrefix(r.location, "/?feed=Morning&msg=") {
+	r = post(t, h, "/editions/"+itoa(drop)+"/delete", url.Values{"series": {itoa(f.ID)}})
+	if r.code != http.StatusSeeOther || !strings.HasPrefix(r.location, "/?series="+itoa(f.ID)+"&msg=") {
 		t.Errorf("delete edition: code=%d location=%q", r.code, r.location)
 	}
-	if _, err := st.GetDelivery(ctx, drop); !errors.Is(err, store.ErrNotFound) {
+	if _, err := st.GetEdition(ctx, drop); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("deleted edition still listed: %v", err)
 	}
 	for _, ext := range []string{".html", ".txt"} {
@@ -349,11 +351,11 @@ func TestFeedLifecycle(t *testing.T) {
 	if r.code != 200 || !strings.Contains(r.body, "a story") || !strings.Contains(r.body, "b story") {
 		t.Errorf("preview: code=%d body=%q", r.code, r.body)
 	}
-	if ds, _ := st.ListDeliveries(ctx, 10, ""); len(ds) != 0 {
+	if ds, _ := st.ListEditions(ctx, 10, 0); len(ds) != 0 {
 		t.Error("preview must not record a delivery")
 	}
 	r = post(t, h, path+"/publish", nil)
-	ds, _ := st.ListDeliveries(ctx, 10, "")
+	ds, _ := st.ListEditions(ctx, 10, 0)
 	if len(ds) != 1 || r.location != "/editions/"+itoa(ds[0].ID) || ds[0].ItemCount != 2 {
 		t.Fatalf("publish: %+v, deliveries %+v", r, ds)
 	}
@@ -1472,5 +1474,46 @@ func TestTransferSources(t *testing.T) {
 	}
 	if r := post(t, h, path+"/sources/transfer", url.Values{"to": {"999"}, "all": {"1"}}); !strings.Contains(r.location, "err=That+feed+is+gone") {
 		t.Errorf("missing feed: %q", r.location)
+	}
+}
+
+func TestReplacedEditions(t *testing.T) {
+	ctx := context.Background()
+	s, st := newServer(t)
+	h := s.Handler()
+	f, _ := st.CreateFeed(ctx, "Daily", "0 6 * * *", "UTC")
+	dir := t.TempDir()
+	run := time.Date(2026, 10, 22, 6, 0, 0, 0, time.UTC)
+	edition := func(name string, end time.Time) int64 {
+		path := filepath.Join(dir, name+".html")
+		os.WriteFile(path, []byte("<!doctype html><body class=x><h1>"+name+"</h1></body>"), 0o644)
+		id, err := st.AddEdition(ctx, store.Edition{Series: f.ID, FeedName: f.Name, Timezone: f.Timezone, Destination: path,
+			ItemCount: 1, Period: store.Period{Start: run.Add(-24 * time.Hour), End: end}, BlockEnd: run})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	early := edition("early", run.Add(-time.Hour))
+	if r := get(t, h, "/editions/"+itoa(early)); !strings.Contains(r.body, "Published early") ||
+		!strings.Contains(r.body, "<body class=x><nav") {
+		t.Errorf("early edition: %s", r.body)
+	}
+	if r := get(t, h, "/?series="+itoa(f.ID)); !strings.Contains(r.body, "(early)") {
+		t.Errorf("archive should mark the early edition: %s", r.body)
+	}
+	full := edition("full", run)
+	r := get(t, h, "/?series="+itoa(f.ID))
+	if strings.Contains(r.body, "/editions/"+itoa(early)+`"`) || !strings.Contains(r.body, "/editions/"+itoa(full)+`"`) {
+		t.Errorf("archive should list only the complete edition: %s", r.body)
+	}
+	if r := get(t, h, "/editions/"+itoa(early)); !strings.Contains(r.body, "An earlier version") ||
+		!strings.Contains(r.body, `href="/editions/`+itoa(full)+`"`) {
+		t.Errorf("replaced edition should point to its replacement: %s", r.body)
+	}
+	for _, p := range []string{"/?series=abc", "/?series=0"} {
+		if r := get(t, h, p); r.code != 404 {
+			t.Errorf("%s: code=%d, want 404", p, r.code)
+		}
 	}
 }

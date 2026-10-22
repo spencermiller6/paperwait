@@ -1,8 +1,8 @@
 {{define "content"}}
-{{- $feed := .Feed}}
+{{- $feed := .Feed}}{{$series := .Series}}
   <div class="masthead">
-    <h1>{{if $feed}}{{$feed}}{{else}}Editions{{end}}</h1>
-{{- if $feed}}
+    <h1>{{or $feed "Editions"}}</h1>
+{{- if $series}}
     <p>Past editions · <a href="/">all feeds</a></p>
 {{- end}}
   </div>
@@ -17,16 +17,16 @@
       </a>
       <form method="post" action="/editions/{{.ID}}/delete"
             onsubmit="return confirm({{printf "Delete the edition of %s from %s at %s?" .Feed .Date .Time}})">
-{{- if $feed}}
-        <input type="hidden" name="feed" value="{{$feed}}">
+{{- if $series}}
+        <input type="hidden" name="series" value="{{$series}}">
 {{- end}}
         <button class="small danger" title="Delete this edition">Delete</button>
       </form>
     </li>
 {{- end}}
   </ul>
-{{- else if $feed}}
-  <p class="muted" style="text-align:center">{{$feed}} has no editions yet.</p>
+{{- else if $series}}
+  <p class="muted" style="text-align:center">This feed has no editions yet.</p>
 {{- else}}
   <p class="muted" style="text-align:center">No editions yet. They appear here when a feed publishes
   on its schedule, or when you press <em>Publish now</em> on one of your <a href="/feeds">feeds</a>.</p>
