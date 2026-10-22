@@ -23,8 +23,9 @@ the feed is renamed or deleted; deleting an edition doesn't change what its feed
 publishes next.
 Every feed has a schedule (daily at 06:00 unless you choose another), and each
 edition has exactly the stories published between two of its runs; runs missed
-while myfeed was off get their editions when it's back, and Publish now makes
-the current one early, replaced when its run comes. The Editions page lists
+while myfeed was off get their editions when it's back, and Publish now puts a
+preview of the next edition in the archive, which the full one replaces when its
+run comes. The Editions page lists
 feeds or all editions; a feed's page there is a timeline of every block of its
 schedule since it was made, and a block without an edition is made when you
 open it. Each edition links to the one before and after it on that timeline. A feed's page arranges its

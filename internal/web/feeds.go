@@ -366,7 +366,7 @@ func (s *Server) preview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if res.Items == 0 {
-		redirect(w, r, feedPath(f), "Nothing new to preview.")
+		redirect(w, r, feedPath(f), noStoriesYet(f))
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -384,13 +384,19 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if res.Items == 0 {
-		redirect(w, r, feedPath(f), "Nothing new to publish.")
+		redirect(w, r, feedPath(f), noStoriesYet(f))
 		return
 	}
 	http.Redirect(w, r, "/editions/"+strconv.FormatInt(res.EditionID, 10), http.StatusSeeOther)
 }
 
 // ---- helpers ----
+
+// noStoriesYet says there's nothing to preview yet in f's next edition.
+func noStoriesYet(f store.Feed) string {
+	_, end := digest.Current(f, time.Now())
+	return fmt.Sprintf("No stories yet for the %s edition.", end.In(location(f.Timezone)).Format("Mon Jan 2, 15:04"))
+}
 
 // capitalize upper-cases the first letter of an error message shown on its own.
 func capitalize(s string) string {

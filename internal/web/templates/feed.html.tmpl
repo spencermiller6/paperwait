@@ -13,9 +13,9 @@
     <a class="button secondary" href="/?series={{.Feed.ID}}">Editions</a>
     <a class="button secondary" href="{{$path}}/settings">Settings</a>
   </div>
-  <p class="hint" style="text-align:center">Each edition has the stories published between two scheduled runs. Publishing
-    now makes this one early, with what's come in since {{.Since}}; the complete edition replaces it at {{.BlockEnd}}.
-    Preview shows it without saving it.</p>
+  <p class="hint" style="text-align:center">Each edition has the stories published between two scheduled runs. Publish now
+    puts a preview of the next one, {{.BlockEnd}}, in the archive, with what's come in since {{.Since}}; the full edition
+    replaces it then. Preview ↗ only shows it.</p>
 
   <h2>Sources ({{.Count}})</h2>
   <div class="tablebar"><a class="button small" href="{{$path}}/sources/new">+ Add source</a></div>

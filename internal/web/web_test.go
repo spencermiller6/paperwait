@@ -147,12 +147,14 @@ func TestEditions(t *testing.T) {
 	f, _ := st.CreateFeed(ctx, "Morning <Post>", "", "UTC")
 	path := filepath.Join(t.TempDir(), "edition.html")
 	os.WriteFile(path, []byte("<h1>the paper</h1>"), 0o644)
-	id, err := st.AddEdition(ctx, store.Edition{Series: f.ID, FeedName: f.Name, Timezone: f.Timezone, Destination: path})
+	day := func(d int) time.Time { return time.Date(2026, 10, d, 6, 0, 0, 0, time.UTC) }
+	id, err := st.AddEdition(ctx, store.Edition{Series: f.ID, FeedName: f.Name, Timezone: f.Timezone, Destination: path,
+		BlockEnd: day(20), Period: store.Period{End: day(20)}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	goneID, err := st.AddEdition(ctx, store.Edition{Series: f.ID, FeedName: f.Name, Timezone: f.Timezone,
-		Destination: filepath.Join(t.TempDir(), "deleted.html")})
+		Destination: filepath.Join(t.TempDir(), "deleted.html"), BlockEnd: day(21), Period: store.Period{End: day(21)}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +183,7 @@ func TestEditions(t *testing.T) {
 		t.Errorf("the archive should remember all editions: %s", r.body)
 	}
 
-	if r := get(t, h, "/editions/"+itoa(id)); r.code != 200 || !strings.HasSuffix(r.body, "</nav>\n<h1>the paper</h1>") ||
+	if r := get(t, h, "/editions/"+itoa(id)); r.code != 200 || !strings.HasSuffix(r.body, "</p>\n<h1>the paper</h1>") ||
 		!strings.Contains(r.body, `href="/?series=`+itoa(f.ID)+`"`) || !strings.Contains(r.body, `href="/editions/`+itoa(goneID)+`" rel="next"`) {
 		t.Errorf("edition: code=%d body=%q", r.code, r.body)
 	}
@@ -203,12 +205,14 @@ func TestEditionsOutliveFeeds(t *testing.T) {
 
 	f, _ := st.CreateFeed(ctx, "Morning", "", "UTC")
 	other, _ := st.CreateFeed(ctx, "Evening", "", "UTC")
+	block := time.Date(2026, 10, 20, 6, 0, 0, 0, time.UTC)
 	edition := func(feed store.Feed, name string) (int64, string) {
 		base := filepath.Join(dir, name)
 		os.WriteFile(base+".html", []byte("<h1>"+name+"</h1>"), 0o644)
 		os.WriteFile(base+".txt", []byte(name), 0o644)
+		block = block.Add(24 * time.Hour)
 		id, err := st.AddEdition(ctx, store.Edition{Series: feed.ID, FeedName: feed.Name, Timezone: feed.Timezone,
-			Destination: base + ".html"})
+			Destination: base + ".html", BlockEnd: block, Period: store.Period{End: block}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1530,11 +1534,11 @@ func TestReplacedEditions(t *testing.T) {
 		return id
 	}
 	early := edition("early", run.Add(-time.Hour))
-	if r := get(t, h, "/editions/"+itoa(early)); !strings.Contains(r.body, "Published early") ||
+	if r := get(t, h, "/editions/"+itoa(early)); !strings.Contains(r.body, "Preview, with the") ||
 		!strings.Contains(r.body, "<body class=x><nav") {
 		t.Errorf("early edition: %s", r.body)
 	}
-	if r := get(t, h, "/?series="+itoa(f.ID)); !strings.Contains(r.body, "(early)") {
+	if r := get(t, h, "/?series="+itoa(f.ID)); !strings.Contains(r.body, "· preview") {
 		t.Errorf("archive should mark the early edition: %s", r.body)
 	}
 	full := edition("full", run)
@@ -1632,11 +1636,15 @@ func TestTimeline(t *testing.T) {
 	if r := get(t, h, r.location); !strings.Contains(r.body, "its block ended") {
 		t.Errorf("a late edition should say so: %s", r.body)
 	}
-	if r := get(t, h, "/?series="+itoa(f.ID)); !strings.Contains(r.body, "(made later)") {
+	if r := get(t, h, "/?series="+itoa(f.ID)); !strings.Contains(r.body, "· made later") {
 		t.Error("the timeline should mark it made later")
 	}
 	if r := get(t, h, block(2)); !strings.Contains(message(r), "has no stories") {
 		t.Errorf("empty block: %q", r.location)
+	}
+	// Nothing has come in for the next edition yet.
+	if r := post(t, h, path+"/publish", nil); !strings.HasPrefix(message(r), "No stories yet for the ") {
+		t.Errorf("publishing nothing: %q", message(r))
 	}
 	next := digest.BlockOf(f, now.Add(time.Hour))
 	for _, p := range []string{path + "/blocks/123", path + "/blocks/" + strconv.FormatInt(next.Unix(), 10), path + "/blocks/x"} {

@@ -38,7 +38,7 @@
       <a class="rowlink row grow" href="/editions/{{.ID}}">
         <span class="title">{{.Feed}}</span>
         <span class="grow muted">{{.Date}}</span>
-        <span class="meta">{{.Time}}{{if .Early}} (early){{else if .Late}} (made later){{end}} · {{.Items}} {{if eq .Items 1}}story{{else}}stories{{end}}</span>
+        <span class="meta">{{.Time}}{{if .Preview}} · preview{{else if .Late}} · made later{{end}} · {{.Items}} {{if eq .Items 1}}story{{else}}stories{{end}}</span>
       </a>
       <form method="post" action="/editions/{{.ID}}/delete"
             onsubmit="return confirm({{printf "Delete the edition of %s from %s at %s?" .Feed .Date .Time}})">

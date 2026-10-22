@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -121,7 +122,7 @@ func TestPeriodItems(t *testing.T) {
 	if got := titles(first); got != "edge,yesterday,grace" {
 		t.Errorf("first period: %s", got)
 	}
-	if err := st.RecordPublished(ctx, f.ID, first, time.Time{}); err != nil {
+	if err := st.RecordPublished(ctx, f.ID, first, six); err != nil {
 		t.Fatal(err)
 	}
 	st.db.Exec(`UPDATE published SET made_at = ?`, six.Unix())
@@ -157,8 +158,8 @@ func TestEditions(t *testing.T) {
 	a, _ := st.CreateFeed(ctx, "A", "", "America/New_York")
 	b, _ := st.CreateFeed(ctx, "B", "", "UTC")
 	day := func(d int) Period { return Period{End: time.Date(2026, 10, d, 6, 0, 0, 0, time.UTC)} }
-	aID := addEdition(t, st, a, "/out/a.html", day(20), time.Time{})
-	addEdition(t, st, b, "/out/b.html", day(21), time.Time{})
+	aID := addEdition(t, st, a, "/out/a.html", day(20), day(20).End)
+	addEdition(t, st, b, "/out/b.html", day(21), day(21).End)
 
 	es, err := st.ListEditions(ctx, 10, 0)
 	if err != nil || len(es) != 2 || es[0].FeedName != "B" || es[1].FeedName != "A" {
@@ -189,7 +190,7 @@ func TestEditions(t *testing.T) {
 	}
 	// Nor will another feed take its series, even when it was the newest.
 	c, _ := st.CreateFeed(ctx, "C", "", "UTC")
-	addEdition(t, st, c, "/out/c.html", day(22), time.Time{})
+	addEdition(t, st, c, "/out/c.html", day(22), day(22).End)
 	st.DeleteFeed(ctx, c.ID)
 	if d, _ := st.CreateFeed(ctx, "D", "", "UTC"); d.ID == c.ID || d.ID == a.ID {
 		t.Errorf("a feed took the ID of one with editions: %d", d.ID)
@@ -219,31 +220,32 @@ func TestDeletingEditionsLeavesPublishing(t *testing.T) {
 	}
 }
 
-func TestMigrationKeepsEditionsAndStories(t *testing.T) {
+func TestMigrationDropsEditionsWithoutBlocks(t *testing.T) {
 	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "test.db")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "test.db")
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Just before editions kept their feed's name.
-	migrateTo(t, db, slices.IndexFunc(migrations, func(m migration) bool { return strings.Contains(m.sql, "deliveries_new") }))
+	// Just before every edition had a block.
+	migrateTo(t, db, slices.IndexFunc(migrations, func(m migration) bool { return m.code != nil && m.sql == "" }))
+	old := filepath.Join(dir, "old.html")
+	for _, f := range []string{old, filepath.Join(dir, "old.txt"), filepath.Join(dir, "kept.html")} {
+		os.WriteFile(f, nil, 0o644)
+	}
 	for _, q := range []string{
-		`INSERT INTO feeds (id, name, timezone, created_at) VALUES (1, 'F', 'Asia/Tokyo', 0), (2, 'Gone', 'UTC', 0)`,
+		`INSERT INTO feeds (id, name, schedule, timezone, created_at) VALUES (1, 'F', '0 6 * * *', 'UTC', 0)`,
 		`INSERT INTO sources (id, feed_id, url, created_at) VALUES (1, 1, 'http://a', 0)`,
-		`INSERT INTO deliveries (id, feed_id, destination, item_count, sent_at) VALUES
-			(7, 1, '/out/f.html', 1, 100), (8, 2, '/out/g1.html', 1, 100), (9, 2, '/out/g2.html', 1, 200)`,
-		`INSERT INTO items (source_id, guid, title, published_at, fetched_at, delivery_id) VALUES (1, 'g', 'T', 50, 50, 7)`,
+		`INSERT INTO items (source_id, guid, title, published_at, fetched_at) VALUES (1, 'g', 'T', 50, 50)`,
+		`INSERT INTO deliveries (id, series, feed_name, timezone, destination, item_count, sent_at, period_start, period_end, block_end)
+			VALUES (1, 1, 'F', 'UTC', '` + old + `', 1, 100, 0, 100, NULL),
+			       (2, 1, 'F', 'UTC', '` + filepath.Join(dir, "kept.html") + `', 1, 200, 100, 200, 200)`,
+		`INSERT INTO published (feed_id, period_start, period_end, block_end, made_at) VALUES (1, 0, 100, NULL, 100), (1, 100, 200, 200, 200)`,
 	} {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
 		}
-	}
-	// Up to just before series, then delete a feed as that version would.
-	migrateTo(t, db, slices.IndexFunc(migrations, func(m migration) bool { return strings.Contains(m.sql, "CREATE TABLE published") }))
-	db.Exec(`PRAGMA foreign_keys = ON`)
-	if _, err := db.Exec(`DELETE FROM feeds WHERE id = 2`); err != nil {
-		t.Fatal(err)
 	}
 	db.Close()
 
@@ -252,41 +254,33 @@ func TestMigrationKeepsEditionsAndStories(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	e, err := st.GetEdition(ctx, 7)
-	if err != nil || e.FeedName != "F" || e.Timezone != "Asia/Tokyo" || e.Series != 1 {
-		t.Errorf("after migration: %+v, err=%v", e, err)
+	if _, err := st.GetEdition(ctx, 1); !errors.Is(err, ErrNotFound) {
+		t.Errorf("the edition without a block should be gone: %v", err)
 	}
-	// Older editions covered everything up to when they were sent.
-	if e.Period.Start.Unix() != 0 || e.Period.End.Unix() != 100 {
-		t.Errorf("old edition's period = %+v", e.Period)
+	if e, err := st.GetEdition(ctx, 2); err != nil || !e.BlockEnd.Equal(time.Unix(200, 0)) {
+		t.Errorf("the block's edition should stay: %+v, err=%v", e, err)
 	}
-	var made int64
-	st.db.QueryRow(`SELECT made_at FROM published WHERE feed_id = 1`).Scan(&made)
-	if made != 100 {
-		t.Errorf("the feed's record of what it published: made at %d", made)
+	for _, f := range []string{"old.html", "old.txt"} {
+		if _, err := os.Stat(filepath.Join(dir, f)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s should be removed: %v", f, err)
+		}
 	}
-	// It was published by hand, and now comes out daily at 06:00.
-	if f, _ := st.GetFeedByID(ctx, 1); f.Schedule != "0 6 * * *" || f.Timezone != "Asia/Tokyo" {
-		t.Errorf("formerly manual feed = %+v", f)
+	if _, err := os.Stat(filepath.Join(dir, "kept.html")); err != nil {
+		t.Errorf("kept.html should stay: %v", err)
 	}
-	// The deleted feed's editions still go together.
-	g1, _ := st.GetEdition(ctx, 8)
-	g2, _ := st.GetEdition(ctx, 9)
-	if g1.Series >= 0 || g1.Series != g2.Series || g1.FeedName != "Gone" {
-		t.Errorf("deleted feed's editions: %+v, %+v", g1, g2)
-	}
-	var items int
+	var published, items int
+	st.db.QueryRow(`SELECT COUNT(*) FROM published`).Scan(&published)
 	st.db.QueryRow(`SELECT COUNT(*) FROM items`).Scan(&items)
-	if items != 1 {
-		t.Errorf("the story was lost: %d items", items)
+	if published != 1 || items != 1 {
+		t.Errorf("published records %d (want 1), stories %d (want 1)", published, items)
+	}
+	if f, _ := st.CreateFeed(ctx, "New", "0 6 * * *", "UTC"); f.ID <= 1 {
+		t.Errorf("new feed took an old series: %d", f.ID)
 	}
 	var on int
 	st.db.QueryRow(`PRAGMA foreign_keys`).Scan(&on)
 	if on != 1 {
 		t.Error("foreign keys should be back on after the migration")
-	}
-	if f, _ := st.CreateFeed(ctx, "New", "", "UTC"); f.ID == g1.Series || f.ID == 1 {
-		t.Errorf("new feed took an old series: %d", f.ID)
 	}
 }
 
@@ -1120,7 +1114,7 @@ func TestEditionBlocks(t *testing.T) {
 	mon := addEdition(t, st, f, "/out/mon.html", block(19), day(19))
 	early1 := addEdition(t, st, f, "/out/early1.html", Period{Start: day(19), End: day(20).Add(-time.Hour)}, day(20))
 	early2 := addEdition(t, st, f, "/out/early2.html", Period{Start: day(19), End: day(20).Add(-time.Minute)}, day(20))
-	if e, _ := st.GetEdition(ctx, early2); !e.Partial() || !e.BlockEnd.Equal(day(20)) || e.ReplacedBy != 0 {
+	if e, _ := st.GetEdition(ctx, early2); !e.Preview() || !e.BlockEnd.Equal(day(20)) || e.ReplacedBy != 0 {
 		t.Errorf("early edition = %+v", e)
 	}
 	tue := addEdition(t, st, f, "/out/tue.html", block(20), day(20))
@@ -1135,7 +1129,7 @@ func TestEditionBlocks(t *testing.T) {
 	thu := addEdition(t, st, f, "/out/thu.html", block(22), day(22))
 	st.db.Exec(`UPDATE deliveries SET sent_at = sent_at + 100 WHERE id = ?`, wed)
 	other, _ := st.CreateFeed(ctx, "Other", "", "UTC")
-	addEdition(t, st, other, "/out/other.html", block(21), time.Time{})
+	addEdition(t, st, other, "/out/other.html", block(21), day(21))
 
 	es, _ := st.ListEditions(ctx, 10, f.ID)
 	var order []int64

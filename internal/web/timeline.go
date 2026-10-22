@@ -112,7 +112,7 @@ func (s *Server) timeline(r *http.Request, f store.Feed, before time.Time) (rows
 	complete := map[int64]bool{}
 	for _, e := range es {
 		rows = append(rows, editionViewOf(e))
-		if !e.BlockEnd.IsZero() && !e.Partial() {
+		if !e.Preview() {
 			complete[e.BlockEnd.Unix()] = true
 		}
 	}
@@ -168,7 +168,7 @@ func (s *Server) block(w http.ResponseWriter, r *http.Request) {
 	if e, ok, err := s.Store.BlockEdition(r.Context(), f.ID, end); err != nil {
 		s.fail(w, err)
 		return
-	} else if ok && !e.Partial() {
+	} else if ok && !e.Preview() {
 		http.Redirect(w, r, "/editions/"+strconv.FormatInt(e.ID, 10), http.StatusSeeOther)
 		return
 	}
@@ -216,27 +216,21 @@ func (s *Server) steps(r *http.Request, e store.Edition) (older, newer *timeline
 	// The block of the latest story in the blocks that ended before this
 	// edition's, if it ended after the feed was made and is later than the
 	// older edition.
-	at := schedule.Prev(f.Schedule, f.Timezone, e.Period.End)
-	if !e.BlockEnd.IsZero() {
-		at = schedule.Prev(f.Schedule, f.Timezone, e.BlockEnd)
-	}
+	at := schedule.Prev(f.Schedule, f.Timezone, e.BlockEnd)
 	if t, ok, err := s.Store.LatestStoryBefore(ctx, f.ID, at); err != nil {
 		return nil, nil, err
 	} else if ok {
-		if end := digest.BlockOf(f, t); end.After(f.CreatedAt) && (!hasOlder || end.After(o.Period.End)) {
+		if end := digest.BlockOf(f, t); end.After(f.CreatedAt) && (!hasOlder || end.After(o.BlockEnd)) {
 			older = &timelineStep{URL: blockPath(f, end), Label: label(end), New: true}
 		}
 	}
 	// Likewise the block of the earliest story after this edition's block,
 	// if it has ended and is earlier than the newer edition.
-	after := e.Period.End
-	if !e.BlockEnd.IsZero() {
-		after = e.BlockEnd
-	}
+	after := e.BlockEnd
 	if t, ok, err := s.Store.EarliestStoryAfter(ctx, f.ID, after); err != nil {
 		return nil, nil, err
 	} else if ok {
-		if end := digest.BlockOf(f, t); !end.After(digest.LastRun(f, time.Now())) && (!hasNewer || end.Before(n.Period.End)) {
+		if end := digest.BlockOf(f, t); !end.After(digest.LastRun(f, time.Now())) && (!hasNewer || end.Before(n.BlockEnd)) {
 			newer = &timelineStep{URL: blockPath(f, end), Label: label(end), New: true}
 		}
 	}

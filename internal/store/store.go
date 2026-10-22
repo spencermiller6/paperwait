@@ -413,7 +413,76 @@ CREATE INDEX deliveries_block ON deliveries (series, block_end);
 -- Every feed has a schedule, so each story belongs to one block of it. A
 -- feed that was published only by hand comes out daily at 06:00 in its zone.
 UPDATE feeds SET schedule = '0 6 * * *' WHERE schedule = '';
-`}}
+`}, {rebuild: true, code: dropUnblockedEditions}}
+
+// dropUnblockedEditions makes every edition, and every record of one
+// published, belong to a block. Ones from before blocks go, with their files
+// (one already gone is fine), along with what was recorded of them; and the
+// archive's table is named for what it holds.
+func dropUnblockedEditions(ctx context.Context, tx *sql.Tx) error {
+	rows, err := tx.QueryContext(ctx, `SELECT destination FROM deliveries WHERE block_end IS NULL`)
+	if err != nil {
+		return err
+	}
+	var files []string
+	for rows.Next() {
+		var dest string
+		if err := rows.Scan(&dest); err != nil {
+			rows.Close()
+			return err
+		}
+		files = append(files, dest)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+DELETE FROM published WHERE block_end IS NULL;
+CREATE TABLE published_new (
+	id           INTEGER PRIMARY KEY,
+	feed_id      INTEGER NOT NULL REFERENCES feeds(id) ON DELETE CASCADE,
+	period_start INTEGER NOT NULL,
+	period_end   INTEGER NOT NULL,
+	block_end    INTEGER NOT NULL,
+	made_at      INTEGER NOT NULL
+);
+INSERT INTO published_new SELECT id, feed_id, period_start, period_end, block_end, made_at FROM published;
+DROP TABLE published;
+ALTER TABLE published_new RENAME TO published;
+CREATE INDEX published_feed ON published (feed_id, block_end);
+CREATE TABLE editions (
+	id           INTEGER PRIMARY KEY,
+	series       INTEGER NOT NULL, -- the feed's ID, which no later feed is given
+	feed_name    TEXT NOT NULL,
+	timezone     TEXT NOT NULL,
+	destination  TEXT NOT NULL,
+	item_count   INTEGER NOT NULL,
+	sent_at      INTEGER NOT NULL,
+	period_start INTEGER NOT NULL,
+	period_end   INTEGER NOT NULL,
+	block_end    INTEGER NOT NULL,
+	replaced_by  INTEGER -- the newer edition of the same block that replaces it
+);
+INSERT INTO editions SELECT id, series, feed_name, timezone, destination, item_count, sent_at,
+	period_start, period_end, block_end, replaced_by FROM deliveries WHERE block_end IS NOT NULL;
+DROP TABLE deliveries;
+CREATE INDEX editions_series ON editions (series, block_end);
+`); err != nil {
+		return err
+	}
+	// Only an edition's own pair of files, as the file deliverer wrote them.
+	for _, dest := range files {
+		if base, ok := strings.CutSuffix(dest, ".html"); ok && filepath.IsAbs(dest) {
+			for _, f := range []string{dest, base + ".txt"} {
+				if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
 
 // foldersToSections turns each source's folder path ("News / Local") into
 // nested sections, then drops the folder column.
@@ -480,8 +549,10 @@ func runMigration(ctx context.Context, db *sql.DB, m migration, version int) err
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, m.sql); err != nil {
-		return err
+	if m.sql != "" {
+		if _, err := tx.ExecContext(ctx, m.sql); err != nil {
+			return err
+		}
 	}
 	if m.code != nil {
 		if err := m.code(ctx, tx); err != nil {
@@ -528,7 +599,7 @@ func (s *Store) CreateFeed(ctx context.Context, name, schedule, tz string) (Feed
 	// takes the ID of one that has editions, even once it's deleted.
 	if _, err := s.db.ExecContext(ctx, `
 		INSERT INTO feeds (id, name, schedule, timezone, created_at)
-		VALUES (MAX((SELECT COALESCE(MAX(id), 0) FROM feeds), (SELECT COALESCE(MAX(series), 0) FROM deliveries)) + 1, ?, ?, ?, ?)`,
+		VALUES (MAX((SELECT COALESCE(MAX(id), 0) FROM feeds), (SELECT COALESCE(MAX(series), 0) FROM editions)) + 1, ?, ?, ?, ?)`,
 		name, schedule, tz, time.Now().Unix()); err != nil {
 		return Feed{}, err
 	}

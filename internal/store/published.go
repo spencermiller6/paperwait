@@ -15,7 +15,7 @@ import (
 func (s *Store) RecordPublished(ctx context.Context, feedID int64, p Period, blockEnd time.Time) error {
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO published (feed_id, period_start, period_end, block_end, made_at) VALUES (?, ?, ?, ?, ?)`,
-		feedID, p.Start.Unix(), p.End.Unix(), nullTime(blockEnd), time.Now().Unix())
+		feedID, p.Start.Unix(), p.End.Unix(), blockEnd.Unix(), time.Now().Unix())
 	return err
 }
 
@@ -32,12 +32,4 @@ func (s *Store) lastTime(ctx context.Context, query string, args ...any) (time.T
 		return time.Time{}, false, err
 	}
 	return time.Unix(t.Int64, 0), true, nil
-}
-
-// nullTime is t in Unix seconds, or NULL for the zero time.
-func nullTime(t time.Time) any {
-	if t.IsZero() {
-		return nil
-	}
-	return t.Unix()
 }

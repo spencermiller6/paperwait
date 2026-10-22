@@ -24,22 +24,22 @@ type Edition struct {
 	Destination string
 	ItemCount   int
 	SentAt      time.Time
-	Period      Period    // what it covers; older editions start at the zero Unix time
-	BlockEnd    time.Time // the scheduled run that ends its block; zero without one
+	Period      Period    // what it covers: its block, or a preview's so far
+	BlockEnd    time.Time // the scheduled run that ends its block, which it's dated by
 	ReplacedBy  int64     // the newer edition of the same block that replaces it; zero if none
 }
 
-// Partial reports whether the edition covers only part of its block, as it
-// was published early.
-func (e Edition) Partial() bool { return !e.BlockEnd.IsZero() && e.Period.End.Before(e.BlockEnd) }
+// Preview reports whether the edition was published before its block
+// ended, so has only the stories so far; the full edition replaces it.
+func (e Edition) Preview() bool { return e.Period.End.Before(e.BlockEnd) }
 
 // Late reports whether the edition was made well after its block ended, as
 // it was caught up after time off or built from the archive, so with the
 // stories and settings of then rather than at the time.
-func (e Edition) Late() bool { return !e.BlockEnd.IsZero() && e.SentAt.Sub(e.BlockEnd) > time.Hour }
+func (e Edition) Late() bool { return e.SentAt.Sub(e.BlockEnd) > time.Hour }
 
 const editionCols = `id, series, feed_name, timezone, destination, item_count, sent_at,
-	period_start, period_end, COALESCE(block_end, 0), COALESCE(replaced_by, 0)`
+	period_start, period_end, block_end, COALESCE(replaced_by, 0)`
 
 // scanFunc lets a function stand in for a row, to scan more columns around
 // an edition's.
@@ -54,25 +54,26 @@ func scanEdition(sc interface{ Scan(...any) error }) (Edition, error) {
 		&start, &end, &block, &e.ReplacedBy)
 	e.SentAt = time.Unix(sent, 0)
 	e.Period = Period{Start: time.Unix(start, 0), End: time.Unix(end, 0)}
-	if block != 0 {
-		e.BlockEnd = time.Unix(block, 0)
-	}
+	e.BlockEnd = time.Unix(block, 0)
 	return e, err
 }
 
 // AddEdition puts e in the archive and returns its ID. Another edition of
 // the same series and block is replaced by it: it stays, but isn't listed.
 func (s *Store) AddEdition(ctx context.Context, e Edition) (int64, error) {
+	if e.BlockEnd.IsZero() {
+		return 0, errors.New("an edition needs a block")
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
 	}
 	defer tx.Rollback()
 	res, err := tx.ExecContext(ctx, `
-		INSERT INTO deliveries (series, feed_name, timezone, destination, item_count, sent_at, period_start, period_end, block_end)
+		INSERT INTO editions (series, feed_name, timezone, destination, item_count, sent_at, period_start, period_end, block_end)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		e.Series, e.FeedName, e.Timezone, e.Destination, e.ItemCount, time.Now().Unix(),
-		e.Period.Start.Unix(), e.Period.End.Unix(), nullTime(e.BlockEnd))
+		e.Period.Start.Unix(), e.Period.End.Unix(), e.BlockEnd.Unix())
 	if err != nil {
 		return 0, err
 	}
@@ -80,21 +81,19 @@ func (s *Store) AddEdition(ctx context.Context, e Edition) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	if !e.BlockEnd.IsZero() {
-		if _, err := tx.ExecContext(ctx, `UPDATE deliveries SET replaced_by = ? WHERE series = ? AND block_end = ? AND id != ?`,
-			id, e.Series, e.BlockEnd.Unix(), id); err != nil {
-			return 0, err
-		}
+	if _, err := tx.ExecContext(ctx, `UPDATE editions SET replaced_by = ? WHERE series = ? AND block_end = ? AND id != ?`,
+		id, e.Series, e.BlockEnd.Unix(), id); err != nil {
+		return 0, err
 	}
 	return id, tx.Commit()
 }
 
 // ListEditions returns the most recent editions that haven't been replaced,
-// newest period first: every series', or with series set, only that one's.
+// newest block first: every series', or with series set, only that one's.
 func (s *Store) ListEditions(ctx context.Context, limit int, series int64) ([]Edition, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+editionCols+` FROM deliveries
+	rows, err := s.db.QueryContext(ctx, `SELECT `+editionCols+` FROM editions
 		WHERE replaced_by IS NULL AND (? = 0 OR series = ?)
-		ORDER BY period_end DESC, id DESC LIMIT ?`, series, series, limit)
+		ORDER BY block_end DESC, id DESC LIMIT ?`, series, series, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +110,7 @@ func (s *Store) ListEditions(ctx context.Context, limit int, series int64) ([]Ed
 }
 
 func (s *Store) GetEdition(ctx context.Context, id int64) (Edition, error) {
-	e, err := scanEdition(s.db.QueryRowContext(ctx, `SELECT `+editionCols+` FROM deliveries WHERE id = ?`, id))
+	e, err := scanEdition(s.db.QueryRowContext(ctx, `SELECT `+editionCols+` FROM editions WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Edition{}, fmt.Errorf("edition %d: %w", id, ErrNotFound)
 	}
@@ -127,7 +126,7 @@ func (s *Store) DeleteEdition(ctx context.Context, id int64) ([]Edition, error) 
 		return nil, err
 	}
 	gone := []Edition{e}
-	rows, err := s.db.QueryContext(ctx, `SELECT `+editionCols+` FROM deliveries WHERE replaced_by = ?`, id)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+editionCols+` FROM editions WHERE replaced_by = ?`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -143,24 +142,24 @@ func (s *Store) DeleteEdition(ctx context.Context, id int64) ([]Edition, error) 
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	_, err = s.db.ExecContext(ctx, `DELETE FROM deliveries WHERE id = ? OR replaced_by = ?`, id, id)
+	_, err = s.db.ExecContext(ctx, `DELETE FROM editions WHERE id = ? OR replaced_by = ?`, id, id)
 	return gone, err
 }
 
 // AdjacentEditions returns the editions of e's series just before and after
-// it by the period they cover, leaving out replaced ones, with ok false at
+// it by their block, leaving out replaced ones, with ok false at
 // either end.
 func (s *Store) AdjacentEditions(ctx context.Context, e Edition) (older, newer Edition, olderOK, newerOK bool, err error) {
-	end := e.Period.End.Unix()
-	older, err = scanEdition(s.db.QueryRowContext(ctx, `SELECT `+editionCols+` FROM deliveries
-		WHERE series = ? AND replaced_by IS NULL AND id != ? AND (period_end < ? OR period_end = ? AND id < ?)
-		ORDER BY period_end DESC, id DESC LIMIT 1`, e.Series, e.ID, end, end, e.ID))
+	end := e.BlockEnd.Unix()
+	older, err = scanEdition(s.db.QueryRowContext(ctx, `SELECT `+editionCols+` FROM editions
+		WHERE series = ? AND replaced_by IS NULL AND id != ? AND (block_end < ? OR block_end = ? AND id < ?)
+		ORDER BY block_end DESC, id DESC LIMIT 1`, e.Series, e.ID, end, end, e.ID))
 	if olderOK = err == nil; err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return
 	}
-	newer, err = scanEdition(s.db.QueryRowContext(ctx, `SELECT `+editionCols+` FROM deliveries
-		WHERE series = ? AND replaced_by IS NULL AND id != ? AND (period_end > ? OR period_end = ? AND id > ?)
-		ORDER BY period_end, id LIMIT 1`, e.Series, e.ID, end, end, e.ID))
+	newer, err = scanEdition(s.db.QueryRowContext(ctx, `SELECT `+editionCols+` FROM editions
+		WHERE series = ? AND replaced_by IS NULL AND id != ? AND (block_end > ? OR block_end = ? AND id > ?)
+		ORDER BY block_end, id LIMIT 1`, e.Series, e.ID, end, end, e.ID))
 	if newerOK = err == nil; err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return
 	}
@@ -181,9 +180,9 @@ func (s *Store) ListSeries(ctx context.Context) ([]SeriesSummary, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT n, `+editionCols+` FROM (
 			SELECT *, COUNT(*) OVER (PARTITION BY series) AS n,
-				ROW_NUMBER() OVER (PARTITION BY series ORDER BY period_end DESC, id DESC) AS r
-			FROM deliveries WHERE replaced_by IS NULL)
-		WHERE r = 1 ORDER BY period_end DESC, id DESC`)
+				ROW_NUMBER() OVER (PARTITION BY series ORDER BY block_end DESC, id DESC) AS r
+			FROM editions WHERE replaced_by IS NULL)
+		WHERE r = 1 ORDER BY block_end DESC, id DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -202,11 +201,11 @@ func (s *Store) ListSeries(ctx context.Context) ([]SeriesSummary, error) {
 }
 
 // EditionsBetween returns the series' editions that haven't been replaced
-// and whose period ends after from and by to, newest first.
+// and whose block ends after from and by to, newest first.
 func (s *Store) EditionsBetween(ctx context.Context, series int64, from, to time.Time) ([]Edition, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+editionCols+` FROM deliveries
-		WHERE series = ? AND replaced_by IS NULL AND period_end > ? AND period_end <= ?
-		ORDER BY period_end DESC, id DESC`, series, from.Unix(), to.Unix())
+	rows, err := s.db.QueryContext(ctx, `SELECT `+editionCols+` FROM editions
+		WHERE series = ? AND replaced_by IS NULL AND block_end > ? AND block_end <= ?
+		ORDER BY block_end DESC, id DESC`, series, from.Unix(), to.Unix())
 	if err != nil {
 		return nil, err
 	}
@@ -225,7 +224,7 @@ func (s *Store) EditionsBetween(ctx context.Context, series int64, from, to time
 // BlockEdition returns the series' current edition of the block ending at
 // end, and false if it has none.
 func (s *Store) BlockEdition(ctx context.Context, series int64, end time.Time) (Edition, bool, error) {
-	e, err := scanEdition(s.db.QueryRowContext(ctx, `SELECT `+editionCols+` FROM deliveries
+	e, err := scanEdition(s.db.QueryRowContext(ctx, `SELECT `+editionCols+` FROM editions
 		WHERE series = ? AND block_end = ? AND replaced_by IS NULL ORDER BY id DESC LIMIT 1`, series, end.Unix()))
 	if errors.Is(err, sql.ErrNoRows) {
 		return e, false, nil

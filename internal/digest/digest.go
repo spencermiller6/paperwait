@@ -60,8 +60,8 @@ type Section struct {
 // Digest is a single edition of a feed.
 type Digest struct {
 	Feed      store.Feed
-	Date      string
-	Created   time.Time
+	Date      string       // its block's, and whether it's a preview
+	Created   time.Time    // when it was made
 	Period    store.Period // when the stories in it were published
 	Body      Section
 	Hidden    int // stories left out by filters
@@ -73,9 +73,10 @@ func (d *Digest) Empty() bool { return d.itemCount == 0 }
 // Count is how many stories the edition has.
 func (d *Digest) Count() int { return d.itemCount }
 
-// Build collects the stories published in period into a Digest, dated at
-// the period's end.
-func Build(ctx context.Context, st *store.Store, feed store.Feed, period store.Period) (*Digest, error) {
+// Build collects the stories published in period into a Digest of the
+// block ending at blockEnd, which it's dated by. A period that ends before
+// its block is a preview.
+func Build(ctx context.Context, st *store.Store, feed store.Feed, period store.Period, blockEnd time.Time) (*Digest, error) {
 	loc, err := time.LoadLocation(feed.Timezone)
 	if err != nil {
 		loc = time.UTC
@@ -119,7 +120,7 @@ func Build(ctx context.Context, st *store.Store, feed store.Feed, period store.P
 
 	d := &Digest{
 		Feed:    feed,
-		Date:    period.End.In(loc).Format("Monday, 2 January 2006"),
+		Date:    blockEnd.In(loc).Format("Monday, 2 January 2006"),
 		Created: period.End.In(loc),
 		Period:  period,
 	}
@@ -138,6 +139,9 @@ func Build(ctx context.Context, st *store.Store, feed store.Feed, period store.P
 			}
 		}
 		bySource[src.ID] = kept
+	}
+	if period.End.Before(blockEnd) {
+		d.Date += " · Preview"
 	}
 	limit := func(src store.Source) int { return settings.PerSource(feed, src) }
 	d.Body = d.section(store.Arrange(feed, sections, sources, fields), 0, bySource, limit, loc)

@@ -31,23 +31,22 @@ const (
 // editionView is one row on the archive page: an edition, or on a feed's
 // timeline, a block of its schedule without one.
 type editionView struct {
-	ID    int64 // zero for a block without an edition
-	Feed  string
-	Date  string // "Friday, 16 October 2026"
-	Time  string // "06:00"
-	Items int
-	Early bool   // published before its block ended
-	Late  bool   // made well after its block ended
-	Block string // where to build a block without an edition; empty if it has no stories
-	at    time.Time
+	ID      int64 // zero for a block without an edition
+	Feed    string
+	Date    string // "Friday, 16 October 2026"
+	Time    string // "06:00"
+	Items   int
+	Preview bool   // published before its block ended, with its stories so far
+	Late    bool   // made well after its block ended
+	Block   string // where to build a block without an edition; empty if it has no stories
+	at      time.Time
 }
 
 func editionViewOf(e store.Edition) editionView {
-	// Dated by the end of what it covers, which for an edition made after
-	// its block ended is earlier than when it was made.
-	end := e.Period.End.In(location(e.Timezone))
+	// Dated by its block, whenever it was made.
+	end := e.BlockEnd.In(location(e.Timezone))
 	return editionView{ID: e.ID, Feed: e.FeedName, Date: end.Format("Monday, 2 January 2006"), Time: end.Format("15:04"),
-		Items: e.ItemCount, Early: e.Partial(), Late: e.Late(), at: e.Period.End}
+		Items: e.ItemCount, Preview: e.Preview(), Late: e.Late(), at: e.BlockEnd}
 }
 
 // seriesView is one feed on the archive page by feed.
@@ -162,18 +161,22 @@ align-items:baseline;font:13px/1.4 Helvetica,Arial,sans-serif;color:#555">
 {{- if .Replaced}}
 <p style="max-width:640px;margin:0 auto 12px;font:13px/1.4 Helvetica,Arial,sans-serif;color:#555">An earlier version of
 this edition. <a href="/editions/{{.Replaced}}" style="color:inherit">See the one that replaced it</a>.</p>
-{{- else if .Partial}}
-<p style="max-width:640px;margin:0 auto 12px;font:13px/1.4 Helvetica,Arial,sans-serif;color:#555">Published early, with
-the stories up to {{.Partial}}. The complete edition replaces it at {{.BlockEnd}}.</p>
+{{- else if .Preview}}
+<p style="max-width:640px;margin:0 auto 12px;font:13px/1.4 Helvetica,Arial,sans-serif;color:#555">Preview, with the
+stories up to {{.Preview}}. The full edition replaces it at {{.BlockEnd}}.</p>
 {{- else if .Made}}
 <p style="max-width:640px;margin:0 auto 12px;font:13px/1.4 Helvetica,Arial,sans-serif;color:#555">Made {{.Made}}, after
 its block ended, from the stories stored then and the feed's settings at the time.</p>
 {{- end}}
 `))
 
-// editionTime is when an edition's period ends, for steps between editions.
+// editionTime is when an edition's block ends, for steps between editions.
 func editionTime(d store.Edition) string {
-	return d.Period.End.In(location(d.Timezone)).Format("Mon Jan 2, 15:04")
+	t := d.BlockEnd.In(location(d.Timezone)).Format("Mon Jan 2, 15:04")
+	if d.Preview() {
+		t += " (preview)"
+	}
+	return t
 }
 
 // edition serves the HTML file recorded for a delivery, with links to what
@@ -210,11 +213,11 @@ func (s *Server) edition(w http.ResponseWriter, r *http.Request) {
 		Feed                    string
 		Series, Replaced        int64
 		Older, Newer            *timelineStep
-		Partial, BlockEnd, Made string
+		Preview, BlockEnd, Made string
 	}{Feed: d.FeedName, Series: d.Series, Replaced: d.ReplacedBy, Older: older, Newer: newer}
 	loc := location(d.Timezone)
-	if d.Partial() {
-		nav.Partial = editionTime(d)
+	if d.Preview() {
+		nav.Preview = d.Period.End.In(loc).Format("Mon Jan 2, 15:04")
 		nav.BlockEnd = d.BlockEnd.In(loc).Format("Mon Jan 2, 15:04")
 	} else if d.Late() {
 		nav.Made = d.SentAt.In(loc).Format("Mon Jan 2, 15:04")

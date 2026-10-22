@@ -56,10 +56,10 @@ type Result struct {
 	EditionID   int64 // zero for previews
 }
 
-// Publish refreshes the feed's sources, then builds and delivers an edition
-// made now: for a scheduled feed, its current block so far, which the
-// complete edition replaces in the archive when the block ends. With
-// preview set, the edition isn't archived or recorded.
+// Publish refreshes the feed's sources, then builds and delivers a preview
+// of the current block's edition, with its stories so far, which the full
+// edition replaces in the archive when the block ends. With preview set,
+// it's only shown: not archived or recorded.
 func (p *Pipeline) Publish(ctx context.Context, feed store.Feed, preview bool) (Result, error) {
 	if err := p.refreshFeed(ctx, feed); err != nil {
 		return Result{}, err
@@ -104,7 +104,7 @@ func (p *Pipeline) refreshFeed(ctx context.Context, feed store.Feed) error {
 }
 
 func (p *Pipeline) publish(ctx context.Context, feed store.Feed, period store.Period, blockEnd time.Time, preview bool) (Result, error) {
-	d, err := digest.Build(ctx, p.Store, feed, period)
+	d, err := digest.Build(ctx, p.Store, feed, period, blockEnd)
 	if err != nil {
 		return Result{}, fmt.Errorf("build digest: %w", err)
 	}
