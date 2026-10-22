@@ -47,6 +47,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.editions)
 	mux.HandleFunc("GET /editions/{id}", s.edition)
+	mux.HandleFunc("POST /editions/{id}/delete", s.deleteEdition)
 
 	mux.HandleFunc("GET /settings", s.settingsPage)
 	mux.HandleFunc("POST /settings", s.saveSettings)
@@ -169,11 +170,15 @@ func redirectErr(w http.ResponseWriter, r *http.Request, path, problem string) {
 	redirectWith(w, r, path, "err", problem)
 }
 
-// A "#fragment" on path is kept after the message.
+// A query or "#fragment" on path is kept along with the message.
 func redirectWith(w http.ResponseWriter, r *http.Request, path, key, text string) {
 	if text != "" {
 		before, fragment, found := strings.Cut(path, "#")
-		path = before + "?" + url.Values{key: {text}}.Encode()
+		sep := "?"
+		if strings.Contains(before, "?") {
+			sep = "&"
+		}
+		path = before + sep + url.Values{key: {text}}.Encode()
 		if found {
 			path += "#" + fragment
 		}

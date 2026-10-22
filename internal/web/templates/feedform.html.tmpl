@@ -77,8 +77,8 @@
 {{- if .Editing}}
   <h2>Delete</h2>
   <form method="post" action="{{.Cancel}}/delete"
-        onsubmit="return confirm({{printf "Delete %s and its %d sources? Past editions stay on disk but leave the archive." .Current.Name .Current.Sources}})">
-    <p class="hint">Removes the feed, its sources and its editions from the archive.</p>
+        onsubmit="return confirm({{printf "Delete %s and its %d sources? Its past editions stay in the archive." .Current.Name .Current.Sources}})">
+    <p class="hint">Removes the feed and its sources. Its past editions stay in the <a href="/?feed={{.Current.Name}}">archive</a>.</p>
     <div class="submit"><button class="danger">Delete feed</button></div>
   </form>
 {{- end}}

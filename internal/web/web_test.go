@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -161,6 +162,56 @@ func TestEditions(t *testing.T) {
 	}
 }
 
+func TestEditionsOutliveFeeds(t *testing.T) {
+	ctx := context.Background()
+	s, st := newServer(t)
+	h := s.Handler()
+	dir := s.Pipeline.Deliverer.(deliver.File).Dir
+
+	f, _ := st.CreateFeed(ctx, "Morning", "", "UTC")
+	other, _ := st.CreateFeed(ctx, "Evening", "", "UTC")
+	edition := func(feed store.Feed, name string) (int64, string) {
+		base := filepath.Join(dir, name)
+		os.WriteFile(base+".html", []byte("<h1>"+name+"</h1>"), 0o644)
+		os.WriteFile(base+".txt", []byte(name), 0o644)
+		id, err := st.RecordDelivery(ctx, feed.ID, base+".html", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id, base
+	}
+	keep, _ := edition(f, "keep")
+	drop, dropBase := edition(f, "drop")
+	edition(other, "other")
+
+	if r := post(t, h, "/feeds/"+itoa(f.ID)+"/delete", nil); r.code != http.StatusSeeOther {
+		t.Fatalf("delete feed: code=%d", r.code)
+	}
+	r := get(t, h, "/?feed=morning")
+	if r.code != 200 || !strings.Contains(r.body, "/editions/"+itoa(keep)) || strings.Contains(r.body, "Evening") {
+		t.Errorf("a deleted feed's editions, by name: code=%d body=%q", r.code, r.body)
+	}
+	if r := get(t, h, "/editions/"+itoa(keep)); r.code != 200 || r.body != "<h1>keep</h1>" {
+		t.Errorf("a deleted feed's edition: code=%d body=%q", r.code, r.body)
+	}
+
+	r = post(t, h, "/editions/"+itoa(drop)+"/delete", url.Values{"feed": {"Morning"}})
+	if r.code != http.StatusSeeOther || !strings.HasPrefix(r.location, "/?feed=Morning&msg=") {
+		t.Errorf("delete edition: code=%d location=%q", r.code, r.location)
+	}
+	if _, err := st.GetDelivery(ctx, drop); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("deleted edition still listed: %v", err)
+	}
+	for _, ext := range []string{".html", ".txt"} {
+		if _, err := os.Stat(dropBase + ext); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s file left behind: %v", ext, err)
+		}
+	}
+	if r := post(t, h, "/editions/"+itoa(drop)+"/delete", nil); r.code != 404 {
+		t.Errorf("deleting twice: code=%d, want 404", r.code)
+	}
+}
+
 func TestFeedLifecycle(t *testing.T) {
 	ctx := context.Background()
 	s, st := newServer(t)
@@ -297,11 +348,11 @@ func TestFeedLifecycle(t *testing.T) {
 	if r.code != 200 || !strings.Contains(r.body, "a story") || !strings.Contains(r.body, "b story") {
 		t.Errorf("preview: code=%d body=%q", r.code, r.body)
 	}
-	if ds, _ := st.ListDeliveries(ctx, 10); len(ds) != 0 {
+	if ds, _ := st.ListDeliveries(ctx, 10, ""); len(ds) != 0 {
 		t.Error("preview must not record a delivery")
 	}
 	r = post(t, h, path+"/publish", nil)
-	ds, _ := st.ListDeliveries(ctx, 10)
+	ds, _ := st.ListDeliveries(ctx, 10, "")
 	if len(ds) != 1 || r.location != "/editions/"+itoa(ds[0].ID) || ds[0].ItemCount != 2 {
 		t.Fatalf("publish: %+v, deliveries %+v", r, ds)
 	}

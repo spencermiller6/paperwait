@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -119,7 +118,7 @@ func TestDeliveries(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ds, err := st.ListDeliveries(ctx, 10)
+	ds, err := st.ListDeliveries(ctx, 10, "")
 	if err != nil || len(ds) != 2 {
 		t.Fatalf("list = %+v, err=%v", ds, err)
 	}
@@ -129,7 +128,7 @@ func TestDeliveries(t *testing.T) {
 	if ds[1].Timezone != "America/New_York" || ds[1].Destination != "/out/a.html" {
 		t.Errorf("unexpected delivery %+v", ds[1])
 	}
-	if ds, _ := st.ListDeliveries(ctx, 1); len(ds) != 1 {
+	if ds, _ := st.ListDeliveries(ctx, 1, ""); len(ds) != 1 {
 		t.Errorf("limit ignored: got %d", len(ds))
 	}
 
@@ -139,6 +138,97 @@ func TestDeliveries(t *testing.T) {
 	}
 	if _, err := st.GetDelivery(ctx, 999); !errors.Is(err, ErrNotFound) {
 		t.Errorf("missing delivery: got %v, want ErrNotFound", err)
+	}
+	if _, err := st.RecordDelivery(ctx, 999, "/out/x.html", nil); !errors.Is(err, ErrNotFound) {
+		t.Errorf("delivery for a missing feed: got %v, want ErrNotFound", err)
+	}
+}
+
+func TestEditionsOutliveFeeds(t *testing.T) {
+	ctx := context.Background()
+	st := newStore(t)
+	a, _ := st.CreateFeed(ctx, "A", "", "America/New_York")
+	b, _ := st.CreateFeed(ctx, "B", "", "UTC")
+	aID, _ := st.RecordDelivery(ctx, a.ID, "/out/a.html", nil)
+	st.RecordDelivery(ctx, b.ID, "/out/b.html", nil)
+
+	// A rename shows on past editions while the feed exists.
+	if err := st.UpdateFeed(ctx, a.ID, "Morning", "", "Europe/Paris"); err != nil {
+		t.Fatal(err)
+	}
+	if d, _ := st.GetDelivery(ctx, aID); d.FeedName != "Morning" || d.Timezone != "Europe/Paris" || d.FeedID != a.ID {
+		t.Errorf("renamed feed's edition = %+v", d)
+	}
+	// Deleting the feed keeps its editions, with the name and zone it had
+	// when they were published.
+	if err := st.DeleteFeed(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	d, err := st.GetDelivery(ctx, aID)
+	if err != nil || d.FeedName != "A" || d.Timezone != "America/New_York" || d.FeedID != 0 {
+		t.Errorf("deleted feed's edition = %+v, err=%v", d, err)
+	}
+	if ds, _ := st.ListDeliveries(ctx, 10, "a"); len(ds) != 1 || ds[0].ID != aID {
+		t.Errorf("filtered by name, ignoring case: %+v", ds)
+	}
+	if ds, _ := st.ListDeliveries(ctx, 10, ""); len(ds) != 2 {
+		t.Errorf("all editions: %+v", ds)
+	}
+
+	got, err := st.DeleteDelivery(ctx, aID)
+	if err != nil || got.Destination != "/out/a.html" {
+		t.Errorf("delete = %+v, err=%v", got, err)
+	}
+	if _, err := st.GetDelivery(ctx, aID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("deleted edition still there: %v", err)
+	}
+	if _, err := st.DeleteDelivery(ctx, aID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("deleting twice: got %v, want ErrNotFound", err)
+	}
+}
+
+func TestMigrationKeepsEditionsAndSentStories(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "test.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Just before editions kept their feed's name.
+	migrateTo(t, db, slices.IndexFunc(migrations, func(m migration) bool { return strings.Contains(m.sql, "deliveries_new") }))
+	for _, q := range []string{
+		`INSERT INTO feeds (id, name, timezone, created_at) VALUES (1, 'F', 'Asia/Tokyo', 0)`,
+		`INSERT INTO sources (id, feed_id, url, created_at) VALUES (1, 1, 'http://a', 0)`,
+		`INSERT INTO deliveries (id, feed_id, destination, item_count, sent_at) VALUES (7, 1, '/out/f.html', 1, 100)`,
+		`INSERT INTO items (source_id, guid, title, published_at, fetched_at, delivery_id) VALUES (1, 'g', 'T', 50, 50, 7)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+
+	st, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if d, err := st.GetDelivery(ctx, 7); err != nil || d.FeedName != "F" || d.Timezone != "Asia/Tokyo" {
+		t.Errorf("after migration: %+v, err=%v", d, err)
+	}
+	var sent int64
+	st.db.QueryRow(`SELECT delivery_id FROM items`).Scan(&sent)
+	if sent != 7 {
+		t.Errorf("the story lost its edition: delivery_id = %d", sent)
+	}
+	var on int
+	st.db.QueryRow(`PRAGMA foreign_keys`).Scan(&on)
+	if on != 1 {
+		t.Error("foreign keys should be back on after the migration")
+	}
+	st.DeleteFeed(ctx, 1)
+	if _, err := st.GetDelivery(ctx, 7); err != nil {
+		t.Errorf("the edition went with its feed: %v", err)
 	}
 }
 
@@ -591,23 +681,8 @@ func TestFields(t *testing.T) {
 func migrateTo(t *testing.T, db *sql.DB, n int) {
 	t.Helper()
 	for i, m := range migrations[:n] {
-		tx, err := db.Begin()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := tx.Exec(m.sql); err != nil {
+		if err := runMigration(context.Background(), db, m, i+1); err != nil {
 			t.Fatalf("migration %d: %v", i, err)
-		}
-		if m.code != nil {
-			if err := m.code(context.Background(), tx); err != nil {
-				t.Fatalf("migration %d: %v", i, err)
-			}
-		}
-		if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", i+1)); err != nil {
-			t.Fatal(err)
-		}
-		if err := tx.Commit(); err != nil {
-			t.Fatal(err)
 		}
 	}
 }

@@ -158,10 +158,13 @@ func Open(ctx context.Context, path string) (*Store, error) {
 func (s *Store) Close() error { return s.db.Close() }
 
 // A migration is SQL to run, optionally followed by Go code for changes SQL
-// can't express easily.
+// can't express easily. One that rebuilds a table others refer to sets
+// rebuild, which turns foreign keys off while it runs (so dropping the old
+// table doesn't cascade) and checks them before committing.
 type migration struct {
-	sql  string
-	code func(context.Context, *sql.Tx) error
+	sql     string
+	code    func(context.Context, *sql.Tx) error
+	rebuild bool
 }
 
 var migrations = []migration{{sql: `
@@ -314,6 +317,24 @@ ALTER TABLE sources DROP COLUMN author;
 -- How a feed groups its sources: '' under its sections, or 'field:' and a
 -- field's ID for one heading per value of that field. Sections are kept either way.
 ALTER TABLE feeds ADD COLUMN layout TEXT NOT NULL DEFAULT '';
+`}, {rebuild: true, sql: `
+-- Editions outlive their feed: each keeps the feed's name and zone, and
+-- loses only the link when the feed is deleted.
+CREATE TABLE deliveries_new (
+	id          INTEGER PRIMARY KEY,
+	feed_id     INTEGER REFERENCES feeds(id) ON DELETE SET NULL,
+	feed_name   TEXT NOT NULL,
+	timezone    TEXT NOT NULL,
+	destination TEXT NOT NULL,
+	item_count  INTEGER NOT NULL,
+	sent_at     INTEGER NOT NULL
+);
+INSERT INTO deliveries_new (id, feed_id, feed_name, timezone, destination, item_count, sent_at)
+SELECT d.id, d.feed_id, f.name, f.timezone, d.destination, d.item_count, d.sent_at
+FROM deliveries d JOIN feeds f ON f.id = d.feed_id;
+DROP TABLE deliveries;
+ALTER TABLE deliveries_new RENAME TO deliveries;
+CREATE INDEX deliveries_feed ON deliveries (feed_id, sent_at);
 `}}
 
 // foldersToSections turns each source's folder path ("News / Local") into
@@ -359,29 +380,51 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	for i := v; i < len(migrations); i++ {
-		tx, err := db.BeginTx(ctx, nil)
-		if err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, migrations[i].sql); err != nil {
-			tx.Rollback()
-			return err
-		}
-		if code := migrations[i].code; code != nil {
-			if err := code(ctx, tx); err != nil {
-				tx.Rollback()
-				return err
-			}
-		}
-		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", i+1)); err != nil {
-			tx.Rollback()
-			return err
-		}
-		if err := tx.Commit(); err != nil {
+		if err := runMigration(ctx, db, migrations[i], i+1); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// runMigration applies m and sets the schema version to version.
+func runMigration(ctx context.Context, db *sql.DB, m migration, version int) error {
+	if m.rebuild {
+		// Only takes effect outside a transaction; the pool's one
+		// connection is the one the transaction below uses.
+		if _, err := db.ExecContext(ctx, "PRAGMA foreign_keys = OFF"); err != nil {
+			return err
+		}
+		defer db.ExecContext(ctx, "PRAGMA foreign_keys = ON")
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, m.sql); err != nil {
+		return err
+	}
+	if m.code != nil {
+		if err := m.code(ctx, tx); err != nil {
+			return err
+		}
+	}
+	if m.rebuild {
+		rows, err := tx.QueryContext(ctx, "PRAGMA foreign_key_check")
+		if err != nil {
+			return err
+		}
+		broken := rows.Next()
+		rows.Close()
+		if broken {
+			return fmt.Errorf("migration %d leaves broken references", version)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", version)); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // ---- feeds ----
@@ -820,18 +863,23 @@ func (s *Store) PendingItems(ctx context.Context, feedID int64, since time.Time)
 }
 
 // RecordDelivery notes that a digest was delivered, marks its items as sent
-// and returns the new delivery's ID.
+// and returns the new delivery's ID. The edition keeps the feed's name and
+// zone, so it stays in the archive if the feed is deleted.
 func (s *Store) RecordDelivery(ctx context.Context, feedID int64, destination string, itemIDs []int64) (int64, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx,
-		`INSERT INTO deliveries (feed_id, destination, item_count, sent_at) VALUES (?, ?, ?, ?)`,
-		feedID, destination, len(itemIDs), time.Now().Unix())
+	res, err := tx.ExecContext(ctx, `
+		INSERT INTO deliveries (feed_id, feed_name, timezone, destination, item_count, sent_at)
+		SELECT id, name, timezone, ?, ?, ? FROM feeds WHERE id = ?`,
+		destination, len(itemIDs), time.Now().Unix(), feedID)
 	if err != nil {
 		return 0, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return 0, fmt.Errorf("feed %d: %w", feedID, ErrNotFound)
 	}
 	deliveryID, err := res.LastInsertId()
 	if err != nil {
@@ -852,10 +900,12 @@ func (s *Store) RecordDelivery(ctx context.Context, feedID int64, destination st
 
 // ---- deliveries ----
 
-// A Delivery is one published edition of a feed.
+// A Delivery is one published edition of a feed. It keeps the feed's name and
+// zone from when it was published, and shows the feed's current ones while
+// the feed exists.
 type Delivery struct {
 	ID          int64
-	FeedID      int64
+	FeedID      int64 // zero once the feed is deleted
 	FeedName    string
 	Timezone    string // the feed's zone, for displaying SentAt
 	Destination string
@@ -863,7 +913,10 @@ type Delivery struct {
 	SentAt      time.Time
 }
 
-const deliveryCols = `d.id, d.feed_id, f.name, f.timezone, d.destination, d.item_count, d.sent_at`
+const deliveryCols = `d.id, COALESCE(d.feed_id, 0), COALESCE(f.name, d.feed_name), COALESCE(f.timezone, d.timezone),
+	d.destination, d.item_count, d.sent_at`
+
+const deliveryFrom = `FROM deliveries d LEFT JOIN feeds f ON f.id = d.feed_id`
 
 func scanDelivery(sc interface{ Scan(...any) error }) (Delivery, error) {
 	var d Delivery
@@ -873,11 +926,14 @@ func scanDelivery(sc interface{ Scan(...any) error }) (Delivery, error) {
 	return d, err
 }
 
-// ListDeliveries returns the most recent editions across all feeds, newest first.
-func (s *Store) ListDeliveries(ctx context.Context, limit int) ([]Delivery, error) {
+// ListDeliveries returns the most recent editions, newest first: every
+// feed's, or with feed set, only those of feeds by that name, ignoring case,
+// including deleted ones.
+func (s *Store) ListDeliveries(ctx context.Context, limit int, feed string) ([]Delivery, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT `+deliveryCols+` FROM deliveries d JOIN feeds f ON f.id = d.feed_id
-		ORDER BY d.sent_at DESC, d.id DESC LIMIT ?`, limit)
+		SELECT `+deliveryCols+` `+deliveryFrom+`
+		WHERE ? = '' OR COALESCE(f.name, d.feed_name) = ? COLLATE NOCASE
+		ORDER BY d.sent_at DESC, d.id DESC LIMIT ?`, feed, feed, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -894,11 +950,20 @@ func (s *Store) ListDeliveries(ctx context.Context, limit int) ([]Delivery, erro
 }
 
 func (s *Store) GetDelivery(ctx context.Context, id int64) (Delivery, error) {
-	d, err := scanDelivery(s.db.QueryRowContext(ctx, `
-		SELECT `+deliveryCols+` FROM deliveries d JOIN feeds f ON f.id = d.feed_id
-		WHERE d.id = ?`, id))
+	d, err := scanDelivery(s.db.QueryRowContext(ctx, `SELECT `+deliveryCols+` `+deliveryFrom+` WHERE d.id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Delivery{}, fmt.Errorf("delivery %d: %w", id, ErrNotFound)
 	}
+	return d, err
+}
+
+// DeleteDelivery removes an edition from the archive and returns it, so the
+// caller can remove what was delivered.
+func (s *Store) DeleteDelivery(ctx context.Context, id int64) (Delivery, error) {
+	d, err := s.GetDelivery(ctx, id)
+	if err != nil {
+		return d, err
+	}
+	_, err = s.db.ExecContext(ctx, `DELETE FROM deliveries WHERE id = ?`, id)
 	return d, err
 }
