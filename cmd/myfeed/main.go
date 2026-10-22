@@ -37,8 +37,9 @@ Sources:
   export FEED [FILE.opml]                       write FEED's sources as OPML (default: stdout)
 
 Configuration:
-  config export [FILE.json]                     write settings, feeds, sections and sources
-                                                as JSON (default: stdout)
+  config export [-settings] [FILE.json]         write settings, feeds, sections and sources
+                                                as JSON (default: stdout); -settings leaves
+                                                out the feeds
   config import FILE.json                       add and update from such a file (never deletes)
 
 Running:

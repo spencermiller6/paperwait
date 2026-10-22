@@ -31,7 +31,14 @@ type Config struct {
 	Themes   []Theme  `json:"themes,omitempty"`
 	Filters  []Filter `json:"filters,omitempty"` // every filter, available to every feed and source
 	Fields   []Field  `json:"fields,omitempty"`  // every field, in order
-	Feeds    []Feed   `json:"feeds"`
+	Feeds    []Feed   `json:"feeds,omitempty"`   // left out of a settings-only file
+}
+
+// SettingsOnly is cfg without its feeds: the settings, themes, filters and
+// fields, to share how myfeed looks and works without the subscriptions.
+func (cfg Config) SettingsOnly() Config {
+	cfg.Feeds = nil
+	return cfg
 }
 
 // A Field is something every source can have a value for. Fills is what a
@@ -357,6 +364,9 @@ type Result struct {
 }
 
 func (r Result) String() string {
+	if r == (Result{}) {
+		return "settings, themes, filters and fields; the file has no feeds"
+	}
 	return fmt.Sprintf("%d %s added, %d updated; %d %s added, %d updated",
 		r.FeedsAdded, plural(r.FeedsAdded, "feed", "feeds"), r.FeedsUpdated,
 		r.SourcesAdded, plural(r.SourcesAdded, "source", "sources"), r.SourcesUpdated)

@@ -891,6 +891,19 @@ func TestConfigFile(t *testing.T) {
 	}
 	exported := rec.Body.String()
 
+	// Settings only leaves the feeds out, and importing it says so.
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/settings/export?part=settings", nil))
+	settingsOnly := rec.Body.String()
+	if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Disposition"), `attachment; filename="myfeed-settings-`) ||
+		!strings.Contains(settingsOnly, `"settings"`) || !strings.Contains(settingsOnly, `"name": "Author"`) ||
+		strings.Contains(settingsOnly, `"feeds"`) || strings.Contains(settingsOnly, "http://a/feed") {
+		t.Errorf("settings-only export: %d %v\n%s", rec.Code, rec.Header(), settingsOnly)
+	}
+	if r := postConfig(t, h, settingsOnly); message(r) != "Imported: settings, themes, filters and fields; the file has no feeds." {
+		t.Errorf("settings-only import: %q", message(r))
+	}
+
 	if r := postConfig(t, h, ""); message(r) != "Choose a configuration file to import." {
 		t.Errorf("no file: %q", message(r))
 	}
@@ -912,11 +925,12 @@ func TestConfigFile(t *testing.T) {
 		t.Errorf("copy: %+v %+v %v", c, srcs, err)
 	}
 	settingsPage := get(t, h, "/settings").body
-	// Import, then Apply, then Export, in that order.
+	// Import, then Apply, then the Exports, in that order.
 	if !strings.Contains(settingsPage, `data-picker="Import">
       <button data-apply data-busy="Applying…">Apply</button>
-      <a class="button secondary" href="/settings/export">Export</a>`) {
-		t.Error("settings page should offer Import, Apply and Export together")
+      <a class="button secondary" href="/settings/export">Export everything</a>
+      <a class="button secondary" href="/settings/export?part=settings">Export settings only</a>`) {
+		t.Error("settings page should offer Import, Apply and both Exports together")
 	}
 	// With JavaScript, file inputs become buttons that all say Import, each
 	// under a label saying what kind of file it takes; Apply sends the file,

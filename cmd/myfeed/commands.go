@@ -272,12 +272,19 @@ func (a *app) configCmd(ctx context.Context, args []string) error {
 	}
 	switch sub {
 	case "export":
+		settingsOnly := len(args) > 0 && args[0] == "-settings"
+		if settingsOnly {
+			args = args[1:]
+		}
 		if len(args) > 1 {
-			return errors.New("usage: myfeed config export [FILE.json]")
+			return errors.New("usage: myfeed config export [-settings] [FILE.json]")
 		}
 		cfg, err := config.Export(ctx, a.st)
 		if err != nil {
 			return err
+		}
+		if settingsOnly {
+			cfg = cfg.SettingsOnly()
 		}
 		if len(args) == 0 {
 			return config.Write(os.Stdout, cfg)
@@ -290,7 +297,11 @@ func (a *app) configCmd(ctx context.Context, args []string) error {
 		if err := config.Write(out, cfg); err != nil {
 			return err
 		}
-		fmt.Fprintf(os.Stderr, "wrote %d feeds to %s\n", len(cfg.Feeds), args[0])
+		if settingsOnly {
+			fmt.Fprintf(os.Stderr, "wrote settings, without feeds, to %s\n", args[0])
+		} else {
+			fmt.Fprintf(os.Stderr, "wrote %d feeds to %s\n", len(cfg.Feeds), args[0])
+		}
 		return out.Close()
 
 	case "import":
@@ -313,7 +324,7 @@ func (a *app) configCmd(ctx context.Context, args []string) error {
 		fmt.Printf("imported: %s\n", res)
 		return nil
 	}
-	return errors.New("usage: myfeed config export [FILE.json] | config import FILE.json")
+	return errors.New("usage: myfeed config export [-settings] [FILE.json] | config import FILE.json")
 }
 
 // ---- fetch / build / run ----

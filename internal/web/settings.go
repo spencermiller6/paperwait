@@ -240,11 +240,17 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 // exportConfig downloads the whole setup as a JSON file.
+// exportConfig downloads the whole setup, or with ?part=settings, only the
+// settings, themes, filters and fields.
 func (s *Server) exportConfig(w http.ResponseWriter, r *http.Request) {
 	cfg, err := config.Export(r.Context(), s.Store)
 	if err != nil {
 		s.fail(w, err)
 		return
+	}
+	name := "myfeed"
+	if r.URL.Query().Get("part") == "settings" {
+		cfg, name = cfg.SettingsOnly(), "myfeed-settings"
 	}
 	var buf bytes.Buffer
 	if err := config.Write(&buf, cfg); err != nil {
@@ -252,7 +258,7 @@ func (s *Server) exportConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="myfeed-%s.json"`, time.Now().Format("2006-01-02")))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-%s.json"`, name, time.Now().Format("2006-01-02")))
 	w.Write(buf.Bytes())
 }
 

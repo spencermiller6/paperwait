@@ -116,8 +116,9 @@
 {{- end}}
 
   <h2 id="config">Backup and restore</h2>
-  <p class="hint">Settings, imported themes, fields, and every feed with its schedule, sections and sources, as one JSON
-    file. Fetched stories and past editions aren't included.</p>
+  <p class="hint">Everything is your settings, imported themes, filters and fields, plus every feed with its
+    schedule, sections and sources, as one JSON file. Settings only leaves out the feeds, to share how myfeed looks
+    and works without your subscriptions. Fetched stories and past editions are never included.</p>
 
   <form method="post" action="/settings/import" enctype="multipart/form-data">
     <label for="config-file">Configuration file (.json)</label>
@@ -125,7 +126,8 @@
       <input type="file" id="config-file" name="config" accept=".json,application/json" required
              data-picker="Import">
       <button data-apply data-busy="Applying…">Apply</button>
-      <a class="button secondary" href="/settings/export">Export</a>
+      <a class="button secondary" href="/settings/export">Export everything</a>
+      <a class="button secondary" href="/settings/export?part=settings">Export settings only</a>
     </div>
     <p class="hint">Restoring adds or updates what's in the file, matching feeds and sections by name and sources by
       URL, so a renamed section is added as a new one. Nothing is deleted, and if the file has an error, nothing

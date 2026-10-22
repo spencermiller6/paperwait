@@ -151,6 +151,46 @@ func TestImportMerges(t *testing.T) {
 	}
 }
 
+func TestSettingsOnly(t *testing.T) {
+	ctx := context.Background()
+	st := newStore(t)
+	st.SaveSettings(ctx, store.Settings{MaxPerSource: 7, CustomCSS: "p { color: red }"})
+	st.CreateField(ctx, "Day", store.FillNone)
+	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a"})
+	cfg, err := Export(ctx, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	Write(&buf, cfg.SettingsOnly())
+	if strings.Contains(buf.String(), `"feeds"`) {
+		t.Errorf("a settings-only file shouldn't mention feeds:\n%s", buf.String())
+	}
+	if len(cfg.Feeds) != 1 {
+		t.Error("SettingsOnly shouldn't change the config it's called on")
+	}
+
+	read, err := Read(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh := newStore(t)
+	res, err := Import(ctx, fresh, read)
+	if err != nil || res != (Result{}) {
+		t.Fatalf("import: %+v, %v", res, err)
+	}
+	if set, _ := fresh.GetSettings(ctx); set.MaxPerSource != 7 || set.CustomCSS != "p { color: red }" {
+		t.Errorf("settings %+v", set)
+	}
+	if fields, _ := fresh.ListFields(ctx); len(fields) != 2 || fields[1].Name != "Day" {
+		t.Errorf("fields %+v", fields)
+	}
+	if feeds, _ := fresh.ListFeeds(ctx); len(feeds) != 0 {
+		t.Errorf("feeds %+v", feeds)
+	}
+}
+
 func TestImportFields(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
