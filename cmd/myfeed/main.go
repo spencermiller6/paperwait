@@ -33,6 +33,9 @@ Sources:
   source add FEED URL
   source rm FEED URL
   source list FEED
+  source cp FEED OTHER [URL...]                 copy sources (default: all) to feed OTHER,
+                                                skipping ones it already has
+  source mv FEED OTHER [URL...]                 likewise, but take them out of FEED
   import FEED FILE.opml                         (creates FEED if missing)
   export FEED [FILE.opml]                       write FEED's sources as OPML (default: stdout)
 

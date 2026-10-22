@@ -129,6 +129,11 @@
   .fsec > .empty { display: none; }
   .fsec:not(:has(> .fsec)) > .rows:empty + .empty { display: block; }
 
+  /* Ticking sources to copy or move them. */
+  li.row > input[type=checkbox] { align-self: center; margin: 0; }
+  form.transfer { margin-top: 16px; }
+  form.transfer .inline input[type=text] { flex: 1; min-width: 0; width: auto; }
+
   /* Dragging sources by their handles. */
   .handle { align-self: center; background: none; border: 0; padding: 6px 2px; margin-left: -2px; line-height: 0;
             color: var(--faint); cursor: grab; touch-action: none; }
@@ -201,12 +206,22 @@
 <script>
   // Fetching and publishing can take a while; show that something is happening.
   for (const form of document.querySelectorAll("form:not([target])")) {
-    form.addEventListener("submit", () => {
+    form.addEventListener("submit", e => {
+      // A disabled button isn't sent, so keep the pressed one's value.
+      const by = e.submitter;
+      if (by && by.name) form.append(Object.assign(document.createElement("input"), { type: "hidden", name: by.name, value: by.value }));
       form.classList.add("busy");
       for (const b of form.querySelectorAll("button")) { b.disabled = true; }
       const b = form.querySelector("button[data-busy]");
       if (b) b.textContent = b.dataset.busy;
     });
+  }
+  // Copying or moving sources asks for a name only when making a new feed.
+  for (const menu of document.querySelectorAll("select[data-new-feed]")) {
+    const name = menu.parentElement.querySelector("input[name=name]");
+    const sync = () => { name.hidden = menu.value !== "new"; name.required = !name.hidden; };
+    menu.addEventListener("change", sync);
+    sync();
   }
   // In feed settings, groups made from a field are always ordered by name,
   // so their order shows Name and can't be changed while the feed groups by

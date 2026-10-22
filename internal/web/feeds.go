@@ -201,13 +201,18 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		Sources   []sourceRow // at the top of the feed
 		Sections  []sectionView
 		Options   []sectionOption
-		GroupedBy string      // the field the feed groups by, instead of its sections; empty if none
-		Groups    []groupView // its groups, when it has them
-		Since     string      // when the period an edition made now would cover starts
+		GroupedBy string       // the field the feed groups by, instead of its sections; empty if none
+		Groups    []groupView  // its groups, when it has them
+		Since     string       // when the period an edition made now would cover starts
+		Others    []feedOption // feeds sources can be copied or moved to
 	}{Feed: feedRowOf(f, time.Now()), PerSource: settings.FeedPerSource(f), Count: len(sources),
 		Sorted: f.SortSources != store.SortManual, Options: options}
 	last, _, err := s.Store.LastPeriodEnd(r.Context(), f.ID)
 	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if data.Others, err = s.otherFeeds(r, f); err != nil {
 		s.fail(w, err)
 		return
 	}

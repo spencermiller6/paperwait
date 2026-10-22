@@ -34,6 +34,7 @@ type feedForm struct {
 	Current      feedRow // the saved feed, when editing
 	Schedule     scheduleView
 	Filters      filtersPanel
+	Others       []feedOption // feeds the sources can be copied to, when editing
 }
 
 // choice is one radio button or checkbox in the schedule picker.
@@ -211,6 +212,10 @@ func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing
 		form.Action, form.Cancel = feedPath(*existing), feedPath(*existing)
 		form.Current = feedRowOf(*existing, time.Now())
 		title = existing.Name + " settings"
+		if form.Others, err = s.otherFeeds(r, *existing); err != nil {
+			s.fail(w, err)
+			return
+		}
 	}
 	if problem != "" {
 		w.WriteHeader(http.StatusUnprocessableEntity)

@@ -1417,3 +1417,59 @@ func TestFilters(t *testing.T) {
 		t.Error("deleted filter still shown")
 	}
 }
+
+func TestTransferSources(t *testing.T) {
+	ctx := context.Background()
+	s, st := newServer(t)
+	h := s.Handler()
+	from, _ := st.CreateFeed(ctx, "From", "0 6 * * *", "Europe/Paris")
+	to, _ := st.CreateFeed(ctx, "To", "", "UTC")
+	news, _ := st.CreateSection(ctx, from.ID, 0, "News")
+	st.AddSource(ctx, from.ID, store.SourceFields{URL: "http://a", Title: "A", SectionID: news.ID})
+	st.AddSource(ctx, from.ID, store.SourceFields{URL: "http://b", Title: "B"})
+	st.AddSource(ctx, to.ID, store.SourceFields{URL: "http://b", Title: "B too"})
+	srcs, _ := st.ListSources(ctx, from.ID)
+	path := "/feeds/" + itoa(from.ID)
+
+	r := get(t, h, path)
+	if !strings.Contains(r.body, `name="source" value="`+itoa(srcs[0].ID)+`" form="transfer"`) ||
+		!strings.Contains(r.body, `<option value="`+itoa(to.ID)+`">To</option>`) || strings.Contains(r.body, `">From</option>`) {
+		t.Errorf("feed page should offer the other feeds: %s", r.body)
+	}
+	if r := get(t, h, path+"/settings"); !strings.Contains(r.body, "Copy every source to") {
+		t.Error("settings should offer copying every source")
+	}
+
+	if r := post(t, h, path+"/sources/transfer", url.Values{"to": {itoa(to.ID)}, "action": {"move"}}); !strings.Contains(r.location, "err=Tick+the+sources+to+move+first.") {
+		t.Errorf("nothing ticked: %q", r.location)
+	}
+	r = post(t, h, path+"/sources/transfer", url.Values{"to": {itoa(to.ID)}, "action": {"copy"},
+		"source": {itoa(srcs[0].ID), itoa(srcs[1].ID)}})
+	if want := "Copied 1 source to To. To already has this one: B."; message(r) != want || !strings.HasPrefix(r.location, path+"?") {
+		t.Errorf("copy: %q at %q, want %q", message(r), r.location, want)
+	}
+	if got, _ := st.ListSources(ctx, to.ID); len(got) != 2 || got[1].SectionName() != "News" {
+		t.Errorf("after copy: %+v", got)
+	}
+
+	// Moving everything to a new feed, set up like this one, goes there.
+	r = post(t, h, path+"/sources/transfer", url.Values{"to": {"new"}, "name": {"Copy"}, "action": {"move"},
+		"all": {"1"}, "back": {"settings"}})
+	dup, err := st.GetFeed(ctx, "Copy")
+	if err != nil || dup.Schedule != "0 6 * * *" || dup.Timezone != "Europe/Paris" {
+		t.Fatalf("new feed = %+v, err=%v", dup, err)
+	}
+	if message(r) != "Moved 2 sources to Copy." || !strings.HasPrefix(r.location, "/feeds/"+itoa(dup.ID)+"?") {
+		t.Errorf("move to a new feed: %q at %q", message(r), r.location)
+	}
+	if got, _ := st.ListSources(ctx, from.ID); len(got) != 0 {
+		t.Errorf("moved sources still in the feed: %+v", got)
+	}
+	r = post(t, h, path+"/sources/transfer", url.Values{"to": {"new"}, "name": {"To"}, "all": {"1"}, "back": {"settings"}})
+	if !strings.HasPrefix(r.location, path+"/settings?err=") || !strings.Contains(r.location, "already+a+feed+called+To") {
+		t.Errorf("new feed with a taken name: %q", r.location)
+	}
+	if r := post(t, h, path+"/sources/transfer", url.Values{"to": {"999"}, "all": {"1"}}); !strings.Contains(r.location, "err=That+feed+is+gone") {
+		t.Errorf("missing feed: %q", r.location)
+	}
+}

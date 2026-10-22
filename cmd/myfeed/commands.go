@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"text/tabwriter"
 	"time"
 
@@ -130,7 +131,7 @@ func (a *app) feedCmd(ctx context.Context, args []string) error {
 
 func (a *app) sourceCmd(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: myfeed source add|rm|list ...")
+		return errors.New("usage: myfeed source add|rm|list|cp|mv ...")
 	}
 	sub, args := args[0], args[1:]
 	switch sub {
@@ -188,6 +189,44 @@ func (a *app) sourceCmd(ctx context.Context, args []string) error {
 			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", s.DisplayName(), s.SectionName(), s.URL, last, status)
 		}
 		return tw.Flush()
+
+	case "cp", "mv":
+		if len(args) < 2 {
+			return fmt.Errorf("usage: myfeed source %s FEED OTHER [URL...]", sub)
+		}
+		from, err := a.st.GetFeed(ctx, args[0])
+		if err != nil {
+			return err
+		}
+		to, err := a.st.GetFeed(ctx, args[1])
+		if err != nil {
+			return err
+		}
+		sources, err := a.st.ListSources(ctx, from.ID)
+		if err != nil {
+			return err
+		}
+		var ids []int64
+		for _, u := range args[2:] {
+			i := slices.IndexFunc(sources, func(s store.Source) bool { return s.URL == u })
+			if i < 0 {
+				return fmt.Errorf("source %q: %w", u, store.ErrNotFound)
+			}
+			ids = append(ids, sources[i].ID)
+		}
+		transfer, done := a.st.CopySources, "copied"
+		if sub == "mv" {
+			transfer, done = a.st.MoveSources, "moved"
+		}
+		res, err := transfer(ctx, from.ID, to.ID, ids)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("%s %d to %s\n", done, res.Done, to.Name)
+		for _, s := range res.Skipped {
+			fmt.Printf("skipped %s: already in %s\n", s.URL, to.Name)
+		}
+		return nil
 	}
 	return fmt.Errorf("unknown source command %q", sub)
 }

@@ -33,7 +33,8 @@ var funcs = template.FuncMap{
 func init() {
 	for _, name := range []string{"editions", "feeds", "feed", "feedform", "source", "settings", "filter", "filterlist"} {
 		pages[name] = template.Must(template.New(name).Funcs(funcs).ParseFS(templates, "templates/layout.html.tmpl",
-			"templates/schedule.html.tmpl", "templates/filters.html.tmpl", "templates/"+name+".html.tmpl"))
+			"templates/schedule.html.tmpl", "templates/filters.html.tmpl", "templates/transfer.html.tmpl",
+			"templates/"+name+".html.tmpl"))
 	}
 }
 
@@ -90,6 +91,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /feeds/{id}/sources/{sid}", s.updateSource)
 	mux.HandleFunc("POST /feeds/{id}/sources/{sid}/delete", s.deleteSource)
 	mux.HandleFunc("POST /feeds/{id}/sources/move", s.moveSource)
+	mux.HandleFunc("POST /feeds/{id}/sources/transfer", s.transferSources)
 	mux.HandleFunc("POST /feeds/{id}/sections", s.createSection)
 	mux.HandleFunc("POST /feeds/{id}/sections/{sid}", s.updateSection)
 	mux.HandleFunc("POST /feeds/{id}/sections/{sid}/move", s.moveSection)

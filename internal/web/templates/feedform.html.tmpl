@@ -74,6 +74,10 @@
     </div>
   </form>
 
+{{- if and .Editing .Current.Sources}}
+  <h2>Copy sources</h2>
+{{template "transfer" (list .Cancel .Others "settings" true)}}
+{{- end}}
 {{- if .Editing}}
   <h2>Delete</h2>
   <form method="post" action="{{.Cancel}}/delete"
