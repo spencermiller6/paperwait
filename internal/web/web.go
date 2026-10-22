@@ -99,6 +99,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /feeds/{id}/fetch", s.fetchFeed)
 	mux.HandleFunc("POST /feeds/{id}/preview", s.preview)
 	mux.HandleFunc("POST /feeds/{id}/publish", s.publish)
+	mux.HandleFunc("GET /feeds/{id}/blocks/{end}", s.block)
 
 	// Reject form posts made from other sites, which a browser would
 	// otherwise send along with any login credentials for this one.

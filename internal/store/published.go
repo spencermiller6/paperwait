@@ -25,6 +25,7 @@ func (s *Store) LastBlockEnd(ctx context.Context, feedID int64) (time.Time, bool
 	return s.lastTime(ctx, `SELECT MAX(block_end) FROM published WHERE feed_id = ? AND period_end >= block_end`, feedID)
 }
 
+// lastTime runs a query for one Unix time, false when it's NULL.
 func (s *Store) lastTime(ctx context.Context, query string, args ...any) (time.Time, bool, error) {
 	var t sql.NullInt64
 	if err := s.db.QueryRowContext(ctx, query, args...).Scan(&t); err != nil || !t.Valid {

@@ -24,8 +24,10 @@ publishes next.
 Every feed has a schedule (daily at 06:00 unless you choose another), and each
 edition has exactly the stories published between two of its runs; runs missed
 while myfeed was off get their editions when it's back, and Publish now makes
-the current one early, replaced when its run comes. Each edition links to the
-one before and after it. A feed's page arranges its
+the current one early, replaced when its run comes. The Editions page lists
+feeds or all editions; a feed's page there is a timeline of every block of its
+schedule since it was made, and a block without an edition is made when you
+open it. Each edition links to the one before and after it on that timeline. A feed's page arranges its
 sources into nested sections by dragging, copies or moves ticked sources to
 another feed, and each source has its own page for its name, feed URL,
 website, section and stories per edition. A feed's settings page holds its

@@ -1177,3 +1177,35 @@ func TestEditionBlocks(t *testing.T) {
 		t.Errorf("replaced version left behind: %v", err)
 	}
 }
+
+func TestListSeries(t *testing.T) {
+	ctx := context.Background()
+	st := newStore(t)
+	a, _ := st.CreateFeed(ctx, "A", "0 6 * * *", "UTC")
+	b, _ := st.CreateFeed(ctx, "B", "0 6 * * *", "UTC")
+	day := func(d int) time.Time { return time.Date(2026, 10, d, 6, 0, 0, 0, time.UTC) }
+	block := func(d int) Period { return Period{Start: day(d - 1), End: day(d)} }
+	addEdition(t, st, a, "/out/a19.html", block(19), day(19))
+	addEdition(t, st, a, "/out/a20-early.html", Period{Start: day(19), End: day(20).Add(-time.Hour)}, day(20))
+	addEdition(t, st, a, "/out/a20.html", block(20), day(20))
+	addEdition(t, st, b, "/out/b21.html", block(21), day(21))
+
+	sums, err := st.ListSeries(ctx)
+	if err != nil || len(sums) != 2 {
+		t.Fatalf("series = %+v, err=%v", sums, err)
+	}
+	// Newest first, counting only editions that weren't replaced.
+	if sums[0].Series != b.ID || sums[0].Count != 1 || sums[1].Series != a.ID || sums[1].Count != 2 ||
+		sums[1].Latest.Destination != "/out/a20.html" {
+		t.Errorf("series = %+v", sums)
+	}
+	if es, _ := st.EditionsBetween(ctx, a.ID, day(19), day(20)); len(es) != 1 || es[0].Destination != "/out/a20.html" {
+		t.Errorf("between = %+v", es)
+	}
+	if e, ok, _ := st.BlockEdition(ctx, a.ID, day(20)); !ok || e.Destination != "/out/a20.html" {
+		t.Errorf("block edition = %+v, %v", e, ok)
+	}
+	if _, ok, _ := st.BlockEdition(ctx, a.ID, day(21)); ok {
+		t.Error("no edition for that block")
+	}
+}

@@ -86,6 +86,12 @@ func (p *Pipeline) PublishBlocks(ctx context.Context, feed store.Feed, ends []ti
 	return out, nil
 }
 
+// BuildBlock builds and delivers the edition of the feed's past block ending
+// at end from the stories already stored, without fetching.
+func (p *Pipeline) BuildBlock(ctx context.Context, feed store.Feed, end time.Time) (Result, error) {
+	return p.publish(ctx, feed, digest.Block(feed, end), end, false)
+}
+
 func (p *Pipeline) refreshFeed(ctx context.Context, feed store.Feed) error {
 	sources, err := p.Store.ListSources(ctx, feed.ID)
 	if err != nil {

@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"html"
@@ -21,6 +22,7 @@ import (
 	"time"
 
 	"myfeed/internal/deliver"
+	"myfeed/internal/digest"
 	"myfeed/internal/fetch"
 	"myfeed/internal/opml"
 	"myfeed/internal/pipeline"
@@ -29,11 +31,24 @@ import (
 
 func newServer(t *testing.T) (*Server, *store.Store) {
 	t.Helper()
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "test.db"))
+	s, st, _ := newServerAt(t, filepath.Join(t.TempDir(), "test.db"))
+	return s, st
+}
+
+// newServerAt is newServer with its database at path, and another
+// connection to it for tests to change what the store doesn't let them.
+func newServerAt(t *testing.T, path string) (*Server, *store.Store, *sql.DB) {
+	t.Helper()
+	st, err := store.Open(context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	p := &pipeline.Pipeline{
 		Store:     st,
@@ -41,7 +56,7 @@ func newServer(t *testing.T) (*Server, *store.Store) {
 		Deliverer: deliver.File{Dir: t.TempDir()},
 		Log:       log,
 	}
-	return &Server{Store: st, Pipeline: p, Log: log}, st
+	return &Server{Store: st, Pipeline: p, Log: log}, st, db
 }
 
 // rssServer serves a one-item RSS feed at /<name>.xml whose item is titled "<name> story".
@@ -142,12 +157,28 @@ func TestEditions(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// By feed, the first time: one row for the feed.
 	r := get(t, h, "/")
-	if r.code != 200 || !strings.Contains(r.body, "/editions/"+itoa(id)) {
-		t.Errorf("index: code=%d body=%q", r.code, r.body)
+	if r.code != 200 || !strings.Contains(r.body, `href="/?series=`+itoa(f.ID)+`"`) || !strings.Contains(r.body, "2 editions") ||
+		strings.Contains(r.body, "/editions/"+itoa(id)) {
+		t.Errorf("index by feed: code=%d body=%q", r.code, r.body)
 	}
 	if !strings.Contains(r.body, "Morning &lt;Post&gt;") {
 		t.Error("feed name should be HTML-escaped on the index")
+	}
+	// All editions, which is remembered.
+	req := httptest.NewRequest("GET", "/?view=all", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if !strings.Contains(rec.Body.String(), `href="/editions/`+itoa(id)+`"`) || !strings.Contains(rec.Body.String(), `aria-current="page">All editions`) {
+		t.Errorf("all editions: %s", rec.Body.String())
+	}
+	req = httptest.NewRequest("GET", "/", nil)
+	for _, c := range rec.Result().Cookies() {
+		req.AddCookie(c)
+	}
+	if r := do(t, h, req); !strings.Contains(r.body, `href="/editions/`+itoa(id)+`"`) {
+		t.Errorf("the archive should remember all editions: %s", r.body)
 	}
 
 	if r := get(t, h, "/editions/"+itoa(id)); r.code != 200 || !strings.HasSuffix(r.body, "</nav>\n<h1>the paper</h1>") ||
@@ -1516,6 +1547,99 @@ func TestReplacedEditions(t *testing.T) {
 		t.Errorf("replaced edition should point to its replacement: %s", r.body)
 	}
 	for _, p := range []string{"/?series=abc", "/?series=0"} {
+		if r := get(t, h, p); r.code != 404 {
+			t.Errorf("%s: code=%d, want 404", p, r.code)
+		}
+	}
+}
+
+func TestTimeline(t *testing.T) {
+	ctx := context.Background()
+	s, st, db := newServerAt(t, filepath.Join(t.TempDir(), "test.db"))
+	h := s.Handler()
+	now := time.Now()
+	f, _ := st.CreateFeed(ctx, "Daily", "0 6 * * *", "UTC")
+	db.Exec(`UPDATE feeds SET created_at = ? WHERE id = ?`, now.Add(-10*24*time.Hour).Unix(), f.ID)
+	f, _ = st.GetFeedByID(ctx, f.ID)
+	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://127.0.0.1:1/feed", Title: "Wire"})
+	srcs, _ := st.ListSources(ctx, f.ID)
+	path := "/feeds/" + itoa(f.ID)
+
+	// The latest block that has ended, and the ones before it: a story in
+	// the latest, one in the one before (which has an edition), none in the
+	// next, and one in the one before that.
+	day := 24 * time.Hour
+	last := digest.LastRun(f, now)
+	end := func(back int) time.Time { return last.Add(-time.Duration(back) * day) }
+	st.UpsertItems(ctx, srcs[0].ID, []store.NewItem{
+		{GUID: "0", Title: "latest", Link: "https://example.com/0", PublishedAt: end(0).Add(-2 * time.Hour)},
+		{GUID: "1", Title: "yesterday", Link: "https://example.com/1", PublishedAt: end(1).Add(-2 * time.Hour)},
+		{GUID: "3", Title: "older", Link: "https://example.com/3", PublishedAt: end(3).Add(-2 * time.Hour)},
+	})
+	file := filepath.Join(t.TempDir(), "made.html")
+	os.WriteFile(file, []byte("<body><h1>made</h1></body>"), 0o644)
+	made, _ := st.AddEdition(ctx, store.Edition{Series: f.ID, FeedName: f.Name, Timezone: f.Timezone, Destination: file,
+		ItemCount: 1, Period: digest.Block(f, end(1)), BlockEnd: end(1)})
+	block := func(back int) string { return path + "/blocks/" + strconv.FormatInt(end(back).Unix(), 10) }
+
+	r := get(t, h, "/?series="+itoa(f.ID))
+	for _, want := range []string{
+		`href="` + block(0) + `"`, "not made yet · 1 story",
+		`href="/editions/` + itoa(made) + `"`,
+		"no stories",
+		`href="` + block(3) + `"`,
+		"Daily at 06:00",
+	} {
+		if !strings.Contains(r.body, want) {
+			t.Errorf("timeline should have %q", want)
+		}
+	}
+	if strings.Contains(r.body, `href="`+block(1)+`"`) || strings.Contains(r.body, `href="`+block(2)+`"`) {
+		t.Error("blocks with an edition, or without stories, shouldn't be built from the timeline")
+	}
+	// Ten days of blocks fit on a page; forty don't.
+	if strings.Contains(r.body, "before=") {
+		t.Error("ten days shouldn't need another page")
+	}
+	db.Exec(`UPDATE feeds SET created_at = ? WHERE id = ?`, now.Add(-40*day).Unix(), f.ID)
+	r = get(t, h, "/?series="+itoa(f.ID))
+	if !strings.Contains(r.body, "&amp;before=") {
+		t.Error("forty days should page")
+	}
+	db.Exec(`UPDATE feeds SET created_at = ? WHERE id = ?`, now.Add(-10*day).Unix(), f.ID)
+
+	// Stepping from the edition skips the block without stories.
+	r = get(t, h, "/editions/"+itoa(made))
+	if !strings.Contains(r.body, `href="`+block(3)+`" rel="prev"`) || !strings.Contains(r.body, `href="`+block(0)+`" rel="next"`) ||
+		!strings.Contains(r.body, "(not made yet)") {
+		t.Errorf("edition steps: %s", r.body)
+	}
+
+	// Opening a block builds its edition, once.
+	r = get(t, h, block(3))
+	built := strings.TrimPrefix(r.location, "/editions/")
+	if r.code != http.StatusSeeOther || built == r.location {
+		t.Fatalf("build: code=%d location=%q", r.code, r.location)
+	}
+	if again := get(t, h, block(3)); again.location != r.location {
+		t.Errorf("opening it again should find it: %q", again.location)
+	}
+	id, _ := strconv.ParseInt(built, 10, 64)
+	e, _ := st.GetEdition(ctx, id)
+	if !e.BlockEnd.Equal(end(3)) || e.ItemCount != 1 || !e.Late() {
+		t.Errorf("built edition = %+v", e)
+	}
+	if r := get(t, h, r.location); !strings.Contains(r.body, "its block ended") {
+		t.Errorf("a late edition should say so: %s", r.body)
+	}
+	if r := get(t, h, "/?series="+itoa(f.ID)); !strings.Contains(r.body, "(made later)") {
+		t.Error("the timeline should mark it made later")
+	}
+	if r := get(t, h, block(2)); !strings.Contains(message(r), "has no stories") {
+		t.Errorf("empty block: %q", r.location)
+	}
+	next := digest.BlockOf(f, now.Add(time.Hour))
+	for _, p := range []string{path + "/blocks/123", path + "/blocks/" + strconv.FormatInt(next.Unix(), 10), path + "/blocks/x"} {
 		if r := get(t, h, p); r.code != 404 {
 			t.Errorf("%s: code=%d, want 404", p, r.code)
 		}
