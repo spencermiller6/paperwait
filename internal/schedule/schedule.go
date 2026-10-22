@@ -11,9 +11,11 @@ import (
 	"strings"
 )
 
+// Default is the schedule a feed gets when none is given: daily at 06:00.
+const Default = "0 6 * * *"
+
 // Frequencies, in the order the UI offers them.
 const (
-	Manual   = "manual"
 	Daily    = "daily"
 	Weekdays = "weekdays"
 	Weekly   = "weekly"
@@ -21,7 +23,7 @@ const (
 	Custom   = "custom"
 )
 
-var Frequencies = []string{Manual, Daily, Weekdays, Weekly, Monthly, Custom}
+var Frequencies = []string{Daily, Weekdays, Weekly, Monthly, Custom}
 
 // Form holds the picker's state. Fields that don't apply to Frequency are
 // kept anyway, so switching back and forth in the UI doesn't lose them.
@@ -35,7 +37,7 @@ type Form struct {
 
 // defaults is what a fresh picker shows.
 func defaults() Form {
-	return Form{Frequency: Manual, Time: "06:00", Weekdays: []int{1}, MonthDays: []int{1}}
+	return Form{Frequency: Daily, Time: "06:00", Weekdays: []int{1}, MonthDays: []int{1}}
 }
 
 // FromCron fills a Form from a 5-field cron expression. Anything the simple
@@ -81,12 +83,19 @@ func FromCron(spec string) Form {
 }
 
 // FromValues reads a Form from submitted form fields: frequency, time,
-// weekday (repeated), monthday (repeated) and cron.
+// weekday (repeated), monthday (repeated) and cron. A missing frequency or
+// time is the default, daily at 06:00.
 func FromValues(v url.Values) Form {
 	f := Form{
 		Frequency: v.Get("frequency"),
 		Time:      strings.TrimSpace(v.Get("time")),
 		Cron:      strings.Join(strings.Fields(v.Get("cron")), " "),
+	}
+	if !v.Has("frequency") {
+		f.Frequency = Daily
+	}
+	if !v.Has("time") {
+		f.Time = defaults().Time
 	}
 	for _, s := range v["weekday"] {
 		if d, ok := number(s, 0, 6); ok {
@@ -102,12 +111,12 @@ func FromValues(v url.Values) Form {
 	return f
 }
 
-// ToCron returns the cron expression for the form; empty means manual.
-// Custom expressions are returned as typed, to be checked by the scheduler.
+// ToCron returns the cron expression for the form. Custom expressions are
+// returned as typed, to be checked by the scheduler.
 func (f Form) ToCron() (string, error) {
 	switch f.Frequency {
-	case Manual, "":
-		return "", nil
+	case "":
+		return "", errors.New("pick how often the feed comes out")
 	case Custom:
 		if f.Cron == "" {
 			return "", errors.New("enter a cron expression, or pick another way to repeat")
@@ -148,8 +157,6 @@ func DayName(d int) string { return dayNames[d%7] }
 func Describe(spec string) string {
 	f := FromCron(spec)
 	switch f.Frequency {
-	case Manual:
-		return "Manual"
 	case Daily:
 		return "Daily at " + f.Time
 	case Weekdays:

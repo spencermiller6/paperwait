@@ -313,9 +313,14 @@ func TestFeedLifecycle(t *testing.T) {
 	if strings.Contains(edit, `name="weekday" value="2" checked`) {
 		t.Error("Tuesday should not be checked")
 	}
-	postFile(t, h, path, url.Values{"name": {"Morning"}, "frequency": {"manual"}, "timezone": {"UTC"}}, "")
-	if got, _ := st.GetFeedByID(ctx, f.ID); got.Name != "Morning" || got.Schedule != "" || got.Timezone != "UTC" {
-		t.Errorf("manual not saved: %+v", got)
+	postFile(t, h, path, url.Values{"name": {"Morning"}, "frequency": {"daily"}, "time": {"05:15"}, "timezone": {"UTC"}}, "")
+	if got, _ := st.GetFeedByID(ctx, f.ID); got.Name != "Morning" || got.Schedule != "15 5 * * *" || got.Timezone != "UTC" {
+		t.Errorf("daily not saved: %+v", got)
+	}
+	// Without a frequency or time, a feed comes out daily at 06:00.
+	postFile(t, h, path, url.Values{"name": {"Morning"}, "timezone": {"UTC"}}, "")
+	if got, _ := st.GetFeedByID(ctx, f.ID); got.Schedule != "0 6 * * *" {
+		t.Errorf("no frequency: %+v", got)
 	}
 	if r := get(t, h, "/feeds/999/settings"); r.code != 404 {
 		t.Errorf("edit missing feed: %d", r.code)
@@ -362,11 +367,10 @@ func TestFeedLifecycle(t *testing.T) {
 	if r := get(t, h, r.location); !strings.Contains(r.body, "a story") {
 		t.Error("published edition should be viewable")
 	}
-	if r := post(t, h, path+"/publish", nil); message(r) != "Nothing new to publish." {
-		t.Errorf("second publish: %q", message(r))
-	}
-	if r := post(t, h, path+"/preview", nil); message(r) != "Nothing new to preview." {
-		t.Errorf("empty preview: %q", message(r))
+	// Publishing again within the block replaces the early edition.
+	r = post(t, h, path+"/publish", nil)
+	if again, _ := st.ListEditions(ctx, 10, 0); len(again) != 1 || r.location != "/editions/"+itoa(again[0].ID) || again[0].ID == ds[0].ID {
+		t.Errorf("second publish: %+v, editions %+v", r, again)
 	}
 
 	// Delete.
@@ -677,7 +681,7 @@ func TestSortOrder(t *testing.T) {
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a", Title: "Able"})
 	path := "/feeds/" + itoa(f.ID)
 	save := func(sources, sections string) response {
-		return postFile(t, h, path, url.Values{"name": {"F"}, "frequency": {"manual"},
+		return postFile(t, h, path, url.Values{"name": {"F"}, "frequency": {"daily"},
 			"sort_sources": {sources}, "sort_sections": {sections}}, "")
 	}
 	// before reports whether a comes before b on the feed page.
@@ -750,7 +754,7 @@ func TestLayout(t *testing.T) {
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://b", Title: "Bravo"})
 	path := feedPath(f)
 	save := func(layout string) response {
-		return postFile(t, h, path, url.Values{"name": {"F"}, "frequency": {"manual"}, "layout": {layout}}, "")
+		return postFile(t, h, path, url.Values{"name": {"F"}, "frequency": {"daily"}, "layout": {layout}}, "")
 	}
 
 	if form := get(t, h, path+"/settings").body; !strings.Contains(form, `<option value="" selected>Sections</option>`) ||
@@ -931,7 +935,7 @@ func TestPerSourceLimits(t *testing.T) {
 	if page := get(t, h, "/feeds/new").body; !strings.Contains(page, `placeholder="Default (6)"`) {
 		t.Error("new feed form should show the global default")
 	}
-	postFile(t, h, "/feeds", url.Values{"name": {"F"}, "frequency": {"manual"}, "max_per_source": {"4"}}, "")
+	postFile(t, h, "/feeds", url.Values{"name": {"F"}, "frequency": {"daily"}, "max_per_source": {"4"}}, "")
 	f, err := st.GetFeed(ctx, "F")
 	if err != nil || f.MaxPerSource != 4 {
 		t.Fatalf("feed: %+v %v", f, err)
@@ -960,10 +964,10 @@ func TestPerSourceLimits(t *testing.T) {
 	}
 
 	// Bad values are reported; clearing the feed's goes back to the global one.
-	if r := postFile(t, h, path, url.Values{"name": {"F"}, "frequency": {"manual"}, "max_per_source": {"0"}}, ""); !strings.Contains(formError(r), "Stories per source should be") {
+	if r := postFile(t, h, path, url.Values{"name": {"F"}, "frequency": {"daily"}, "max_per_source": {"0"}}, ""); !strings.Contains(formError(r), "Stories per source should be") {
 		t.Errorf("bad feed value: %q", formError(r))
 	}
-	postFile(t, h, path, url.Values{"name": {"F"}, "frequency": {"manual"}}, "")
+	postFile(t, h, path, url.Values{"name": {"F"}, "frequency": {"daily"}}, "")
 	post(t, h, path+"/sources/"+itoa(srcs[0].ID), url.Values{"url": {srcs[0].URL}})
 	f, _ = st.GetFeed(ctx, "F")
 	if srcs, _ := st.ListSources(ctx, f.ID); f.MaxPerSource != 0 || srcs[0].MaxPerSource != 0 {
@@ -1300,7 +1304,7 @@ func TestFilters(t *testing.T) {
 	}
 	contains("feed settings", get(t, h, path+"/settings").body, `name="filter_`+shorts+`" value="off" checked`)
 	// Saving the feed's form keeps choices it didn't post.
-	postFile(t, h, path, url.Values{"name": {"NFL"}, "frequency": {"manual"}}, "")
+	postFile(t, h, path, url.Values{"name": {"NFL"}, "frequency": {"daily"}}, "")
 	if c, _ := st.FeedChoices(ctx, f.ID); len(c) != 1 || c[shortsID] {
 		t.Errorf("feed choices after saving the feed: %v", c)
 	}

@@ -27,14 +27,14 @@ const maxUpload = 5 << 20
 type feedRow struct {
 	ID       int64
 	Name     string
-	Schedule string // cron expression, empty for manual
+	Schedule string // cron expression
 	Describe string // the schedule in words
 	Timezone string
 	Upcoming []string // next few runs, in the feed's zone
 	Sources  int
 }
 
-// Next is the next scheduled run, or "" for a manual feed.
+// Next is the next scheduled run, or "" if it has none.
 func (r feedRow) Next() string {
 	if len(r.Upcoming) == 0 {
 		return ""
@@ -208,20 +208,13 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		Others    []feedOption // feeds sources can be copied or moved to
 	}{Feed: feedRowOf(f, time.Now()), PerSource: settings.FeedPerSource(f), Count: len(sources),
 		Sorted: f.SortSources != store.SortManual, Options: options}
-	last, _, err := s.Store.LastPeriodEnd(r.Context(), f.ID)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
 	if data.Others, err = s.otherFeeds(r, f); err != nil {
 		s.fail(w, err)
 		return
 	}
-	period, blockEnd := digest.Current(f, last, time.Now(), s.Pipeline.Digest.MaxAge)
+	period, blockEnd := digest.Current(f, time.Now())
 	data.Since = period.Start.In(loc).Format("Mon Jan 2, 15:04")
-	if !blockEnd.IsZero() {
-		data.BlockEnd = blockEnd.In(loc).Format("Mon Jan 2, 15:04")
-	}
+	data.BlockEnd = blockEnd.In(loc).Format("Mon Jan 2, 15:04")
 	if id, ok := f.Layout.FieldID(); ok {
 		for _, fl := range fields {
 			if fl.ID == id {

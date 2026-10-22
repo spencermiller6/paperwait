@@ -3,6 +3,7 @@ package scheduler
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -15,16 +16,20 @@ import (
 	"myfeed/internal/store"
 )
 
-// Validate checks a schedule (empty means manual only) and timezone.
+// Validate checks a schedule and timezone. Every feed has a schedule, and
+// it has to run.
 func Validate(sched, tz string) error {
 	if _, err := time.LoadLocation(tz); err != nil {
 		return fmt.Errorf("invalid timezone %q: %w", tz, err)
 	}
 	if sched == "" {
-		return nil
+		return errors.New("a feed needs a schedule")
 	}
 	if _, err := cron.ParseStandard(schedule.Spec(sched, tz)); err != nil {
 		return fmt.Errorf("invalid schedule %q: %w", sched, err)
+	}
+	if schedule.Next(sched, tz, time.Now()).IsZero() {
+		return fmt.Errorf("schedule %q never runs", sched)
 	}
 	return nil
 }
@@ -73,7 +78,7 @@ func (s *Scheduler) catchUp(ctx context.Context, now time.Time) {
 		return
 	}
 	for _, f := range feeds {
-		if f.Schedule == "" || Validate(f.Schedule, f.Timezone) != nil {
+		if Validate(f.Schedule, f.Timezone) != nil {
 			continue
 		}
 		done, ok := s.done[f.ID]

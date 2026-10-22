@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"strings"
 
+	"myfeed/internal/schedule"
 	"myfeed/internal/scheduler"
 	"myfeed/internal/store"
 	"myfeed/internal/theme"
@@ -70,7 +71,7 @@ type Theme struct {
 // the feed.
 type Feed struct {
 	Name          string          `json:"name"`
-	Schedule      string          `json:"schedule,omitempty"` // 5-field cron; empty for manual
+	Schedule      string          `json:"schedule,omitempty"` // 5-field cron; empty for daily at 06:00
 	Timezone      string          `json:"timezone,omitempty"` // defaults to UTC
 	MaxPerSource  int             `json:"maxPerSource,omitempty"`
 	SortSources   string          `json:"sortSources,omitempty"`  // "name", or "field:" and a field's name; empty as listed
@@ -290,7 +291,10 @@ func (cfg *Config) check() []string {
 		if f.Timezone = strings.TrimSpace(f.Timezone); f.Timezone == "" {
 			f.Timezone = "UTC"
 		}
-		f.Schedule = strings.TrimSpace(f.Schedule)
+		// Files from before every feed had a schedule leave it out.
+		if f.Schedule = strings.TrimSpace(f.Schedule); f.Schedule == "" {
+			f.Schedule = schedule.Default
+		}
 		if err := scheduler.Validate(f.Schedule, f.Timezone); err != nil {
 			fail("%s: %v", where, err)
 		}

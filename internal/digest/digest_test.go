@@ -39,7 +39,7 @@ func TestBuildAndRender(t *testing.T) {
 	// Each source gets its own limit, else the feed's, else the global one.
 	count := func() []int {
 		feed, _ = st.GetFeedByID(ctx, feed.ID)
-		d, err := Build(ctx, st, feed, store.Period{Start: now.Add(-DefaultMaxAge), End: now})
+		d, err := Build(ctx, st, feed, store.Period{Start: now.Add(-72 * time.Hour), End: now})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -61,7 +61,7 @@ func TestBuildAndRender(t *testing.T) {
 		t.Errorf("feed limit: %v", got)
 	}
 
-	d, err := Build(ctx, st, feed, store.Period{Start: now.Add(-DefaultMaxAge), End: now})
+	d, err := Build(ctx, st, feed, store.Period{Start: now.Add(-72 * time.Hour), End: now})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestBuildNestsSections(t *testing.T) {
 		st.UpsertItems(ctx, src.ID, []store.NewItem{{GUID: "1", Title: src.Title + " story", PublishedAt: now}})
 	}
 
-	d, err := Build(ctx, st, feed, store.Period{Start: now.Add(-DefaultMaxAge), End: now})
+	d, err := Build(ctx, st, feed, store.Period{Start: now.Add(-72 * time.Hour), End: now})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +147,7 @@ func TestBuildNestsSections(t *testing.T) {
 	})
 	st.SetFeedLayout(ctx, feed.ID, store.GroupByField(fields[0].ID))
 	grouped, _ := st.GetFeedByID(ctx, feed.ID)
-	if d, err = Build(ctx, st, grouped, store.Period{Start: now.Add(-DefaultMaxAge), End: now}); err != nil {
+	if d, err = Build(ctx, st, grouped, store.Period{Start: now.Add(-72 * time.Hour), End: now}); err != nil {
 		t.Fatal(err)
 	}
 	got = nil
@@ -156,7 +156,7 @@ func TestBuildNestsSections(t *testing.T) {
 		t.Errorf("grouped: got %q, want %q", got, want)
 	}
 	st.SetFeedLayout(ctx, feed.ID, store.LayoutSections)
-	d, _ = Build(ctx, st, feed, store.Period{Start: now.Add(-DefaultMaxAge), End: now})
+	d, _ = Build(ctx, st, feed, store.Period{Start: now.Add(-72 * time.Hour), End: now})
 
 	msg, _ := d.Render()
 	if !strings.Contains(msg.Text, "# Tech\n\n## Go\n\n== GO BLOG ==") {
@@ -192,7 +192,7 @@ func TestBuildFilters(t *testing.T) {
 	// One source wants its Shorts anyway.
 	st.SetSourceChoices(ctx, srcs[1].ID, store.Choices{shorts.ID: false})
 
-	d, err := Build(ctx, st, feed, store.Period{Start: now.Add(-DefaultMaxAge), End: now})
+	d, err := Build(ctx, st, feed, store.Period{Start: now.Add(-72 * time.Hour), End: now})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,31 +223,15 @@ func TestBlocks(t *testing.T) {
 		return t
 	}
 	daily := store.Feed{Schedule: "0 6 * * *", Timezone: "UTC"}
-	manual := store.Feed{Timezone: "UTC"}
 	for _, tt := range []struct {
-		name               string
-		feed               store.Feed
-		last, now          string
-		wantStart, wantEnd string // wantEnd is the block's, empty for none
+		name, now, wantStart, wantEnd string // wantEnd is the block's
 	}{
-		{"early, by hand", daily, "", "2026-10-22 05:00:00", "2026-10-21 06:00:00", "2026-10-22 06:00:00"},
-		{"just after a run", daily, "", "2026-10-22 06:00:01", "2026-10-22 06:00:00", "2026-10-23 06:00:00"},
-		// Missed runs don't stretch the block.
-		{"after missed runs", daily, "2026-10-19 06:00:00", "2026-10-22 09:30:00", "2026-10-22 06:00:00", "2026-10-23 06:00:00"},
-		{"manual", manual, "2026-10-21 12:00:00", "2026-10-22 08:00:00", "2026-10-21 12:00:00", ""},
-		{"manual, first edition", manual, "", "2026-10-22 08:00:00", "2026-10-19 08:00:00", ""},
+		{"early, by hand", "2026-10-22 05:00:00", "2026-10-21 06:00:00", "2026-10-22 06:00:00"},
+		{"just after a run", "2026-10-22 06:00:01", "2026-10-22 06:00:00", "2026-10-23 06:00:00"},
 	} {
-		var last time.Time
-		if tt.last != "" {
-			last = at(tt.last)
-		}
 		now := at(tt.now)
-		p, end := Current(tt.feed, last, now, 0)
-		var wantEnd time.Time
-		if tt.wantEnd != "" {
-			wantEnd = at(tt.wantEnd)
-		}
-		if !p.Start.Equal(at(tt.wantStart)) || !p.End.Equal(now) || !end.Equal(wantEnd) {
+		p, end := Current(daily, now)
+		if !p.Start.Equal(at(tt.wantStart)) || !p.End.Equal(now) || !end.Equal(at(tt.wantEnd)) {
 			t.Errorf("%s: period %v – %v in block to %v, want from %s in block to %s", tt.name, p.Start, p.End, end, tt.wantStart, tt.wantEnd)
 		}
 	}
@@ -270,9 +254,6 @@ func TestBlocks(t *testing.T) {
 	}
 	if got := due("2026-10-22 06:00:00", "2026-10-22 23:00:00", 50); got != "" {
 		t.Errorf("nothing due before the next run: %s", got)
-	}
-	if got := DueBlocks(manual, time.Time{}, at("2026-10-22 06:00:00"), 50); len(got) != 0 {
-		t.Errorf("a feed without a schedule has no blocks: %v", got)
 	}
 }
 

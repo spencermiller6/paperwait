@@ -56,7 +56,6 @@ type scheduleView struct {
 }
 
 var frequencyLabels = map[string]string{
-	schedule.Manual:   "Manual",
 	schedule.Daily:    "Daily",
 	schedule.Weekdays: "Weekdays",
 	schedule.Weekly:   "Weekly",
@@ -128,7 +127,7 @@ func newScheduleView(f schedule.Form, tz string) scheduleView {
 			Value:   freq,
 			Label:   frequencyLabels[freq],
 			Checked: freq == f.Frequency,
-			Timed:   freq != schedule.Manual && freq != schedule.Custom,
+			Timed:   freq != schedule.Custom,
 		})
 	}
 	for _, d := range []int{1, 2, 3, 4, 5, 6, 0} { // Monday first

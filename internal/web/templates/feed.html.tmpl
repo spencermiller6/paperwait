@@ -2,7 +2,7 @@
 {{- $path := printf "/feeds/%d" .Feed.ID}}
   <div class="masthead">
     <h1>{{.Feed.Name}}</h1>
-    <p>{{if .Feed.Schedule}}{{.Feed.Describe}} · next {{.Feed.Next}}{{else}}Published only when you ask{{end}}
+    <p>{{.Feed.Describe}}{{if .Feed.Next}} · next {{.Feed.Next}}{{end}}
       · up to {{.PerSource}} {{if eq .PerSource 1}}story{{else}}stories{{end}} per source</p>
   </div>
 
@@ -13,14 +13,9 @@
     <a class="button secondary" href="/?series={{.Feed.ID}}">Editions</a>
     <a class="button secondary" href="{{$path}}/settings">Settings</a>
   </div>
-{{- if .BlockEnd}}
   <p class="hint" style="text-align:center">Each edition has the stories published between two scheduled runs. Publishing
     now makes this one early, with what's come in since {{.Since}}; the complete edition replaces it at {{.BlockEnd}}.
     Preview shows it without saving it.</p>
-{{- else}}
-  <p class="hint" style="text-align:center">An edition made now would have the stories published since {{.Since}}.
-    Preview shows it without saving it; Publish now makes a real edition.</p>
-{{- end}}
 
   <h2>Sources ({{.Count}})</h2>
   <div class="tablebar"><a class="button small" href="{{$path}}/sources/new">+ Add source</a></div>

@@ -28,21 +28,10 @@ var (
 
 const summaryLen = 300
 
-// Options tune how editions are built. How many stories each source gets
-// is a setting in the store, for the app, a feed or a source.
-type Options struct {
-	// MaxAge is how far back an edition reaches when nothing else says:
-	// for a feed without a schedule or past editions.
-	MaxAge time.Duration
-}
-
 // Grace is how far before its period an edition looks for stories that
 // arrived too late for the edition before, as feeds often publish a story
 // with an earlier time than it appears.
 const Grace = time.Hour
-
-// DefaultMaxAge is the MaxAge of Options that don't set one.
-const DefaultMaxAge = 72 * time.Hour
 
 // Entry is one story in a section, with display strings precomputed.
 type Entry struct {

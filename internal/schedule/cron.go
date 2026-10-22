@@ -11,7 +11,7 @@ func Spec(schedule, tz string) string {
 	return "CRON_TZ=" + tz + " " + schedule
 }
 
-// parse returns nil for a manual (empty) or invalid schedule.
+// parse returns nil for an empty or invalid schedule.
 func parse(schedule, tz string) cron.Schedule {
 	if schedule == "" {
 		return nil
@@ -23,8 +23,8 @@ func parse(schedule, tz string) cron.Schedule {
 	return sched
 }
 
-// Next returns the first run of schedule after t, or the zero time for a
-// manual (empty) or invalid schedule.
+// Next returns the first run of schedule after t, or the zero time for an
+// empty or invalid schedule, or one that won't run in the next five years.
 func Next(schedule, tz string, t time.Time) time.Time {
 	sched := parse(schedule, tz)
 	if sched == nil {
@@ -34,7 +34,7 @@ func Next(schedule, tz string, t time.Time) time.Time {
 }
 
 // Prev returns the last run of schedule before t, or the zero time if there's
-// none in the last five years, or the schedule is manual or invalid.
+// none in the last five years, or the schedule is empty or invalid.
 func Prev(schedule, tz string, t time.Time) time.Time {
 	sched := parse(schedule, tz)
 	if sched == nil {

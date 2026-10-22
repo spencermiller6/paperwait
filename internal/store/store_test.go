@@ -125,9 +125,6 @@ func TestPeriodItems(t *testing.T) {
 		t.Fatal(err)
 	}
 	st.db.Exec(`UPDATE published SET made_at = ?`, six.Unix())
-	if end, ok, _ := st.LastPeriodEnd(ctx, f.ID); !ok || !end.Equal(six) {
-		t.Errorf("last period end = %v, %v", end, ok)
-	}
 
 	add("seen", -20*time.Minute, -time.Minute)  // in time for the edition at six
 	add("late", -10*time.Minute, 5*time.Minute) // dated before six, but turned up after
@@ -140,11 +137,6 @@ func TestPeriodItems(t *testing.T) {
 	// Publishing again within a period repeats its stories.
 	if got := titles(first); got != "edge,late,seen,stale,yesterday,grace" {
 		t.Errorf("first period again: %s", got)
-	}
-
-	other, _ := st.CreateFeed(ctx, "Other", "", "UTC")
-	if _, ok, err := st.LastPeriodEnd(ctx, other.ID); ok || err != nil {
-		t.Errorf("a feed without editions has no last period: %v, %v", ok, err)
 	}
 }
 
@@ -217,13 +209,13 @@ func TestEditions(t *testing.T) {
 func TestDeletingEditionsLeavesPublishing(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	f, _ := st.CreateFeed(ctx, "F", "0 0 * * *", "UTC")
 	p := Period{Start: time.Date(2026, 10, 21, 0, 0, 0, 0, time.UTC), End: time.Date(2026, 10, 22, 0, 0, 0, 0, time.UTC)}
-	id := addEdition(t, st, f, "/out/f.html", p, time.Time{})
-	st.RecordPublished(ctx, f.ID, p, time.Time{})
+	id := addEdition(t, st, f, "/out/f.html", p, p.End)
+	st.RecordPublished(ctx, f.ID, p, p.End)
 	st.DeleteEdition(ctx, id)
-	if end, ok, _ := st.LastPeriodEnd(ctx, f.ID); !ok || !end.Equal(p.End) {
-		t.Errorf("last period end = %v, %v", end, ok)
+	if end, ok, _ := st.LastBlockEnd(ctx, f.ID); !ok || !end.Equal(p.End) {
+		t.Errorf("last block end = %v, %v", end, ok)
 	}
 }
 
@@ -268,8 +260,14 @@ func TestMigrationKeepsEditionsAndStories(t *testing.T) {
 	if e.Period.Start.Unix() != 0 || e.Period.End.Unix() != 100 {
 		t.Errorf("old edition's period = %+v", e.Period)
 	}
-	if end, ok, _ := st.LastPeriodEnd(ctx, 1); !ok || end.Unix() != 100 {
-		t.Errorf("the feed's record of what it published: %v, %v", end, ok)
+	var made int64
+	st.db.QueryRow(`SELECT made_at FROM published WHERE feed_id = 1`).Scan(&made)
+	if made != 100 {
+		t.Errorf("the feed's record of what it published: made at %d", made)
+	}
+	// It was published by hand, and now comes out daily at 06:00.
+	if f, _ := st.GetFeedByID(ctx, 1); f.Schedule != "0 6 * * *" || f.Timezone != "Asia/Tokyo" {
+		t.Errorf("formerly manual feed = %+v", f)
 	}
 	// The deleted feed's editions still go together.
 	g1, _ := st.GetEdition(ctx, 8)

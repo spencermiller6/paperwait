@@ -41,7 +41,7 @@ func TestRoundTrip(t *testing.T) {
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://bass", SectionID: bass.ID, MaxPerSource: 2})
 	srcs, _ := st.ListSources(ctx, f.ID)
 	st.RecordFetch(ctx, srcs[1].ID, "Bass Weekly", "Bassist", "", nil)
-	st.CreateFeed(ctx, "Evening", "", "UTC")
+	st.CreateFeed(ctx, "Evening", "0 18 * * *", "UTC")
 
 	cfg, err := Export(ctx, st)
 	if err != nil {
@@ -346,7 +346,7 @@ func TestFiltersRoundTrip(t *testing.T) {
 	shorts := filters[0]
 	shorts.Enabled = true
 	st.SaveFilter(ctx, shorts)
-	f, _ := st.CreateFeed(ctx, "NFL", "", "UTC")
+	f, _ := st.CreateFeed(ctx, "NFL", "0 6 * * *", "UTC")
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://nfl"})
 	srcs, _ := st.ListSources(ctx, f.ID)
 	noAds, _ := st.SaveFilter(ctx, store.Filter{Name: "No ads", Action: store.Hide, Field: store.FieldTitle, Match: store.MatchContains, Pattern: "sponsored"})
@@ -409,5 +409,22 @@ func TestFiltersRoundTrip(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("error %v should contain %q", err, want)
 		}
+	}
+}
+
+// Backups from when feeds could be published only by hand leave out the
+// schedule; such a feed comes out daily at 06:00.
+func TestImportWithoutSchedule(t *testing.T) {
+	ctx := context.Background()
+	st := newStore(t)
+	cfg, err := Read(strings.NewReader(`{"version": 1, "feeds": [{"name": "Old", "timezone": "Europe/Paris"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Import(ctx, st, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := st.GetFeed(ctx, "Old"); err != nil || f.Schedule != "0 6 * * *" || f.Timezone != "Europe/Paris" {
+		t.Errorf("imported feed = %+v, err=%v", f, err)
 	}
 }

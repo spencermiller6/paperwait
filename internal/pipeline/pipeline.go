@@ -17,7 +17,6 @@ type Pipeline struct {
 	Store     *store.Store
 	Fetcher   *fetch.Fetcher
 	Deliverer deliver.Deliverer
-	Digest    digest.Options
 	Log       *slog.Logger
 }
 
@@ -65,11 +64,7 @@ func (p *Pipeline) Publish(ctx context.Context, feed store.Feed, preview bool) (
 	if err := p.refreshFeed(ctx, feed); err != nil {
 		return Result{}, err
 	}
-	last, _, err := p.Store.LastPeriodEnd(ctx, feed.ID)
-	if err != nil {
-		return Result{}, err
-	}
-	period, blockEnd := digest.Current(feed, last, time.Now(), p.Digest.MaxAge)
+	period, blockEnd := digest.Current(feed, time.Now())
 	return p.publish(ctx, feed, period, blockEnd, preview)
 }
 

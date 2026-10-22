@@ -25,7 +25,7 @@ var (
 type Feed struct {
 	ID       int64
 	Name     string
-	Schedule string // 5-field cron expression; empty means manual only
+	Schedule string // 5-field cron expression
 	Timezone string // IANA zone the schedule is evaluated in
 	// MaxPerSource caps the stories each source gets in an edition, unless
 	// the source sets its own; zero means use the global setting.
@@ -409,6 +409,10 @@ DROP TABLE deliveries;
 ALTER TABLE deliveries_new RENAME TO deliveries;
 CREATE INDEX deliveries_series ON deliveries (series, period_end);
 CREATE INDEX deliveries_block ON deliveries (series, block_end);
+`}, {sql: `
+-- Every feed has a schedule, so each story belongs to one block of it. A
+-- feed that was published only by hand comes out daily at 06:00 in its zone.
+UPDATE feeds SET schedule = '0 6 * * *' WHERE schedule = '';
 `}}
 
 // foldersToSections turns each source's folder path ("News / Local") into

@@ -13,6 +13,7 @@ import (
 
 	"myfeed/internal/config"
 	"myfeed/internal/opml"
+	"myfeed/internal/schedule"
 	"myfeed/internal/scheduler"
 	"myfeed/internal/store"
 	"myfeed/internal/web"
@@ -51,7 +52,7 @@ func (a *app) feedCmd(ctx context.Context, args []string) error {
 	switch sub {
 	case "add":
 		fs := flag.NewFlagSet("feed add", flag.ContinueOnError)
-		schedule := fs.String("schedule", "", "cron schedule, e.g. \"0 6 * * *\"")
+		sched := fs.String("schedule", schedule.Default, "cron schedule")
 		tz := fs.String("tz", "UTC", "timezone the schedule runs in")
 		pos, err := parse(fs, args)
 		if err != nil {
@@ -60,10 +61,10 @@ func (a *app) feedCmd(ctx context.Context, args []string) error {
 		if err := needArgs(pos, 1, "feed add NAME [-schedule CRON] [-tz ZONE]"); err != nil {
 			return err
 		}
-		if err := scheduler.Validate(*schedule, *tz); err != nil {
+		if err := scheduler.Validate(*sched, *tz); err != nil {
 			return err
 		}
-		f, err := a.st.CreateFeed(ctx, pos[0], *schedule, *tz)
+		f, err := a.st.CreateFeed(ctx, pos[0], *sched, *tz)
 		if err != nil {
 			return err
 		}
@@ -72,7 +73,7 @@ func (a *app) feedCmd(ctx context.Context, args []string) error {
 
 	case "set":
 		fs := flag.NewFlagSet("feed set", flag.ContinueOnError)
-		schedule := fs.String("schedule", "", "cron schedule; empty for manual only")
+		sched := fs.String("schedule", "", "cron schedule")
 		tz := fs.String("tz", "", "timezone the schedule runs in")
 		pos, err := parse(fs, args)
 		if err != nil {
@@ -88,7 +89,7 @@ func (a *app) feedCmd(ctx context.Context, args []string) error {
 		fs.Visit(func(fl *flag.Flag) {
 			switch fl.Name {
 			case "schedule":
-				f.Schedule = *schedule
+				f.Schedule = *sched
 			case "tz":
 				f.Timezone = *tz
 			}
@@ -106,11 +107,7 @@ func (a *app) feedCmd(ctx context.Context, args []string) error {
 		tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 		fmt.Fprintln(tw, "NAME\tSCHEDULE\tTIMEZONE\tSOURCES")
 		for _, f := range feeds {
-			sched := f.Schedule
-			if sched == "" {
-				sched = "(manual)"
-			}
-			fmt.Fprintf(tw, "%s\t%s\t%s\t%d\n", f.Name, sched, f.Timezone, f.SourceCount)
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%d\n", f.Name, f.Schedule, f.Timezone, f.SourceCount)
 		}
 		return tw.Flush()
 
@@ -249,7 +246,7 @@ func (a *app) importCmd(ctx context.Context, args []string) error {
 
 	f, err := a.st.GetFeed(ctx, args[0])
 	if errors.Is(err, store.ErrNotFound) {
-		if f, err = a.st.CreateFeed(ctx, args[0], "", "UTC"); err != nil {
+		if f, err = a.st.CreateFeed(ctx, args[0], schedule.Default, "UTC"); err != nil {
 			return err
 		}
 		fmt.Printf("created feed %q\n", f.Name)

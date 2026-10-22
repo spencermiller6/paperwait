@@ -24,8 +24,8 @@ const usageText = `myfeed - curated RSS digests on a schedule
 Usage: myfeed [-db PATH] COMMAND [ARGS]
 
 Feeds:
-  feed add NAME [-schedule "0 6 * * *"] [-tz America/New_York]
-  feed set NAME [-schedule CRON] [-tz ZONE]     (-schedule "" makes it manual)
+  feed add NAME [-schedule CRON] [-tz ZONE]     schedule defaults to "0 6 * * *" (daily at 06:00)
+  feed set NAME [-schedule CRON] [-tz ZONE]
   feed list
   feed rm NAME
 

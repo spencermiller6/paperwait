@@ -21,11 +21,11 @@ and browse past editions. Publishing and reading are kept apart: each edition is
 archived as it was published, under the feed's name at the time, and stays when
 the feed is renamed or deleted; deleting an edition doesn't change what its feed
 publishes next.
-Each edition of a scheduled feed has exactly the stories published between two
-of its runs; runs missed while myfeed was off get their editions when it's back,
-and Publish now makes the current one early, replaced when its run comes. A feed
-without a schedule gets the stories since its last edition. Each edition links
-to the one before and after it. A feed's page arranges its
+Every feed has a schedule (daily at 06:00 unless you choose another), and each
+edition has exactly the stories published between two of its runs; runs missed
+while myfeed was off get their editions when it's back, and Publish now makes
+the current one early, replaced when its run comes. Each edition links to the
+one before and after it. A feed's page arranges its
 sources into nested sections by dragging, copies or moves ticked sources to
 another feed, and each source has its own page for its name, feed URL,
 website, section and stories per edition. A feed's settings page holds its

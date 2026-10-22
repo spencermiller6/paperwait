@@ -13,7 +13,6 @@ func TestRoundTrip(t *testing.T) {
 		freq     string
 		describe string
 	}{
-		{"", Manual, "Manual"},
 		{"0 6 * * *", Daily, "Daily at 06:00"},
 		{"30 7 * * 1-5", Weekdays, "Weekdays at 07:30"},
 		{"15 18 * * 0,3", Weekly, "Every Wed, Sun at 18:15"},
@@ -35,6 +34,14 @@ func TestRoundTrip(t *testing.T) {
 		if got, err := f.ToCron(); err != nil || got != tt.cron {
 			t.Errorf("round trip %q: got %q, err=%v", tt.cron, got, err)
 		}
+	}
+	// Every feed has a schedule: a new one starts daily at 06:00, and a
+	// form without a frequency is a mistake.
+	if got, _ := FromCron("").ToCron(); got != Default {
+		t.Errorf("a new form = %q, want %q", got, Default)
+	}
+	if _, err := (Form{}).ToCron(); err == nil {
+		t.Error("a form without a frequency should fail")
 	}
 }
 
