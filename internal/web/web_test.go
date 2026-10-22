@@ -132,11 +132,11 @@ func TestEditions(t *testing.T) {
 	f, _ := st.CreateFeed(ctx, "Morning <Post>", "", "UTC")
 	path := filepath.Join(t.TempDir(), "edition.html")
 	os.WriteFile(path, []byte("<h1>the paper</h1>"), 0o644)
-	id, err := st.RecordDelivery(ctx, f.ID, path, 0, store.Period{})
+	id, _, err := st.RecordDelivery(ctx, f.ID, path, 0, store.Period{}, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	goneID, err := st.RecordDelivery(ctx, f.ID, filepath.Join(t.TempDir(), "deleted.html"), 0, store.Period{})
+	goneID, _, err := st.RecordDelivery(ctx, f.ID, filepath.Join(t.TempDir(), "deleted.html"), 0, store.Period{}, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +149,8 @@ func TestEditions(t *testing.T) {
 		t.Error("feed name should be HTML-escaped on the index")
 	}
 
-	if r := get(t, h, "/editions/"+itoa(id)); r.code != 200 || r.body != "<h1>the paper</h1>" {
+	if r := get(t, h, "/editions/"+itoa(id)); r.code != 200 || !strings.HasSuffix(r.body, "</nav>\n<h1>the paper</h1>") ||
+		!strings.Contains(r.body, `href="/?feed=Morning%20%3cPost%3e"`) || !strings.Contains(r.body, `href="/editions/`+itoa(goneID)+`" rel="next"`) {
 		t.Errorf("edition: code=%d body=%q", r.code, r.body)
 	}
 	if r := get(t, h, "/editions/"+itoa(goneID)); r.code != http.StatusGone {
@@ -174,7 +175,7 @@ func TestEditionsOutliveFeeds(t *testing.T) {
 		base := filepath.Join(dir, name)
 		os.WriteFile(base+".html", []byte("<h1>"+name+"</h1>"), 0o644)
 		os.WriteFile(base+".txt", []byte(name), 0o644)
-		id, err := st.RecordDelivery(ctx, feed.ID, base+".html", 0, store.Period{})
+		id, _, err := st.RecordDelivery(ctx, feed.ID, base+".html", 0, store.Period{}, time.Time{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -191,7 +192,7 @@ func TestEditionsOutliveFeeds(t *testing.T) {
 	if r.code != 200 || !strings.Contains(r.body, "/editions/"+itoa(keep)) || strings.Contains(r.body, "Evening") {
 		t.Errorf("a deleted feed's editions, by name: code=%d body=%q", r.code, r.body)
 	}
-	if r := get(t, h, "/editions/"+itoa(keep)); r.code != 200 || r.body != "<h1>keep</h1>" {
+	if r := get(t, h, "/editions/"+itoa(keep)); r.code != 200 || !strings.HasSuffix(r.body, "<h1>keep</h1>") {
 		t.Errorf("a deleted feed's edition: code=%d body=%q", r.code, r.body)
 	}
 

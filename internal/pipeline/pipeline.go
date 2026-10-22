@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"myfeed/internal/deliver"
 	"myfeed/internal/digest"
@@ -56,19 +57,53 @@ type Result struct {
 	DeliveryID  int64 // zero for previews
 }
 
-// Publish refreshes the feed's sources, builds an edition from the stories
-// published in its current period and delivers it. With preview set, the
-// edition isn't recorded, so it doesn't count as the feed's latest.
+// Publish refreshes the feed's sources, then builds and delivers an edition
+// made now: for a scheduled feed, its current block so far, which the
+// complete edition replaces when the block ends. With preview set, the
+// edition isn't recorded.
 func (p *Pipeline) Publish(ctx context.Context, feed store.Feed, preview bool) (Result, error) {
-	sources, err := p.Store.ListSources(ctx, feed.ID)
+	if err := p.refreshFeed(ctx, feed); err != nil {
+		return Result{}, err
+	}
+	last, _, err := p.Store.LastPeriodEnd(ctx, feed.ID)
 	if err != nil {
 		return Result{}, err
 	}
-	if _, err := p.Refresh(ctx, sources); err != nil {
-		return Result{}, fmt.Errorf("refresh: %w", err)
-	}
+	period, blockEnd := digest.Current(feed, last, time.Now(), p.Digest.MaxAge)
+	return p.publish(ctx, feed, period, blockEnd, preview)
+}
 
-	d, err := digest.Build(ctx, p.Store, feed, p.Digest)
+// PublishBlocks refreshes the feed's sources once, then builds and delivers
+// the editions of its blocks ending at ends, in order. A block without
+// stories gets no edition.
+func (p *Pipeline) PublishBlocks(ctx context.Context, feed store.Feed, ends []time.Time) ([]Result, error) {
+	if err := p.refreshFeed(ctx, feed); err != nil {
+		return nil, err
+	}
+	var out []Result
+	for _, end := range ends {
+		res, err := p.publish(ctx, feed, digest.Block(feed, end), end, false)
+		if err != nil {
+			return out, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+func (p *Pipeline) refreshFeed(ctx context.Context, feed store.Feed) error {
+	sources, err := p.Store.ListSources(ctx, feed.ID)
+	if err != nil {
+		return err
+	}
+	if _, err := p.Refresh(ctx, sources); err != nil {
+		return fmt.Errorf("refresh: %w", err)
+	}
+	return nil
+}
+
+func (p *Pipeline) publish(ctx context.Context, feed store.Feed, period store.Period, blockEnd time.Time, preview bool) (Result, error) {
+	d, err := digest.Build(ctx, p.Store, feed, period)
 	if err != nil {
 		return Result{}, fmt.Errorf("build digest: %w", err)
 	}
@@ -84,9 +119,23 @@ func (p *Pipeline) Publish(ctx context.Context, feed store.Feed, preview bool) (
 		return Result{}, fmt.Errorf("deliver: %w", err)
 	}
 	res := Result{Destination: dest, Items: d.Count()}
-	if !preview {
-		if res.DeliveryID, err = p.Store.RecordDelivery(ctx, feed.ID, dest, d.Count(), d.Period); err != nil {
-			return Result{}, fmt.Errorf("record delivery: %w", err)
+	if preview {
+		return res, nil
+	}
+	var replaced []string
+	if res.DeliveryID, replaced, err = p.Store.RecordDelivery(ctx, feed.ID, dest, d.Count(), period, blockEnd); err != nil {
+		return Result{}, fmt.Errorf("record delivery: %w", err)
+	}
+	// Take back the editions this one replaces, unless it was delivered to
+	// the same place.
+	if rm, ok := p.Deliverer.(deliver.Remover); ok {
+		for _, old := range replaced {
+			if old == dest {
+				continue
+			}
+			if err := rm.Remove(old); err != nil {
+				p.Log.Warn("remove replaced edition", "feed", feed.Name, "err", err)
+			}
 		}
 	}
 	return res, nil

@@ -204,6 +204,7 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		GroupedBy string       // the field the feed groups by, instead of its sections; empty if none
 		Groups    []groupView  // its groups, when it has them
 		Since     string       // when the period an edition made now would cover starts
+		BlockEnd  string       // when the block it\'s in ends, for a scheduled feed
 		Others    []feedOption // feeds sources can be copied or moved to
 	}{Feed: feedRowOf(f, time.Now()), PerSource: settings.FeedPerSource(f), Count: len(sources),
 		Sorted: f.SortSources != store.SortManual, Options: options}
@@ -216,7 +217,11 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	data.Since = digest.Period(f, last, time.Now(), s.Pipeline.Digest.MaxAge).Start.In(loc).Format("Mon Jan 2, 15:04")
+	period, blockEnd := digest.Current(f, last, time.Now(), s.Pipeline.Digest.MaxAge)
+	data.Since = period.Start.In(loc).Format("Mon Jan 2, 15:04")
+	if !blockEnd.IsZero() {
+		data.BlockEnd = blockEnd.In(loc).Format("Mon Jan 2, 15:04")
+	}
 	if id, ok := f.Layout.FieldID(); ok {
 		for _, fl := range fields {
 			if fl.ID == id {

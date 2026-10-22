@@ -360,6 +360,14 @@ SELECT id, source_id, guid, title, link, summary, author, published_at, fetched_
 DROP TABLE items;
 ALTER TABLE items_new RENAME TO items;
 CREATE INDEX items_published ON items (source_id, published_at);
+`}, {sql: `
+-- A scheduled feed's editions each belong to a block of its schedule,
+-- ending at block_end, a scheduled run. An edition published early by hand
+-- covers its block so far (period_end is before block_end), until the
+-- complete one replaces it. NULL for a feed without a schedule, and for
+-- editions from before blocks.
+ALTER TABLE deliveries ADD COLUMN block_end INTEGER;
+CREATE INDEX deliveries_block ON deliveries (feed_id, block_end);
 `}}
 
 // foldersToSections turns each source's folder path ("News / Local") into
@@ -547,9 +555,22 @@ func (s *Store) SetFeedLayout(ctx context.Context, id int64, layout Layout) erro
 	return err
 }
 
+// DeleteFeed deletes the feed and its sources. Its editions stay, under the
+// name and zone the feed has now.
 func (s *Store) DeleteFeed(ctx context.Context, id int64) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM feeds WHERE id = ?`, id)
-	return err
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `UPDATE deliveries SET (feed_name, timezone) =
+		(SELECT name, timezone FROM feeds WHERE id = ?) WHERE feed_id = ?`, id, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM feeds WHERE id = ?`, id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // ---- sources ----
@@ -912,21 +933,67 @@ func (s *Store) LastPeriodEnd(ctx context.Context, feedID int64) (time.Time, boo
 	return time.Unix(end.Int64, 0), true, nil
 }
 
+// LastBlockEnd returns the end of the latest block of its schedule the feed
+// has a complete edition for, and false if it has none.
+func (s *Store) LastBlockEnd(ctx context.Context, feedID int64) (time.Time, bool, error) {
+	var end sql.NullInt64
+	err := s.db.QueryRowContext(ctx, `SELECT MAX(block_end) FROM deliveries
+		WHERE feed_id = ? AND period_end >= block_end`, feedID).Scan(&end)
+	if err != nil || !end.Valid {
+		return time.Time{}, false, err
+	}
+	return time.Unix(end.Int64, 0), true, nil
+}
+
 // RecordDelivery notes that an edition of items stories covering p was
-// delivered, and returns its ID. The edition keeps the feed's name and zone,
-// so it stays in the archive if the feed is deleted.
-func (s *Store) RecordDelivery(ctx context.Context, feedID int64, destination string, items int, p Period) (int64, error) {
-	res, err := s.db.ExecContext(ctx, `
-		INSERT INTO deliveries (feed_id, feed_name, timezone, destination, item_count, sent_at, period_start, period_end)
-		SELECT id, name, timezone, ?, ?, ?, ?, ? FROM feeds WHERE id = ?`,
-		destination, items, time.Now().Unix(), p.Start.Unix(), p.End.Unix(), feedID)
+// delivered, and returns its ID. For a scheduled feed, blockEnd is the run
+// that ends the edition's block, and the edition replaces any other of the
+// same block; replaced has what they were delivered to. The edition keeps
+// the feed's name and zone, so it stays in the archive if the feed is
+// deleted.
+func (s *Store) RecordDelivery(ctx context.Context, feedID int64, destination string, items int, p Period, blockEnd time.Time) (id int64, replaced []string, err error) {
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
+	}
+	defer tx.Rollback()
+	var block any // NULL without a block
+	if !blockEnd.IsZero() {
+		block = blockEnd.Unix()
+		rows, err := tx.QueryContext(ctx, `SELECT destination FROM deliveries WHERE feed_id = ? AND block_end = ?`, feedID, block)
+		if err != nil {
+			return 0, nil, err
+		}
+		for rows.Next() {
+			var dest string
+			if err := rows.Scan(&dest); err != nil {
+				rows.Close()
+				return 0, nil, err
+			}
+			replaced = append(replaced, dest)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return 0, nil, err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM deliveries WHERE feed_id = ? AND block_end = ?`, feedID, block); err != nil {
+			return 0, nil, err
+		}
+	}
+	res, err := tx.ExecContext(ctx, `
+		INSERT INTO deliveries (feed_id, feed_name, timezone, destination, item_count, sent_at, period_start, period_end, block_end)
+		SELECT id, name, timezone, ?, ?, ?, ?, ?, ? FROM feeds WHERE id = ?`,
+		destination, items, time.Now().Unix(), p.Start.Unix(), p.End.Unix(), block, feedID)
+	if err != nil {
+		return 0, nil, err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return 0, fmt.Errorf("feed %d: %w", feedID, ErrNotFound)
+		return 0, nil, fmt.Errorf("feed %d: %w", feedID, ErrNotFound)
 	}
-	return res.LastInsertId()
+	if id, err = res.LastInsertId(); err != nil {
+		return 0, nil, err
+	}
+	return id, replaced, tx.Commit()
 }
 
 // ---- deliveries ----
@@ -942,31 +1009,39 @@ type Delivery struct {
 	Destination string
 	ItemCount   int
 	SentAt      time.Time
-	Period      Period // what it covers; older editions start at the zero Unix time
+	Period      Period    // what it covers; older editions start at the zero Unix time
+	BlockEnd    time.Time // the scheduled run that ends its block; zero without one
 }
 
+// Partial reports whether the edition covers only part of its block, as it
+// was published early.
+func (d Delivery) Partial() bool { return !d.BlockEnd.IsZero() && d.Period.End.Before(d.BlockEnd) }
+
 const deliveryCols = `d.id, COALESCE(d.feed_id, 0), COALESCE(f.name, d.feed_name), COALESCE(f.timezone, d.timezone),
-	d.destination, d.item_count, d.sent_at, d.period_start, d.period_end`
+	d.destination, d.item_count, d.sent_at, d.period_start, d.period_end, COALESCE(d.block_end, 0)`
 
 const deliveryFrom = `FROM deliveries d LEFT JOIN feeds f ON f.id = d.feed_id`
 
 func scanDelivery(sc interface{ Scan(...any) error }) (Delivery, error) {
 	var d Delivery
-	var sent, start, end int64
-	err := sc.Scan(&d.ID, &d.FeedID, &d.FeedName, &d.Timezone, &d.Destination, &d.ItemCount, &sent, &start, &end)
+	var sent, start, end, block int64
+	err := sc.Scan(&d.ID, &d.FeedID, &d.FeedName, &d.Timezone, &d.Destination, &d.ItemCount, &sent, &start, &end, &block)
 	d.SentAt = time.Unix(sent, 0)
 	d.Period = Period{Start: time.Unix(start, 0), End: time.Unix(end, 0)}
+	if block != 0 {
+		d.BlockEnd = time.Unix(block, 0)
+	}
 	return d, err
 }
 
-// ListDeliveries returns the most recent editions, newest first: every
+// ListDeliveries returns the most recent editions, newest period first: every
 // feed's, or with feed set, only those of feeds by that name, ignoring case,
 // including deleted ones.
 func (s *Store) ListDeliveries(ctx context.Context, limit int, feed string) ([]Delivery, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT `+deliveryCols+` `+deliveryFrom+`
 		WHERE ? = '' OR COALESCE(f.name, d.feed_name) = ? COLLATE NOCASE
-		ORDER BY d.sent_at DESC, d.id DESC LIMIT ?`, feed, feed, limit)
+		ORDER BY d.period_end DESC, d.id DESC LIMIT ?`, feed, feed, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -999,4 +1074,25 @@ func (s *Store) DeleteDelivery(ctx context.Context, id int64) (Delivery, error) 
 	}
 	_, err = s.db.ExecContext(ctx, `DELETE FROM deliveries WHERE id = ?`, id)
 	return d, err
+}
+
+// AdjacentDeliveries returns the editions of d's feed just before and after
+// it, by the period they cover, with ok false for an end. Editions of a
+// deleted feed go together by name.
+func (s *Store) AdjacentDeliveries(ctx context.Context, d Delivery) (older, newer Delivery, olderOK, newerOK bool, err error) {
+	same := `COALESCE(d.feed_id, 0) = ? AND (? != 0 OR (d.feed_id IS NULL AND d.feed_name = ?))`
+	end := d.Period.End.Unix()
+	older, err = scanDelivery(s.db.QueryRowContext(ctx, `SELECT `+deliveryCols+` `+deliveryFrom+`
+		WHERE `+same+` AND (d.period_end < ? OR d.period_end = ? AND d.id < ?)
+		ORDER BY d.period_end DESC, d.id DESC LIMIT 1`, d.FeedID, d.FeedID, d.FeedName, end, end, d.ID))
+	if olderOK = err == nil; err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return
+	}
+	newer, err = scanDelivery(s.db.QueryRowContext(ctx, `SELECT `+deliveryCols+` `+deliveryFrom+`
+		WHERE `+same+` AND (d.period_end > ? OR d.period_end = ? AND d.id > ?)
+		ORDER BY d.period_end, d.id LIMIT 1`, d.FeedID, d.FeedID, d.FeedName, end, end, d.ID))
+	if newerOK = err == nil; err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return
+	}
+	return older, newer, olderOK, newerOK, nil
 }

@@ -121,7 +121,7 @@ func TestPeriodItems(t *testing.T) {
 	if got := titles(first); got != "edge,yesterday,grace" {
 		t.Errorf("first period: %s", got)
 	}
-	id, err := st.RecordDelivery(ctx, f.ID, "x", 3, first)
+	id, _, err := st.RecordDelivery(ctx, f.ID, "x", 3, first, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,10 +154,10 @@ func TestDeliveries(t *testing.T) {
 	st := newStore(t)
 	a, _ := st.CreateFeed(ctx, "A", "", "America/New_York")
 	b, _ := st.CreateFeed(ctx, "B", "", "UTC")
-	if _, err := st.RecordDelivery(ctx, a.ID, "/out/a.html", 0, Period{}); err != nil {
+	if _, _, err := st.RecordDelivery(ctx, a.ID, "/out/a.html", 0, Period{}, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.RecordDelivery(ctx, b.ID, "/out/b.html", 0, Period{}); err != nil {
+	if _, _, err := st.RecordDelivery(ctx, b.ID, "/out/b.html", 0, Period{}, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -182,7 +182,7 @@ func TestDeliveries(t *testing.T) {
 	if _, err := st.GetDelivery(ctx, 999); !errors.Is(err, ErrNotFound) {
 		t.Errorf("missing delivery: got %v, want ErrNotFound", err)
 	}
-	if _, err := st.RecordDelivery(ctx, 999, "/out/x.html", 0, Period{}); !errors.Is(err, ErrNotFound) {
+	if _, _, err := st.RecordDelivery(ctx, 999, "/out/x.html", 0, Period{}, time.Time{}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("delivery for a missing feed: got %v, want ErrNotFound", err)
 	}
 }
@@ -192,8 +192,8 @@ func TestEditionsOutliveFeeds(t *testing.T) {
 	st := newStore(t)
 	a, _ := st.CreateFeed(ctx, "A", "", "America/New_York")
 	b, _ := st.CreateFeed(ctx, "B", "", "UTC")
-	aID, _ := st.RecordDelivery(ctx, a.ID, "/out/a.html", 0, Period{})
-	st.RecordDelivery(ctx, b.ID, "/out/b.html", 0, Period{})
+	aID, _, _ := st.RecordDelivery(ctx, a.ID, "/out/a.html", 0, Period{}, time.Time{})
+	st.RecordDelivery(ctx, b.ID, "/out/b.html", 0, Period{}, time.Time{})
 
 	// A rename shows on past editions while the feed exists.
 	if err := st.UpdateFeed(ctx, a.ID, "Morning", "", "Europe/Paris"); err != nil {
@@ -203,15 +203,15 @@ func TestEditionsOutliveFeeds(t *testing.T) {
 		t.Errorf("renamed feed's edition = %+v", d)
 	}
 	// Deleting the feed keeps its editions, with the name and zone it had
-	// when they were published.
+	// then.
 	if err := st.DeleteFeed(ctx, a.ID); err != nil {
 		t.Fatal(err)
 	}
 	d, err := st.GetDelivery(ctx, aID)
-	if err != nil || d.FeedName != "A" || d.Timezone != "America/New_York" || d.FeedID != 0 {
+	if err != nil || d.FeedName != "Morning" || d.Timezone != "Europe/Paris" || d.FeedID != 0 {
 		t.Errorf("deleted feed's edition = %+v, err=%v", d, err)
 	}
-	if ds, _ := st.ListDeliveries(ctx, 10, "a"); len(ds) != 1 || ds[0].ID != aID {
+	if ds, _ := st.ListDeliveries(ctx, 10, "morning"); len(ds) != 1 || ds[0].ID != aID {
 		t.Errorf("filtered by name, ignoring case: %+v", ds)
 	}
 	if ds, _ := st.ListDeliveries(ctx, 10, ""); len(ds) != 2 {
@@ -1076,5 +1076,83 @@ func TestFilters(t *testing.T) {
 	}
 	if err := st.DeleteFilter(ctx, goOnly.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("deleting twice: %v", err)
+	}
+}
+
+func TestEditionBlocks(t *testing.T) {
+	ctx := context.Background()
+	st := newStore(t)
+	f, _ := st.CreateFeed(ctx, "F", "0 6 * * *", "UTC")
+	day := func(d int) time.Time { return time.Date(2026, 10, d, 6, 0, 0, 0, time.UTC) }
+	block := func(d int) Period { return Period{Start: day(d - 1), End: day(d)} }
+
+	if _, ok, _ := st.LastBlockEnd(ctx, f.ID); ok {
+		t.Error("no editions, no last block")
+	}
+	mon, _, _ := st.RecordDelivery(ctx, f.ID, "/out/mon.html", 1, block(19), day(19))
+	// Published early, twice: the second replaces the first.
+	early := Period{Start: day(19), End: day(20).Add(-time.Hour)}
+	st.RecordDelivery(ctx, f.ID, "/out/early1.html", 1, early, day(20))
+	early.End = day(20).Add(-time.Minute)
+	earlyID, replaced, err := st.RecordDelivery(ctx, f.ID, "/out/early2.html", 2, early, day(20))
+	if err != nil || len(replaced) != 1 || replaced[0] != "/out/early1.html" {
+		t.Errorf("second early edition replaced %v, err=%v", replaced, err)
+	}
+	if d, _ := st.GetDelivery(ctx, earlyID); !d.Partial() || !d.BlockEnd.Equal(day(20)) {
+		t.Errorf("early edition = %+v", d)
+	}
+	// Partial editions don't count as done.
+	if end, ok, _ := st.LastBlockEnd(ctx, f.ID); !ok || !end.Equal(day(19)) {
+		t.Errorf("last block = %v, %v", end, ok)
+	}
+	tue, replaced, _ := st.RecordDelivery(ctx, f.ID, "/out/tue.html", 3, block(20), day(20))
+	if len(replaced) != 1 || replaced[0] != "/out/early2.html" {
+		t.Errorf("complete edition replaced %v", replaced)
+	}
+	if end, _, _ := st.LastBlockEnd(ctx, f.ID); !end.Equal(day(20)) {
+		t.Errorf("last block = %v", end)
+	}
+	// Made late, Wednesday's still goes between them by period.
+	wed, _, _ := st.RecordDelivery(ctx, f.ID, "/out/wed.html", 1, block(21), day(21))
+	thu, _, _ := st.RecordDelivery(ctx, f.ID, "/out/thu.html", 1, block(22), day(22))
+	st.db.Exec(`UPDATE deliveries SET sent_at = sent_at + 100 WHERE id = ?`, wed)
+	other, _ := st.CreateFeed(ctx, "Other", "", "UTC")
+	st.RecordDelivery(ctx, other.ID, "/out/other.html", 1, block(21), time.Time{})
+
+	ds, _ := st.ListDeliveries(ctx, 10, "F")
+	var order []int64
+	for _, d := range ds {
+		order = append(order, d.ID)
+	}
+	if want := []int64{thu, wed, tue, mon}; !slices.Equal(order, want) {
+		t.Errorf("editions newest period first: %v, want %v", order, want)
+	}
+	steps := func(id int64) string {
+		d, _ := st.GetDelivery(ctx, id)
+		older, newer, hasOlder, hasNewer, err := st.AdjacentDeliveries(ctx, d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := "-"
+		if hasOlder {
+			out = filepath.Base(older.Destination)
+		}
+		out += " "
+		if hasNewer {
+			out += filepath.Base(newer.Destination)
+		} else {
+			out += "-"
+		}
+		return out
+	}
+	for id, want := range map[int64]string{mon: "- tue.html", wed: "tue.html thu.html", thu: "wed.html -"} {
+		if got := steps(id); got != want {
+			t.Errorf("around %d: %s, want %s", id, got, want)
+		}
+	}
+	// A deleted feed's editions still step through together.
+	st.DeleteFeed(ctx, f.ID)
+	if got := steps(wed); got != "tue.html thu.html" {
+		t.Errorf("after deleting the feed: %s", got)
 	}
 }

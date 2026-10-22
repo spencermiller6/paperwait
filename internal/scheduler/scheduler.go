@@ -9,12 +9,11 @@ import (
 
 	"github.com/robfig/cron/v3"
 
+	"myfeed/internal/digest"
 	"myfeed/internal/pipeline"
 	"myfeed/internal/schedule"
 	"myfeed/internal/store"
 )
-
-const resyncInterval = time.Minute
 
 // Validate checks a schedule (empty means manual only) and timezone.
 func Validate(sched, tz string) error {
@@ -30,91 +29,86 @@ func Validate(sched, tz string) error {
 	return nil
 }
 
+// tick is how often the scheduler looks for blocks that have ended, so an
+// edition comes out at most this long after its run.
+const tick = 15 * time.Second
+
+// maxCatchUp caps how many missed blocks of a feed are made at once, after
+// being off for a while.
+const maxCatchUp = 50
+
 type Scheduler struct {
 	Store    *store.Store
 	Pipeline *pipeline.Pipeline
 	Log      *slog.Logger
+
+	// done is, for each scheduled feed, the end of the latest block it's
+	// been dealt with up to, whether or not that had stories.
+	done map[int64]time.Time
 }
 
-type job struct {
-	id   cron.EntryID
-	spec string
-}
-
-// Run blocks until ctx is cancelled. Feed schedules are re-read every minute,
-// so changes made through the CLI take effect without a restart.
+// Run blocks until ctx is cancelled. Each feed gets an edition for every
+// block of its schedule as it ends, and after time off (or asleep), for the
+// blocks it missed since its latest one. Feeds are re-read every tick, so
+// changes made through the CLI take effect without a restart.
 func (s *Scheduler) Run(ctx context.Context) error {
-	c := cron.New()
-	jobs := map[int64]job{}
-
-	sync := func() {
-		feeds, err := s.Store.ListFeeds(ctx)
-		if err != nil {
-			s.Log.Error("load feeds", "err", err)
-			return
-		}
-		seen := map[int64]bool{}
-		for _, f := range feeds {
-			if f.Schedule == "" {
-				continue
-			}
-			seen[f.ID] = true
-			spec := schedule.Spec(f.Schedule, f.Timezone)
-			if j, ok := jobs[f.ID]; ok {
-				if j.spec == spec {
-					continue
-				}
-				c.Remove(j.id)
-				delete(jobs, f.ID)
-			}
-			name, feedID := f.Name, f.ID
-			id, err := c.AddFunc(spec, func() { s.publish(ctx, feedID) })
-			if err != nil {
-				s.Log.Error("bad schedule", "feed", name, "spec", spec, "err", err)
-				continue
-			}
-			jobs[f.ID] = job{id: id, spec: spec}
-			s.Log.Info("scheduled", "feed", name, "schedule", f.Schedule, "tz", f.Timezone,
-				"next", c.Entry(id).Schedule.Next(time.Now()).Format(time.RFC1123))
-		}
-		for id, j := range jobs {
-			if !seen[id] {
-				c.Remove(j.id)
-				delete(jobs, id)
-			}
-		}
-	}
-
-	sync()
-	c.Start()
-	ticker := time.NewTicker(resyncInterval)
+	s.done = map[int64]time.Time{}
+	ticker := time.NewTicker(tick)
 	defer ticker.Stop()
 	for {
+		s.catchUp(ctx, time.Now())
 		select {
 		case <-ticker.C:
-			sync()
 		case <-ctx.Done():
-			<-c.Stop().Done()
 			return nil
 		}
 	}
 }
 
-// publish looks the feed up by ID, so a rename since it was scheduled is fine.
-func (s *Scheduler) publish(ctx context.Context, feedID int64) {
-	feed, err := s.Store.GetFeedByID(ctx, feedID)
+// catchUp makes the editions of blocks that have ended by now.
+func (s *Scheduler) catchUp(ctx context.Context, now time.Time) {
+	feeds, err := s.Store.ListFeeds(ctx)
 	if err != nil {
-		s.Log.Error("load feed", "feed", feedID, "err", err)
+		s.Log.Error("load feeds", "err", err)
 		return
 	}
-	name := feed.Name
-	res, err := s.Pipeline.Publish(ctx, feed, false)
-	switch {
-	case err != nil:
-		s.Log.Error("publish failed", "feed", name, "err", err)
-	case res.Items == 0:
-		s.Log.Info("nothing new", "feed", name)
-	default:
-		s.Log.Info("published", "feed", name, "items", res.Items, "to", res.Destination)
+	for _, f := range feeds {
+		if f.Schedule == "" || Validate(f.Schedule, f.Timezone) != nil {
+			continue
+		}
+		done, ok := s.done[f.ID]
+		if !ok {
+			// Carry on from the latest complete edition. A feed with none
+			// starts with the next block to end.
+			last, published, err := s.Store.LastBlockEnd(ctx, f.ID)
+			if err != nil {
+				s.Log.Error("load feed", "feed", f.Name, "err", err)
+				continue
+			}
+			done = last
+			if !published {
+				done = schedule.Prev(f.Schedule, f.Timezone, now.Add(time.Second))
+			}
+			s.done[f.ID] = done
+			s.Log.Info("scheduled", "feed", f.Name, "schedule", f.Schedule, "tz", f.Timezone,
+				"next", schedule.Next(f.Schedule, f.Timezone, now).Format(time.RFC1123))
+		}
+		ends := digest.DueBlocks(f, done, now, maxCatchUp)
+		if len(ends) == 0 {
+			continue
+		}
+		// Done either way: a failure is logged rather than retried every tick.
+		s.done[f.ID] = ends[len(ends)-1]
+		results, err := s.Pipeline.PublishBlocks(ctx, f, ends)
+		for i, res := range results {
+			if res.Items == 0 {
+				s.Log.Info("nothing new", "feed", f.Name, "block", ends[i].Format(time.RFC1123))
+			} else {
+				s.Log.Info("published", "feed", f.Name, "block", ends[i].Format(time.RFC1123), "items", res.Items, "to", res.Destination)
+			}
+		}
+		if err != nil {
+			s.Log.Error("publish failed", "feed", f.Name, "err", err)
+		}
 	}
 }

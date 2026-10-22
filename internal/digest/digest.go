@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"myfeed/internal/deliver"
-	"myfeed/internal/schedule"
 	"myfeed/internal/store"
 	"myfeed/internal/textutil"
 )
@@ -35,7 +34,6 @@ type Options struct {
 	// MaxAge is how far back an edition reaches when nothing else says:
 	// for a feed without a schedule or past editions.
 	MaxAge time.Duration
-	Now    time.Time // defaults to time.Now()
 }
 
 // Grace is how far before its period an edition looks for stories that
@@ -45,16 +43,6 @@ const Grace = time.Hour
 
 // DefaultMaxAge is the MaxAge of Options that don't set one.
 const DefaultMaxAge = 72 * time.Hour
-
-func (o Options) withDefaults() Options {
-	if o.MaxAge <= 0 {
-		o.MaxAge = DefaultMaxAge
-	}
-	if o.Now.IsZero() {
-		o.Now = time.Now()
-	}
-	return o
-}
 
 // Entry is one story in a section, with display strings precomputed.
 type Entry struct {
@@ -96,19 +84,13 @@ func (d *Digest) Empty() bool { return d.itemCount == 0 }
 // Count is how many stories the edition has.
 func (d *Digest) Count() int { return d.itemCount }
 
-// Build collects the stories published in the feed's current period into a
-// Digest.
-func Build(ctx context.Context, st *store.Store, feed store.Feed, opt Options) (*Digest, error) {
-	opt = opt.withDefaults()
+// Build collects the stories published in period into a Digest, dated at
+// the period's end.
+func Build(ctx context.Context, st *store.Store, feed store.Feed, period store.Period) (*Digest, error) {
 	loc, err := time.LoadLocation(feed.Timezone)
 	if err != nil {
 		loc = time.UTC
 	}
-	last, _, err := st.LastPeriodEnd(ctx, feed.ID)
-	if err != nil {
-		return nil, err
-	}
-	period := Period(feed, last, opt.Now, opt.MaxAge)
 	items, err := st.PeriodItems(ctx, feed.ID, period, Grace)
 	if err != nil {
 		return nil, err
@@ -148,8 +130,8 @@ func Build(ctx context.Context, st *store.Store, feed store.Feed, opt Options) (
 
 	d := &Digest{
 		Feed:    feed,
-		Date:    opt.Now.In(loc).Format("Monday, 2 January 2006"),
-		Created: opt.Now.In(loc),
+		Date:    period.End.In(loc).Format("Monday, 2 January 2006"),
+		Created: period.End.In(loc),
 		Period:  period,
 	}
 	// Filters come first, so a source's stories cap counts only stories shown.
@@ -171,29 +153,6 @@ func Build(ctx context.Context, st *store.Store, feed store.Feed, opt Options) (
 	limit := func(src store.Source) int { return settings.PerSource(feed, src) }
 	d.Body = d.section(store.Arrange(feed, sections, sources, fields), 0, bySource, limit, loc)
 	return d, nil
-}
-
-// Period is what an edition of feed made at now covers: from the feed's
-// last scheduled run before now, up to now. So an edition published on
-// schedule covers the time since the run before, and one published early
-// by hand covers the current period so far, even if that repeats stories.
-// When last, the end of the feed's latest edition, is further back (runs
-// were missed), the period starts there instead, so nothing is skipped. A
-// feed with neither covers maxAge, or DefaultMaxAge if that isn't set.
-func Period(feed store.Feed, last, now time.Time, maxAge time.Duration) store.Period {
-	if maxAge <= 0 {
-		maxAge = DefaultMaxAge
-	}
-	// A run fires a moment after its minute starts, and belongs to the
-	// period that ends there, not the one it starts.
-	start := schedule.Prev(feed.Schedule, feed.Timezone, now.Truncate(time.Minute))
-	if !last.IsZero() && (start.IsZero() || last.Before(start)) {
-		start = last
-	}
-	if start.IsZero() {
-		start = now.Add(-maxAge)
-	}
-	return store.Period{Start: start, End: now}
 }
 
 // passes reports whether a story gets past every filter.

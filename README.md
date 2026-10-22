@@ -18,8 +18,11 @@ bin/myfeed run                                   # long-running scheduler + web 
 turn it off with `-addr ""`). It does everything the CLI does: create and delete
 feeds, set schedules, add, remove and import sources, fetch, preview and publish,
 and browse past editions, which stay in the archive when their feed is deleted.
-Each edition has the stories published since the feed's previous scheduled run
-(or, without a schedule, since its last edition). A feed's page arranges its
+Each edition of a scheduled feed has exactly the stories published between two
+of its runs; runs missed while myfeed was off get their editions when it's back,
+and Publish now makes the current one early, replaced when its run comes. A feed
+without a schedule gets the stories since its last edition. Each edition links
+to the one before and after it. A feed's page arranges its
 sources into nested sections by dragging, copies or moves ticked sources to
 another feed, and each source has its own page for its name, feed URL,
 website, section and stories per edition. A feed's settings page holds its
