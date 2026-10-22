@@ -75,6 +75,7 @@ type Feed struct {
 	MaxPerSource  int             `json:"maxPerSource,omitempty"`
 	SortSources   string          `json:"sortSources,omitempty"`  // "name", or "field:" and a field's name; empty as listed
 	SortSections  string          `json:"sortSections,omitempty"` // "name" for A–Z; empty as listed
+	Layout        string          `json:"layout,omitempty"`       // "field:" and a field's name to group by it; empty for sections
 	FilterChoices map[string]bool `json:"filterChoices,omitempty"`
 	Sources       []Source        `json:"sources,omitempty"`
 	Sections      []Section       `json:"sections,omitempty"`
@@ -181,6 +182,9 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 		feed.FilterChoices = names(feedChoices)
 		if id, ok := f.SortSources.FieldID(); ok {
 			feed.SortSources = "field:" + fieldNames[id]
+		}
+		if id, ok := f.Layout.FieldID(); ok {
+			feed.Layout = "field:" + fieldNames[id]
 		}
 		cfg.Feeds = append(cfg.Feeds, feed)
 	}
@@ -300,6 +304,13 @@ func (cfg *Config) check() []string {
 		}
 		if f.SortSections != "" && f.SortSections != string(store.SortName) {
 			fail("%s: unknown sortSections %q", where, f.SortSections)
+		}
+		if name, byField := strings.CutPrefix(f.Layout, "field:"); byField {
+			if f.Layout = "field:" + strings.TrimSpace(name); f.Layout == "field:" {
+				fail("%s: layout names no field", where)
+			}
+		} else if f.Layout != "" {
+			fail("%s: unknown layout %q", where, f.Layout)
 		}
 
 		urls := map[string]bool{}
@@ -506,6 +517,17 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 			sortSources = store.SortByField(id)
 		}
 		if err := st.SetFeedSort(ctx, f.ID, sortSources, store.SortOrder(fc.SortSections)); err != nil {
+			return res, err
+		}
+		layout := store.LayoutSections
+		if name, byField := strings.CutPrefix(fc.Layout, "field:"); byField {
+			id, err := field(name)
+			if err != nil {
+				return res, err
+			}
+			layout = store.GroupByField(id)
+		}
+		if err := st.SetFeedLayout(ctx, f.ID, layout); err != nil {
 			return res, err
 		}
 		if len(fc.FilterChoices) > 0 {

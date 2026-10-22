@@ -16,8 +16,8 @@ import (
 )
 
 // The feed settings form creates a feed (/feeds/new) or changes one
-// (/feeds/{id}/settings): its name, stories per source, order, schedule and
-// time zone, plus importing sources from OPML. Sources and sections themselves
+// (/feeds/{id}/settings): its name, stories per source, layout, order,
+// schedule and time zone, plus importing sources from OPML. Sources and sections themselves
 // are arranged on the feed page.
 
 // feedForm is what the "feedform" template needs.
@@ -27,6 +27,7 @@ type feedForm struct {
 	Cancel       string // where "Cancel" goes
 	Name         string
 	Max          string   // stories per source, as entered; empty to use Settings
+	Layouts      []choice // sections, or grouping by each field, current one checked
 	SortSources  []choice // the orders sources can be kept in, current one checked
 	SortSections []choice // likewise for sections
 	Settings     store.Settings
@@ -68,13 +69,39 @@ var frequencyLabels = map[string]string{
 func sortChoices(current store.SortOrder, fields []store.Field) []choice {
 	out := []choice{
 		{Value: string(store.SortManual), Label: "As arranged", Checked: current == store.SortManual},
-		{Value: string(store.SortName), Label: "A–Z by name", Checked: current == store.SortName},
+		{Value: string(store.SortName), Label: "Name", Checked: current == store.SortName},
 	}
 	for _, f := range fields {
 		o := store.SortByField(f.ID)
-		out = append(out, choice{Value: string(o), Label: "By " + f.Name + ", then name", Checked: current == o})
+		out = append(out, choice{Value: string(o), Label: f.Name + ", then name", Checked: current == o})
 	}
 	return out
+}
+
+// layoutChoices lists the layouts, with the current one checked.
+func layoutChoices(current store.Layout, fields []store.Field) []choice {
+	out := []choice{{Value: string(store.LayoutSections), Label: "Sections", Checked: current == store.LayoutSections}}
+	for _, f := range fields {
+		l := store.GroupByField(f.ID)
+		out = append(out, choice{Value: string(l), Label: f.Name, Checked: current == l})
+	}
+	return out
+}
+
+// formLayout reads the layout menu.
+func formLayout(r *http.Request, fields []store.Field) (store.Layout, error) {
+	l := store.Layout(r.FormValue("layout"))
+	if l == store.LayoutSections {
+		return l, nil
+	}
+	id, ok := l.FieldID()
+	if !ok {
+		return "", fmt.Errorf("there's no layout called %q", l)
+	}
+	if !slices.ContainsFunc(fields, func(f store.Field) bool { return f.ID == id }) {
+		return "", errors.New("that field no longer exists; pick another layout")
+	}
+	return l, nil
 }
 
 // formSort reads one of the order menus, which offers fields (nil for
@@ -152,10 +179,11 @@ func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing
 		}
 	}
 	form.Filters = panelChoices(r, problem, func(c store.Choices) filtersPanel { return feedFilters(filters, feed, c) }, saved)
-	sortSources, sortSections := feed.SortSources, feed.SortSections
+	sortSources, sortSections, layout := feed.SortSources, feed.SortSections, feed.Layout
 	switch {
 	case problem != "":
 		sortSources, sortSections = store.SortOrder(r.FormValue("sort_sources")), store.SortOrder(r.FormValue("sort_sections"))
+		layout = store.Layout(r.FormValue("layout"))
 		tz := strings.TrimSpace(r.FormValue("timezone"))
 		form.Name = strings.TrimSpace(r.FormValue("name"))
 		form.Max = strings.TrimSpace(r.FormValue("max_per_source"))
@@ -175,6 +203,7 @@ func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing
 		s.fail(w, err)
 		return
 	}
+	form.Layouts = layoutChoices(layout, fields)
 	form.SortSources, form.SortSections = sortChoices(sortSources, fields), sortChoices(sortSections, nil)
 	title := "New feed"
 	if existing != nil {
@@ -247,6 +276,11 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 		problem(capitalize(err.Error()) + ".")
 		return
 	}
+	layout, err := formLayout(r, fields)
+	if err != nil {
+		problem(capitalize(err.Error()) + ".")
+		return
+	}
 	// Parse the OPML file before saving anything, so a bad file changes nothing.
 	root, err := uploadedOPML(r)
 	if err != nil {
@@ -274,6 +308,10 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 	}
 	f.MaxPerSource = maxPerSource
 	if err := s.Store.SetFeedSort(r.Context(), f.ID, sortSources, sortSections); err != nil {
+		s.fail(w, err)
+		return
+	}
+	if err := s.Store.SetFeedLayout(r.Context(), f.ID, layout); err != nil {
 		s.fail(w, err)
 		return
 	}

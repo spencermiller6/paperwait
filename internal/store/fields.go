@@ -50,8 +50,24 @@ func (s Source) Value(f Field) string {
 func SortByField(id int64) SortOrder { return SortOrder("field:" + strconv.FormatInt(id, 10)) }
 
 // FieldID is the field o sorts by, if it sorts by one.
-func (o SortOrder) FieldID() (int64, bool) {
-	raw, ok := strings.CutPrefix(string(o), "field:")
+func (o SortOrder) FieldID() (int64, bool) { return fieldRef(string(o)) }
+
+// A Layout is how a feed groups its sources.
+type Layout string
+
+// LayoutSections groups sources under the feed's sections.
+const LayoutSections Layout = ""
+
+// GroupByField groups sources under one heading per value of a field,
+// ignoring sections.
+func GroupByField(id int64) Layout { return Layout("field:" + strconv.FormatInt(id, 10)) }
+
+// FieldID is the field l groups by, if it groups by one.
+func (l Layout) FieldID() (int64, bool) { return fieldRef(string(l)) }
+
+// fieldRef reads "field:" and a field's ID.
+func fieldRef(s string) (int64, bool) {
+	raw, ok := strings.CutPrefix(s, "field:")
 	if !ok {
 		return 0, false
 	}
@@ -199,7 +215,8 @@ func (s *Store) MoveField(ctx context.Context, id int64, up bool) error {
 }
 
 // DeleteField deletes a field and every source's value for it. Feeds sorted
-// by it go back to the order they were arranged in.
+// by it go back to the order they were arranged in, and feeds grouped by it
+// go back to their sections.
 func (s *Store) DeleteField(ctx context.Context, id int64) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -207,6 +224,9 @@ func (s *Store) DeleteField(ctx context.Context, id int64) error {
 	}
 	defer tx.Rollback()
 	if _, err := tx.ExecContext(ctx, `UPDATE feeds SET sort_sources = '' WHERE sort_sources = ?`, SortByField(id)); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE feeds SET layout = '' WHERE layout = ?`, GroupByField(id)); err != nil {
 		return err
 	}
 	res, err := tx.ExecContext(ctx, `DELETE FROM fields WHERE id = ?`, id)

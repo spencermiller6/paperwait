@@ -612,6 +612,67 @@ func migrateTo(t *testing.T, db *sql.DB, n int) {
 	}
 }
 
+func TestArrange(t *testing.T) {
+	ctx := context.Background()
+	st := newStore(t)
+	fields, _ := st.ListFields(ctx)
+	author := fields[0]
+	day, _ := st.CreateField(ctx, "Day", FillNone)
+	fields, _ = st.ListFields(ctx)
+	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	news, _ := st.CreateSection(ctx, f.ID, 0, "News")
+	add := func(title, who string, section int64) {
+		st.AddSource(ctx, f.ID, SourceFields{URL: "http://" + title, Title: title, SectionID: section,
+			Values: map[int64]string{author.ID: who}})
+	}
+	add("Zeta", "Money Co", 0)
+	add("Alpha", "", news.ID)
+	add("Beta", "money co", news.ID) // the same group, ignoring case
+	add("Gamma", "Ann", 0)
+	sections, _ := st.ListSections(ctx, f.ID)
+	sources, _ := st.ListSources(ctx, f.ID)
+
+	layout := func(f Feed) string {
+		root := Arrange(f, sections, sources, fields)
+		list := func(o *Outline) string {
+			var names []string
+			for _, s := range o.Sources {
+				names = append(names, s.DisplayName())
+			}
+			return strings.Join(names, ",")
+		}
+		out := list(root)
+		root.Walk(func(n *Outline, _ int) { out += " " + n.Section.Name + ":" + list(n) })
+		return out
+	}
+	for _, tt := range []struct {
+		name string
+		feed Feed
+		want string
+	}{
+		{"sections", Feed{}, "Zeta,Gamma News:Alpha,Beta"},
+		{"by author", Feed{Layout: GroupByField(author.ID)}, " Ann:Gamma Money Co:Zeta,Beta Other:Alpha"},
+		{"by author, sorted", Feed{Layout: GroupByField(author.ID), SortSources: SortName}, " Ann:Gamma Money Co:Beta,Zeta Other:Alpha"},
+		// Sorting sections A–Z doesn't move Other off the end.
+		{"by a field nobody has", Feed{Layout: GroupByField(day.ID), SortSections: SortName}, " Other:Zeta,Alpha,Beta,Gamma"},
+		{"by a deleted field", Feed{Layout: GroupByField(999)}, "Zeta,Gamma News:Alpha,Beta"},
+	} {
+		if got := layout(tt.feed); got != tt.want {
+			t.Errorf("%s: got %q, want %q", tt.name, got, tt.want)
+		}
+	}
+
+	// Deleting the field a feed groups by puts it back to its sections.
+	st.SetFeedLayout(ctx, f.ID, GroupByField(day.ID))
+	if f, _ := st.GetFeedByID(ctx, f.ID); f.Layout != GroupByField(day.ID) {
+		t.Fatalf("layout %q", f.Layout)
+	}
+	st.DeleteField(ctx, day.ID)
+	if f, _ := st.GetFeedByID(ctx, f.ID); f.Layout != LayoutSections {
+		t.Errorf("grouped by a deleted field: %q", f.Layout)
+	}
+}
+
 func TestMigrationMovesAuthorsToFields(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "test.db")
@@ -619,7 +680,8 @@ func TestMigrationMovesAuthorsToFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	migrateTo(t, db, len(migrations)-1) // just before fields
+	// Just before fields.
+	migrateTo(t, db, slices.IndexFunc(migrations, func(m migration) bool { return strings.Contains(m.sql, "CREATE TABLE fields") }))
 	db.Exec(`INSERT INTO feeds (id, name, created_at, sort_sources) VALUES (1, 'F', 0, 'author')`)
 	db.Exec(`INSERT INTO sources (id, feed_id, url, author, feed_author, created_at) VALUES
 		(1, 1, 'http://a', 'Mine', 'Theirs', 0), (2, 1, 'http://b', '', 'Theirs', 0)`)

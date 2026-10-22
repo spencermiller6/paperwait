@@ -666,7 +666,7 @@ func TestSortOrder(t *testing.T) {
 	// Sources can be kept in the order of any field; sections only by name.
 	fields, _ := st.ListFields(ctx)
 	byAuthor := string(store.SortByField(fields[0].ID))
-	if form := get(t, h, path+"/settings").body; !strings.Contains(form, `<option value="`+byAuthor+`" >By Author, then name</option>`) {
+	if form := get(t, h, path+"/settings").body; !strings.Contains(form, `<option value="`+byAuthor+`" >Author, then name</option>`) {
 		t.Error("the sources menu should offer each field")
 	}
 	if r := save(byAuthor, ""); r.code != http.StatusSeeOther {
@@ -680,6 +680,64 @@ func TestSortOrder(t *testing.T) {
 	}
 	if r := save("newest", ""); r.code != http.StatusUnprocessableEntity || !strings.Contains(formError(r), "no order called") {
 		t.Errorf("unknown order: code %d, error %q", r.code, formError(r))
+	}
+}
+
+func TestLayout(t *testing.T) {
+	ctx := context.Background()
+	s, st := newServer(t)
+	h := s.Handler()
+	fields, _ := st.ListFields(ctx)
+	byAuthor := string(store.GroupByField(fields[0].ID))
+	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	news, _ := st.CreateSection(ctx, f.ID, 0, "News")
+	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a", Title: "Able", SectionID: news.ID,
+		Values: map[int64]string{fields[0].ID: "Zoe"}})
+	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://b", Title: "Bravo"})
+	path := feedPath(f)
+	save := func(layout string) response {
+		return postFile(t, h, path, url.Values{"name": {"F"}, "frequency": {"manual"}, "layout": {layout}}, "")
+	}
+
+	if form := get(t, h, path+"/settings").body; !strings.Contains(form, `<option value="" selected>Sections</option>`) ||
+		!strings.Contains(form, `<option value="`+byAuthor+`" >Author</option>`) {
+		t.Error("the layout menu should offer sections and each field, with sections chosen")
+	}
+	// The page script locks the groups' order while grouping by a field.
+	if form := get(t, h, path+"/settings").body; !strings.Contains(form, `<label for="layout">Group by</label>`) ||
+		!strings.Contains(form, `name="sort_sections" class="narrow" data-locked-by="layout">`) {
+		t.Error("the groups' order should be tied to the layout menu")
+	}
+	if r := save(byAuthor); r.code != http.StatusSeeOther {
+		t.Fatalf("save: code %d %s", r.code, formError(r))
+	}
+	if form := get(t, h, path+"/settings").body; !strings.Contains(form, `<option value="`+byAuthor+`" selected>Author</option>`) {
+		t.Error("the layout menu should show the saved layout")
+	}
+	page := get(t, h, path).body
+	for _, want := range []string{"Grouped by Author", `<h3 class="grow">Zoe`, `<span class="muted">Other</span>`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("grouped page should contain %q", want)
+		}
+	}
+	// Sections aren't shown or managed, nothing can be dragged, and a source
+	// doesn't repeat the value its heading shows.
+	for _, unwanted := range []string{`Able <span class="meta">· Zoe`, `id="section-` + itoa(news.ID) + `"`, `action="` + path + `/sections"`, "data-move="} {
+		if strings.Contains(page, unwanted) {
+			t.Errorf("grouped page shouldn't contain %q", unwanted)
+		}
+	}
+
+	for layout, want := range map[string]string{"field:999": "That field no longer exists; pick another layout.",
+		"author": `There's no layout called "author".`} {
+		if r := save(layout); r.code != http.StatusUnprocessableEntity || formError(r) != want {
+			t.Errorf("%s: code %d, error %q", layout, r.code, formError(r))
+		}
+	}
+	// Back to sections, which were kept.
+	save("")
+	if page := get(t, h, path).body; !strings.Contains(page, `id="section-`+itoa(news.ID)+`"`) || strings.Contains(page, "Grouped by") {
+		t.Error("switching back should show the sections again")
 	}
 }
 

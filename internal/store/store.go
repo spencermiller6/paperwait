@@ -34,8 +34,11 @@ type Feed struct {
 	// arranged in.
 	SortSources  SortOrder
 	SortSections SortOrder
-	CreatedAt    time.Time
-	SourceCount  int
+	// Layout is how the feed groups its sources: under its sections, or
+	// under one heading per value of a field.
+	Layout      Layout
+	CreatedAt   time.Time
+	SourceCount int
 }
 
 // A SortOrder is how a feed keeps its sources, or its sections, ordered
@@ -307,6 +310,10 @@ INSERT INTO field_values (source_id, field_id, value)
 SELECT id, (SELECT id FROM fields WHERE fills = 'author'), author FROM sources WHERE author != '';
 UPDATE feeds SET sort_sources = 'field:' || (SELECT id FROM fields WHERE fills = 'author') WHERE sort_sources = 'author';
 ALTER TABLE sources DROP COLUMN author;
+`}, {sql: `
+-- How a feed groups its sources: '' under its sections, or 'field:' and a
+-- field's ID for one heading per value of that field. Sections are kept either way.
+ALTER TABLE feeds ADD COLUMN layout TEXT NOT NULL DEFAULT '';
 `}}
 
 // foldersToSections turns each source's folder path ("News / Local") into
@@ -379,13 +386,13 @@ func migrate(ctx context.Context, db *sql.DB) error {
 
 // ---- feeds ----
 
-const feedCols = `f.id, f.name, f.schedule, f.timezone, COALESCE(f.max_per_source, 0), f.sort_sources, f.sort_sections, f.created_at,
+const feedCols = `f.id, f.name, f.schedule, f.timezone, COALESCE(f.max_per_source, 0), f.sort_sources, f.sort_sections, f.layout, f.created_at,
 	(SELECT COUNT(*) FROM sources WHERE feed_id = f.id)`
 
 func scanFeed(sc interface{ Scan(...any) error }) (Feed, error) {
 	var f Feed
 	var created int64
-	err := sc.Scan(&f.ID, &f.Name, &f.Schedule, &f.Timezone, &f.MaxPerSource, &f.SortSources, &f.SortSections, &created, &f.SourceCount)
+	err := sc.Scan(&f.ID, &f.Name, &f.Schedule, &f.Timezone, &f.MaxPerSource, &f.SortSources, &f.SortSections, &f.Layout, &created, &f.SourceCount)
 	f.CreatedAt = time.Unix(created, 0)
 	return f, err
 }
@@ -463,6 +470,12 @@ func (s *Store) SetFeedMaxPerSource(ctx context.Context, id int64, n int) error 
 func (s *Store) SetFeedSort(ctx context.Context, id int64, sources, sections SortOrder) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE feeds SET sort_sources = ?, sort_sections = ? WHERE id = ?`,
 		sources, sections, id)
+	return err
+}
+
+// SetFeedLayout sets how the feed groups its sources.
+func (s *Store) SetFeedLayout(ctx context.Context, id int64, layout Layout) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE feeds SET layout = ? WHERE id = ?`, layout, id)
 	return err
 }
 

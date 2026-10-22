@@ -35,6 +35,7 @@ func TestRoundTrip(t *testing.T) {
 	author := fields[0]
 	st.CreateField(ctx, "Release day", store.FillNone)
 	st.SetFeedSort(ctx, f.ID, store.SortByField(author.ID), store.SortName)
+	st.SetFeedLayout(ctx, f.ID, store.GroupByField(author.ID))
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://top?a=1&b=2", Title: "Top", SiteURL: "http://top/",
 		Values: map[int64]string{author.ID: "Tess"}})
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://bass", SectionID: bass.ID, MaxPerSource: 2})
@@ -52,7 +53,7 @@ func TestRoundTrip(t *testing.T) {
 	}
 	out := buf.String()
 	for _, want := range []string{`"version": 1`, `"maxPerSource": 7`, `"url": "http://top?a=1&b=2"`, `"name": "Empty"`, `"timezone": "Europe/London"`, `"feedTitle": "Bass Weekly"`,
-		`"Author": "Tess"`, `"sortSources": "field:Author"`, `"sortSections": "name"`, `"fills": "author"`,
+		`"Author": "Tess"`, `"sortSources": "field:Author"`, `"layout": "field:Author"`, `"sortSections": "name"`, `"fills": "author"`,
 		`"name": "Release day"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output should contain %s:\n%s", want, out)
@@ -254,7 +255,7 @@ func TestReadRejects(t *testing.T) {
 		{`{"version": 1, "fields": [{"name": "Day"}, {"name": "day"}, {"name": " "}, {"name": "X", "fills": "mood"}],
 			"feeds": [{"name": "A", "sortSources": "field: ", "sortSections": "field:Day",
 			 "sources": [{"url": "http://a", "fields": {" ": "v"}}]},
-			{"name": "B", "sortSources": "newest"}]}`,
+			{"name": "B", "sortSources": "newest", "layout": "sections"}, {"name": "C", "layout": "field:"}]}`,
 			strings.Join([]string{
 				`field "day" is listed twice`,
 				`field #3 has no name`,
@@ -263,6 +264,8 @@ func TestReadRejects(t *testing.T) {
 				`feed "A": unknown sortSections "field:Day"`,
 				`feed "A": source http://a has a value for a field with no name`,
 				`feed "B": unknown sortSources "newest"`,
+				`feed "B": unknown layout "sections"`,
+				`feed "C": layout names no field`,
 			}, "|")},
 	} {
 		_, err := Read(strings.NewReader(tt.file))

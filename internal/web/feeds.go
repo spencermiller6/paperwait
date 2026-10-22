@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -109,6 +110,14 @@ type sectionView struct {
 	Parents     []sectionOption // where it can be moved: anywhere but inside itself
 }
 
+// groupView is one heading on the page of a feed that groups its sources by
+// a field: a value of the field, or Other for sources with none.
+type groupView struct {
+	Name    string
+	Other   bool
+	Sources []sourceRow
+}
+
 // DeleteHint says what deleting the section does.
 func (v sectionView) DeleteHint() string {
 	hint := ""
@@ -153,8 +162,7 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	loc := location(f.Timezone)
-	outline := store.BuildOutline(sections, sources)
-	outline.Sort(f, fields)
+	outline := store.Arrange(f, sections, sources, fields)
 	options := sectionOptions(sections)
 
 	var sectionViews func(parent *store.Outline) []sectionView
@@ -193,10 +201,33 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		Sources   []sourceRow // at the top of the feed
 		Sections  []sectionView
 		Options   []sectionOption
+		GroupedBy string      // the field the feed groups by, instead of its sections; empty if none
+		Groups    []groupView // its groups, when it has them
 	}{Feed: feedRowOf(f, time.Now()), PerSource: settings.FeedPerSource(f), Count: len(sources),
-		Sorted: f.SortSources != store.SortManual, Sections: sectionViews(outline), Options: options}
-	for _, src := range outline.Sources {
-		data.Sources = append(data.Sources, sourceRowOf(src, fields, loc))
+		Sorted: f.SortSources != store.SortManual, Options: options}
+	if id, ok := f.Layout.FieldID(); ok {
+		for _, fl := range fields {
+			if fl.ID == id {
+				data.GroupedBy = fl.Name
+			}
+		}
+	}
+	if data.GroupedBy != "" {
+		// The heading already shows the grouped field's value.
+		id, _ := f.Layout.FieldID()
+		shown := slices.DeleteFunc(slices.Clone(fields), func(fl store.Field) bool { return fl.ID == id })
+		for _, node := range outline.Children {
+			g := groupView{Name: node.Section.Name, Other: node.Section.ID == 0 && node.Section.Name == store.OtherGroup}
+			for _, src := range node.Sources {
+				g.Sources = append(g.Sources, sourceRowOf(src, shown, loc))
+			}
+			data.Groups = append(data.Groups, g)
+		}
+	} else {
+		data.Sections = sectionViews(outline)
+		for _, src := range outline.Sources {
+			data.Sources = append(data.Sources, sourceRowOf(src, fields, loc))
+		}
 	}
 	s.render(w, r, "feed", page{Title: f.Name, Nav: "feeds", Data: data})
 }
