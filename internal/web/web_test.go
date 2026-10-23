@@ -278,6 +278,10 @@ func TestFeedLifecycle(t *testing.T) {
 	if r.code != http.StatusSeeOther || !strings.HasPrefix(r.location, path) || message(r) != "Created Morning. Imported 1 new sources." {
 		t.Errorf("create: %+v", r)
 	}
+	// What an import adds is fetched straight away.
+	if srcs, _ := st.ListSources(ctx, f.ID); len(srcs) != 1 || srcs[0].LastFetchedAt.IsZero() {
+		t.Errorf("imported sources should be fetched: %+v", srcs)
+	}
 
 	// Rejected forms come back with the problem and what was typed.
 	for _, tt := range []struct {
@@ -1058,6 +1062,14 @@ func TestConfigFile(t *testing.T) {
 	c, err := st.GetFeed(ctx, "Copy")
 	if srcs, _ := st.ListSources(ctx, c.ID); err != nil || c.Schedule != "0 6 * * *" || len(srcs) != 1 || srcs[0].Title != "A" {
 		t.Errorf("copy: %+v %+v %v", c, srcs, err)
+	}
+	// Only the sources the import added are fetched.
+	m, _ := st.GetFeed(ctx, "Morning")
+	if srcs, _ := st.ListSources(ctx, c.ID); len(srcs) != 1 || srcs[0].LastFetchedAt.IsZero() {
+		t.Errorf("the copy's source should be fetched: %+v", srcs)
+	}
+	if srcs, _ := st.ListSources(ctx, m.ID); len(srcs) != 1 || !srcs[0].LastFetchedAt.IsZero() {
+		t.Errorf("the original's source shouldn't be: %+v", srcs)
 	}
 	settingsPage := get(t, h, "/settings").body
 	// Import, then Apply, then the Exports, in that order.

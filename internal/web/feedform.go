@@ -339,11 +339,17 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 		notice = fmt.Sprintf("Created %s.", name)
 	}
 	if root != nil {
+		before, err := s.Store.ListAllSources(r.Context())
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
 		added, err := opml.Import(r.Context(), s.Store, f, *root)
 		if err != nil {
 			s.fail(w, err)
 			return
 		}
+		s.fetchAdded(r, before)
 		notice += fmt.Sprintf(" Imported %d new sources", added)
 		if dup := root.Body.Count() - added; dup > 0 {
 			notice += fmt.Sprintf(" (%d already present)", dup)

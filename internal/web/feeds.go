@@ -301,6 +301,14 @@ func uploadedOPML(r *http.Request) (*opml.Document, error) {
 
 // ---- helpers ----
 
+// fetchAdded fetches the sources an import added, those not among before.
+// The import has worked by then, so a problem is only logged.
+func (s *Server) fetchAdded(r *http.Request, before []store.Source) {
+	if _, err := s.Pipeline.FetchAdded(r.Context(), before); err != nil {
+		s.Log.Error("fetch imported sources", "err", err)
+	}
+}
+
 // capitalize upper-cases the first letter of an error message shown on its own.
 func capitalize(s string) string {
 	if s == "" {

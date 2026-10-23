@@ -254,8 +254,15 @@ func (a *app) importCmd(ctx context.Context, args []string) error {
 		return err
 	}
 
+	before, err := a.st.ListAllSources(ctx)
+	if err != nil {
+		return err
+	}
 	added, err := opml.Import(ctx, a.st, f, root)
 	if err != nil {
+		return err
+	}
+	if _, err := a.pipeline(a.outDir).FetchAdded(ctx, before); err != nil {
 		return err
 	}
 	fmt.Printf("imported %d sources into %q (%d already present)\n", added, f.Name, root.Body.Count()-added)
@@ -353,8 +360,15 @@ func (a *app) configCmd(ctx context.Context, args []string) error {
 		if err != nil {
 			return fmt.Errorf("nothing imported: %w", err)
 		}
+		before, err := a.st.ListAllSources(ctx)
+		if err != nil {
+			return err
+		}
 		res, err := config.Import(ctx, a.st, cfg)
 		if err != nil {
+			return err
+		}
+		if _, err := a.pipeline(a.outDir).FetchAdded(ctx, before); err != nil {
 			return err
 		}
 		fmt.Printf("imported: %s\n", res)

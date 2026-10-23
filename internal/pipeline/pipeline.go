@@ -50,6 +50,30 @@ func (p *Pipeline) Refresh(ctx context.Context, sources []store.Source) (Refresh
 	return stats, nil
 }
 
+// FetchAdded fetches the sources that weren't among before, ones just
+// added by an import, so their stories and any problems with them show
+// straight away.
+func (p *Pipeline) FetchAdded(ctx context.Context, before []store.Source) (RefreshStats, error) {
+	known := map[int64]bool{}
+	for _, src := range before {
+		known[src.ID] = true
+	}
+	all, err := p.Store.ListAllSources(ctx)
+	if err != nil {
+		return RefreshStats{}, err
+	}
+	var added []store.Source
+	for _, src := range all {
+		if !known[src.ID] {
+			added = append(added, src)
+		}
+	}
+	if len(added) == 0 {
+		return RefreshStats{}, nil
+	}
+	return p.Refresh(ctx, added)
+}
+
 // Latest returns the feed's edition of its latest block that has ended by
 // now, making it if it hasn't got one: fetching the feed's sources first,
 // then building it from what's stored, so a block without stories gets an

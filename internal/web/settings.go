@@ -280,10 +280,16 @@ func (s *Server) importConfig(w http.ResponseWriter, r *http.Request) {
 		redirectErr(w, r, "/settings#config", "Nothing was imported. "+capitalize(err.Error())+".")
 		return
 	}
+	before, err := s.Store.ListAllSources(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	res, err := config.Import(r.Context(), s.Store, cfg)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
+	s.fetchAdded(r, before)
 	redirect(w, r, "/settings#config", "Imported: "+res.String()+".")
 }
