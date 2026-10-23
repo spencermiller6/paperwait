@@ -39,7 +39,7 @@ func TestBuildAndRender(t *testing.T) {
 	// Each source gets its own limit, else the feed's, else the global one.
 	count := func() []int {
 		feed, _ = st.GetFeedByID(ctx, feed.ID)
-		d, err := Build(ctx, st, feed, store.Period{Start: now.Add(-72 * time.Hour), End: now}, now)
+		d, err := Build(ctx, st, feed, now)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -61,7 +61,7 @@ func TestBuildAndRender(t *testing.T) {
 		t.Errorf("feed limit: %v", got)
 	}
 
-	d, err := Build(ctx, st, feed, store.Period{Start: now.Add(-72 * time.Hour), End: now}, now)
+	d, err := Build(ctx, st, feed, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestBuildEmpty(t *testing.T) {
 	st, _ := store.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
 	defer st.Close()
 	feed, _ := st.CreateFeed(ctx, "F", "", "UTC")
-	d, err := Build(ctx, st, feed, store.Period{End: time.Now()}, time.Now())
+	d, err := Build(ctx, st, feed, time.Now())
 	if err != nil || !d.Empty() {
 		t.Fatalf("empty=%v err=%v", d.Empty(), err)
 	}
@@ -112,7 +112,7 @@ func TestBuildNestsSections(t *testing.T) {
 		st.UpsertItems(ctx, src.ID, []store.NewItem{{GUID: "1", Title: src.Title + " story", PublishedAt: now}})
 	}
 
-	d, err := Build(ctx, st, feed, store.Period{Start: now.Add(-72 * time.Hour), End: now}, now)
+	d, err := Build(ctx, st, feed, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +147,7 @@ func TestBuildNestsSections(t *testing.T) {
 	})
 	st.SetFeedLayout(ctx, feed.ID, store.GroupByField(fields[0].ID))
 	grouped, _ := st.GetFeedByID(ctx, feed.ID)
-	if d, err = Build(ctx, st, grouped, store.Period{Start: now.Add(-72 * time.Hour), End: now}, now); err != nil {
+	if d, err = Build(ctx, st, grouped, now); err != nil {
 		t.Fatal(err)
 	}
 	got = nil
@@ -156,7 +156,7 @@ func TestBuildNestsSections(t *testing.T) {
 		t.Errorf("grouped: got %q, want %q", got, want)
 	}
 	st.SetFeedLayout(ctx, feed.ID, store.LayoutSections)
-	d, _ = Build(ctx, st, feed, store.Period{Start: now.Add(-72 * time.Hour), End: now}, now)
+	d, _ = Build(ctx, st, feed, now)
 
 	msg, _ := d.Render()
 	if !strings.Contains(msg.Text, "# Tech\n\n## Go\n\n== GO BLOG ==") {
@@ -192,7 +192,7 @@ func TestBuildFilters(t *testing.T) {
 	// One source wants its Shorts anyway.
 	st.SetSourceChoices(ctx, srcs[1].ID, store.Choices{shorts.ID: false})
 
-	d, err := Build(ctx, st, feed, store.Period{Start: now.Add(-72 * time.Hour), End: now}, now)
+	d, err := Build(ctx, st, feed, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,19 +223,6 @@ func TestBlocks(t *testing.T) {
 		return t
 	}
 	daily := store.Feed{Schedule: "0 6 * * *", Timezone: "UTC"}
-	for _, tt := range []struct {
-		name, now, wantStart, wantEnd string // wantEnd is the block's
-	}{
-		{"early, by hand", "2026-10-22 05:00:00", "2026-10-21 06:00:00", "2026-10-22 06:00:00"},
-		{"just after a run", "2026-10-22 06:00:01", "2026-10-22 06:00:00", "2026-10-23 06:00:00"},
-	} {
-		now := at(tt.now)
-		p, end := Current(daily, now)
-		if !p.Start.Equal(at(tt.wantStart)) || !p.End.Equal(now) || !end.Equal(at(tt.wantEnd)) {
-			t.Errorf("%s: period %v – %v in block to %v, want from %s in block to %s", tt.name, p.Start, p.End, end, tt.wantStart, tt.wantEnd)
-		}
-	}
-
 	if p := Block(daily, at("2026-10-22 06:00:00")); !p.Start.Equal(at("2026-10-21 06:00:00")) || !p.End.Equal(at("2026-10-22 06:00:00")) {
 		t.Errorf("block = %+v", p)
 	}
@@ -277,43 +264,11 @@ func TestCopiedSourceBacklog(t *testing.T) {
 			PublishedAt: now.Add(-time.Duration(i) * 24 * time.Hour)})
 	}
 	st.UpsertItems(ctx, srcs[0].ID, items)
-	d, err := Build(ctx, st, feed, Block(feed, time.Date(2026, 10, 23, 6, 0, 0, 0, time.UTC)), time.Date(2026, 10, 23, 6, 0, 0, 0, time.UTC))
+	d, err := Build(ctx, st, feed, time.Date(2026, 10, 23, 6, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if d.Count() != 1 || d.Body.Sources[0].Entries[0].Title != "story 0" {
 		t.Errorf("want only today's story, got %+v", d.Body.Sources)
-	}
-}
-
-func TestPreview(t *testing.T) {
-	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer st.Close()
-	feed, _ := st.CreateFeed(ctx, "Daily", "0 6 * * *", "UTC")
-	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://a/feed", Title: "A"})
-	srcs, _ := st.ListSources(ctx, feed.ID)
-	thu := time.Date(2026, 10, 22, 16, 0, 0, 0, time.UTC)
-	fri := time.Date(2026, 10, 23, 6, 0, 0, 0, time.UTC)
-	st.UpsertItems(ctx, srcs[0].ID, []store.NewItem{{GUID: "1", Title: "so far", PublishedAt: thu.Add(-time.Hour)}})
-
-	// Published Thursday afternoon, it's a preview of Friday's edition.
-	p, end := Current(feed, thu)
-	d, err := Build(ctx, st, feed, p, end)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !end.Equal(fri) || d.Date != "Friday, 23 October 2026 · Preview" || !strings.Contains(d.Subject(), "Preview") {
-		t.Errorf("preview dated %q, block %v", d.Date, end)
-	}
-	if !d.Created.Equal(thu) {
-		t.Errorf("a preview is made when it's published: %v", d.Created)
-	}
-	// The full edition has every story of the block, the preview's too.
-	if d, _ := Build(ctx, st, feed, Block(feed, fri), fri); d.Date != "Friday, 23 October 2026" || d.Count() != 1 {
-		t.Errorf("full edition %q with %d stories", d.Date, d.Count())
 	}
 }

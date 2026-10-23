@@ -1,10 +1,8 @@
 package web
 
 import (
-	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -12,8 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"myfeed/internal/deliver"
-	"myfeed/internal/digest"
 	"myfeed/internal/opml"
 	"myfeed/internal/schedule"
 	"myfeed/internal/store"
@@ -212,9 +208,6 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	period, blockEnd := digest.Current(f, time.Now())
-	data.Since = period.Start.In(loc).Format("Mon Jan 2, 15:04")
-	data.BlockEnd = blockEnd.In(loc).Format("Mon Jan 2, 15:04")
 	if id, ok := f.Layout.FieldID(); ok {
 		for _, fl := range fields {
 			if fl.ID == id {
@@ -306,7 +299,7 @@ func uploadedOPML(r *http.Request) (*opml.Document, error) {
 	return &root, nil
 }
 
-// ---- fetch / preview / publish ----
+// ---- fetch / latest edition ----
 
 func (s *Server) fetchAll(w http.ResponseWriter, r *http.Request) {
 	sources, err := s.Store.ListAllSources(r.Context())
@@ -343,60 +336,26 @@ func (s *Server) refresh(w http.ResponseWriter, r *http.Request, back string, so
 	redirect(w, r, back, notice)
 }
 
-// captured is a Deliverer that keeps the message in memory, so previews
-// are shown straight in the browser instead of being written to disk.
-type captured struct{ msg deliver.Message }
-
-func (c *captured) Deliver(_ context.Context, m deliver.Message) (string, error) {
-	c.msg = m
-	return "preview", nil
-}
-
-func (s *Server) preview(w http.ResponseWriter, r *http.Request) {
+// latest opens the feed's latest edition: of the most recent block that has
+// ended with stories, built now if it hasn't been.
+func (s *Server) latest(w http.ResponseWriter, r *http.Request) {
 	f, ok := s.feedFromPath(w, r)
 	if !ok {
 		return
 	}
-	var out captured
-	p := *s.Pipeline
-	p.Deliverer = &out
-	res, err := p.Publish(r.Context(), f, true)
+	end, ok, err := s.Pipeline.LatestBlock(r.Context(), f, time.Now())
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	if res.Items == 0 {
-		redirect(w, r, feedPath(f), noStoriesYet(f))
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	io.WriteString(w, out.msg.HTML)
-}
-
-func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
-	f, ok := s.feedFromPath(w, r)
 	if !ok {
+		redirect(w, r, feedPath(f), fmt.Sprintf("No editions yet. The first comes out %s.", feedRowOf(f, time.Now()).Next()))
 		return
 	}
-	res, err := s.Pipeline.Publish(r.Context(), f, false)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	if res.Items == 0 {
-		redirect(w, r, feedPath(f), noStoriesYet(f))
-		return
-	}
-	http.Redirect(w, r, "/editions/"+strconv.FormatInt(res.EditionID, 10), http.StatusSeeOther)
+	http.Redirect(w, r, blockPath(f, end), http.StatusSeeOther)
 }
 
 // ---- helpers ----
-
-// noStoriesYet says there's nothing to preview yet in f's next edition.
-func noStoriesYet(f store.Feed) string {
-	_, end := digest.Current(f, time.Now())
-	return fmt.Sprintf("No stories yet for the %s edition.", end.In(location(f.Timezone)).Format("Mon Jan 2, 15:04"))
-}
 
 // capitalize upper-cases the first letter of an error message shown on its own.
 func capitalize(s string) string {

@@ -380,32 +380,16 @@ func TestFeedLifecycle(t *testing.T) {
 		t.Errorf("want 2 sources, got %d", len(srcs))
 	}
 
-	// Fetch, preview, publish.
+	// Fetch, and the latest edition.
 	if r := post(t, h, path+"/fetch", nil); message(r) != "Fetched 2 sources, 1 new items." {
 		t.Errorf("fetch: %q", message(r))
 	}
 	if r := post(t, h, "/fetch", nil); r.location != "/feeds?msg=Fetched+2+sources%2C+0+new+items." {
 		t.Errorf("fetch all: %q", r.location)
 	}
-	r = post(t, h, path+"/preview", nil)
-	if r.code != 200 || !strings.Contains(r.body, "a story") || !strings.Contains(r.body, "b story") {
-		t.Errorf("preview: code=%d body=%q", r.code, r.body)
-	}
-	if ds, _ := st.ListEditions(ctx, 10, 0); len(ds) != 0 {
-		t.Error("preview must not record a delivery")
-	}
-	r = post(t, h, path+"/publish", nil)
-	ds, _ := st.ListEditions(ctx, 10, 0)
-	if len(ds) != 1 || r.location != "/editions/"+itoa(ds[0].ID) || ds[0].ItemCount != 2 {
-		t.Fatalf("publish: %+v, deliveries %+v", r, ds)
-	}
-	if r := get(t, h, r.location); !strings.Contains(r.body, "a story") {
-		t.Error("published edition should be viewable")
-	}
-	// Publishing again within the block replaces the early edition.
-	r = post(t, h, path+"/publish", nil)
-	if again, _ := st.ListEditions(ctx, 10, 0); len(again) != 1 || r.location != "/editions/"+itoa(again[0].ID) || again[0].ID == ds[0].ID {
-		t.Errorf("second publish: %+v, editions %+v", r, again)
+	// A feed made today has no editions until its first run.
+	if r := get(t, h, path+"/latest"); !strings.HasPrefix(message(r), "No editions yet. The first comes out ") {
+		t.Errorf("latest edition of a new feed: %q", message(r))
 	}
 
 	// Delete.
@@ -1268,9 +1252,11 @@ func TestThemes(t *testing.T) {
 
 func TestFilters(t *testing.T) {
 	ctx := context.Background()
-	s, st := newServer(t)
+	s, st, db := newServerAt(t, filepath.Join(t.TempDir(), "test.db"))
 	h := s.Handler()
-	f, _ := st.CreateFeed(ctx, "NFL", "", "UTC")
+	f, _ := st.CreateFeed(ctx, "NFL", "0 6 * * *", "UTC")
+	db.Exec(`UPDATE feeds SET created_at = 0 WHERE id = ?`, f.ID)
+	f, _ = st.GetFeedByID(ctx, f.ID)
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://nfl", Title: "NFL channel"})
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://other"})
 	srcs, _ := st.ListSources(ctx, f.ID)
@@ -1401,17 +1387,22 @@ func TestFilters(t *testing.T) {
 		}
 	}
 
-	// Only the NFL channel's Top 100 videos, with no Shorts, make the edition.
-	now := time.Now()
+	// Only the NFL channel's Top 100 videos, with no Shorts, make the latest
+	// edition.
+	now := digest.LastRun(f, time.Now()).Add(-time.Hour)
 	st.UpsertItems(ctx, srcs[0].ID, []store.NewItem{
 		{GUID: "1", Title: "NFL Top 100: #1", Link: "https://www.youtube.com/watch?v=a", PublishedAt: now},
 		{GUID: "2", Title: "NFL Top 100: #2", Link: "https://www.youtube.com/shorts/b", PublishedAt: now},
 		{GUID: "3", Title: "Game highlights", Link: "https://www.youtube.com/watch?v=c", PublishedAt: now},
 	})
 	st.UpsertItems(ctx, srcs[1].ID, []store.NewItem{{GUID: "1", Title: "A short", Link: "https://www.youtube.com/shorts/d", PublishedAt: now}})
-	if r := post(t, h, path+"/preview", nil); !strings.Contains(r.body, "NFL Top 100: #1") || strings.Contains(r.body, "#2") ||
+	r = get(t, h, path+"/latest")
+	if r = get(t, h, r.location); r.code == http.StatusSeeOther {
+		r = get(t, h, r.location)
+	}
+	if !strings.Contains(r.body, "NFL Top 100: #1") || strings.Contains(r.body, "#2") ||
 		strings.Contains(r.body, "Game highlights") || !strings.Contains(r.body, "A short") || !strings.Contains(r.body, "2 hidden by filters") {
-		t.Errorf("preview: %s", r.body)
+		t.Errorf("latest edition: %s", r.body)
 	}
 
 	// Saving it from another source's list changes the filter, not that
@@ -1516,47 +1507,6 @@ func TestTransferSources(t *testing.T) {
 	}
 }
 
-func TestReplacedEditions(t *testing.T) {
-	ctx := context.Background()
-	s, st := newServer(t)
-	h := s.Handler()
-	f, _ := st.CreateFeed(ctx, "Daily", "0 6 * * *", "UTC")
-	dir := t.TempDir()
-	run := time.Date(2026, 10, 22, 6, 0, 0, 0, time.UTC)
-	edition := func(name string, end time.Time) int64 {
-		path := filepath.Join(dir, name+".html")
-		os.WriteFile(path, []byte("<!doctype html><body class=x><h1>"+name+"</h1></body>"), 0o644)
-		id, err := st.AddEdition(ctx, store.Edition{Series: f.ID, FeedName: f.Name, Timezone: f.Timezone, Destination: path,
-			ItemCount: 1, Period: store.Period{Start: run.Add(-24 * time.Hour), End: end}, BlockEnd: run})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return id
-	}
-	early := edition("early", run.Add(-time.Hour))
-	if r := get(t, h, "/editions/"+itoa(early)); !strings.Contains(r.body, "Preview, with the") ||
-		!strings.Contains(r.body, "<body class=x><nav") {
-		t.Errorf("early edition: %s", r.body)
-	}
-	if r := get(t, h, "/?series="+itoa(f.ID)); !strings.Contains(r.body, "· preview") {
-		t.Errorf("archive should mark the early edition: %s", r.body)
-	}
-	full := edition("full", run)
-	r := get(t, h, "/?series="+itoa(f.ID))
-	if strings.Contains(r.body, "/editions/"+itoa(early)+`"`) || !strings.Contains(r.body, "/editions/"+itoa(full)+`"`) {
-		t.Errorf("archive should list only the complete edition: %s", r.body)
-	}
-	if r := get(t, h, "/editions/"+itoa(early)); !strings.Contains(r.body, "An earlier version") ||
-		!strings.Contains(r.body, `href="/editions/`+itoa(full)+`"`) {
-		t.Errorf("replaced edition should point to its replacement: %s", r.body)
-	}
-	for _, p := range []string{"/?series=abc", "/?series=0"} {
-		if r := get(t, h, p); r.code != 404 {
-			t.Errorf("%s: code=%d, want 404", p, r.code)
-		}
-	}
-}
-
 func TestTimeline(t *testing.T) {
 	ctx := context.Background()
 	s, st, db := newServerAt(t, filepath.Join(t.TempDir(), "test.db"))
@@ -1642,9 +1592,9 @@ func TestTimeline(t *testing.T) {
 	if r := get(t, h, block(2)); !strings.Contains(message(r), "has no stories") {
 		t.Errorf("empty block: %q", r.location)
 	}
-	// Nothing has come in for the next edition yet.
-	if r := post(t, h, path+"/publish", nil); !strings.HasPrefix(message(r), "No stories yet for the ") {
-		t.Errorf("publishing nothing: %q", message(r))
+	// The latest edition is the latest block's.
+	if r := get(t, h, path+"/latest"); r.location != block(0) {
+		t.Errorf("latest edition: %q, want %q", r.location, block(0))
 	}
 	next := digest.BlockOf(f, now.Add(time.Hour))
 	for _, p := range []string{path + "/blocks/123", path + "/blocks/" + strconv.FormatInt(next.Unix(), 10), path + "/blocks/x"} {

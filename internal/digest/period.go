@@ -11,16 +11,6 @@ import (
 // A scheduled feed's editions each cover one block of its schedule: the
 // time from one run to the next, ending at the later run.
 
-// Current is what an edition of feed made at now covers, its block so far,
-// and when that block ends.
-func Current(feed store.Feed, now time.Time) (p store.Period, blockEnd time.Time) {
-	start := schedule.Prev(feed.Schedule, feed.Timezone, now)
-	if start.IsZero() {
-		start = now // a schedule that hasn't run yet; Validate rules out ones that never will
-	}
-	return store.Period{Start: start, End: now}, schedule.Next(feed.Schedule, feed.Timezone, now)
-}
-
 // BlockOf returns the end of feed's block that t falls in: its first run at
 // or after t.
 func BlockOf(feed store.Feed, t time.Time) time.Time {

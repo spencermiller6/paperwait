@@ -87,7 +87,7 @@ func (s *Server) seriesPage(w http.ResponseWriter, r *http.Request, series int64
 
 // timeline returns up to a page of f's timeline from before back, newest
 // first, and whether there's more before it. A block's row is left out when
-// it has a complete edition, which has its own row. Blocks go back to the
+// it has an edition, which has its own row. Blocks go back to the
 // first one that ended after the feed was made.
 func (s *Server) timeline(r *http.Request, f store.Feed, before time.Time) (rows []editionView, more bool, err error) {
 	// Blocks that have ended, before before.
@@ -109,12 +109,10 @@ func (s *Server) timeline(r *http.Request, f store.Feed, before time.Time) (rows
 	if err != nil {
 		return nil, false, err
 	}
-	complete := map[int64]bool{}
+	made := map[int64]bool{}
 	for _, e := range es {
 		rows = append(rows, editionViewOf(e))
-		if !e.Preview() {
-			complete[e.BlockEnd.Unix()] = true
-		}
+		made[e.BlockEnd.Unix()] = true
 	}
 	if len(ends) > 0 {
 		// How many stories each block has, before filters.
@@ -129,7 +127,7 @@ func (s *Server) timeline(r *http.Request, f store.Feed, before time.Time) (rows
 		}
 		loc := location(f.Timezone)
 		for _, end := range ends {
-			if complete[end.Unix()] {
+			if made[end.Unix()] {
 				continue
 			}
 			at := end.In(loc)
@@ -163,13 +161,6 @@ func (s *Server) block(w http.ResponseWriter, r *http.Request) {
 	end := time.Unix(n, 0)
 	if err != nil || !digest.IsRun(f, end) || end.After(time.Now()) {
 		http.NotFound(w, r)
-		return
-	}
-	if e, ok, err := s.Store.BlockEdition(r.Context(), f.ID, end); err != nil {
-		s.fail(w, err)
-		return
-	} else if ok && !e.Preview() {
-		http.Redirect(w, r, "/editions/"+strconv.FormatInt(e.ID, 10), http.StatusSeeOther)
 		return
 	}
 	res, err := s.Pipeline.BuildBlock(r.Context(), f, end)

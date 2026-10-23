@@ -47,7 +47,7 @@ Configuration:
 
 Running:
   fetch [FEED]                                  fetch sources, store new items
-  build FEED [-out DIR] [-preview]              fetch + write an edition now
+  build FEED [-out DIR] [-open]                 fetch, then write (or find) the latest edition
   run [-out DIR] [-addr localhost:8080]         publish feeds on their schedules and
                                                 serve the web UI ("-addr ''" turns it off)
 

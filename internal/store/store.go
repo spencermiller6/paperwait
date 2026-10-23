@@ -413,7 +413,7 @@ CREATE INDEX deliveries_block ON deliveries (series, block_end);
 -- Every feed has a schedule, so each story belongs to one block of it. A
 -- feed that was published only by hand comes out daily at 06:00 in its zone.
 UPDATE feeds SET schedule = '0 6 * * *' WHERE schedule = '';
-`}, {rebuild: true, code: dropUnblockedEditions}}
+`}, {rebuild: true, code: dropUnblockedEditions}, {code: dropPreviews}}
 
 // dropUnblockedEditions makes every edition, and every record of one
 // published, belong to a block. Ones from before blocks go, with their files
@@ -471,17 +471,66 @@ CREATE INDEX editions_series ON editions (series, block_end);
 `); err != nil {
 		return err
 	}
-	// Only an edition's own pair of files, as the file deliverer wrote them.
-	for _, dest := range files {
-		if base, ok := strings.CutSuffix(dest, ".html"); ok && filepath.IsAbs(dest) {
-			for _, f := range []string{dest, base + ".txt"} {
-				if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
-					return err
-				}
+	return removeEditionFiles(files, nil)
+}
+
+// removeEditionFiles removes editions' files, as the file deliverer wrote
+// them: each destination's HTML and its text alongside, unless another
+// edition kept uses it. A file that's already gone is fine.
+func removeEditionFiles(dests []string, kept map[string]bool) error {
+	for _, dest := range dests {
+		base, ok := strings.CutSuffix(dest, ".html")
+		if !ok || !filepath.IsAbs(dest) || kept[dest] {
+			continue
+		}
+		for _, f := range []string{dest, base + ".txt"} {
+			if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
 			}
 		}
 	}
 	return nil
+}
+
+// dropPreviews leaves each block one edition, its full one, as editions are
+// no longer published early: previews and the editions they were replaced
+// by go, with their files and what was recorded of publishing them, and a
+// block can't have a second edition.
+func dropPreviews(ctx context.Context, tx *sql.Tx) error {
+	const gone = `period_end < block_end OR replaced_by IS NOT NULL`
+	var drop []string
+	kept := map[string]bool{}
+	rows, err := tx.QueryContext(ctx, `SELECT destination, `+gone+` FROM editions`)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var dest string
+		var goes bool
+		if err := rows.Scan(&dest, &goes); err != nil {
+			rows.Close()
+			return err
+		}
+		if goes {
+			drop = append(drop, dest)
+		} else {
+			kept[dest] = true
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+DELETE FROM editions WHERE `+gone+`;
+DELETE FROM published WHERE period_end < block_end;
+ALTER TABLE editions DROP COLUMN replaced_by;
+DROP INDEX editions_series;
+CREATE UNIQUE INDEX editions_block ON editions (series, block_end);
+`); err != nil {
+		return err
+	}
+	return removeEditionFiles(drop, kept)
 }
 
 // foldersToSections turns each source's folder path ("News / Local") into

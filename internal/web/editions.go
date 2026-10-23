@@ -31,22 +31,21 @@ const (
 // editionView is one row on the archive page: an edition, or on a feed's
 // timeline, a block of its schedule without one.
 type editionView struct {
-	ID      int64 // zero for a block without an edition
-	Feed    string
-	Date    string // "Friday, 16 October 2026"
-	Time    string // "06:00"
-	Items   int
-	Preview bool   // published before its block ended, with its stories so far
-	Late    bool   // made well after its block ended
-	Block   string // where to build a block without an edition; empty if it has no stories
-	at      time.Time
+	ID    int64 // zero for a block without an edition
+	Feed  string
+	Date  string // "Friday, 16 October 2026"
+	Time  string // "06:00"
+	Items int
+	Late  bool   // made well after its block ended
+	Block string // where to build a block without an edition; empty if it has no stories
+	at    time.Time
 }
 
 func editionViewOf(e store.Edition) editionView {
 	// Dated by its block, whenever it was made.
 	end := e.BlockEnd.In(location(e.Timezone))
 	return editionView{ID: e.ID, Feed: e.FeedName, Date: end.Format("Monday, 2 January 2006"), Time: end.Format("15:04"),
-		Items: e.ItemCount, Preview: e.Preview(), Late: e.Late(), at: e.BlockEnd}
+		Items: e.ItemCount, Late: e.Late(), at: e.BlockEnd}
 }
 
 // seriesView is one feed on the archive page by feed.
@@ -118,16 +117,16 @@ func (s *Server) editions(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "editions", page{Title: "Editions", Nav: "editions", Data: data})
 }
 
-// deleteEdition removes an edition from the archive, with the earlier
-// versions it replaced and their files when the deliverer can take them
-// back. What its feed publishes next isn't affected.
+// deleteEdition removes an edition from the archive, with its files when
+// the deliverer can take them back. What its feed publishes next isn't
+// affected.
 func (s *Server) deleteEdition(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
-	gone, err := s.Store.DeleteEdition(r.Context(), id)
+	e, err := s.Store.DeleteEdition(r.Context(), id)
 	if errors.Is(err, store.ErrNotFound) {
 		http.NotFound(w, r)
 		return
@@ -136,17 +135,14 @@ func (s *Server) deleteEdition(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if rm, ok := s.Pipeline.Deliverer.(deliver.Remover); ok {
-		for _, e := range gone {
-			if err := rm.Remove(e.Destination); err != nil {
-				s.Log.Warn("remove edition files", "edition", e.ID, "err", err)
-			}
+		if err := rm.Remove(e.Destination); err != nil {
+			s.Log.Warn("remove edition files", "edition", e.ID, "err", err)
 		}
 	}
 	back := "/"
 	if series := r.FormValue("series"); series != "" {
 		back += "?" + url.Values{"series": {series}}.Encode()
 	}
-	e := gone[0]
 	redirect(w, r, back, fmt.Sprintf("Deleted the %s edition of %s.",
 		e.Period.End.In(location(e.Timezone)).Format("2 January 2006, 15:04"), e.FeedName))
 }
@@ -158,13 +154,7 @@ align-items:baseline;font:13px/1.4 Helvetica,Arial,sans-serif;color:#555">
 <a href="/?series={{.Series}}" style="color:inherit">All {{.Feed}} editions</a>
 <span style="flex:1;text-align:right">{{with .Newer}}{{if .New}}(not made yet) {{end}}<a href="{{.URL}}" rel="next" style="color:inherit">{{.Label}} →</a>{{end}}</span>
 </nav>
-{{- if .Replaced}}
-<p style="max-width:640px;margin:0 auto 12px;font:13px/1.4 Helvetica,Arial,sans-serif;color:#555">An earlier version of
-this edition. <a href="/editions/{{.Replaced}}" style="color:inherit">See the one that replaced it</a>.</p>
-{{- else if .Preview}}
-<p style="max-width:640px;margin:0 auto 12px;font:13px/1.4 Helvetica,Arial,sans-serif;color:#555">Preview, with the
-stories up to {{.Preview}}. The full edition replaces it at {{.BlockEnd}}.</p>
-{{- else if .Made}}
+{{- if .Made}}
 <p style="max-width:640px;margin:0 auto 12px;font:13px/1.4 Helvetica,Arial,sans-serif;color:#555">Made {{.Made}}, after
 its block ended, from the stories stored then and the feed's settings at the time.</p>
 {{- end}}
@@ -172,11 +162,7 @@ its block ended, from the stories stored then and the feed's settings at the tim
 
 // editionTime is when an edition's block ends, for steps between editions.
 func editionTime(d store.Edition) string {
-	t := d.BlockEnd.In(location(d.Timezone)).Format("Mon Jan 2, 15:04")
-	if d.Preview() {
-		t += " (preview)"
-	}
-	return t
+	return d.BlockEnd.In(location(d.Timezone)).Format("Mon Jan 2, 15:04")
 }
 
 // edition serves the HTML file recorded for a delivery, with links to what
@@ -210,17 +196,13 @@ func (s *Server) edition(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	nav := struct {
-		Feed                    string
-		Series, Replaced        int64
-		Older, Newer            *timelineStep
-		Preview, BlockEnd, Made string
-	}{Feed: d.FeedName, Series: d.Series, Replaced: d.ReplacedBy, Older: older, Newer: newer}
-	loc := location(d.Timezone)
-	if d.Preview() {
-		nav.Preview = d.Period.End.In(loc).Format("Mon Jan 2, 15:04")
-		nav.BlockEnd = d.BlockEnd.In(loc).Format("Mon Jan 2, 15:04")
-	} else if d.Late() {
-		nav.Made = d.SentAt.In(loc).Format("Mon Jan 2, 15:04")
+		Feed         string
+		Series       int64
+		Older, Newer *timelineStep
+		Made         string
+	}{Feed: d.FeedName, Series: d.Series, Older: older, Newer: newer}
+	if d.Late() {
+		nav.Made = d.SentAt.In(location(d.Timezone)).Format("Mon Jan 2, 15:04")
 	}
 	var buf bytes.Buffer
 	if err := editionNav.Execute(&buf, nav); err != nil {

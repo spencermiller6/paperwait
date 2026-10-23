@@ -395,28 +395,41 @@ func (a *app) fetchCmd(ctx context.Context, args []string) error {
 func (a *app) buildCmd(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("build", flag.ContinueOnError)
 	out := fs.String("out", a.outDir, "directory to write digests to")
-	preview := fs.Bool("preview", false, "don't save the edition, so the next one covers the same period")
 	open := fs.Bool("open", false, "open the result in the default browser")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
-	if err := needArgs(pos, 1, "build FEED [-out DIR] [-preview] [-open]"); err != nil {
+	if err := needArgs(pos, 1, "build FEED [-out DIR] [-open]"); err != nil {
 		return err
 	}
 	feed, err := a.st.GetFeed(ctx, pos[0])
 	if err != nil {
 		return err
 	}
-	res, err := a.pipeline(*out).Publish(ctx, feed, *preview)
+	// The latest edition: of the most recent block that has ended with
+	// stories, made now if it hasn't been.
+	p := a.pipeline(*out)
+	if err := p.RefreshFeed(ctx, feed); err != nil {
+		return err
+	}
+	end, ok, err := p.LatestBlock(ctx, feed, time.Now())
+	if err != nil {
+		return err
+	}
+	if !ok {
+		fmt.Println("no editions yet")
+		return nil
+	}
+	res, err := p.BuildBlock(ctx, feed, end)
 	if err != nil {
 		return err
 	}
 	if res.Items == 0 {
-		fmt.Println("nothing new")
+		fmt.Println("nothing to show in the latest edition")
 		return nil
 	}
-	fmt.Printf("wrote %d stories to %s\n", res.Items, res.Destination)
+	fmt.Printf("%d stories in %s\n", res.Items, res.Destination)
 	if *open {
 		return exec.Command("xdg-open", res.Destination).Start()
 	}

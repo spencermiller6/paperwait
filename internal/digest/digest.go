@@ -60,8 +60,8 @@ type Section struct {
 // Digest is a single edition of a feed.
 type Digest struct {
 	Feed      store.Feed
-	Date      string       // its block's, and whether it's a preview
-	Created   time.Time    // when it was made
+	Date      string
+	Created   time.Time    // when its block ended
 	Period    store.Period // when the stories in it were published
 	Body      Section
 	Hidden    int // stories left out by filters
@@ -73,10 +73,10 @@ func (d *Digest) Empty() bool { return d.itemCount == 0 }
 // Count is how many stories the edition has.
 func (d *Digest) Count() int { return d.itemCount }
 
-// Build collects the stories published in period into a Digest of the
-// block ending at blockEnd, which it's dated by. A period that ends before
-// its block is a preview.
-func Build(ctx context.Context, st *store.Store, feed store.Feed, period store.Period, blockEnd time.Time) (*Digest, error) {
+// Build collects the stories of feed's block ending at blockEnd into a
+// Digest, dated by it.
+func Build(ctx context.Context, st *store.Store, feed store.Feed, blockEnd time.Time) (*Digest, error) {
+	period := Block(feed, blockEnd)
 	loc, err := time.LoadLocation(feed.Timezone)
 	if err != nil {
 		loc = time.UTC
@@ -121,7 +121,7 @@ func Build(ctx context.Context, st *store.Store, feed store.Feed, period store.P
 	d := &Digest{
 		Feed:    feed,
 		Date:    blockEnd.In(loc).Format("Monday, 2 January 2006"),
-		Created: period.End.In(loc),
+		Created: blockEnd.In(loc),
 		Period:  period,
 	}
 	// Filters come first, so a source's stories cap counts only stories shown.
@@ -139,9 +139,6 @@ func Build(ctx context.Context, st *store.Store, feed store.Feed, period store.P
 			}
 		}
 		bySource[src.ID] = kept
-	}
-	if period.End.Before(blockEnd) {
-		d.Date += " · Preview"
 	}
 	limit := func(src store.Source) int { return settings.PerSource(feed, src) }
 	d.Body = d.section(store.Arrange(feed, sections, sources, fields), 0, bySource, limit, loc)

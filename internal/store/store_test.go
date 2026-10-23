@@ -197,7 +197,7 @@ func TestEditions(t *testing.T) {
 	}
 
 	gone, err := st.DeleteEdition(ctx, aID)
-	if err != nil || len(gone) != 1 || gone[0].Destination != "/out/a.html" {
+	if err != nil || gone.Destination != "/out/a.html" {
 		t.Errorf("delete = %+v, err=%v", gone, err)
 	}
 	if _, err := st.DeleteEdition(ctx, aID); !errors.Is(err, ErrNotFound) {
@@ -1112,22 +1112,21 @@ func TestEditionBlocks(t *testing.T) {
 
 	// The archive.
 	mon := addEdition(t, st, f, "/out/mon.html", block(19), day(19))
-	early1 := addEdition(t, st, f, "/out/early1.html", Period{Start: day(19), End: day(20).Add(-time.Hour)}, day(20))
-	early2 := addEdition(t, st, f, "/out/early2.html", Period{Start: day(19), End: day(20).Add(-time.Minute)}, day(20))
-	if e, _ := st.GetEdition(ctx, early2); !e.Preview() || !e.BlockEnd.Equal(day(20)) || e.ReplacedBy != 0 {
-		t.Errorf("early edition = %+v", e)
-	}
 	tue := addEdition(t, st, f, "/out/tue.html", block(20), day(20))
-	// Every earlier version points to the latest, and stays.
-	for _, id := range []int64{early1, early2} {
-		if e, err := st.GetEdition(ctx, id); err != nil || e.ReplacedBy != tue {
-			t.Errorf("replaced edition %d = %+v, err=%v", id, e, err)
-		}
+	// A block has one edition.
+	if _, err := st.AddEdition(ctx, Edition{Series: f.ID, FeedName: f.Name, Timezone: f.Timezone, Destination: "/out/again.html",
+		Period: block(20), BlockEnd: day(20)}); !errors.Is(err, ErrExists) {
+		t.Errorf("second edition of a block: got %v, want ErrExists", err)
+	}
+	if e, ok, _ := st.BlockEdition(ctx, f.ID, day(20)); !ok || e.ID != tue {
+		t.Errorf("block edition = %+v, %v", e, ok)
 	}
 	// Made late, Wednesday's still goes between them by period.
 	wed := addEdition(t, st, f, "/out/wed.html", block(21), day(21))
 	thu := addEdition(t, st, f, "/out/thu.html", block(22), day(22))
-	st.db.Exec(`UPDATE deliveries SET sent_at = sent_at + 100 WHERE id = ?`, wed)
+	if _, err := st.db.Exec(`UPDATE editions SET sent_at = sent_at + 100 WHERE id = ?`, wed); err != nil {
+		t.Fatal(err)
+	}
 	other, _ := st.CreateFeed(ctx, "Other", "", "UTC")
 	addEdition(t, st, other, "/out/other.html", block(21), day(21))
 
@@ -1162,14 +1161,6 @@ func TestEditionBlocks(t *testing.T) {
 			t.Errorf("around %d: %s, want %s", id, got, want)
 		}
 	}
-	// Deleting an edition takes the versions it replaced with it.
-	gone, err := st.DeleteEdition(ctx, tue)
-	if err != nil || len(gone) != 3 {
-		t.Errorf("deleted %+v, err=%v", gone, err)
-	}
-	if _, err := st.GetEdition(ctx, early1); !errors.Is(err, ErrNotFound) {
-		t.Errorf("replaced version left behind: %v", err)
-	}
 }
 
 func TestListSeries(t *testing.T) {
@@ -1180,7 +1171,6 @@ func TestListSeries(t *testing.T) {
 	day := func(d int) time.Time { return time.Date(2026, 10, d, 6, 0, 0, 0, time.UTC) }
 	block := func(d int) Period { return Period{Start: day(d - 1), End: day(d)} }
 	addEdition(t, st, a, "/out/a19.html", block(19), day(19))
-	addEdition(t, st, a, "/out/a20-early.html", Period{Start: day(19), End: day(20).Add(-time.Hour)}, day(20))
 	addEdition(t, st, a, "/out/a20.html", block(20), day(20))
 	addEdition(t, st, b, "/out/b21.html", block(21), day(21))
 
@@ -1188,7 +1178,7 @@ func TestListSeries(t *testing.T) {
 	if err != nil || len(sums) != 2 {
 		t.Fatalf("series = %+v, err=%v", sums, err)
 	}
-	// Newest first, counting only editions that weren't replaced.
+	// Newest first.
 	if sums[0].Series != b.ID || sums[0].Count != 1 || sums[1].Series != a.ID || sums[1].Count != 2 ||
 		sums[1].Latest.Destination != "/out/a20.html" {
 		t.Errorf("series = %+v", sums)
@@ -1201,5 +1191,60 @@ func TestListSeries(t *testing.T) {
 	}
 	if _, ok, _ := st.BlockEdition(ctx, a.ID, day(21)); ok {
 		t.Error("no edition for that block")
+	}
+}
+
+func TestMigrationDropsPreviews(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "test.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Just before previews went.
+	migrateTo(t, db, slices.IndexFunc(migrations, func(m migration) bool { return m.code != nil && !m.rebuild && m.sql == "" }))
+	file := func(name string) string {
+		f := filepath.Join(dir, name)
+		os.WriteFile(f, nil, 0o644)
+		os.WriteFile(strings.TrimSuffix(f, ".html")+".txt", nil, 0o644)
+		return f
+	}
+	full, preview, shared := file("full.html"), file("preview.html"), file("shared.html")
+	for _, q := range []string{
+		`INSERT INTO feeds (id, name, schedule, timezone, created_at) VALUES (1, 'F', '0 6 * * *', 'UTC', 0)`,
+		// A full edition, a preview it replaced, and an earlier preview
+		// that wrote to the same file as a later one still showing.
+		`INSERT INTO editions (id, series, feed_name, timezone, destination, item_count, sent_at, period_start, period_end, block_end, replaced_by) VALUES
+			(1, 1, 'F', 'UTC', '` + full + `', 1, 200, 100, 200, 200, NULL),
+			(2, 1, 'F', 'UTC', '` + preview + `', 1, 150, 100, 150, 200, 1),
+			(3, 1, 'F', 'UTC', '` + shared + `', 1, 250, 200, 250, 300, 4),
+			(4, 1, 'F', 'UTC', '` + shared + `', 1, 260, 200, 260, 300, NULL)`,
+		`INSERT INTO published (feed_id, period_start, period_end, block_end, made_at) VALUES (1, 100, 150, 200, 150), (1, 100, 200, 200, 200)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+
+	st, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	es, _ := st.ListEditions(ctx, 10, 0)
+	if len(es) != 1 || es[0].ID != 1 {
+		t.Errorf("only the full edition should stay: %+v", es)
+	}
+	for f, want := range map[string]bool{full: true, preview: false, shared: false} {
+		if _, err := os.Stat(f); (err == nil) != want {
+			t.Errorf("%s exists = %v, want %v", filepath.Base(f), err == nil, want)
+		}
+	}
+	var published int
+	st.db.QueryRow(`SELECT COUNT(*) FROM published`).Scan(&published)
+	if published != 1 {
+		t.Errorf("published records = %d, want 1", published)
 	}
 }
