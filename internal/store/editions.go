@@ -29,11 +29,6 @@ type Edition struct {
 	BlockEnd    time.Time // the scheduled run that ends its block, which it's dated by
 }
 
-// Late reports whether the edition was made well after its block ended, as
-// it was caught up after time off or built from the archive, so with the
-// stories and settings of then rather than at the time.
-func (e Edition) Late() bool { return e.SentAt.Sub(e.BlockEnd) > time.Hour }
-
 const editionCols = `id, series, feed_name, timezone, destination, item_count, sent_at,
 	period_start, period_end, block_end`
 

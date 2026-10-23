@@ -10,7 +10,6 @@ import (
 
 	"github.com/robfig/cron/v3"
 
-	"myfeed/internal/digest"
 	"myfeed/internal/pipeline"
 	"myfeed/internal/schedule"
 	"myfeed/internal/store"
@@ -38,30 +37,27 @@ func Validate(sched, tz string) error {
 // edition comes out at most this long after its run.
 const tick = 15 * time.Second
 
-// maxCatchUp caps how many missed blocks of a feed are made at once, after
-// being off for a while.
-const maxCatchUp = 50
-
 type Scheduler struct {
 	Store    *store.Store
 	Pipeline *pipeline.Pipeline
 	Log      *slog.Logger
 
-	// done is, for each scheduled feed, the end of the latest block it's
-	// been dealt with up to, whether or not that had stories.
-	done map[int64]time.Time
+	// tried is, for each feed, the latest block it's had an edition made
+	// for, or tried to, so each is tried once.
+	tried map[int64]time.Time
 }
 
-// Run blocks until ctx is cancelled. Each feed gets an edition for every
-// block of its schedule as it ends, and after time off (or asleep), for the
-// blocks it missed since its latest one. Feeds are re-read every tick, so
-// changes made through the CLI take effect without a restart.
+// Run blocks until ctx is cancelled. Each feed gets an edition of its
+// latest block as the block ends, or as soon as myfeed is running again
+// after missing it; blocks before that are left without one. Feeds are
+// re-read every tick, so changes made through the CLI take effect without
+// a restart.
 func (s *Scheduler) Run(ctx context.Context) error {
-	s.done = map[int64]time.Time{}
+	s.tried = map[int64]time.Time{}
 	ticker := time.NewTicker(tick)
 	defer ticker.Stop()
 	for {
-		s.catchUp(ctx, time.Now())
+		s.publish(ctx, time.Now())
 		select {
 		case <-ticker.C:
 		case <-ctx.Done():
@@ -70,8 +66,9 @@ func (s *Scheduler) Run(ctx context.Context) error {
 	}
 }
 
-// catchUp makes the editions of blocks that have ended by now.
-func (s *Scheduler) catchUp(ctx context.Context, now time.Time) {
+// publish makes the edition of each feed's latest block, if it hasn't got
+// one.
+func (s *Scheduler) publish(ctx context.Context, now time.Time) {
 	feeds, err := s.Store.ListFeeds(ctx)
 	if err != nil {
 		s.Log.Error("load feeds", "err", err)
@@ -81,39 +78,23 @@ func (s *Scheduler) catchUp(ctx context.Context, now time.Time) {
 		if Validate(f.Schedule, f.Timezone) != nil {
 			continue
 		}
-		done, ok := s.done[f.ID]
-		if !ok {
-			// Carry on from the latest complete edition. A feed with none
-			// starts with the next block to end.
-			last, published, err := s.Store.LastBlockEnd(ctx, f.ID)
-			if err != nil {
-				s.Log.Error("load feed", "feed", f.Name, "err", err)
-				continue
-			}
-			done = last
-			if !published {
-				done = schedule.Prev(f.Schedule, f.Timezone, now.Add(time.Second))
-			}
-			s.done[f.ID] = done
+		end := schedule.Prev(f.Schedule, f.Timezone, now.Add(time.Second))
+		tried, seen := s.tried[f.ID]
+		if !seen {
 			s.Log.Info("scheduled", "feed", f.Name, "schedule", f.Schedule, "tz", f.Timezone,
 				"next", schedule.Next(f.Schedule, f.Timezone, now).Format(time.RFC1123))
+			s.tried[f.ID] = time.Time{}
 		}
-		ends := digest.DueBlocks(f, done, now, maxCatchUp)
-		if len(ends) == 0 {
+		if end.IsZero() || (seen && tried.Equal(end)) {
 			continue
 		}
-		// Done either way: a failure is logged rather than retried every tick.
-		s.done[f.ID] = ends[len(ends)-1]
-		results, err := s.Pipeline.PublishBlocks(ctx, f, ends)
-		for i, res := range results {
-			if res.Items == 0 {
-				s.Log.Info("nothing new", "feed", f.Name, "block", ends[i].Format(time.RFC1123))
-			} else {
-				s.Log.Info("published", "feed", f.Name, "block", ends[i].Format(time.RFC1123), "items", res.Items, "to", res.Destination)
-			}
-		}
+		// Tried either way: a failure is logged rather than retried every tick.
+		s.tried[f.ID] = end
+		e, _, err := s.Pipeline.Latest(ctx, f, now)
 		if err != nil {
 			s.Log.Error("publish failed", "feed", f.Name, "err", err)
+			continue
 		}
+		s.Log.Info("edition", "feed", f.Name, "block", e.BlockEnd.Format(time.RFC1123), "items", e.ItemCount, "to", e.Destination)
 	}
 }

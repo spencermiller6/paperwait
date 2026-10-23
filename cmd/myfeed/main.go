@@ -47,7 +47,7 @@ Configuration:
 
 Running:
   fetch [FEED]                                  fetch sources, store new items
-  latest FEED [-open]                           show (or open) FEED's latest edition
+  latest FEED [-open]                           show (or open) FEED's latest edition, making it if need be
   run [-out DIR] [-addr localhost:8080]         publish feeds on their schedules and
                                                 serve the web UI ("-addr ''" turns it off)
 

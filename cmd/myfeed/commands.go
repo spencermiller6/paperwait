@@ -406,15 +406,14 @@ func (a *app) latestCmd(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	es, err := a.st.ListEditions(ctx, 1, feed.ID)
+	e, ok, err := a.pipeline(a.outDir).Latest(ctx, feed, time.Now())
 	if err != nil {
 		return err
 	}
-	if len(es) == 0 {
+	if !ok {
 		fmt.Println("no editions yet")
 		return nil
 	}
-	e := es[0]
 	loc, err := time.LoadLocation(e.Timezone)
 	if err != nil {
 		loc = time.UTC

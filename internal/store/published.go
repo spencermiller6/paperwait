@@ -19,12 +19,6 @@ func (s *Store) RecordPublished(ctx context.Context, feedID int64, p Period, blo
 	return err
 }
 
-// LastBlockEnd returns the end of the latest block of its schedule the feed
-// has published a complete edition for, and false if it has none.
-func (s *Store) LastBlockEnd(ctx context.Context, feedID int64) (time.Time, bool, error) {
-	return s.lastTime(ctx, `SELECT MAX(block_end) FROM published WHERE feed_id = ? AND period_end >= block_end`, feedID)
-}
-
 // lastTime runs a query for one Unix time, false when it's NULL.
 func (s *Store) lastTime(ctx context.Context, query string, args ...any) (time.Time, bool, error) {
 	var t sql.NullInt64

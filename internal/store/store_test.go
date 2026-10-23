@@ -215,8 +215,10 @@ func TestDeletingEditionsLeavesPublishing(t *testing.T) {
 	id := addEdition(t, st, f, "/out/f.html", p, p.End)
 	st.RecordPublished(ctx, f.ID, p, p.End)
 	st.DeleteEdition(ctx, id)
-	if end, ok, _ := st.LastBlockEnd(ctx, f.ID); !ok || !end.Equal(p.End) {
-		t.Errorf("last block end = %v, %v", end, ok)
+	var published int
+	st.db.QueryRow(`SELECT COUNT(*) FROM published WHERE feed_id = ?`, f.ID).Scan(&published)
+	if published != 1 {
+		t.Errorf("the feed's record of publishing it should stay: %d", published)
 	}
 }
 
@@ -1095,22 +1097,6 @@ func TestEditionBlocks(t *testing.T) {
 	day := func(d int) time.Time { return time.Date(2026, 10, d, 6, 0, 0, 0, time.UTC) }
 	block := func(d int) Period { return Period{Start: day(d - 1), End: day(d)} }
 
-	// The publisher's record.
-	if _, ok, _ := st.LastBlockEnd(ctx, f.ID); ok {
-		t.Error("nothing published, no last block")
-	}
-	st.RecordPublished(ctx, f.ID, block(19), day(19))
-	st.RecordPublished(ctx, f.ID, Period{Start: day(19), End: day(20).Add(-time.Hour)}, day(20))
-	// Early editions don't count as done.
-	if end, ok, _ := st.LastBlockEnd(ctx, f.ID); !ok || !end.Equal(day(19)) {
-		t.Errorf("last block = %v, %v", end, ok)
-	}
-	st.RecordPublished(ctx, f.ID, block(20), day(20))
-	if end, _, _ := st.LastBlockEnd(ctx, f.ID); !end.Equal(day(20)) {
-		t.Errorf("last block = %v", end)
-	}
-
-	// The archive.
 	mon := addEdition(t, st, f, "/out/mon.html", block(19), day(19))
 	tue := addEdition(t, st, f, "/out/tue.html", block(20), day(20))
 	// A block has one edition.

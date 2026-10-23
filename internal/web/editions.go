@@ -34,14 +34,13 @@ type editionView struct {
 	Date  string // "Friday, 16 October 2026"
 	Time  string // "06:00"
 	Items int
-	Late  bool // made well after its block ended
 }
 
 func editionViewOf(e store.Edition) editionView {
 	// Dated by its block, whenever it was made.
 	end := e.BlockEnd.In(location(e.Timezone))
 	return editionView{ID: e.ID, Feed: e.FeedName, Date: end.Format("Monday, 2 January 2006"), Time: end.Format("15:04"),
-		Items: e.ItemCount, Late: e.Late()}
+		Items: e.ItemCount}
 }
 
 // seriesView is one feed on the archive page by feed, which opens its
@@ -148,10 +147,6 @@ align-items:baseline;font:13px/1.4 Helvetica,Arial,sans-serif;color:#555">
 <a href="/?series={{.Series}}" style="color:inherit">All {{.Feed}} editions</a>
 <span style="flex:1;text-align:right">{{with .Newer}}<a href="/editions/{{.ID}}" rel="next" style="color:inherit">{{.Label}} →</a>{{end}}</span>
 </nav>
-{{- if .Made}}
-<p style="max-width:640px;margin:0 auto 12px;font:13px/1.4 Helvetica,Arial,sans-serif;color:#555">Made {{.Made}}, after
-its block ended, from the stories stored then and the feed's settings at the time.</p>
-{{- end}}
 `))
 
 // An editionStep is the edition before or after one, in editionNav.
@@ -206,11 +201,7 @@ func (s *Server) edition(w http.ResponseWriter, r *http.Request) {
 		Feed         string
 		Series       int64
 		Older, Newer *editionStep
-		Made         string
 	}{Feed: d.FeedName, Series: d.Series, Older: older, Newer: newer}
-	if d.Late() {
-		nav.Made = d.SentAt.In(location(d.Timezone)).Format("Mon Jan 2, 15:04")
-	}
 	var buf bytes.Buffer
 	if err := editionNav.Execute(&buf, nav); err != nil {
 		s.fail(w, err)

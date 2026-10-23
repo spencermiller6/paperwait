@@ -10,6 +10,7 @@ import (
 	"myfeed/internal/deliver"
 	"myfeed/internal/digest"
 	"myfeed/internal/fetch"
+	"myfeed/internal/schedule"
 	"myfeed/internal/store"
 )
 
@@ -49,73 +50,46 @@ func (p *Pipeline) Refresh(ctx context.Context, sources []store.Source) (Refresh
 	return stats, nil
 }
 
-// Result describes an edition. Items is zero when its block had nothing to
-// show; it's an edition all the same.
-type Result struct {
-	Destination string
-	Items       int
-	EditionID   int64
-}
-
-// PublishBlocks refreshes the feed's sources once, then builds and delivers
-// the editions of its blocks ending at ends, in order. A block without
-// stories gets an empty edition, and one that has an edition keeps it.
-func (p *Pipeline) PublishBlocks(ctx context.Context, feed store.Feed, ends []time.Time) ([]Result, error) {
-	if err := p.refreshFeed(ctx, feed); err != nil {
-		return nil, err
+// Latest returns the feed's edition of its latest block that has ended by
+// now, making it if it hasn't got one: fetching the feed's sources first,
+// then building it from what's stored, so a block without stories gets an
+// empty edition. It's false when none of the feed's blocks has ended.
+func (p *Pipeline) Latest(ctx context.Context, feed store.Feed, now time.Time) (store.Edition, bool, error) {
+	end := schedule.Prev(feed.Schedule, feed.Timezone, now.Add(time.Second))
+	if end.IsZero() {
+		return store.Edition{}, false, nil
 	}
-	var out []Result
-	for _, end := range ends {
-		res, err := p.buildBlock(ctx, feed, end)
-		if err != nil {
-			return out, err
-		}
-		out = append(out, res)
+	if e, ok, err := p.Store.BlockEdition(ctx, feed.ID, end); err != nil || ok {
+		return e, ok, err
 	}
-	return out, nil
-}
-
-// refreshFeed fetches the feed's sources.
-func (p *Pipeline) refreshFeed(ctx context.Context, feed store.Feed) error {
 	sources, err := p.Store.ListSources(ctx, feed.ID)
 	if err != nil {
-		return err
+		return store.Edition{}, false, err
 	}
 	if _, err := p.Refresh(ctx, sources); err != nil {
-		return fmt.Errorf("refresh: %w", err)
-	}
-	return nil
-}
-
-// buildBlock returns the edition of the feed's block ending at end, having
-// built and delivered it from the stories already stored if it hadn't got
-// one.
-func (p *Pipeline) buildBlock(ctx context.Context, feed store.Feed, end time.Time) (Result, error) {
-	if e, ok, err := p.Store.BlockEdition(ctx, feed.ID, end); err != nil || ok {
-		return Result{Destination: e.Destination, Items: e.ItemCount, EditionID: e.ID}, err
+		return store.Edition{}, false, fmt.Errorf("refresh: %w", err)
 	}
 	d, err := digest.Build(ctx, p.Store, feed, end)
 	if err != nil {
-		return Result{}, fmt.Errorf("build digest: %w", err)
+		return store.Edition{}, false, fmt.Errorf("build digest: %w", err)
 	}
 	msg, err := d.Render()
 	if err != nil {
-		return Result{}, err
+		return store.Edition{}, false, err
 	}
 	dest, err := p.Deliverer.Deliver(ctx, msg)
 	if err != nil {
-		return Result{}, fmt.Errorf("deliver: %w", err)
+		return store.Edition{}, false, fmt.Errorf("deliver: %w", err)
 	}
 	// Hand the edition to the archive with all it needs, then note it in
 	// the feed's own record.
-	res := Result{Destination: dest, Items: d.Count()}
-	res.EditionID, err = p.Store.AddEdition(ctx, store.Edition{Series: feed.ID, FeedName: feed.Name, Timezone: feed.Timezone,
-		Destination: dest, ItemCount: d.Count(), Period: d.Period, BlockEnd: end})
-	if err != nil {
-		return Result{}, fmt.Errorf("archive edition: %w", err)
+	e := store.Edition{Series: feed.ID, FeedName: feed.Name, Timezone: feed.Timezone,
+		Destination: dest, ItemCount: d.Count(), Period: d.Period, BlockEnd: end}
+	if e.ID, err = p.Store.AddEdition(ctx, e); err != nil {
+		return store.Edition{}, false, fmt.Errorf("archive edition: %w", err)
 	}
 	if err := p.Store.RecordPublished(ctx, feed.ID, d.Period, end); err != nil {
-		return Result{}, fmt.Errorf("record published: %w", err)
+		return store.Edition{}, false, fmt.Errorf("record published: %w", err)
 	}
-	return res, nil
+	return e, true, nil
 }

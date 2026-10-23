@@ -231,22 +231,6 @@ func TestBlocks(t *testing.T) {
 	if p := Block(daily, at("2026-10-22 06:00:00")); !p.Start.Equal(at("2026-10-21 06:00:00")) || !p.End.Equal(at("2026-10-22 06:00:00")) {
 		t.Errorf("block = %+v", p)
 	}
-	due := func(after, now string, max int) string {
-		var out []string
-		for _, end := range DueBlocks(daily, at(after), at(now), max) {
-			out = append(out, end.Format("Jan 2"))
-		}
-		return strings.Join(out, ",")
-	}
-	if got := due("2026-10-19 06:00:00", "2026-10-22 06:00:05", 50); got != "Oct 20,Oct 21,Oct 22" {
-		t.Errorf("due after three days off: %s", got)
-	}
-	if got := due("2026-10-19 06:00:00", "2026-10-22 06:00:05", 2); got != "Oct 21,Oct 22" {
-		t.Errorf("due, capped, keeps the latest: %s", got)
-	}
-	if got := due("2026-10-22 06:00:00", "2026-10-22 23:00:00", 50); got != "" {
-		t.Errorf("nothing due before the next run: %s", got)
-	}
 }
 
 func TestCopiedSourceBacklog(t *testing.T) {

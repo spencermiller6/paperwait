@@ -1,7 +1,6 @@
 package digest
 
 import (
-	"slices"
 	"time"
 
 	"myfeed/internal/schedule"
@@ -14,16 +13,4 @@ import (
 // Block is the period of feed's block that ends at the run end.
 func Block(feed store.Feed, end time.Time) store.Period {
 	return store.Period{Start: schedule.Prev(feed.Schedule, feed.Timezone, end), End: end}
-}
-
-// DueBlocks returns the ends of feed's blocks that end after after and by
-// now, oldest first: at most max of them, the latest.
-func DueBlocks(feed store.Feed, after, now time.Time, max int) []time.Time {
-	var ends []time.Time
-	// Runs fall on whole minutes, and Prev looks strictly before.
-	for end := schedule.Prev(feed.Schedule, feed.Timezone, now.Add(time.Second)); !end.IsZero() && end.After(after) && len(ends) < max; end = schedule.Prev(feed.Schedule, feed.Timezone, end) {
-		ends = append(ends, end)
-	}
-	slices.Reverse(ends)
-	return ends
 }
