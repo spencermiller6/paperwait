@@ -27,18 +27,14 @@
 {{template "no-editions"}}
 {{- end}}
 {{- else if .Editions}}
-{{- if .Timeline}}
-  <p class="hint" style="text-align:center">Every block of the schedule, newest first. One without an edition is made
-    when you open it, from the stories stored now.</p>
-{{- end}}
   <ul class="rows">
 {{- range .Editions}}
-{{- if .ID}}
     <li class="row">
       <a class="rowlink row grow" href="/editions/{{.ID}}">
         <span class="title">{{.Feed}}</span>
         <span class="grow muted">{{.Date}}</span>
-        <span class="meta">{{.Time}}{{if .Late}} · made later{{end}} · {{.Items}} {{if eq .Items 1}}story{{else}}stories{{end}}</span>
+        <span class="meta">{{.Time}}{{if .Late}} · made later{{end}} ·
+          {{if .Items}}{{.Items}} {{if eq .Items 1}}story{{else}}stories{{end}}{{else}}nothing new{{end}}</span>
       </a>
       <form method="post" action="/editions/{{.ID}}/delete"
             onsubmit="return confirm({{printf "Delete the edition of %s from %s at %s?" .Feed .Date .Time}})">
@@ -48,31 +44,8 @@
         <button class="small danger" title="Delete this edition">Delete</button>
       </form>
     </li>
-{{- else if .Block}}
-    <li><a class="rowlink row unmade" href="{{.Block}}">
-      <span class="title">{{.Feed}}</span>
-      <span class="grow muted">{{.Date}}</span>
-      <span class="meta">{{.Time}} · not made yet · {{.Items}} {{if eq .Items 1}}story{{else}}stories{{end}}</span>
-    </a></li>
-{{- else}}
-    <li class="row unmade">
-      <span class="title">{{.Feed}}</span>
-      <span class="grow muted">{{.Date}}</span>
-      <span class="meta">{{.Time}} · no stories</span>
-    </li>
-{{- end}}
 {{- end}}
   </ul>
-{{- if or .Older .Newest}}
-  <div class="actions" style="margin-top:16px">
-{{- if .Newest}}
-    <a class="button small secondary" href="/?series={{$series}}">Newest</a>
-{{- end}}
-{{- if .Older}}
-    <a class="button small secondary" href="{{.Older}}">Older</a>
-{{- end}}
-  </div>
-{{- end}}
 {{- else if $series}}
   <p class="muted" style="text-align:center">This feed has no editions yet.</p>
 {{- else}}

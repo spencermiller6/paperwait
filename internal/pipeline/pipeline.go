@@ -50,7 +50,7 @@ func (p *Pipeline) Refresh(ctx context.Context, sources []store.Source) (Refresh
 }
 
 // Result describes an edition. Items is zero when its block had nothing to
-// show, and then there's no edition.
+// show; it's an edition all the same.
 type Result struct {
 	Destination string
 	Items       int
@@ -59,14 +59,14 @@ type Result struct {
 
 // PublishBlocks refreshes the feed's sources once, then builds and delivers
 // the editions of its blocks ending at ends, in order. A block without
-// stories gets no edition, and one that has an edition keeps it.
+// stories gets an empty edition, and one that has an edition keeps it.
 func (p *Pipeline) PublishBlocks(ctx context.Context, feed store.Feed, ends []time.Time) ([]Result, error) {
-	if err := p.RefreshFeed(ctx, feed); err != nil {
+	if err := p.refreshFeed(ctx, feed); err != nil {
 		return nil, err
 	}
 	var out []Result
 	for _, end := range ends {
-		res, err := p.BuildBlock(ctx, feed, end)
+		res, err := p.buildBlock(ctx, feed, end)
 		if err != nil {
 			return out, err
 		}
@@ -75,8 +75,8 @@ func (p *Pipeline) PublishBlocks(ctx context.Context, feed store.Feed, ends []ti
 	return out, nil
 }
 
-// RefreshFeed fetches the feed's sources.
-func (p *Pipeline) RefreshFeed(ctx context.Context, feed store.Feed) error {
+// refreshFeed fetches the feed's sources.
+func (p *Pipeline) refreshFeed(ctx context.Context, feed store.Feed) error {
 	sources, err := p.Store.ListSources(ctx, feed.ID)
 	if err != nil {
 		return err
@@ -87,37 +87,16 @@ func (p *Pipeline) RefreshFeed(ctx context.Context, feed store.Feed) error {
 	return nil
 }
 
-// LatestBlock returns the end of the feed's latest block, among those that
-// have ended since it was made, with an edition or stories for one; false
-// if there's none.
-func (p *Pipeline) LatestBlock(ctx context.Context, feed store.Feed, now time.Time) (time.Time, bool, error) {
-	var latest time.Time
-	if t, ok, err := p.Store.LatestStoryBefore(ctx, feed.ID, digest.LastRun(feed, now)); err != nil {
-		return latest, false, err
-	} else if ok {
-		latest = digest.BlockOf(feed, t)
-	}
-	if es, err := p.Store.ListEditions(ctx, 1, feed.ID); err != nil {
-		return latest, false, err
-	} else if len(es) > 0 && es[0].BlockEnd.After(latest) {
-		latest = es[0].BlockEnd
-	}
-	return latest, latest.After(feed.CreatedAt), nil
-}
-
-// BuildBlock returns the edition of the feed's block ending at end, having
+// buildBlock returns the edition of the feed's block ending at end, having
 // built and delivered it from the stories already stored if it hadn't got
 // one.
-func (p *Pipeline) BuildBlock(ctx context.Context, feed store.Feed, end time.Time) (Result, error) {
+func (p *Pipeline) buildBlock(ctx context.Context, feed store.Feed, end time.Time) (Result, error) {
 	if e, ok, err := p.Store.BlockEdition(ctx, feed.ID, end); err != nil || ok {
 		return Result{Destination: e.Destination, Items: e.ItemCount, EditionID: e.ID}, err
 	}
 	d, err := digest.Build(ctx, p.Store, feed, end)
 	if err != nil {
 		return Result{}, fmt.Errorf("build digest: %w", err)
-	}
-	if d.Empty() {
-		return Result{}, nil
 	}
 	msg, err := d.Render()
 	if err != nil {

@@ -1183,9 +1183,6 @@ func TestListSeries(t *testing.T) {
 		sums[1].Latest.Destination != "/out/a20.html" {
 		t.Errorf("series = %+v", sums)
 	}
-	if es, _ := st.EditionsBetween(ctx, a.ID, day(19), day(20)); len(es) != 1 || es[0].Destination != "/out/a20.html" {
-		t.Errorf("between = %+v", es)
-	}
 	if e, ok, _ := st.BlockEdition(ctx, a.ID, day(20)); !ok || e.Destination != "/out/a20.html" {
 		t.Errorf("block edition = %+v, %v", e, ok)
 	}

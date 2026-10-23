@@ -392,46 +392,40 @@ func (a *app) fetchCmd(ctx context.Context, args []string) error {
 	return nil
 }
 
-func (a *app) buildCmd(ctx context.Context, args []string) error {
-	fs := flag.NewFlagSet("build", flag.ContinueOnError)
-	out := fs.String("out", a.outDir, "directory to write digests to")
-	open := fs.Bool("open", false, "open the result in the default browser")
+func (a *app) latestCmd(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("latest", flag.ContinueOnError)
+	open := fs.Bool("open", false, "open it in the default browser")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
-	if err := needArgs(pos, 1, "build FEED [-out DIR] [-open]"); err != nil {
+	if err := needArgs(pos, 1, "latest FEED [-open]"); err != nil {
 		return err
 	}
 	feed, err := a.st.GetFeed(ctx, pos[0])
 	if err != nil {
 		return err
 	}
-	// The latest edition: of the most recent block that has ended with
-	// stories, made now if it hasn't been.
-	p := a.pipeline(*out)
-	if err := p.RefreshFeed(ctx, feed); err != nil {
-		return err
-	}
-	end, ok, err := p.LatestBlock(ctx, feed, time.Now())
+	es, err := a.st.ListEditions(ctx, 1, feed.ID)
 	if err != nil {
 		return err
 	}
-	if !ok {
+	if len(es) == 0 {
 		fmt.Println("no editions yet")
 		return nil
 	}
-	res, err := p.BuildBlock(ctx, feed, end)
+	e := es[0]
+	loc, err := time.LoadLocation(e.Timezone)
 	if err != nil {
-		return err
+		loc = time.UTC
 	}
-	if res.Items == 0 {
-		fmt.Println("nothing to show in the latest edition")
-		return nil
+	stories := "stories"
+	if e.ItemCount == 1 {
+		stories = "story"
 	}
-	fmt.Printf("%d stories in %s\n", res.Items, res.Destination)
+	fmt.Printf("%s: %d %s in %s\n", e.BlockEnd.In(loc).Format("Mon Jan 2, 15:04"), e.ItemCount, stories, e.Destination)
 	if *open {
-		return exec.Command("xdg-open", res.Destination).Start()
+		return exec.Command("xdg-open", e.Destination).Start()
 	}
 	return nil
 }

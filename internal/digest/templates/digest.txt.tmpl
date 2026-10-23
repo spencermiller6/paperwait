@@ -22,6 +22,10 @@
 {{- end -}}
 {{.Feed}}
 {{.Date}}
+{{- if not .Count}}
+
+Nothing came in for this edition{{if .Hidden}} that the filters let through{{end}}.
+{{- end}}
 {{- template "section" .Body}}
 
 {{.Count}} stories{{if .Hidden}} · {{.Hidden}} hidden by filters{{end}}

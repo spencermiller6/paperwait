@@ -166,27 +166,6 @@ func (s *Store) ListSeries(ctx context.Context) ([]SeriesSummary, error) {
 	return out, rows.Err()
 }
 
-// EditionsBetween returns the series' editions whose block ends after from
-// and by to, newest first.
-func (s *Store) EditionsBetween(ctx context.Context, series int64, from, to time.Time) ([]Edition, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+editionCols+` FROM editions
-		WHERE series = ? AND block_end > ? AND block_end <= ?
-		ORDER BY block_end DESC, id DESC`, series, from.Unix(), to.Unix())
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []Edition
-	for rows.Next() {
-		e, err := scanEdition(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, e)
-	}
-	return out, rows.Err()
-}
-
 // BlockEdition returns the series' edition of the block ending at end, and
 // false if it has none.
 func (s *Store) BlockEdition(ctx context.Context, series int64, end time.Time) (Edition, bool, error) {

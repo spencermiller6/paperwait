@@ -39,13 +39,17 @@ func TestCatchUp(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Back on Thursday: Tuesday's and Wednesday's blocks get an edition
-	// each, and Thursday's has no stories.
+	// Back on Thursday: Tuesday's, Wednesday's and Thursday's blocks get an
+	// edition each, Thursday's with no stories.
 	s.catchUp(ctx, day(22).Add(5*time.Second))
 	ds, _ := st.ListEditions(ctx, 10, 0)
-	if len(ds) != 2 {
+	if len(ds) != 3 {
 		t.Fatalf("editions: %+v", ds)
 	}
+	if !ds[0].BlockEnd.Equal(day(22)) || ds[0].ItemCount != 0 {
+		t.Errorf("Thursday's block: %+v", ds[0])
+	}
+	ds = ds[1:]
 	if !ds[0].BlockEnd.Equal(day(21)) || ds[0].ItemCount != 1 || !ds[0].Period.Start.Equal(day(20)) {
 		t.Errorf("Wednesday's block: %+v", ds[0])
 	}
@@ -57,7 +61,7 @@ func TestCatchUp(t *testing.T) {
 	}
 	// Nothing more until Friday's run.
 	s.catchUp(ctx, day(22).Add(time.Hour))
-	if ds, _ := st.ListEditions(ctx, 10, 0); len(ds) != 2 {
+	if ds, _ := st.ListEditions(ctx, 10, 0); len(ds) != 3 {
 		t.Errorf("made more editions: %d", len(ds))
 	}
 

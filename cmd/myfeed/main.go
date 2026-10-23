@@ -47,7 +47,7 @@ Configuration:
 
 Running:
   fetch [FEED]                                  fetch sources, store new items
-  build FEED [-out DIR] [-open]                 fetch, then write (or find) the latest edition
+  latest FEED [-open]                           show (or open) FEED's latest edition
   run [-out DIR] [-addr localhost:8080]         publish feeds on their schedules and
                                                 serve the web UI ("-addr ''" turns it off)
 
@@ -115,8 +115,8 @@ func run(args []string) error {
 		return a.configCmd(ctx, cmdArgs)
 	case "fetch":
 		return a.fetchCmd(ctx, cmdArgs)
-	case "build":
-		return a.buildCmd(ctx, cmdArgs)
+	case "latest":
+		return a.latestCmd(ctx, cmdArgs)
 	case "run":
 		return a.runCmd(ctx, cmdArgs)
 	default:

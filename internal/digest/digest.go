@@ -68,8 +68,6 @@ type Digest struct {
 	itemCount int
 }
 
-func (d *Digest) Empty() bool { return d.itemCount == 0 }
-
 // Count is how many stories the edition has.
 func (d *Digest) Count() int { return d.itemCount }
 

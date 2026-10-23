@@ -10,7 +10,7 @@ implement `deliver.Deliverer` and pick it in `cmd/myfeed/main.go`.
 go build -o bin/myfeed ./cmd/myfeed
 bin/myfeed feed add Morning -schedule "0 6 * * *" -tz America/Los_Angeles
 bin/myfeed import Morning subscriptions.opml     # or: source add Morning URL
-bin/myfeed build Morning -open                   # fetch, then open the latest edition
+bin/myfeed latest Morning -open                  # open the latest edition
 bin/myfeed run                                   # long-running scheduler + web UI
 ```
 
@@ -23,11 +23,9 @@ the feed is renamed or deleted; deleting an edition doesn't change what its feed
 publishes next.
 Every feed has a schedule (daily at 06:00 unless you choose another), and each
 edition has exactly the stories published between two of its runs; runs missed
-while myfeed was off get their editions when it's back. A feed's Latest edition
-opens the most recent one, making it if it hasn't been. The Editions page lists
-feeds or all editions; a feed's page there is a timeline of every block of its
-schedule since it was made, and a block without an edition is made when you
-open it. Each edition links to the one before and after it on that timeline. A feed's page arranges its
+while myfeed was off get their editions when it's back. A block with nothing in
+it still gets an edition, saying so. The Editions page lists
+feeds or all editions, and each edition links to the one before and after it. A feed's page arranges its
 sources into nested sections by dragging, copies or moves ticked sources to
 another feed, and each source has its own page for its name, feed URL,
 website, section and stories per edition. A feed's settings page holds its

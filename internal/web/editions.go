@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"os"
 	"strconv"
-	"time"
 
 	"myfeed/internal/deliver"
 	"myfeed/internal/store"
@@ -28,24 +27,21 @@ const (
 	viewAll    = "all"
 )
 
-// editionView is one row on the archive page: an edition, or on a feed's
-// timeline, a block of its schedule without one.
+// editionView is one edition on the archive page.
 type editionView struct {
-	ID    int64 // zero for a block without an edition
+	ID    int64
 	Feed  string
 	Date  string // "Friday, 16 October 2026"
 	Time  string // "06:00"
 	Items int
-	Late  bool   // made well after its block ended
-	Block string // where to build a block without an edition; empty if it has no stories
-	at    time.Time
+	Late  bool // made well after its block ended
 }
 
 func editionViewOf(e store.Edition) editionView {
 	// Dated by its block, whenever it was made.
 	end := e.BlockEnd.In(location(e.Timezone))
 	return editionView{ID: e.ID, Feed: e.FeedName, Date: end.Format("Monday, 2 January 2006"), Time: end.Format("15:04"),
-		Items: e.ItemCount, Late: e.Late(), at: e.BlockEnd}
+		Items: e.ItemCount, Late: e.Late()}
 }
 
 // seriesView is one feed on the archive page by feed.
@@ -64,10 +60,7 @@ type archivePage struct {
 	Feed     string
 	Editions []editionView
 	Feeds    []seriesView
-	Timeline bool   // Editions are one feed's blocks, with or without editions
-	Schedule string // the feed's schedule in words, on its timeline
-	Older    string // the timeline's next page back, if there is one
-	Newest   bool   // a timeline page other than the first, which links back to it
+	Schedule string // the feed's schedule in words, while it exists
 }
 
 // editions shows the archive: one feed's editions with ?series=, or
@@ -147,12 +140,12 @@ func (s *Server) deleteEdition(w http.ResponseWriter, r *http.Request) {
 		e.Period.End.In(location(e.Timezone)).Format("2 January 2006, 15:04"), e.FeedName))
 }
 
-// editionNav goes above an edition, to step through its feed's timeline.
+// editionNav goes above an edition, to step through its feed's editions.
 var editionNav = template.Must(template.New("nav").Parse(`<nav style="max-width:640px;margin:0 auto 12px;display:flex;gap:12px;
 align-items:baseline;font:13px/1.4 Helvetica,Arial,sans-serif;color:#555">
-<span style="flex:1">{{with .Older}}<a href="{{.URL}}" rel="prev" style="color:inherit">← {{.Label}}</a>{{if .New}} (not made yet){{end}}{{end}}</span>
+<span style="flex:1">{{with .Older}}<a href="/editions/{{.ID}}" rel="prev" style="color:inherit">← {{.Label}}</a>{{end}}</span>
 <a href="/?series={{.Series}}" style="color:inherit">All {{.Feed}} editions</a>
-<span style="flex:1;text-align:right">{{with .Newer}}{{if .New}}(not made yet) {{end}}<a href="{{.URL}}" rel="next" style="color:inherit">{{.Label}} →</a>{{end}}</span>
+<span style="flex:1;text-align:right">{{with .Newer}}<a href="/editions/{{.ID}}" rel="next" style="color:inherit">{{.Label}} →</a>{{end}}</span>
 </nav>
 {{- if .Made}}
 <p style="max-width:640px;margin:0 auto 12px;font:13px/1.4 Helvetica,Arial,sans-serif;color:#555">Made {{.Made}}, after
@@ -160,13 +153,19 @@ its block ended, from the stories stored then and the feed's settings at the tim
 {{- end}}
 `))
 
+// An editionStep is the edition before or after one, in editionNav.
+type editionStep struct {
+	ID    int64
+	Label string // "Tue Oct 20, 06:00"
+}
+
 // editionTime is when an edition's block ends, for steps between editions.
 func editionTime(d store.Edition) string {
 	return d.BlockEnd.In(location(d.Timezone)).Format("Mon Jan 2, 15:04")
 }
 
-// edition serves the HTML file recorded for a delivery, with links to what
-// comes before and after it on its feed's timeline. Only paths stored by AddEdition
+// edition serves the HTML file recorded for a delivery, with links to the
+// feed's editions before and after it. Only paths stored by AddEdition
 // are ever read, never anything taken from the request.
 func (s *Server) edition(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -190,15 +189,22 @@ func (s *Server) edition(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	older, newer, err := s.steps(r, d)
+	o, n, hasOlder, hasNewer, err := s.Store.AdjacentEditions(r.Context(), d)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
+	var older, newer *editionStep
+	if hasOlder {
+		older = &editionStep{ID: o.ID, Label: editionTime(o)}
+	}
+	if hasNewer {
+		newer = &editionStep{ID: n.ID, Label: editionTime(n)}
+	}
 	nav := struct {
 		Feed         string
 		Series       int64
-		Older, Newer *timelineStep
+		Older, Newer *editionStep
 		Made         string
 	}{Feed: d.FeedName, Series: d.Series, Older: older, Newer: newer}
 	if d.Late() {

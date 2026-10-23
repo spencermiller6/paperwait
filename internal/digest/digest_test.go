@@ -65,7 +65,7 @@ func TestBuildAndRender(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Empty() || d.Count() != 7 {
+	if d.Count() != 7 {
 		t.Fatalf("want 7 items, got %d", d.Count())
 	}
 
@@ -87,8 +87,13 @@ func TestBuildEmpty(t *testing.T) {
 	defer st.Close()
 	feed, _ := st.CreateFeed(ctx, "F", "", "UTC")
 	d, err := Build(ctx, st, feed, time.Now())
-	if err != nil || !d.Empty() {
-		t.Fatalf("empty=%v err=%v", d.Empty(), err)
+	if err != nil || d.Count() != 0 {
+		t.Fatalf("count=%d err=%v", d.Count(), err)
+	}
+	// An empty edition says so.
+	msg, err := d.Render()
+	if err != nil || !strings.Contains(msg.HTML, "Nothing came in for this edition.") || !strings.Contains(msg.Text, "Nothing came in") {
+		t.Errorf("empty edition: %v\n%s\n%s", err, msg.HTML, msg.Text)
 	}
 }
 

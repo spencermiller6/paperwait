@@ -1044,42 +1044,6 @@ type Period struct {
 	Start, End time.Time
 }
 
-// StoryTimes returns when each of the feed's stories published in p was
-// published, oldest first.
-func (s *Store) StoryTimes(ctx context.Context, feedID int64, p Period) ([]time.Time, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT i.published_at FROM items i JOIN sources s ON s.id = i.source_id
-		WHERE s.feed_id = ? AND i.published_at > ? AND i.published_at <= ?
-		ORDER BY i.published_at`, feedID, p.Start.Unix(), p.End.Unix())
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []time.Time
-	for rows.Next() {
-		var t int64
-		if err := rows.Scan(&t); err != nil {
-			return nil, err
-		}
-		out = append(out, time.Unix(t, 0))
-	}
-	return out, rows.Err()
-}
-
-// LatestStoryBefore returns when the feed's latest story published at or
-// before t was published, and false if there's none.
-func (s *Store) LatestStoryBefore(ctx context.Context, feedID int64, t time.Time) (time.Time, bool, error) {
-	return s.lastTime(ctx, `SELECT MAX(i.published_at) FROM items i JOIN sources s ON s.id = i.source_id
-		WHERE s.feed_id = ? AND i.published_at <= ?`, feedID, t.Unix())
-}
-
-// EarliestStoryAfter returns when the feed's earliest story published after
-// t was published, and false if there's none.
-func (s *Store) EarliestStoryAfter(ctx context.Context, feedID int64, t time.Time) (time.Time, bool, error) {
-	return s.lastTime(ctx, `SELECT MIN(i.published_at) FROM items i JOIN sources s ON s.id = i.source_id
-		WHERE s.feed_id = ? AND i.published_at > ?`, feedID, t.Unix())
-}
-
 // PeriodItems returns the feed's items published in p, grouped by source (in
 // source order), newest first within each. Stories published in the grace
 // before p are included too if they arrived late: after the edition whose

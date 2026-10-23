@@ -299,7 +299,7 @@ func uploadedOPML(r *http.Request) (*opml.Document, error) {
 	return &root, nil
 }
 
-// ---- fetch / latest edition ----
+// ---- fetch ----
 
 func (s *Server) fetchAll(w http.ResponseWriter, r *http.Request) {
 	sources, err := s.Store.ListAllSources(r.Context())
@@ -334,25 +334,6 @@ func (s *Server) refresh(w http.ResponseWriter, r *http.Request, back string, so
 		notice = fmt.Sprintf("Fetched %d sources (%d failed), %d new items.", stats.Sources, stats.Failed, stats.NewItems)
 	}
 	redirect(w, r, back, notice)
-}
-
-// latest opens the feed's latest edition: of the most recent block that has
-// ended with stories, built now if it hasn't been.
-func (s *Server) latest(w http.ResponseWriter, r *http.Request) {
-	f, ok := s.feedFromPath(w, r)
-	if !ok {
-		return
-	}
-	end, ok, err := s.Pipeline.LatestBlock(r.Context(), f, time.Now())
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	if !ok {
-		redirect(w, r, feedPath(f), fmt.Sprintf("No editions yet. The first comes out %s.", feedRowOf(f, time.Now()).Next()))
-		return
-	}
-	http.Redirect(w, r, blockPath(f, end), http.StatusSeeOther)
 }
 
 // ---- helpers ----
