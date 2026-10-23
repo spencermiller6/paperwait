@@ -36,7 +36,7 @@
   <div class="masthead"><h1>{{.Feed}}</h1></div>
   <div class="dateline">{{.Date}}</div>
 {{- if not .Count}}
-  <p class="nothing">Nothing came in for this edition{{if .Hidden}} that the filters let through{{end}}.</p>
+  <p class="nothing">Nothing came in for this edition.</p>
 {{- end}}
 {{template "section" .Body}}
   <div class="footer">{{.Count}} stories{{if .Hidden}} · {{.Hidden}} hidden by filters{{end}}</div>
