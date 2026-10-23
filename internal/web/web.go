@@ -79,7 +79,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /feeds", s.feeds)
 	mux.HandleFunc("GET /feeds/new", s.newFeedPage)
 	mux.HandleFunc("POST /feeds", s.createFeed)
-	mux.HandleFunc("POST /fetch", s.fetchAll)
 	mux.HandleFunc("GET /feeds/{id}", s.feed)
 	mux.HandleFunc("GET /feeds/{id}/settings", s.feedSettingsPage)
 	mux.HandleFunc("GET /feeds/{id}/opml", s.downloadOPML)
@@ -96,7 +95,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /feeds/{id}/sections/{sid}", s.updateSection)
 	mux.HandleFunc("POST /feeds/{id}/sections/{sid}/move", s.moveSection)
 	mux.HandleFunc("POST /feeds/{id}/sections/{sid}/delete", s.deleteSection)
-	mux.HandleFunc("POST /feeds/{id}/fetch", s.fetchFeed)
 	mux.HandleFunc("GET /feeds/{id}/latest", s.latest)
 
 	// Reject form posts made from other sites, which a browser would

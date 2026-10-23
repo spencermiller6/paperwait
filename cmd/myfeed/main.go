@@ -46,7 +46,6 @@ Configuration:
   config import FILE.json                       add and update from such a file (never deletes)
 
 Running:
-  fetch [FEED]                                  fetch sources, store new items
   latest FEED [-open]                           show (or open) FEED's latest edition, making it if need be
   run [-out DIR] [-addr localhost:8080]         publish feeds on their schedules and
                                                 serve the web UI ("-addr ''" turns it off)
@@ -113,8 +112,6 @@ func run(args []string) error {
 		return a.exportCmd(ctx, cmdArgs)
 	case "config":
 		return a.configCmd(ctx, cmdArgs)
-	case "fetch":
-		return a.fetchCmd(ctx, cmdArgs)
 	case "latest":
 		return a.latestCmd(ctx, cmdArgs)
 	case "run":

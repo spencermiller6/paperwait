@@ -381,12 +381,11 @@ func TestFeedLifecycle(t *testing.T) {
 		t.Errorf("want 2 sources, got %d", len(srcs))
 	}
 
-	// Fetch, and the latest edition.
-	if r := post(t, h, path+"/fetch", nil); message(r) != "Fetched 2 sources, 1 new items." {
-		t.Errorf("fetch: %q", message(r))
-	}
-	if r := post(t, h, "/fetch", nil); r.location != "/feeds?msg=Fetched+2+sources%2C+0+new+items." {
-		t.Errorf("fetch all: %q", r.location)
+	// There's no fetching by hand.
+	for _, p := range []string{path + "/fetch", "/fetch"} {
+		if r := post(t, h, p, nil); r.code != http.StatusNotFound && r.code != http.StatusMethodNotAllowed {
+			t.Errorf("%s: code=%d", p, r.code)
+		}
 	}
 	// A feed made today gets the edition of its latest block that has ended.
 	if r := get(t, h, path+"/latest"); !strings.HasPrefix(r.location, "/editions/") {

@@ -299,43 +299,6 @@ func uploadedOPML(r *http.Request) (*opml.Document, error) {
 	return &root, nil
 }
 
-// ---- fetch ----
-
-func (s *Server) fetchAll(w http.ResponseWriter, r *http.Request) {
-	sources, err := s.Store.ListAllSources(r.Context())
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	s.refresh(w, r, "/feeds", sources)
-}
-
-func (s *Server) fetchFeed(w http.ResponseWriter, r *http.Request) {
-	f, ok := s.feedFromPath(w, r)
-	if !ok {
-		return
-	}
-	sources, err := s.Store.ListSources(r.Context(), f.ID)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	s.refresh(w, r, feedPath(f), sources)
-}
-
-func (s *Server) refresh(w http.ResponseWriter, r *http.Request, back string, sources []store.Source) {
-	stats, err := s.Pipeline.Refresh(r.Context(), sources)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	notice := fmt.Sprintf("Fetched %d sources, %d new items.", stats.Sources, stats.NewItems)
-	if stats.Failed > 0 {
-		notice = fmt.Sprintf("Fetched %d sources (%d failed), %d new items.", stats.Sources, stats.Failed, stats.NewItems)
-	}
-	redirect(w, r, back, notice)
-}
-
 // ---- helpers ----
 
 // capitalize upper-cases the first letter of an error message shown on its own.

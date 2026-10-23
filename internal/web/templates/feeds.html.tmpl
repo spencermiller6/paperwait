@@ -2,9 +2,6 @@
   <div class="masthead"><h1>Feeds</h1></div>
   <div class="actions">
     <a class="button" href="/feeds/new">New feed</a>
-{{- if .}}
-    <form method="post" action="/fetch"><button class="secondary" data-busy="Fetching…">Fetch all sources</button></form>
-{{- end}}
   </div>
 {{- if .}}
   <ul class="rows">

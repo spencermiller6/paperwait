@@ -363,34 +363,7 @@ func (a *app) configCmd(ctx context.Context, args []string) error {
 	return errors.New("usage: myfeed config export [-settings] [FILE.json] | config import FILE.json")
 }
 
-// ---- fetch / build / run ----
-
-func (a *app) fetchCmd(ctx context.Context, args []string) error {
-	var (
-		sources []store.Source
-		err     error
-	)
-	switch len(args) {
-	case 0:
-		sources, err = a.st.ListAllSources(ctx)
-	case 1:
-		var f store.Feed
-		if f, err = a.st.GetFeed(ctx, args[0]); err == nil {
-			sources, err = a.st.ListSources(ctx, f.ID)
-		}
-	default:
-		return errors.New("usage: myfeed fetch [FEED]")
-	}
-	if err != nil {
-		return err
-	}
-	stats, err := a.pipeline(a.outDir).Refresh(ctx, sources)
-	if err != nil {
-		return err
-	}
-	fmt.Printf("fetched %d sources (%d failed), %d new items\n", stats.Sources, stats.Failed, stats.NewItems)
-	return nil
-}
+// ---- latest / run ----
 
 func (a *app) latestCmd(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("latest", flag.ContinueOnError)

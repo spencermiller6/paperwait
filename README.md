@@ -16,7 +16,7 @@ bin/myfeed run                                   # long-running scheduler + web 
 
 `run` also serves a web UI at http://localhost:8080 (change it with `-addr`, or
 turn it off with `-addr ""`). It does everything the CLI does: create and delete
-feeds, set schedules, add, remove and import sources, fetch, open the latest edition,
+feeds, set schedules, add, remove and import sources, open the latest edition,
 and browse past editions. Publishing and reading are kept apart: each edition is
 archived as it was published, under the feed's name at the time, and stays when
 the feed is renamed or deleted; deleting an edition doesn't change what its feed
