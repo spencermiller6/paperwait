@@ -16,7 +16,7 @@
 {{- if .Feeds}}
   <ul class="rows">
 {{- range .Feeds}}
-    <li><a class="rowlink row" href="/?series={{.Series}}">
+    <li><a class="rowlink row" href="/editions/{{.Latest}}">
       <span class="title">{{.Feed}}</span>
       <span class="grow muted">Latest {{.Date}}</span>
       <span class="meta">{{.Time}} · {{.Count}} {{if eq .Count 1}}edition{{else}}editions{{end}}</span>

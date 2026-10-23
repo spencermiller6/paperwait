@@ -159,10 +159,11 @@ func TestEditions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// By feed, the first time: one row for the feed.
+	// By feed, the first time: one row for the feed, which opens its
+	// latest edition.
 	r := get(t, h, "/")
-	if r.code != 200 || !strings.Contains(r.body, `href="/?series=`+itoa(f.ID)+`"`) || !strings.Contains(r.body, "2 editions") ||
-		strings.Contains(r.body, "/editions/"+itoa(id)) {
+	if r.code != 200 || !strings.Contains(r.body, `href="/editions/`+itoa(goneID)+`"`) || !strings.Contains(r.body, "2 editions") ||
+		strings.Contains(r.body, `href="/editions/`+itoa(id)+`"`) {
 		t.Errorf("index by feed: code=%d body=%q", r.code, r.body)
 	}
 	if !strings.Contains(r.body, "Morning &lt;Post&gt;") {

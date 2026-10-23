@@ -44,9 +44,10 @@ func editionViewOf(e store.Edition) editionView {
 		Items: e.ItemCount, Late: e.Late()}
 }
 
-// seriesView is one feed on the archive page by feed.
+// seriesView is one feed on the archive page by feed, which opens its
+// latest edition.
 type seriesView struct {
-	Series int64
+	Latest int64 // its latest edition's ID
 	Feed   string
 	Count  int
 	Date   string // of its latest edition
@@ -104,7 +105,7 @@ func (s *Server) editions(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, sum := range sums {
 			v := editionViewOf(sum.Latest)
-			data.Feeds = append(data.Feeds, seriesView{Series: sum.Series, Feed: v.Feed, Count: sum.Count, Date: v.Date, Time: v.Time})
+			data.Feeds = append(data.Feeds, seriesView{Latest: sum.Latest.ID, Feed: v.Feed, Count: sum.Count, Date: v.Date, Time: v.Time})
 		}
 	}
 	s.render(w, r, "editions", page{Title: "Editions", Nav: "editions", Data: data})
