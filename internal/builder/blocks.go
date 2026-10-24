@@ -1,9 +1,9 @@
-package digest
+package builder
 
 import (
 	"time"
 
-	"myfeed/internal/schedule"
+	"myfeed/internal/builder/schedule"
 	"myfeed/internal/store"
 )
 

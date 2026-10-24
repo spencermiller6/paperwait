@@ -1,0 +1,484 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// A migration is SQL to run, optionally followed by Go code for changes SQL
+// can't express easily. One that rebuilds a table others refer to sets
+// rebuild, which turns foreign keys off while it runs (so dropping the old
+// table doesn't cascade) and checks them before committing.
+type migration struct {
+	sql     string
+	code    func(context.Context, *sql.Tx) error
+	rebuild bool
+}
+
+var migrations = []migration{{sql: `
+CREATE TABLE feeds (
+	id         INTEGER PRIMARY KEY,
+	name       TEXT NOT NULL UNIQUE,
+	schedule   TEXT NOT NULL DEFAULT '',
+	timezone   TEXT NOT NULL DEFAULT 'UTC',
+	created_at INTEGER NOT NULL
+);
+CREATE TABLE sources (
+	id              INTEGER PRIMARY KEY,
+	feed_id         INTEGER NOT NULL REFERENCES feeds(id) ON DELETE CASCADE,
+	url             TEXT NOT NULL,
+	title           TEXT NOT NULL DEFAULT '',
+	last_fetched_at INTEGER,
+	last_error      TEXT NOT NULL DEFAULT '',
+	created_at      INTEGER NOT NULL,
+	UNIQUE (feed_id, url)
+);
+CREATE TABLE deliveries (
+	id          INTEGER PRIMARY KEY,
+	feed_id     INTEGER NOT NULL REFERENCES feeds(id) ON DELETE CASCADE,
+	destination TEXT NOT NULL,
+	item_count  INTEGER NOT NULL,
+	sent_at     INTEGER NOT NULL
+);
+CREATE TABLE items (
+	id           INTEGER PRIMARY KEY,
+	source_id    INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+	guid         TEXT NOT NULL,
+	title        TEXT NOT NULL,
+	link         TEXT NOT NULL DEFAULT '',
+	summary      TEXT NOT NULL DEFAULT '',
+	author       TEXT NOT NULL DEFAULT '',
+	published_at INTEGER NOT NULL,
+	fetched_at   INTEGER NOT NULL,
+	delivery_id  INTEGER REFERENCES deliveries(id) ON DELETE SET NULL,
+	UNIQUE (source_id, guid)
+);
+CREATE INDEX items_pending ON items (source_id, published_at) WHERE delivery_id IS NULL;
+`}, {sql: `
+ALTER TABLE sources ADD COLUMN feed_title TEXT NOT NULL DEFAULT '';
+ALTER TABLE sources ADD COLUMN site_url   TEXT NOT NULL DEFAULT '';
+ALTER TABLE sources ADD COLUMN folder     TEXT NOT NULL DEFAULT '';
+-- Until now title held whatever the feed last reported, so it moves to feed_title.
+UPDATE sources SET feed_title = title, title = '';
+`}, {sql: `
+CREATE TABLE sections (
+	id         INTEGER PRIMARY KEY,
+	feed_id    INTEGER NOT NULL REFERENCES feeds(id) ON DELETE CASCADE,
+	parent_id  INTEGER REFERENCES sections(id) ON DELETE CASCADE, -- NULL at the top of the feed
+	name       TEXT NOT NULL,
+	position   INTEGER NOT NULL,
+	created_at INTEGER NOT NULL
+);
+-- Sibling sections have distinct names, ignoring case.
+CREATE UNIQUE INDEX sections_name ON sections (feed_id, COALESCE(parent_id, 0), name COLLATE NOCASE);
+ALTER TABLE sources ADD COLUMN section_id INTEGER REFERENCES sections(id) ON DELETE SET NULL;
+`, code: foldersToSections}, {sql: `
+-- Sources are ordered by position within their section, starting in the
+-- order they were added.
+ALTER TABLE sources ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+UPDATE sources SET position = id;
+`}, {sql: `
+-- App-wide settings, one row per setting; a missing row means the default.
+CREATE TABLE settings (
+	key   TEXT PRIMARY KEY,
+	value TEXT NOT NULL
+);
+-- NULL means inherit: a source from its feed, a feed from the settings.
+ALTER TABLE feeds   ADD COLUMN max_per_source INTEGER;
+ALTER TABLE sources ADD COLUMN max_per_source INTEGER;
+`}, {sql: `
+-- Imported colour schemes for the web UI; palette is a JSON object of the
+-- scheme's colours (base00 to base0F).
+CREATE TABLE themes (
+	slug    TEXT PRIMARY KEY,
+	name    TEXT NOT NULL,
+	author  TEXT NOT NULL DEFAULT '',
+	variant TEXT NOT NULL DEFAULT '',
+	palette TEXT NOT NULL
+);
+`}, {sql: `
+-- Filters hide stories from editions, or show only some. Every filter is
+-- available to every feed and source: enabled is whether it's on by default,
+-- and a feed or source can choose differently for itself in filter_choices,
+-- where no row means it goes along with the level above.
+CREATE TABLE filters (
+	id         INTEGER PRIMARY KEY,
+	name       TEXT NOT NULL,
+	action     TEXT NOT NULL, -- 'hide' or 'only'
+	field      TEXT NOT NULL, -- 'link', 'title', 'author' or 'summary'
+	match      TEXT NOT NULL, -- 'contains', 'prefix' or 'regex'
+	pattern    TEXT NOT NULL,
+	enabled    INTEGER NOT NULL DEFAULT 0, -- on by default, everywhere
+	created_at INTEGER NOT NULL
+);
+-- Names are unique, ignoring case.
+CREATE UNIQUE INDEX filters_name ON filters (name COLLATE NOCASE);
+CREATE TABLE filter_choices (
+	filter_id INTEGER NOT NULL REFERENCES filters(id) ON DELETE CASCADE,
+	feed_id   INTEGER REFERENCES feeds(id) ON DELETE CASCADE,
+	source_id INTEGER REFERENCES sources(id) ON DELETE CASCADE,
+	enabled   INTEGER NOT NULL,
+	CHECK ((feed_id IS NULL) != (source_id IS NULL))
+);
+CREATE UNIQUE INDEX filter_choices_feed ON filter_choices (filter_id, feed_id) WHERE feed_id IS NOT NULL;
+CREATE UNIQUE INDEX filter_choices_source ON filter_choices (filter_id, source_id) WHERE source_id IS NOT NULL;
+-- Ships off; switch it on in Settings to hide Shorts everywhere.
+INSERT INTO filters (name, action, field, match, pattern, enabled, created_at)
+VALUES ('Hide YouTube Shorts', 'hide', 'link', 'contains', 'youtube.com/shorts/', 0, CAST(strftime('%s', 'now') AS INTEGER));
+`}, {sql: `
+-- How a feed keeps its sources and its sections ordered: '' as arranged, or
+-- 'name' for A–Z. Positions are kept either way, for going back to manual.
+ALTER TABLE feeds ADD COLUMN sort_sources  TEXT NOT NULL DEFAULT '';
+ALTER TABLE feeds ADD COLUMN sort_sections TEXT NOT NULL DEFAULT '';
+`}, {sql: `
+-- Who makes a source: author is the user's choice, feed_author what the
+-- feed reports, kept apart like title and feed_title.
+ALTER TABLE sources ADD COLUMN author      TEXT NOT NULL DEFAULT '';
+ALTER TABLE sources ADD COLUMN feed_author TEXT NOT NULL DEFAULT '';
+`}, {sql: `
+-- Fields are things every source can have a value for, shared by all feeds.
+-- fills is what a source shows without a value of its own: '' for nothing,
+-- or 'author' for the author its feed reports (sources.feed_author).
+CREATE TABLE fields (
+	id         INTEGER PRIMARY KEY,
+	name       TEXT NOT NULL,
+	fills      TEXT NOT NULL DEFAULT '',
+	position   INTEGER NOT NULL,
+	created_at INTEGER NOT NULL
+);
+-- Names are unique, ignoring case.
+CREATE UNIQUE INDEX fields_name ON fields (name COLLATE NOCASE);
+CREATE TABLE field_values (
+	source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+	field_id  INTEGER NOT NULL REFERENCES fields(id) ON DELETE CASCADE,
+	value     TEXT NOT NULL,
+	PRIMARY KEY (source_id, field_id)
+);
+-- Author becomes the first field, and a feed sorted by author is now sorted by it.
+INSERT INTO fields (name, fills, position, created_at)
+VALUES ('Author', 'author', 1, CAST(strftime('%s', 'now') AS INTEGER));
+INSERT INTO field_values (source_id, field_id, value)
+SELECT id, (SELECT id FROM fields WHERE fills = 'author'), author FROM sources WHERE author != '';
+UPDATE feeds SET sort_sources = 'field:' || (SELECT id FROM fields WHERE fills = 'author') WHERE sort_sources = 'author';
+ALTER TABLE sources DROP COLUMN author;
+`}, {sql: `
+-- How a feed groups its sources: '' under its sections, or 'field:' and a
+-- field's ID for one heading per value of that field. Sections are kept either way.
+ALTER TABLE feeds ADD COLUMN layout TEXT NOT NULL DEFAULT '';
+`}, {rebuild: true, sql: `
+-- Editions outlive their feed: each keeps the feed's name and zone, and
+-- loses only the link when the feed is deleted.
+CREATE TABLE deliveries_new (
+	id          INTEGER PRIMARY KEY,
+	feed_id     INTEGER REFERENCES feeds(id) ON DELETE SET NULL,
+	feed_name   TEXT NOT NULL,
+	timezone    TEXT NOT NULL,
+	destination TEXT NOT NULL,
+	item_count  INTEGER NOT NULL,
+	sent_at     INTEGER NOT NULL
+);
+INSERT INTO deliveries_new (id, feed_id, feed_name, timezone, destination, item_count, sent_at)
+SELECT d.id, d.feed_id, f.name, f.timezone, d.destination, d.item_count, d.sent_at
+FROM deliveries d JOIN feeds f ON f.id = d.feed_id;
+DROP TABLE deliveries;
+ALTER TABLE deliveries_new RENAME TO deliveries;
+CREATE INDEX deliveries_feed ON deliveries (feed_id, sent_at);
+`}, {rebuild: true, sql: `
+-- Editions take the stories published in a period, set by the feed's
+-- schedule, instead of whatever hasn't been sent: stories no longer say
+-- which edition they went in, and each edition says what period it covers.
+-- Older editions covered everything up to when they were sent.
+ALTER TABLE deliveries ADD COLUMN period_start INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE deliveries ADD COLUMN period_end   INTEGER NOT NULL DEFAULT 0;
+UPDATE deliveries SET period_end = sent_at;
+CREATE TABLE items_new (
+	id           INTEGER PRIMARY KEY,
+	source_id    INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+	guid         TEXT NOT NULL,
+	title        TEXT NOT NULL,
+	link         TEXT NOT NULL DEFAULT '',
+	summary      TEXT NOT NULL DEFAULT '',
+	author       TEXT NOT NULL DEFAULT '',
+	published_at INTEGER NOT NULL,
+	fetched_at   INTEGER NOT NULL,
+	UNIQUE (source_id, guid)
+);
+INSERT INTO items_new (id, source_id, guid, title, link, summary, author, published_at, fetched_at)
+SELECT id, source_id, guid, title, link, summary, author, published_at, fetched_at FROM items;
+DROP TABLE items;
+ALTER TABLE items_new RENAME TO items;
+CREATE INDEX items_published ON items (source_id, published_at);
+`}, {sql: `
+-- A scheduled feed's editions each belong to a block of its schedule,
+-- ending at block_end, a scheduled run. An edition published early by hand
+-- covers its block so far (period_end is before block_end), until the
+-- complete one replaces it. NULL for a feed without a schedule, and for
+-- editions from before blocks.
+ALTER TABLE deliveries ADD COLUMN block_end INTEGER;
+CREATE INDEX deliveries_block ON deliveries (feed_id, block_end);
+`}, {sql: `
+-- Publishing and reading are kept apart. What a feed has published, which
+-- decides what it publishes next, is the publisher's own record here, gone
+-- with the feed. Editions belong to the archive: each keeps what it was
+-- published with, and goes with its feed's editions by series, the feed's
+-- ID, which no later feed is given. Editions of feeds deleted before this get
+-- a series per name, below zero. An edition replaced by a newer one of the
+-- same block points to it, and stays.
+CREATE TABLE published (
+	id           INTEGER PRIMARY KEY,
+	feed_id      INTEGER NOT NULL REFERENCES feeds(id) ON DELETE CASCADE,
+	period_start INTEGER NOT NULL,
+	period_end   INTEGER NOT NULL,
+	block_end    INTEGER, -- NULL for a feed without a schedule
+	made_at      INTEGER NOT NULL
+);
+CREATE INDEX published_feed ON published (feed_id, period_end);
+INSERT INTO published (feed_id, period_start, period_end, block_end, made_at)
+SELECT feed_id, period_start, period_end, block_end, sent_at FROM deliveries WHERE feed_id IS NOT NULL;
+CREATE TABLE deliveries_new (
+	id           INTEGER PRIMARY KEY,
+	series       INTEGER NOT NULL,
+	feed_name    TEXT NOT NULL,
+	timezone     TEXT NOT NULL,
+	destination  TEXT NOT NULL,
+	item_count   INTEGER NOT NULL,
+	sent_at      INTEGER NOT NULL,
+	period_start INTEGER NOT NULL,
+	period_end   INTEGER NOT NULL,
+	block_end    INTEGER,
+	replaced_by  INTEGER
+);
+INSERT INTO deliveries_new (id, series, feed_name, timezone, destination, item_count, sent_at, period_start, period_end, block_end)
+SELECT id, COALESCE(feed_id, -(SELECT MIN(o.id) FROM deliveries o WHERE o.feed_id IS NULL AND o.feed_name = d.feed_name)),
+	feed_name, timezone, destination, item_count, sent_at, period_start, period_end, block_end
+FROM deliveries d;
+DROP TABLE deliveries;
+ALTER TABLE deliveries_new RENAME TO deliveries;
+CREATE INDEX deliveries_series ON deliveries (series, period_end);
+CREATE INDEX deliveries_block ON deliveries (series, block_end);
+`}, {sql: `
+-- Every feed has a schedule, so each story belongs to one block of it. A
+-- feed that was published only by hand comes out daily at 06:00 in its zone.
+UPDATE feeds SET schedule = '0 6 * * *' WHERE schedule = '';
+`}, {rebuild: true, code: dropUnblockedEditions}, {code: dropPreviews}, {sql: `
+-- Editions are rendered from the stored stories when they're read, so
+-- neither the editions made so far nor the record of making them are kept.
+-- Their files are left where they are.
+DROP TABLE editions;
+DROP TABLE published;
+`}}
+
+// dropUnblockedEditions makes every edition, and every record of one
+// published, belong to a block. Ones from before blocks go, with their files
+// (one already gone is fine), along with what was recorded of them; and the
+// archive's table is named for what it holds.
+func dropUnblockedEditions(ctx context.Context, tx *sql.Tx) error {
+	rows, err := tx.QueryContext(ctx, `SELECT destination FROM deliveries WHERE block_end IS NULL`)
+	if err != nil {
+		return err
+	}
+	var files []string
+	for rows.Next() {
+		var dest string
+		if err := rows.Scan(&dest); err != nil {
+			rows.Close()
+			return err
+		}
+		files = append(files, dest)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+DELETE FROM published WHERE block_end IS NULL;
+CREATE TABLE published_new (
+	id           INTEGER PRIMARY KEY,
+	feed_id      INTEGER NOT NULL REFERENCES feeds(id) ON DELETE CASCADE,
+	period_start INTEGER NOT NULL,
+	period_end   INTEGER NOT NULL,
+	block_end    INTEGER NOT NULL,
+	made_at      INTEGER NOT NULL
+);
+INSERT INTO published_new SELECT id, feed_id, period_start, period_end, block_end, made_at FROM published;
+DROP TABLE published;
+ALTER TABLE published_new RENAME TO published;
+CREATE INDEX published_feed ON published (feed_id, block_end);
+CREATE TABLE editions (
+	id           INTEGER PRIMARY KEY,
+	series       INTEGER NOT NULL, -- the feed's ID, which no later feed is given
+	feed_name    TEXT NOT NULL,
+	timezone     TEXT NOT NULL,
+	destination  TEXT NOT NULL,
+	item_count   INTEGER NOT NULL,
+	sent_at      INTEGER NOT NULL,
+	period_start INTEGER NOT NULL,
+	period_end   INTEGER NOT NULL,
+	block_end    INTEGER NOT NULL,
+	replaced_by  INTEGER -- the newer edition of the same block that replaces it
+);
+INSERT INTO editions SELECT id, series, feed_name, timezone, destination, item_count, sent_at,
+	period_start, period_end, block_end, replaced_by FROM deliveries WHERE block_end IS NOT NULL;
+DROP TABLE deliveries;
+CREATE INDEX editions_series ON editions (series, block_end);
+`); err != nil {
+		return err
+	}
+	return removeEditionFiles(files, nil)
+}
+
+// removeEditionFiles removes editions' files, as the file deliverer wrote
+// them: each destination's HTML and its text alongside, unless another
+// edition kept uses it. A file that's already gone is fine.
+func removeEditionFiles(dests []string, kept map[string]bool) error {
+	for _, dest := range dests {
+		base, ok := strings.CutSuffix(dest, ".html")
+		if !ok || !filepath.IsAbs(dest) || kept[dest] {
+			continue
+		}
+		for _, f := range []string{dest, base + ".txt"} {
+			if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// dropPreviews leaves each block one edition, its full one, as editions are
+// no longer published early: previews and the editions they were replaced
+// by go, with their files and what was recorded of publishing them, and a
+// block can't have a second edition.
+func dropPreviews(ctx context.Context, tx *sql.Tx) error {
+	const gone = `period_end < block_end OR replaced_by IS NOT NULL`
+	var drop []string
+	kept := map[string]bool{}
+	rows, err := tx.QueryContext(ctx, `SELECT destination, `+gone+` FROM editions`)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var dest string
+		var goes bool
+		if err := rows.Scan(&dest, &goes); err != nil {
+			rows.Close()
+			return err
+		}
+		if goes {
+			drop = append(drop, dest)
+		} else {
+			kept[dest] = true
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+DELETE FROM editions WHERE `+gone+`;
+DELETE FROM published WHERE period_end < block_end;
+ALTER TABLE editions DROP COLUMN replaced_by;
+DROP INDEX editions_series;
+CREATE UNIQUE INDEX editions_block ON editions (series, block_end);
+`); err != nil {
+		return err
+	}
+	return removeEditionFiles(drop, kept)
+}
+
+// foldersToSections turns each source's folder path ("News / Local") into
+// nested sections, then drops the folder column.
+func foldersToSections(ctx context.Context, tx *sql.Tx) error {
+	rows, err := tx.QueryContext(ctx, `SELECT id, feed_id, folder FROM sources WHERE folder != '' ORDER BY id`)
+	if err != nil {
+		return err
+	}
+	type foldered struct {
+		id, feedID int64
+		folder     string
+	}
+	var todo []foldered
+	for rows.Next() {
+		var f foldered
+		if err := rows.Scan(&f.id, &f.feedID, &f.folder); err != nil {
+			rows.Close()
+			return err
+		}
+		todo = append(todo, f)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, f := range todo {
+		sectionID, err := ensureSection(ctx, tx, f.feedID, strings.Split(f.folder, " / "))
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE sources SET section_id = NULLIF(?, 0) WHERE id = ?`, sectionID, f.id); err != nil {
+			return err
+		}
+	}
+	_, err = tx.ExecContext(ctx, `ALTER TABLE sources DROP COLUMN folder`)
+	return err
+}
+
+func migrate(ctx context.Context, db *sql.DB) error {
+	var v int
+	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil {
+		return err
+	}
+	for i := v; i < len(migrations); i++ {
+		if err := runMigration(ctx, db, migrations[i], i+1); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// runMigration applies m and sets the schema version to version.
+func runMigration(ctx context.Context, db *sql.DB, m migration, version int) error {
+	if m.rebuild {
+		// Only takes effect outside a transaction; the pool's one
+		// connection is the one the transaction below uses.
+		if _, err := db.ExecContext(ctx, "PRAGMA foreign_keys = OFF"); err != nil {
+			return err
+		}
+		defer db.ExecContext(ctx, "PRAGMA foreign_keys = ON")
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if m.sql != "" {
+		if _, err := tx.ExecContext(ctx, m.sql); err != nil {
+			return err
+		}
+	}
+	if m.code != nil {
+		if err := m.code(ctx, tx); err != nil {
+			return err
+		}
+	}
+	if m.rebuild {
+		rows, err := tx.QueryContext(ctx, "PRAGMA foreign_key_check")
+		if err != nil {
+			return err
+		}
+		broken := rows.Next()
+		rows.Close()
+		if broken {
+			return fmt.Errorf("migration %d leaves broken references", version)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", version)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

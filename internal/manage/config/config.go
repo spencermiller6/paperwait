@@ -14,10 +14,10 @@ import (
 	"net/url"
 	"strings"
 
-	"myfeed/internal/schedule"
-	"myfeed/internal/scheduler"
+	"myfeed/internal/builder"
+	"myfeed/internal/builder/schedule"
+	"myfeed/internal/reader/theme"
 	"myfeed/internal/store"
-	"myfeed/internal/theme"
 )
 
 // Version is written to every file, so the format can change later.
@@ -295,7 +295,7 @@ func (cfg *Config) check() []string {
 		if f.Schedule = strings.TrimSpace(f.Schedule); f.Schedule == "" {
 			f.Schedule = schedule.Default
 		}
-		if err := scheduler.Validate(f.Schedule, f.Timezone); err != nil {
+		if err := builder.Validate(f.Schedule, f.Timezone); err != nil {
 			fail("%s: %v", where, err)
 		}
 		limit(where, f.MaxPerSource)

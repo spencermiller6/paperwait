@@ -1,4 +1,4 @@
-package web
+package panel
 
 import (
 	"errors"
@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"myfeed/internal/reader/site"
 	"myfeed/internal/store"
 )
 
@@ -38,11 +39,11 @@ func (s *Server) otherFeeds(r *http.Request, f store.Feed) ([]feedOption, error)
 // every one) to another feed, or to a new one set up like this one, which
 // the browser goes to next. Otherwise it goes back where the form was.
 func (s *Server) transferSources(w http.ResponseWriter, r *http.Request) {
-	f, ok := s.feedFromPath(w, r)
+	f, ok := s.FeedFromPath(w, r)
 	if !ok {
 		return
 	}
-	back := feedPath(f)
+	back := site.FeedPath(f)
 	if r.FormValue("back") == "settings" {
 		back += "/settings"
 	}
@@ -60,7 +61,7 @@ func (s *Server) transferSources(w http.ResponseWriter, r *http.Request) {
 			ids = append(ids, id)
 		}
 		if len(ids) == 0 {
-			redirectErr(w, r, back, fmt.Sprintf("Tick the sources to %s first.", verb))
+			site.RedirectErr(w, r, back, fmt.Sprintf("Tick the sources to %s first.", verb))
 			return
 		}
 	}
@@ -71,28 +72,28 @@ func (s *Server) transferSources(w http.ResponseWriter, r *http.Request) {
 	case newFeed:
 		name := strings.TrimSpace(r.FormValue("name"))
 		if name == "" {
-			redirectErr(w, r, back, "Give the new feed a name.")
+			site.RedirectErr(w, r, back, "Give the new feed a name.")
 			return
 		}
 		to, err = s.Store.DuplicateFeed(r.Context(), f, name)
 		if errors.Is(err, store.ErrExists) {
-			redirectErr(w, r, back, fmt.Sprintf("There's already a feed called %s.", name))
+			site.RedirectErr(w, r, back, fmt.Sprintf("There's already a feed called %s.", name))
 			return
 		}
-		back = feedPath(to)
+		back = site.FeedPath(to)
 	default:
 		id, perr := strconv.ParseInt(target, 10, 64)
 		if perr != nil {
-			redirectErr(w, r, back, fmt.Sprintf("Choose a feed to %s them to.", verb))
+			site.RedirectErr(w, r, back, fmt.Sprintf("Choose a feed to %s them to.", verb))
 			return
 		}
 		to, err = s.Store.GetFeedByID(r.Context(), id)
 	}
 	if errors.Is(err, store.ErrNotFound) {
-		redirectErr(w, r, back, "That feed is gone; reload the page.")
+		site.RedirectErr(w, r, back, "That feed is gone; reload the page.")
 		return
 	} else if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 
@@ -102,10 +103,10 @@ func (s *Server) transferSources(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := transfer(r.Context(), f.ID, to.ID, ids)
 	if errors.Is(err, store.ErrNotFound) {
-		redirectErr(w, r, back, "The feed changed; reload the page.")
+		site.RedirectErr(w, r, back, "The feed changed; reload the page.")
 		return
 	} else if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	done := map[bool]string{false: "Copied", true: "Moved"}[move]
@@ -117,5 +118,5 @@ func (s *Server) transferSources(w http.ResponseWriter, r *http.Request) {
 		}
 		notice += fmt.Sprintf(" %s already has %s: %s.", to.Name, plural(n, "this one", "these"), strings.Join(names, ", "))
 	}
-	redirect(w, r, back, notice)
+	site.Redirect(w, r, back, notice)
 }

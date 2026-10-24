@@ -1,0 +1,87 @@
+// Package panel is management's web pages: the control panel for feeds,
+// sources, sections, fields, filters, themes and settings, and importing
+// and exporting them. It only coordinates, calling on the builder and the
+// reader for what they own.
+package panel
+
+import (
+	"embed"
+	"html/template"
+	"net/http"
+
+	"myfeed/internal/builder"
+	"myfeed/internal/reader/site"
+)
+
+//go:embed templates/*
+var templates embed.FS
+
+// pages maps a page name to its template, with the partials pages share.
+var pages = map[string]*template.Template{}
+
+func init() {
+	for _, name := range []string{"feeds", "feed", "feedform", "source", "settings", "filter", "filterlist"} {
+		pages[name] = site.Parse(name, templates, "templates/schedule.html.tmpl", "templates/filters.html.tmpl",
+			"templates/transfer.html.tmpl", "templates/"+name+".html.tmpl")
+	}
+}
+
+// A Server serves management's pages.
+type Server struct {
+	site.Site
+	Builder *builder.Builder
+}
+
+// Register adds management's pages to mux.
+func (s *Server) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /settings", s.settingsPage)
+	mux.HandleFunc("POST /settings", s.saveSettings)
+	mux.HandleFunc("GET /settings/export", s.exportConfig)
+	mux.HandleFunc("POST /settings/import", s.importConfig)
+	mux.HandleFunc("POST /settings/theme", s.chooseTheme)
+	mux.HandleFunc("POST /settings/themes", s.importTheme)
+	mux.HandleFunc("POST /settings/themes/{slug}/delete", s.deleteTheme)
+	mux.HandleFunc("POST /settings/css", s.saveCustomCSS)
+	mux.HandleFunc("POST /settings/fields", s.createField)
+	mux.HandleFunc("POST /settings/fields/restore", s.restoreField)
+	mux.HandleFunc("POST /settings/fields/{fid}", s.renameField)
+	mux.HandleFunc("POST /settings/fields/{fid}/move", s.moveField)
+	mux.HandleFunc("POST /settings/fields/{fid}/delete", s.deleteField)
+	// Every filter, and a feed's or source's choices about them.
+	for _, base := range []string{"/settings/filters", "/feeds/{id}/filters", "/feeds/{id}/sources/{sid}/filters"} {
+		mux.HandleFunc("GET "+base, s.filtersPage)
+		if base != "/settings/filters" {
+			mux.HandleFunc("POST "+base+"/choices", s.saveFilterChoices)
+		}
+		mux.HandleFunc("GET "+base+"/new", s.newFilterPage)
+		mux.HandleFunc("POST "+base, s.saveFilter)
+		mux.HandleFunc("GET "+base+"/{fid}", s.filterPage)
+		mux.HandleFunc("POST "+base+"/{fid}", s.saveFilter)
+		mux.HandleFunc("POST "+base+"/{fid}/delete", s.deleteFilter)
+	}
+
+	mux.HandleFunc("GET /feeds", s.feeds)
+	mux.HandleFunc("GET /feeds/new", s.newFeedPage)
+	mux.HandleFunc("POST /feeds", s.createFeed)
+	mux.HandleFunc("GET /feeds/{id}", s.feed)
+	mux.HandleFunc("GET /feeds/{id}/settings", s.feedSettingsPage)
+	mux.HandleFunc("GET /feeds/{id}/opml", s.downloadOPML)
+	mux.HandleFunc("POST /feeds/{id}", s.updateFeed)
+	mux.HandleFunc("POST /feeds/{id}/delete", s.deleteFeed)
+	mux.HandleFunc("GET /feeds/{id}/sources/new", s.newSourcePage)
+	mux.HandleFunc("POST /feeds/{id}/sources", s.createSource)
+	mux.HandleFunc("GET /feeds/{id}/sources/{sid}", s.sourcePage)
+	mux.HandleFunc("POST /feeds/{id}/sources/{sid}", s.updateSource)
+	mux.HandleFunc("POST /feeds/{id}/sources/{sid}/delete", s.deleteSource)
+	mux.HandleFunc("POST /feeds/{id}/sources/move", s.moveSource)
+	mux.HandleFunc("POST /feeds/{id}/sources/transfer", s.transferSources)
+	mux.HandleFunc("POST /feeds/{id}/sections", s.createSection)
+	mux.HandleFunc("POST /feeds/{id}/sections/{sid}", s.updateSection)
+	mux.HandleFunc("POST /feeds/{id}/sections/{sid}/move", s.moveSection)
+	mux.HandleFunc("POST /feeds/{id}/sections/{sid}/delete", s.deleteSection)
+}
+
+// render writes the named page in the shared frame.
+func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p site.Page) {
+	s.Render(w, r, pages[name], p)
+}

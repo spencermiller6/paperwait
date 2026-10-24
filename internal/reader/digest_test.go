@@ -1,4 +1,4 @@
-package digest
+package reader
 
 import (
 	"context"
@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"myfeed/internal/builder"
 	"myfeed/internal/store"
 )
 
@@ -228,7 +229,7 @@ func TestBlocks(t *testing.T) {
 		return t
 	}
 	daily := store.Feed{Schedule: "0 6 * * *", Timezone: "UTC"}
-	if p := Block(daily, at("2026-10-22 06:00:00")); !p.Start.Equal(at("2026-10-21 06:00:00")) || !p.End.Equal(at("2026-10-22 06:00:00")) {
+	if p := builder.Block(daily, at("2026-10-22 06:00:00")); !p.Start.Equal(at("2026-10-21 06:00:00")) || !p.End.Equal(at("2026-10-22 06:00:00")) {
 		t.Errorf("block = %+v", p)
 	}
 }

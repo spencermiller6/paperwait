@@ -13,8 +13,8 @@ import (
 	"syscall"
 	_ "time/tzdata" // every zone the UI offers works even without system tzdata
 
-	"myfeed/internal/fetch"
-	"myfeed/internal/pipeline"
+	"myfeed/internal/builder"
+	"myfeed/internal/builder/fetch"
 	"myfeed/internal/store"
 )
 
@@ -116,8 +116,8 @@ func run(args []string) error {
 	}
 }
 
-func (a *app) pipeline() *pipeline.Pipeline {
-	return &pipeline.Pipeline{Store: a.st, Fetcher: fetch.New(), Log: a.log}
+func (a *app) pipeline() *builder.Builder {
+	return &builder.Builder{Store: a.st, Fetcher: fetch.New(), Log: a.log}
 }
 
 func dataDir() string {

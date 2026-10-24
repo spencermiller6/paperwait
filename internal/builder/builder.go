@@ -1,18 +1,19 @@
-// Package pipeline fetches feeds' sources and knows which blocks of their
-// schedules have stories to read.
-package pipeline
+// Package builder is the half of myfeed that aggregates: it fetches feeds'
+// sources and stores their stories, and knows the blocks of their schedules,
+// fetching each feed as one ends. It knows nothing of how stories are read.
+package builder
 
 import (
 	"context"
 	"log/slog"
 	"time"
 
-	"myfeed/internal/digest"
-	"myfeed/internal/fetch"
+	"myfeed/internal/builder/fetch"
 	"myfeed/internal/store"
 )
 
-type Pipeline struct {
+// A Builder fetches feeds' sources into the store.
+type Builder struct {
 	Store   *store.Store
 	Fetcher *fetch.Fetcher
 	Log     *slog.Logger
@@ -27,7 +28,7 @@ type RefreshStats struct {
 
 // Refresh fetches sources and stores any new items. A failing source is
 // logged and recorded but does not abort the run.
-func (p *Pipeline) Refresh(ctx context.Context, sources []store.Source) (RefreshStats, error) {
+func (p *Builder) Refresh(ctx context.Context, sources []store.Source) (RefreshStats, error) {
 	stats := RefreshStats{Sources: len(sources)}
 	for _, r := range p.Fetcher.FetchAll(ctx, sources) {
 		if err := p.Store.RecordFetch(ctx, r.Source.ID, r.Title, r.Author, r.Link, r.Err); err != nil {
@@ -50,7 +51,7 @@ func (p *Pipeline) Refresh(ctx context.Context, sources []store.Source) (Refresh
 // FetchAdded fetches the sources that weren't among before, ones just
 // added by an import, so their stories and any problems with them show
 // straight away.
-func (p *Pipeline) FetchAdded(ctx context.Context, before []store.Source) (RefreshStats, error) {
+func (p *Builder) FetchAdded(ctx context.Context, before []store.Source) (RefreshStats, error) {
 	known := map[int64]bool{}
 	for _, src := range before {
 		known[src.ID] = true
@@ -72,7 +73,7 @@ func (p *Pipeline) FetchAdded(ctx context.Context, before []store.Source) (Refre
 }
 
 // RefreshFeed fetches the feed's sources.
-func (p *Pipeline) RefreshFeed(ctx context.Context, feed store.Feed) (RefreshStats, error) {
+func (p *Builder) RefreshFeed(ctx context.Context, feed store.Feed) (RefreshStats, error) {
 	sources, err := p.Store.ListSources(ctx, feed.ID)
 	if err != nil {
 		return RefreshStats{}, err
@@ -83,11 +84,11 @@ func (p *Pipeline) RefreshFeed(ctx context.Context, feed store.Feed) (RefreshSta
 // Blocks returns the span of the feed's blocks that have ended: from the
 // one its oldest stored story falls in, to the latest by now. It's false
 // when the feed has no stories, or none of those blocks has ended.
-func (p *Pipeline) Blocks(ctx context.Context, feed store.Feed, now time.Time) (first, last time.Time, ok bool, err error) {
+func (p *Builder) Blocks(ctx context.Context, feed store.Feed, now time.Time) (first, last time.Time, ok bool, err error) {
 	oldest, ok, err := p.Store.OldestStory(ctx, feed.ID)
 	if err != nil || !ok {
 		return first, last, false, err
 	}
-	first, last = digest.BlockOf(feed, oldest), digest.LastRun(feed, now)
+	first, last = BlockOf(feed, oldest), LastRun(feed, now)
 	return first, last, !first.IsZero() && !last.IsZero() && !first.After(last), nil
 }

@@ -1,4 +1,4 @@
-package scheduler
+package builder
 
 import (
 	"context"
@@ -8,8 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"myfeed/internal/fetch"
-	"myfeed/internal/pipeline"
+	"myfeed/internal/builder/fetch"
 	"myfeed/internal/store"
 )
 
@@ -22,7 +21,7 @@ func TestFetchAsBlocksEnd(t *testing.T) {
 	defer st.Close()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	s := &Scheduler{Store: st, Log: log, fetched: map[int64]time.Time{},
-		Pipeline: &pipeline.Pipeline{Store: st, Fetcher: fetch.New(), Log: log}}
+		Builder: &Builder{Store: st, Fetcher: fetch.New(), Log: log}}
 
 	day := func(d int) time.Time { return time.Date(2026, 10, d, 6, 0, 0, 0, time.UTC) }
 	f, _ := st.CreateFeed(ctx, "Daily", "0 6 * * *", "UTC")

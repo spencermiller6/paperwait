@@ -1,4 +1,4 @@
-package web
+package panel
 
 import (
 	"context"
@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"myfeed/internal/reader/site"
 	"myfeed/internal/store"
 )
 
@@ -79,7 +80,7 @@ func (s *Server) fieldFromPath(w http.ResponseWriter, r *http.Request) (store.Fi
 		http.NotFound(w, r)
 		return f, false
 	} else if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return f, false
 	}
 	return f, true
@@ -100,18 +101,18 @@ func fieldName(r *http.Request) (string, string) {
 func (s *Server) createField(w http.ResponseWriter, r *http.Request) {
 	name, problem := fieldName(r)
 	if problem != "" {
-		redirectErr(w, r, fieldsAnchor, problem)
+		site.RedirectErr(w, r, fieldsAnchor, problem)
 		return
 	}
 	f, err := s.Store.CreateField(r.Context(), name, store.FillNone)
 	if errors.Is(err, store.ErrExists) {
-		redirectErr(w, r, fieldsAnchor, fmt.Sprintf("There's already a field called %q.", name))
+		site.RedirectErr(w, r, fieldsAnchor, fmt.Sprintf("There's already a field called %q.", name))
 		return
 	} else if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
-	redirect(w, r, fieldAnchor(f.ID), fmt.Sprintf("Added the field %s.", name))
+	site.Redirect(w, r, fieldAnchor(f.ID), fmt.Sprintf("Added the field %s.", name))
 }
 
 func (s *Server) renameField(w http.ResponseWriter, r *http.Request) {
@@ -121,18 +122,18 @@ func (s *Server) renameField(w http.ResponseWriter, r *http.Request) {
 	}
 	name, problem := fieldName(r)
 	if problem != "" {
-		redirectErr(w, r, fieldAnchor(f.ID), problem)
+		site.RedirectErr(w, r, fieldAnchor(f.ID), problem)
 		return
 	}
 	err := s.Store.RenameField(r.Context(), f.ID, name)
 	if errors.Is(err, store.ErrExists) {
-		redirectErr(w, r, fieldAnchor(f.ID), fmt.Sprintf("There's already a field called %q.", name))
+		site.RedirectErr(w, r, fieldAnchor(f.ID), fmt.Sprintf("There's already a field called %q.", name))
 		return
 	} else if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
-	redirect(w, r, fieldAnchor(f.ID), fmt.Sprintf("Renamed %s to %s.", f.Name, name))
+	site.Redirect(w, r, fieldAnchor(f.ID), fmt.Sprintf("Renamed %s to %s.", f.Name, name))
 }
 
 func (s *Server) moveField(w http.ResponseWriter, r *http.Request) {
@@ -141,10 +142,10 @@ func (s *Server) moveField(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.Store.MoveField(r.Context(), f.ID, r.FormValue("dir") == "up"); err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
-	redirect(w, r, fieldAnchor(f.ID), "")
+	site.Redirect(w, r, fieldAnchor(f.ID), "")
 }
 
 func (s *Server) deleteField(w http.ResponseWriter, r *http.Request) {
@@ -153,10 +154,10 @@ func (s *Server) deleteField(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.Store.DeleteField(r.Context(), f.ID); err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
-	redirect(w, r, fieldsAnchor, fmt.Sprintf("Deleted the field %s.", f.Name))
+	site.Redirect(w, r, fieldsAnchor, fmt.Sprintf("Deleted the field %s.", f.Name))
 }
 
 // restoreField adds a deleted built-in field back.
@@ -166,8 +167,8 @@ func (s *Server) restoreField(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no such built-in field", http.StatusBadRequest)
 		return
 	} else if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
-	redirect(w, r, fieldAnchor(f.ID), fmt.Sprintf("Added the field %s back.", f.Name))
+	site.Redirect(w, r, fieldAnchor(f.ID), fmt.Sprintf("Added the field %s back.", f.Name))
 }

@@ -1,4 +1,4 @@
-package web
+package panel
 
 import (
 	"bytes"
@@ -12,9 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"myfeed/internal/config"
+	"myfeed/internal/manage/config"
+	"myfeed/internal/reader/site"
+	"myfeed/internal/reader/theme"
 	"myfeed/internal/store"
-	"myfeed/internal/theme"
 )
 
 // maxLimit bounds every stories-per-source field.
@@ -45,9 +46,9 @@ type themeChoice struct {
 }
 
 func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
-	set, themes, err := s.appearance(r.Context())
+	set, themes, err := s.Appearance(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	choices := []themeChoice{{Slug: theme.Auto, Name: "Automatic", Description: "Light or Dark, following your system",
@@ -71,12 +72,12 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	filters, err := s.Store.ListFilters(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	fields, err := s.fieldsPanel(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	data := struct {
@@ -86,24 +87,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		Filters    filtersPanel
 		Fields     fieldsPanel
 	}{set, choices, template.CSS(theme.PreviewCSS(themes)), settingsFilters(filters), fields}
-	s.render(w, r, "settings", page{Title: "Settings", Nav: "settings", Data: data})
-}
-
-// appearance returns the settings along with the imported themes, ready to use.
-func (s *Server) appearance(ctx context.Context) (store.Settings, []theme.Theme, error) {
-	set, err := s.Store.GetSettings(ctx)
-	if err != nil {
-		return set, nil, err
-	}
-	stored, err := s.Store.ListThemes(ctx)
-	if err != nil {
-		return set, nil, err
-	}
-	themes := make([]theme.Theme, len(stored))
-	for i, t := range stored {
-		themes[i] = theme.Scheme{Name: t.Name, Author: t.Author, Variant: t.Variant, Palette: t.Palette}.Theme(t.Slug)
-	}
-	return set, themes, nil
+	s.render(w, r, "settings", site.Page{Title: "Settings", Nav: "settings", Data: data})
 }
 
 // updateSettings changes some settings and saves them all.
@@ -117,26 +101,26 @@ func (s *Server) updateSettings(ctx context.Context, change func(*store.Settings
 }
 
 func (s *Server) chooseTheme(w http.ResponseWriter, r *http.Request) {
-	_, themes, err := s.appearance(r.Context())
+	_, themes, err := s.Appearance(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	slug := r.FormValue("theme")
 	t, ok := theme.Find(slug, themes)
 	if !ok && slug != theme.Auto {
-		redirectErr(w, r, "/settings#appearance", "That theme no longer exists.")
+		site.RedirectErr(w, r, "/settings#appearance", "That theme no longer exists.")
 		return
 	}
 	if err := s.updateSettings(r.Context(), func(set *store.Settings) { set.Theme = slug }); err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	name := "Automatic"
 	if ok {
 		name = t.Name
 	}
-	redirect(w, r, "/settings#appearance", fmt.Sprintf("Theme set to %s.", name))
+	site.Redirect(w, r, "/settings#appearance", fmt.Sprintf("Theme set to %s.", name))
 }
 
 // importTheme adds a Base16 or Base24 scheme file as a theme and switches to
@@ -145,16 +129,16 @@ func (s *Server) importTheme(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
 	file, _, err := r.FormFile("scheme")
 	if errors.Is(err, http.ErrMissingFile) {
-		redirectErr(w, r, "/settings#appearance", "Choose a scheme file to import.")
+		site.RedirectErr(w, r, "/settings#appearance", "Choose a scheme file to import.")
 		return
 	} else if err != nil {
-		redirectErr(w, r, "/settings#appearance", "Couldn't read the upload: "+err.Error())
+		site.RedirectErr(w, r, "/settings#appearance", "Couldn't read the upload: "+err.Error())
 		return
 	}
 	defer file.Close()
 	scheme, err := theme.ParseScheme(file)
 	if err != nil {
-		redirectErr(w, r, "/settings#appearance", "That isn't a theme myfeed can use: "+err.Error()+".")
+		site.RedirectErr(w, r, "/settings#appearance", "That isn't a theme myfeed can use: "+err.Error()+".")
 		return
 	}
 	slug := theme.SlugFor(scheme.Name)
@@ -164,22 +148,22 @@ func (s *Server) importTheme(w http.ResponseWriter, r *http.Request) {
 		err = s.updateSettings(r.Context(), func(set *store.Settings) { set.Theme = slug })
 	}
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
-	redirect(w, r, "/settings#appearance", fmt.Sprintf("Imported %s and switched to it.", scheme.Name))
+	site.Redirect(w, r, "/settings#appearance", fmt.Sprintf("Imported %s and switched to it.", scheme.Name))
 }
 
 func (s *Server) deleteTheme(w http.ResponseWriter, r *http.Request) {
 	err := s.Store.DeleteTheme(r.Context(), r.PathValue("slug"))
 	if errors.Is(err, store.ErrNotFound) {
-		redirectErr(w, r, "/settings#appearance", "That theme was already deleted.")
+		site.RedirectErr(w, r, "/settings#appearance", "That theme was already deleted.")
 		return
 	} else if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
-	redirect(w, r, "/settings#appearance", "Theme deleted.")
+	site.Redirect(w, r, "/settings#appearance", "Theme deleted.")
 }
 
 // saveCustomCSS stores the user's own CSS, from the text box or, if one was
@@ -187,7 +171,7 @@ func (s *Server) deleteTheme(w http.ResponseWriter, r *http.Request) {
 func (s *Server) saveCustomCSS(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
 	if err := r.ParseMultipartForm(maxUpload); err != nil {
-		redirectErr(w, r, "/settings#css", "Couldn't read the form: "+err.Error())
+		site.RedirectErr(w, r, "/settings#css", "Couldn't read the form: "+err.Error())
 		return
 	}
 	css := r.FormValue("custom_css")
@@ -195,48 +179,44 @@ func (s *Server) saveCustomCSS(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(file)
 		file.Close()
 		if err != nil {
-			redirectErr(w, r, "/settings#css", "Couldn't read the file: "+err.Error())
+			site.RedirectErr(w, r, "/settings#css", "Couldn't read the file: "+err.Error())
 			return
 		}
 		css = string(body)
 	}
 	css = strings.TrimSpace(strings.ReplaceAll(css, "\r\n", "\n"))
 	if err := theme.CheckCSS(css); err != nil {
-		redirectErr(w, r, "/settings#css", capitalize(err.Error())+".")
+		site.RedirectErr(w, r, "/settings#css", capitalize(err.Error())+".")
 		return
 	}
 	if err := s.updateSettings(r.Context(), func(set *store.Settings) { set.CustomCSS = css }); err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	msg := "Custom CSS applied."
 	if css == "" {
 		msg = "Custom CSS removed."
 	}
-	redirect(w, r, "/settings#css", msg)
+	site.Redirect(w, r, "/settings#css", msg)
 }
-
-// safeCSS keeps CSS inside its <style> element: "</" can't appear in valid
-// CSS except in a string, where "<\/" means the same.
-func safeCSS(css string) string { return strings.ReplaceAll(css, "</", `<\/`) }
 
 func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 	n, err := parseLimit(r.FormValue("max_per_source"), true)
 	if err != nil {
-		redirectErr(w, r, "/settings", capitalize(err.Error())+".")
+		site.RedirectErr(w, r, "/settings", capitalize(err.Error())+".")
 		return
 	}
 	set, err := s.Store.GetSettings(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	set.MaxPerSource = n
 	if err := s.Store.SaveSettings(r.Context(), set); err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
-	redirect(w, r, "/settings", "Saved.")
+	site.Redirect(w, r, "/settings", "Saved.")
 }
 
 // exportConfig downloads the whole setup as a JSON file.
@@ -245,7 +225,7 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 func (s *Server) exportConfig(w http.ResponseWriter, r *http.Request) {
 	cfg, err := config.Export(r.Context(), s.Store)
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	name := "myfeed"
@@ -254,7 +234,7 @@ func (s *Server) exportConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	var buf bytes.Buffer
 	if err := config.Write(&buf, cfg); err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -268,28 +248,28 @@ func (s *Server) importConfig(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
 	file, _, err := r.FormFile("config")
 	if errors.Is(err, http.ErrMissingFile) {
-		redirectErr(w, r, "/settings#config", "Choose a configuration file to import.")
+		site.RedirectErr(w, r, "/settings#config", "Choose a configuration file to import.")
 		return
 	} else if err != nil {
-		redirectErr(w, r, "/settings#config", "Couldn't read the upload: "+err.Error())
+		site.RedirectErr(w, r, "/settings#config", "Couldn't read the upload: "+err.Error())
 		return
 	}
 	defer file.Close()
 	cfg, err := config.Read(file)
 	if err != nil {
-		redirectErr(w, r, "/settings#config", "Nothing was imported. "+capitalize(err.Error())+".")
+		site.RedirectErr(w, r, "/settings#config", "Nothing was imported. "+capitalize(err.Error())+".")
 		return
 	}
 	before, err := s.Store.ListAllSources(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	res, err := config.Import(r.Context(), s.Store, cfg)
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	s.fetchAdded(r, before)
-	redirect(w, r, "/settings#config", "Imported: "+res.String()+".")
+	site.Redirect(w, r, "/settings#config", "Imported: "+res.String()+".")
 }

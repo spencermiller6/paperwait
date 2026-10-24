@@ -11,10 +11,12 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"myfeed/internal/config"
-	"myfeed/internal/opml"
-	"myfeed/internal/schedule"
-	"myfeed/internal/scheduler"
+	"myfeed/internal/builder"
+	"myfeed/internal/builder/schedule"
+	"myfeed/internal/manage/config"
+	"myfeed/internal/manage/opml"
+	"myfeed/internal/reader/archive"
+	"myfeed/internal/reader/site"
 	"myfeed/internal/store"
 	"myfeed/internal/web"
 )
@@ -61,7 +63,7 @@ func (a *app) feedCmd(ctx context.Context, args []string) error {
 		if err := needArgs(pos, 1, "feed add NAME [-schedule CRON] [-tz ZONE]"); err != nil {
 			return err
 		}
-		if err := scheduler.Validate(*sched, *tz); err != nil {
+		if err := builder.Validate(*sched, *tz); err != nil {
 			return err
 		}
 		f, err := a.st.CreateFeed(ctx, pos[0], *sched, *tz)
@@ -94,7 +96,7 @@ func (a *app) feedCmd(ctx context.Context, args []string) error {
 				f.Timezone = *tz
 			}
 		})
-		if err := scheduler.Validate(f.Schedule, f.Timezone); err != nil {
+		if err := builder.Validate(f.Schedule, f.Timezone); err != nil {
 			return err
 		}
 		return a.st.UpdateFeed(ctx, f.ID, f.Name, f.Schedule, f.Timezone)
@@ -402,7 +404,7 @@ func (a *app) latestCmd(ctx context.Context, args []string) error {
 		fmt.Println("no editions yet")
 		return nil
 	}
-	url := "http://" + *addr + web.EditionPath(feed, last)
+	url := "http://" + *addr + archive.EditionPath(feed, last)
 	fmt.Println(url)
 	if *open {
 		return exec.Command("xdg-open", url).Start()
@@ -424,12 +426,12 @@ func (a *app) runCmd(ctx context.Context, args []string) error {
 	running := 1
 
 	p := a.pipeline()
-	s := &scheduler.Scheduler{Store: a.st, Pipeline: p, Log: a.log}
+	s := &builder.Scheduler{Store: a.st, Builder: p, Log: a.log}
 	a.log.Info("scheduler started", "time", time.Now().Format(time.RFC1123))
 	go func() { errc <- s.Run(ctx) }()
 	if *addr != "" {
-		w := &web.Server{Store: a.st, Pipeline: p, Log: a.log}
-		go func() { errc <- w.ListenAndServe(ctx, *addr) }()
+		h := web.Handler(a.st, p, a.log)
+		go func() { errc <- site.Serve(ctx, *addr, h, a.log) }()
 		running++
 	}
 

@@ -1,5 +1,7 @@
-// Package digest assembles a period's stories into a newspaper-style edition and renders it.
-package digest
+// Package reader is the half of myfeed that presents: it renders a block of
+// a feed's stored stories into a newspaper-style edition, with the feed's
+// settings as they are when it's read. It only reads what the builder stores.
+package reader
 
 import (
 	"bytes"
@@ -11,6 +13,7 @@ import (
 	texttemplate "text/template"
 	"time"
 
+	"myfeed/internal/builder"
 	"myfeed/internal/store"
 	"myfeed/internal/textutil"
 )
@@ -67,7 +70,7 @@ func (d *Digest) Count() int { return d.itemCount }
 // Build collects the stories of feed's block ending at blockEnd into a
 // Digest, dated by it.
 func Build(ctx context.Context, st *store.Store, feed store.Feed, blockEnd time.Time) (*Digest, error) {
-	period := Block(feed, blockEnd)
+	period := builder.Block(feed, blockEnd)
 	loc, err := time.LoadLocation(feed.Timezone)
 	if err != nil {
 		loc = time.UTC

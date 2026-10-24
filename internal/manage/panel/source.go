@@ -1,4 +1,4 @@
-package web
+package panel
 
 import (
 	"bytes"
@@ -9,7 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"myfeed/internal/opml"
+	"myfeed/internal/manage/opml"
+	"myfeed/internal/reader/site"
 	"myfeed/internal/store"
 	"myfeed/internal/textutil"
 )
@@ -80,7 +81,7 @@ func sectionOptions(sections []store.Section) []sectionOption {
 // sourceFromPath loads the {sid} source of the {id} feed, writing a 404 and
 // returning false if there isn't one.
 func (s *Server) sourceFromPath(w http.ResponseWriter, r *http.Request) (store.Feed, store.Source, bool) {
-	f, ok := s.feedFromPath(w, r)
+	f, ok := s.FeedFromPath(w, r)
 	if !ok {
 		return f, store.Source{}, false
 	}
@@ -91,7 +92,7 @@ func (s *Server) sourceFromPath(w http.ResponseWriter, r *http.Request) (store.F
 	}
 	sources, err := s.Store.ListSources(r.Context(), f.ID)
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return f, store.Source{}, false
 	}
 	for _, src := range sources {
@@ -104,7 +105,7 @@ func (s *Server) sourceFromPath(w http.ResponseWriter, r *http.Request) (store.F
 }
 
 func (s *Server) newSourcePage(w http.ResponseWriter, r *http.Request) {
-	f, ok := s.feedFromPath(w, r)
+	f, ok := s.FeedFromPath(w, r)
 	if !ok {
 		return
 	}
@@ -127,17 +128,17 @@ func (s *Server) sourcePage(w http.ResponseWriter, r *http.Request) {
 func (s *Server) renderSourceForm(w http.ResponseWriter, r *http.Request, f store.Feed, src *store.Source, form sourceForm, problem string) {
 	sections, err := s.Store.ListSections(r.Context(), f.ID)
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	settings, err := s.Store.GetSettings(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	filters, feedChoices, saved, err := s.sourceChoices(r, f, src)
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	var source store.Source
@@ -149,7 +150,7 @@ func (s *Server) renderSourceForm(w http.ResponseWriter, r *http.Request, f stor
 	}, saved)
 	fields, err := s.Store.ListFields(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	// What the feed reports, without the source's own values.
@@ -158,28 +159,28 @@ func (s *Server) renderSourceForm(w http.ResponseWriter, r *http.Request, f stor
 		form.Fields = append(form.Fields, fieldInput{ID: fl.ID, Name: fl.Name, Value: form.Values[fl.ID],
 			Placeholder: reported.Value(fl)})
 	}
-	form.Feed, form.FeedPath = f, feedPath(f)
+	form.Feed, form.FeedPath = f, site.FeedPath(f)
 	form.Sections = sectionOptions(sections)
 	form.Inherit = settings.FeedPerSource(f)
 	form.New = src == nil
-	form.Action = feedPath(f) + "/sources"
+	form.Action = site.FeedPath(f) + "/sources"
 	title := "Add a source"
 	if src != nil {
 		form.Action = sourcePath(f, src.ID)
 		form.FeedTitle, form.Failed = src.FeedTitle, src.LastError
 		if !src.LastFetchedAt.IsZero() {
-			form.LastFetch = src.LastFetchedAt.In(location(f.Timezone)).Format("Jan 2, 15:04")
+			form.LastFetch = src.LastFetchedAt.In(site.Location(f.Timezone)).Format("Jan 2, 15:04")
 		}
 		title = form.Name()
 	}
 	if problem != "" {
 		w.WriteHeader(http.StatusUnprocessableEntity)
 	}
-	s.render(w, r, "source", page{Title: title, Nav: "feeds", Error: problem, Data: form})
+	s.render(w, r, "source", site.Page{Title: title, Nav: "feeds", Error: problem, Data: form})
 }
 
 func sourcePath(f store.Feed, id int64) string {
-	return feedPath(f) + "/sources/" + strconv.FormatInt(id, 10)
+	return site.FeedPath(f) + "/sources/" + strconv.FormatInt(id, 10)
 }
 
 // readSourceForm reads the posted fields, returning them as entered (to show
@@ -238,7 +239,7 @@ func (s *Server) addNewField(r *http.Request, form *sourceForm) error {
 }
 
 func (s *Server) createSource(w http.ResponseWriter, r *http.Request) {
-	f, ok := s.feedFromPath(w, r)
+	f, ok := s.FeedFromPath(w, r)
 	if !ok {
 		return
 	}
@@ -248,7 +249,7 @@ func (s *Server) createSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.addNewField(r, &form); err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	added, err := s.Store.AddSource(r.Context(), f.ID, fields)
@@ -257,7 +258,7 @@ func (s *Server) createSource(w http.ResponseWriter, r *http.Request) {
 		s.renderSourceForm(w, r, f, nil, form, "That section no longer exists. Pick another one.")
 		return
 	case err != nil:
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	case !added:
 		s.renderSourceForm(w, r, f, nil, form, "That source is already in this feed.")
@@ -268,7 +269,7 @@ func (s *Server) createSource(w http.ResponseWriter, r *http.Request) {
 		err = s.saveSourceChoices(r, f, src)
 	}
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	s.fetchAndReturn(w, r, f, src, "Added")
@@ -285,7 +286,7 @@ func (s *Server) updateSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.addNewField(r, &form); err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	unfetched, err := s.Store.EditSources(r.Context(), f.ID, []store.SourceEdit{{ID: src.ID, SourceFields: fields}})
@@ -297,18 +298,18 @@ func (s *Server) updateSource(w http.ResponseWriter, r *http.Request) {
 		s.renderSourceForm(w, r, f, &src, form, "That section no longer exists. Pick another one.")
 		return
 	case err != nil:
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	if src, err = s.sourceByURL(r, f, fields.URL); err == nil {
 		err = s.saveSourceChoices(r, f, src)
 	}
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	if len(unfetched) == 0 {
-		redirect(w, r, sourceAnchor(f, src.ID), fmt.Sprintf("Saved %s.", src.DisplayName()))
+		site.Redirect(w, r, sourceAnchor(f, src.ID), fmt.Sprintf("Saved %s.", src.DisplayName()))
 		return
 	}
 	// A new feed URL is checked straight away, like a new source.
@@ -321,10 +322,10 @@ func (s *Server) deleteSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.Store.RemoveSource(r.Context(), f.ID, src.URL); err != nil && !errors.Is(err, store.ErrNotFound) {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
-	redirect(w, r, feedPath(f), fmt.Sprintf("Deleted %s.", src.DisplayName()))
+	site.Redirect(w, r, site.FeedPath(f), fmt.Sprintf("Deleted %s.", src.DisplayName()))
 }
 
 // sourceChoices returns the filters, the feed's filter choices and the
@@ -367,26 +368,26 @@ func (s *Server) sourceByURL(r *http.Request, f store.Feed, url string) (store.S
 // fetchAndReturn fetches a new or readdressed source, so a wrong URL shows up
 // now rather than at publish time, then goes back to it on the feed page.
 func (s *Server) fetchAndReturn(w http.ResponseWriter, r *http.Request, f store.Feed, src store.Source, done string) {
-	stats, err := s.Pipeline.Refresh(r.Context(), []store.Source{src})
+	stats, err := s.Builder.Refresh(r.Context(), []store.Source{src})
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	src, err = s.sourceByURL(r, f, src.URL)
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	if stats.Failed > 0 {
-		redirectErr(w, r, sourceAnchor(f, src.ID), fmt.Sprintf("%s %s, but fetching it failed: %s", done, src.DisplayName(), src.LastError))
+		site.RedirectErr(w, r, sourceAnchor(f, src.ID), fmt.Sprintf("%s %s, but fetching it failed: %s", done, src.DisplayName(), src.LastError))
 		return
 	}
-	redirect(w, r, sourceAnchor(f, src.ID), fmt.Sprintf("%s %s (%d new %s).", done, src.DisplayName(),
+	site.Redirect(w, r, sourceAnchor(f, src.ID), fmt.Sprintf("%s %s (%d new %s).", done, src.DisplayName(),
 		stats.NewItems, plural(stats.NewItems, "story", "stories")))
 }
 
 func sourceAnchor(f store.Feed, id int64) string {
-	return feedPath(f) + "#source-" + strconv.FormatInt(id, 10)
+	return site.FeedPath(f) + "#source-" + strconv.FormatInt(id, 10)
 }
 
 // limitText shows a stories-per-source limit in a field, empty for inherit.
@@ -399,28 +400,28 @@ func limitText(n int) string {
 
 // downloadOPML sends the feed's sources as an OPML file.
 func (s *Server) downloadOPML(w http.ResponseWriter, r *http.Request) {
-	f, ok := s.feedFromPath(w, r)
+	f, ok := s.FeedFromPath(w, r)
 	if !ok {
 		return
 	}
 	sources, err := s.Store.ListSources(r.Context(), f.ID)
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	sections, err := s.Store.ListSections(r.Context(), f.ID)
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	fields, err := s.Store.ListFields(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	var buf bytes.Buffer
 	if err := opml.Write(&buf, opml.FromFeed(f, store.BuildOutline(sections, sources), fields), time.Now()); err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	w.Header().Set("Content-Type", "text/x-opml; charset=utf-8")

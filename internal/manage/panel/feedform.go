@@ -1,4 +1,4 @@
-package web
+package panel
 
 import (
 	"errors"
@@ -9,9 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"myfeed/internal/opml"
-	"myfeed/internal/schedule"
-	"myfeed/internal/scheduler"
+	"myfeed/internal/builder"
+	"myfeed/internal/builder/schedule"
+	"myfeed/internal/manage/opml"
+	"myfeed/internal/reader/site"
 	"myfeed/internal/store"
 )
 
@@ -146,7 +147,7 @@ func (s *Server) newFeedPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) feedSettingsPage(w http.ResponseWriter, r *http.Request) {
-	f, ok := s.feedFromPath(w, r)
+	f, ok := s.FeedFromPath(w, r)
 	if !ok {
 		return
 	}
@@ -160,13 +161,13 @@ func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing
 	form := feedForm{Action: "/feeds", Cancel: "/feeds"}
 	settings, err := s.Store.GetSettings(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	form.Settings = settings
 	filters, err := s.Store.ListFilters(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	var feed store.Feed
@@ -174,7 +175,7 @@ func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing
 	if existing != nil {
 		feed = *existing
 		if saved, err = s.Store.FeedChoices(r.Context(), feed.ID); err != nil {
-			s.fail(w, err)
+			s.Fail(w, err)
 			return
 		}
 	}
@@ -200,7 +201,7 @@ func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing
 	}
 	fields, err := s.Store.ListFields(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	form.Layouts = layoutChoices(layout, fields)
@@ -208,24 +209,24 @@ func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing
 	title := "New feed"
 	if existing != nil {
 		form.Editing = true
-		form.Action, form.Cancel = feedPath(*existing), feedPath(*existing)
+		form.Action, form.Cancel = site.FeedPath(*existing), site.FeedPath(*existing)
 		form.Current = feedRowOf(*existing, time.Now())
 		title = existing.Name + " settings"
 		if form.Others, err = s.otherFeeds(r, *existing); err != nil {
-			s.fail(w, err)
+			s.Fail(w, err)
 			return
 		}
 	}
 	if problem != "" {
 		w.WriteHeader(http.StatusUnprocessableEntity)
 	}
-	s.render(w, r, "feedform", page{Title: title, Nav: "feeds", Error: problem, Data: form})
+	s.render(w, r, "feedform", site.Page{Title: title, Nav: "feeds", Error: problem, Data: form})
 }
 
 func (s *Server) createFeed(w http.ResponseWriter, r *http.Request) { s.saveFeed(w, r, nil) }
 
 func (s *Server) updateFeed(w http.ResponseWriter, r *http.Request) {
-	f, ok := s.feedFromPath(w, r)
+	f, ok := s.FeedFromPath(w, r)
 	if !ok {
 		return
 	}
@@ -256,7 +257,7 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 	if tz == "" {
 		tz = "UTC"
 	}
-	if err := scheduler.Validate(cron, tz); err != nil {
+	if err := builder.Validate(cron, tz); err != nil {
 		problem(capitalize(err.Error()) + ".")
 		return
 	}
@@ -267,7 +268,7 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 	}
 	fields, err := s.Store.ListFields(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	sortSources, err := formSort(r, "sort_sources", fields)
@@ -303,34 +304,34 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 		problem(fmt.Sprintf("There's already a feed called %q.", name))
 		return
 	} else if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	if err := s.Store.SetFeedMaxPerSource(r.Context(), f.ID, maxPerSource); err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	f.MaxPerSource = maxPerSource
 	if err := s.Store.SetFeedSort(r.Context(), f.ID, sortSources, sortSections); err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	if err := s.Store.SetFeedLayout(r.Context(), f.ID, layout); err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	filters, err := s.Store.ListFilters(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	saved, err := s.Store.FeedChoices(r.Context(), f.ID)
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	if err := s.Store.SetFeedChoices(r.Context(), f.ID, readChoices(r, filters, saved)); err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 
@@ -341,12 +342,12 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 	if root != nil {
 		before, err := s.Store.ListAllSources(r.Context())
 		if err != nil {
-			s.fail(w, err)
+			s.Fail(w, err)
 			return
 		}
 		added, err := opml.Import(r.Context(), s.Store, f, *root)
 		if err != nil {
-			s.fail(w, err)
+			s.Fail(w, err)
 			return
 		}
 		s.fetchAdded(r, before)
@@ -356,7 +357,7 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 		}
 		notice += "."
 	}
-	redirect(w, r, feedPath(f), notice)
+	site.Redirect(w, r, site.FeedPath(f), notice)
 }
 
 func plural(n int, one, many string) string {

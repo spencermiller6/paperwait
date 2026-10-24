@@ -1,4 +1,4 @@
-package web
+package panel
 
 import (
 	"errors"
@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"myfeed/internal/reader/site"
 	"myfeed/internal/store"
 )
 
@@ -48,8 +49,8 @@ func (s *Server) scopeFromPath(w http.ResponseWriter, r *http.Request) (filterSc
 		return filterScope{Base: "/settings/filters", Owner: "/settings#filters", Where: "Settings", Nav: "settings"}, true
 	}
 	if r.PathValue("sid") == "" {
-		f, ok := s.feedFromPath(w, r)
-		return filterScope{Feed: f, Base: feedPath(f) + "/filters", Owner: feedPath(f) + "/settings#filters", Where: f.Name, Nav: "feeds"}, ok
+		f, ok := s.FeedFromPath(w, r)
+		return filterScope{Feed: f, Base: site.FeedPath(f) + "/filters", Owner: site.FeedPath(f) + "/settings#filters", Where: f.Name, Nav: "feeds"}, ok
 	}
 	f, src, ok := s.sourceFromPath(w, r)
 	return filterScope{Feed: f, Source: src, Base: sourcePath(f, src.ID) + "/filters", Owner: sourcePath(f, src.ID) + "#filters",
@@ -86,28 +87,28 @@ func (s *Server) filtersPage(w http.ResponseWriter, r *http.Request) {
 	}
 	filters, err := s.Store.ListFilters(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	list := filterList{Scope: scope}
 	if scope.Feed.ID == 0 {
 		uses, err := s.Store.FilterUses(r.Context())
 		if err != nil {
-			s.fail(w, err)
+			s.Fail(w, err)
 			return
 		}
 		list.Rows = filterRows(filters, uses)
 	} else {
 		own, above, from, err := s.scopeChoices(r, scope)
 		if err != nil {
-			s.fail(w, err)
+			s.Fail(w, err)
 			return
 		}
 		for _, f := range filters {
 			list.Choices = append(list.Choices, choiceOf(f, own, above, from))
 		}
 	}
-	s.render(w, r, "filterlist", page{Title: scope.Title(), Nav: scope.Nav, Data: list})
+	s.render(w, r, "filterlist", site.Page{Title: scope.Title(), Nav: scope.Nav, Data: list})
 }
 
 // saveFilterChoices saves a feed's or source's choices from its list.
@@ -118,7 +119,7 @@ func (s *Server) saveFilterChoices(w http.ResponseWriter, r *http.Request) {
 	}
 	filters, err := s.Store.ListFilters(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	own, _, _, err := s.scopeChoices(r, scope)
@@ -131,10 +132,10 @@ func (s *Server) saveFilterChoices(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
-	redirect(w, r, scope.Owner, "Saved the filters for "+scope.Where+".")
+	site.Redirect(w, r, scope.Owner, "Saved the filters for "+scope.Where+".")
 }
 
 // filterUse is a feed or source that chose to turn a filter on or off.
@@ -162,7 +163,7 @@ func (s *Server) filterFromPath(w http.ResponseWriter, r *http.Request) (store.F
 	}
 	filters, err := s.Store.ListFilters(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return store.Filter{}, false
 	}
 	for _, f := range filters {
@@ -199,11 +200,11 @@ func (s *Server) renderFilterForm(w http.ResponseWriter, r *http.Request, scope 
 		title = f.Name
 		uses, err := s.Store.FilterUses(r.Context())
 		if err != nil {
-			s.fail(w, err)
+			s.Fail(w, err)
 			return
 		}
 		for _, u := range uses[f.ID] {
-			use := filterUse{Name: u.FeedName, Link: feedPath(store.Feed{ID: u.FeedID}) + "/settings#filters"}
+			use := filterUse{Name: u.FeedName, Link: site.FeedPath(store.Feed{ID: u.FeedID}) + "/settings#filters"}
 			if u.SourceID != 0 {
 				use = filterUse{Name: u.SourceName + " (in " + u.FeedName + ")", Link: sourcePath(store.Feed{ID: u.FeedID}, u.SourceID) + "#filters"}
 			}
@@ -217,7 +218,7 @@ func (s *Server) renderFilterForm(w http.ResponseWriter, r *http.Request, scope 
 	if problem != "" {
 		w.WriteHeader(http.StatusUnprocessableEntity)
 	}
-	s.render(w, r, "filter", page{Title: title, Nav: scope.Nav, Error: problem, Data: form})
+	s.render(w, r, "filter", site.Page{Title: title, Nav: scope.Nav, Error: problem, Data: form})
 }
 
 // saveFilter adds a filter (no {fid}) or changes one from the posted form.
@@ -252,14 +253,14 @@ func (s *Server) saveFilter(w http.ResponseWriter, r *http.Request) {
 		err = s.Store.SetFeedChoice(r.Context(), scope.Feed.ID, saved.ID, true)
 	}
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	verb := "Saved"
 	if f.ID == 0 {
 		verb = "Added"
 	}
-	redirect(w, r, scope.Base, fmt.Sprintf("%s the %s filter.", verb, saved.Name))
+	site.Redirect(w, r, scope.Base, fmt.Sprintf("%s the %s filter.", verb, saved.Name))
 }
 
 func (s *Server) deleteFilter(w http.ResponseWriter, r *http.Request) {
@@ -272,10 +273,10 @@ func (s *Server) deleteFilter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.Store.DeleteFilter(r.Context(), f.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
-	redirect(w, r, scope.Base, fmt.Sprintf("Deleted the %s filter.", f.Name))
+	site.Redirect(w, r, scope.Base, fmt.Sprintf("Deleted the %s filter.", f.Name))
 }
 
 // ---- listing filters ----
@@ -381,7 +382,7 @@ func settingsFilters(filters []store.Filter) filtersPanel {
 func feedFilters(filters []store.Filter, f store.Feed, own store.Choices) filtersPanel {
 	var p filtersPanel
 	if f.ID != 0 {
-		p.List = feedPath(f) + "/filters"
+		p.List = site.FeedPath(f) + "/filters"
 	}
 	p.add(filters, own, nil, "")
 	return p

@@ -1,4 +1,4 @@
-package web
+package panel
 
 import (
 	"errors"
@@ -10,8 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"myfeed/internal/opml"
-	"myfeed/internal/schedule"
+	"myfeed/internal/builder/schedule"
+	"myfeed/internal/manage/opml"
+	"myfeed/internal/reader/site"
 	"myfeed/internal/store"
 )
 
@@ -41,7 +42,7 @@ func (r feedRow) Next() string {
 func feedRowOf(f store.Feed, now time.Time) feedRow {
 	row := feedRow{ID: f.ID, Name: f.Name, Schedule: f.Schedule, Describe: schedule.Describe(f.Schedule),
 		Timezone: f.Timezone, Sources: f.SourceCount}
-	loc := location(f.Timezone)
+	loc := site.Location(f.Timezone)
 	for t := now; len(row.Upcoming) < 3; {
 		if t = schedule.Next(f.Schedule, f.Timezone, t); t.IsZero() {
 			break
@@ -54,7 +55,7 @@ func feedRowOf(f store.Feed, now time.Time) feedRow {
 func (s *Server) feeds(w http.ResponseWriter, r *http.Request) {
 	feeds, err := s.Store.ListFeeds(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	now := time.Now()
@@ -62,7 +63,7 @@ func (s *Server) feeds(w http.ResponseWriter, r *http.Request) {
 	for i, f := range feeds {
 		rows[i] = feedRowOf(f, now)
 	}
-	s.render(w, r, "feeds", page{Title: "Feeds", Nav: "feeds", Data: rows})
+	s.render(w, r, "feeds", site.Page{Title: "Feeds", Nav: "feeds", Data: rows})
 }
 
 type sourceRow struct {
@@ -133,31 +134,31 @@ func (v sectionView) DeleteConfirm() string {
 }
 
 func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
-	f, ok := s.feedFromPath(w, r)
+	f, ok := s.FeedFromPath(w, r)
 	if !ok {
 		return
 	}
 	sources, err := s.Store.ListSources(r.Context(), f.ID)
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	sections, err := s.Store.ListSections(r.Context(), f.ID)
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	settings, err := s.Store.GetSettings(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	fields, err := s.Store.ListFields(r.Context())
 	if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
-	loc := location(f.Timezone)
+	loc := site.Location(f.Timezone)
 	outline := store.Arrange(f, sections, sources, fields)
 	options := sectionOptions(sections)
 
@@ -205,7 +206,7 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 	}{Feed: feedRowOf(f, time.Now()), PerSource: settings.FeedPerSource(f), Count: len(sources),
 		Sorted: f.SortSources != store.SortManual, Options: options}
 	if data.Others, err = s.otherFeeds(r, f); err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	if id, ok := f.Layout.FieldID(); ok {
@@ -232,21 +233,21 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 			data.Sources = append(data.Sources, sourceRowOf(src, fields, loc))
 		}
 	}
-	s.render(w, r, "feed", page{Title: f.Name, Nav: "feeds", Data: data})
+	s.render(w, r, "feed", site.Page{Title: f.Name, Nav: "feeds", Data: data})
 }
 
 // ---- feed actions ----
 
 func (s *Server) deleteFeed(w http.ResponseWriter, r *http.Request) {
-	f, ok := s.feedFromPath(w, r)
+	f, ok := s.FeedFromPath(w, r)
 	if !ok {
 		return
 	}
 	if err := s.Store.DeleteFeed(r.Context(), f.ID); err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
-	redirect(w, r, "/feeds", fmt.Sprintf("Deleted %s.", f.Name))
+	site.Redirect(w, r, "/feeds", fmt.Sprintf("Deleted %s.", f.Name))
 }
 
 // ---- sources ----
@@ -255,7 +256,7 @@ func (s *Server) deleteFeed(w http.ResponseWriter, r *http.Request) {
 // section it was dropped in and the source now after it (if any). It answers
 // with a status only, since the page has already moved the row.
 func (s *Server) moveSource(w http.ResponseWriter, r *http.Request) {
-	f, ok := s.feedFromPath(w, r)
+	f, ok := s.FeedFromPath(w, r)
 	if !ok {
 		return
 	}
@@ -277,7 +278,7 @@ func (s *Server) moveSource(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "The feed changed; reload the page.", http.StatusConflict)
 		return
 	} else if err != nil {
-		s.fail(w, err)
+		s.Fail(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -304,7 +305,7 @@ func uploadedOPML(r *http.Request) (*opml.Document, error) {
 // fetchAdded fetches the sources an import added, those not among before.
 // The import has worked by then, so a problem is only logged.
 func (s *Server) fetchAdded(r *http.Request, before []store.Source) {
-	if _, err := s.Pipeline.FetchAdded(r.Context(), before); err != nil {
+	if _, err := s.Builder.FetchAdded(r.Context(), before); err != nil {
 		s.Log.Error("fetch imported sources", "err", err)
 	}
 }
@@ -321,25 +322,4 @@ func capitalize(s string) string {
 func isWebURL(s string) bool {
 	u, err := url.Parse(s)
 	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
-}
-
-func feedPath(f store.Feed) string { return "/feeds/" + strconv.FormatInt(f.ID, 10) }
-
-// feedFromPath loads the feed named by the {id} path segment, writing a 404
-// and returning false if there isn't one.
-func (s *Server) feedFromPath(w http.ResponseWriter, r *http.Request) (store.Feed, bool) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		http.NotFound(w, r)
-		return store.Feed{}, false
-	}
-	f, err := s.Store.GetFeedByID(r.Context(), id)
-	if errors.Is(err, store.ErrNotFound) {
-		http.NotFound(w, r)
-		return store.Feed{}, false
-	} else if err != nil {
-		s.fail(w, err)
-		return store.Feed{}, false
-	}
-	return f, true
 }

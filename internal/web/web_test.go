@@ -19,14 +19,35 @@ import (
 	"testing"
 	"time"
 
-	"myfeed/internal/fetch"
-	"myfeed/internal/opml"
-	"myfeed/internal/pipeline"
-	"myfeed/internal/schedule"
+	"myfeed/internal/builder"
+	"myfeed/internal/builder/fetch"
+	"myfeed/internal/builder/schedule"
+	"myfeed/internal/manage/opml"
+	"myfeed/internal/reader/site"
 	"myfeed/internal/store"
 )
 
-func newServer(t *testing.T) (*Server, *store.Store) {
+// testServer is the whole web UI, with the builder behind it.
+type testServer struct {
+	handler http.Handler
+	Builder *builder.Builder
+	st      *store.Store
+}
+
+func (s *testServer) Handler() http.Handler { return s.handler }
+
+// sourceByURL finds the feed's source with url.
+func (s *testServer) sourceByURL(_ *http.Request, f store.Feed, url string) (store.Source, error) {
+	srcs, err := s.st.ListSources(context.Background(), f.ID)
+	for _, src := range srcs {
+		if src.URL == url {
+			return src, err
+		}
+	}
+	return store.Source{}, store.ErrNotFound
+}
+
+func newServer(t *testing.T) (*testServer, *store.Store) {
 	t.Helper()
 	s, st, _ := newServerAt(t, filepath.Join(t.TempDir(), "test.db"))
 	return s, st
@@ -34,7 +55,7 @@ func newServer(t *testing.T) (*Server, *store.Store) {
 
 // newServerAt is newServer with its database at path, and another
 // connection to it for tests to change what the store doesn't let them.
-func newServerAt(t *testing.T, path string) (*Server, *store.Store, *sql.DB) {
+func newServerAt(t *testing.T, path string) (*testServer, *store.Store, *sql.DB) {
 	t.Helper()
 	st, err := store.Open(context.Background(), path)
 	if err != nil {
@@ -47,8 +68,8 @@ func newServerAt(t *testing.T, path string) (*Server, *store.Store, *sql.DB) {
 	}
 	t.Cleanup(func() { db.Close() })
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	p := &pipeline.Pipeline{Store: st, Fetcher: fetch.New(), Log: log}
-	return &Server{Store: st, Pipeline: p, Log: log}, st, db
+	p := &builder.Builder{Store: st, Fetcher: fetch.New(), Log: log}
+	return &testServer{handler: Handler(st, p, log), Builder: p, st: st}, st, db
 }
 
 // rssServer serves a one-item RSS feed at /<name>.xml whose item is titled "<name> story".
@@ -730,7 +751,7 @@ func TestLayout(t *testing.T) {
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a", Title: "Able", SectionID: news.ID,
 		Values: map[int64]string{fields[0].ID: "Zoe"}})
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://b", Title: "Bravo"})
-	path := feedPath(f)
+	path := site.FeedPath(f)
 	save := func(layout string) response {
 		return postFile(t, h, path, url.Values{"name": {"F"}, "frequency": {"daily"}, "layout": {layout}}, "")
 	}
@@ -787,7 +808,7 @@ func TestSourceFields(t *testing.T) {
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a", Title: "How Money Works"})
 	srcs, _ := st.ListSources(ctx, f.ID)
 	st.RecordFetch(ctx, srcs[0].ID, "", "Reported", "", nil)
-	path := sourcePath(f, srcs[0].ID)
+	path := site.FeedPath(f) + "/sources/" + itoa(srcs[0].ID)
 	box := "field-" + itoa(author.ID)
 
 	// The author the feed reports shows until the user gives one.
@@ -795,7 +816,7 @@ func TestSourceFields(t *testing.T) {
 		!strings.Contains(page, `name="`+box+`" value="" placeholder="Reported"`) {
 		t.Error("the source page should have an Author box, with the feed's author as a placeholder")
 	}
-	if page := get(t, h, feedPath(f)).body; !strings.Contains(page, `How Money Works <span class="meta">· Reported</span>`) {
+	if page := get(t, h, site.FeedPath(f)).body; !strings.Contains(page, `How Money Works <span class="meta">· Reported</span>`) {
 		t.Error("the feed page should show the feed's author")
 	}
 
@@ -817,7 +838,7 @@ func TestSourceFields(t *testing.T) {
 		srcs[0].FeedAuthor != "Reported" {
 		t.Errorf("saved: %+v", srcs[0])
 	}
-	if page := get(t, h, feedPath(f)).body; !strings.Contains(page, `How Money Works <span class="meta">· Mine</span> <span class="meta">· Friday</span>`) {
+	if page := get(t, h, site.FeedPath(f)).body; !strings.Contains(page, `How Money Works <span class="meta">· Mine</span> <span class="meta">· Friday</span>`) {
 		t.Error("the feed page should show every field's value, in order")
 	}
 	// Adding a field that exists, in another case, sets its value instead.

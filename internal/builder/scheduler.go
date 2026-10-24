@@ -1,5 +1,4 @@
-// Package scheduler fetches feeds as the blocks of their schedules end.
-package scheduler
+package builder
 
 import (
 	"context"
@@ -10,9 +9,7 @@ import (
 
 	"github.com/robfig/cron/v3"
 
-	"myfeed/internal/digest"
-	"myfeed/internal/pipeline"
-	"myfeed/internal/schedule"
+	"myfeed/internal/builder/schedule"
 	"myfeed/internal/store"
 )
 
@@ -39,9 +36,9 @@ func Validate(sched, tz string) error {
 const tick = 15 * time.Second
 
 type Scheduler struct {
-	Store    *store.Store
-	Pipeline *pipeline.Pipeline
-	Log      *slog.Logger
+	Store   *store.Store
+	Builder *Builder
+	Log     *slog.Logger
 
 	// fetched is, for each feed, the latest block it's been fetched for, or
 	// tried to be, so each is fetched once.
@@ -79,7 +76,7 @@ func (s *Scheduler) fetch(ctx context.Context, now time.Time) {
 		if Validate(f.Schedule, f.Timezone) != nil {
 			continue
 		}
-		end := digest.LastRun(f, now)
+		end := LastRun(f, now)
 		fetched, seen := s.fetched[f.ID]
 		if !seen {
 			s.Log.Info("scheduled", "feed", f.Name, "schedule", f.Schedule, "tz", f.Timezone,
@@ -91,7 +88,7 @@ func (s *Scheduler) fetch(ctx context.Context, now time.Time) {
 		}
 		// Fetched either way: a failure is logged rather than retried every tick.
 		s.fetched[f.ID] = end
-		stats, err := s.Pipeline.RefreshFeed(ctx, f)
+		stats, err := s.Builder.RefreshFeed(ctx, f)
 		if err != nil {
 			s.Log.Error("fetch failed", "feed", f.Name, "err", err)
 			continue

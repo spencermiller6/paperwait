@@ -33,9 +33,14 @@ authentication in front.
 Run `bin/myfeed help` for all commands. Data is in `~/.local/share/myfeed`.
 
 ## Layout
-- `internal/store` – SQLite schema and queries
-- `internal/fetch` – concurrent RSS/Atom fetching (gofeed)
-- `internal/opml` – OPML import
-- `internal/digest` – rendering a block of a feed into an edition
-- `internal/pipeline`, `internal/scheduler` – fetching as blocks end
-- `internal/web` – browser UI for managing feeds and reading editions
+myfeed has three parts: a builder that aggregates, a reader
+that presents, and management, which coordinates both.
+- `internal/builder` – fetching feeds as their blocks end; `fetch` (RSS/Atom,
+  gofeed) and `schedule` (cron, and the schedule picker) below it
+- `internal/reader` – rendering a block of a feed into an edition; `archive`
+  (the reading pages), `site` (the frame every page shares) and `theme` below it
+- `internal/manage` – `panel` (the settings pages), `config` (backups) and
+  `opml` (import and export)
+- `internal/store` – the SQLite database, its queries in files named for the
+  part that owns them
+- `internal/web` – puts the reader's and management's pages together in one site
