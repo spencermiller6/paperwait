@@ -23,7 +23,6 @@ import (
 	"myfeed/internal/builder/fetch"
 	"myfeed/internal/builder/schedule"
 	"myfeed/internal/manage/opml"
-	"myfeed/internal/reader/site"
 	"myfeed/internal/store"
 )
 
@@ -720,195 +719,8 @@ func TestSortOrder(t *testing.T) {
 	if page := get(t, h, path).body; !before(page, "Bravo", "Able") {
 		t.Error("going back to as arranged should restore the order")
 	}
-	// Sources can be kept in the order of any field; sections only by name.
-	fields, _ := st.ListFields(ctx)
-	byAuthor := string(store.SortByField(fields[0].ID))
-	if form := get(t, h, path+"/settings").body; !strings.Contains(form, `<option value="`+byAuthor+`" >Author, then name</option>`) {
-		t.Error("the sources menu should offer each field")
-	}
-	if r := save(byAuthor, ""); r.code != http.StatusSeeOther {
-		t.Errorf("sources by author: code %d, error %q", r.code, formError(r))
-	}
-	if r := save("", byAuthor); r.code != http.StatusUnprocessableEntity || !strings.Contains(formError(r), "no order called") {
-		t.Errorf("sections by author: code %d, error %q", r.code, formError(r))
-	}
-	if r := save("field:999", ""); formError(r) != "That field no longer exists; pick another order." {
-		t.Errorf("a deleted field: code %d, error %q", r.code, formError(r))
-	}
 	if r := save("newest", ""); r.code != http.StatusUnprocessableEntity || !strings.Contains(formError(r), "no order called") {
 		t.Errorf("unknown order: code %d, error %q", r.code, formError(r))
-	}
-}
-
-func TestLayout(t *testing.T) {
-	ctx := context.Background()
-	s, st := newServer(t)
-	h := s.Handler()
-	fields, _ := st.ListFields(ctx)
-	byAuthor := string(store.GroupByField(fields[0].ID))
-	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
-	news, _ := st.CreateSection(ctx, f.ID, 0, "News")
-	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a", Title: "Able", SectionID: news.ID,
-		Values: map[int64]string{fields[0].ID: "Zoe"}})
-	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://b", Title: "Bravo"})
-	path := site.FeedPath(f)
-	save := func(layout string) response {
-		return postFile(t, h, path, url.Values{"name": {"F"}, "frequency": {"daily"}, "layout": {layout}}, "")
-	}
-
-	if form := get(t, h, path+"/settings").body; !strings.Contains(form, `<option value="" selected>Sections</option>`) ||
-		!strings.Contains(form, `<option value="`+byAuthor+`" >Author</option>`) {
-		t.Error("the layout menu should offer sections and each field, with sections chosen")
-	}
-	// The page script locks the groups' order while grouping by a field.
-	if form := get(t, h, path+"/settings").body; !strings.Contains(form, `<label for="layout">Group by</label>`) ||
-		!strings.Contains(form, `name="sort_sections" class="narrow" data-locked-by="layout">`) {
-		t.Error("the groups' order should be tied to the layout menu")
-	}
-	if r := save(byAuthor); r.code != http.StatusSeeOther {
-		t.Fatalf("save: code %d %s", r.code, formError(r))
-	}
-	if form := get(t, h, path+"/settings").body; !strings.Contains(form, `<option value="`+byAuthor+`" selected>Author</option>`) {
-		t.Error("the layout menu should show the saved layout")
-	}
-	page := get(t, h, path).body
-	for _, want := range []string{"Grouped by Author", `<h3 class="grow">Zoe`, `<span class="muted">Other</span>`} {
-		if !strings.Contains(page, want) {
-			t.Errorf("grouped page should contain %q", want)
-		}
-	}
-	// Sections aren't shown or managed, nothing can be dragged, and a source
-	// doesn't repeat the value its heading shows.
-	for _, unwanted := range []string{`Able <span class="meta">· Zoe`, `id="section-` + itoa(news.ID) + `"`, `action="` + path + `/sections"`, "data-move="} {
-		if strings.Contains(page, unwanted) {
-			t.Errorf("grouped page shouldn't contain %q", unwanted)
-		}
-	}
-
-	for layout, want := range map[string]string{"field:999": "That field no longer exists; pick another layout.",
-		"author": `There's no layout called "author".`} {
-		if r := save(layout); r.code != http.StatusUnprocessableEntity || formError(r) != want {
-			t.Errorf("%s: code %d, error %q", layout, r.code, formError(r))
-		}
-	}
-	// Back to sections, which were kept.
-	save("")
-	if page := get(t, h, path).body; !strings.Contains(page, `id="section-`+itoa(news.ID)+`"`) || strings.Contains(page, "Grouped by") {
-		t.Error("switching back should show the sections again")
-	}
-}
-
-func TestSourceFields(t *testing.T) {
-	ctx := context.Background()
-	s, st := newServer(t)
-	h := s.Handler()
-	fields, _ := st.ListFields(ctx)
-	author := fields[0]
-	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
-	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a", Title: "How Money Works"})
-	srcs, _ := st.ListSources(ctx, f.ID)
-	st.RecordFetch(ctx, srcs[0].ID, "", "Reported", "", nil)
-	path := site.FeedPath(f) + "/sources/" + itoa(srcs[0].ID)
-	box := "field-" + itoa(author.ID)
-
-	// The author the feed reports shows until the user gives one.
-	if page := get(t, h, path).body; !strings.Contains(page, `<label for="`+box+`">Author</label>`) ||
-		!strings.Contains(page, `name="`+box+`" value="" placeholder="Reported"`) {
-		t.Error("the source page should have an Author box, with the feed's author as a placeholder")
-	}
-	if page := get(t, h, site.FeedPath(f)).body; !strings.Contains(page, `How Money Works <span class="meta">· Reported</span>`) {
-		t.Error("the feed page should show the feed's author")
-	}
-
-	// Saving gives the source its own value, and can add a field at the same time.
-	save := func(form url.Values) response {
-		form.Set("url", "http://a")
-		form.Set("title", "How Money Works")
-		return post(t, h, path, form)
-	}
-	if r := save(url.Values{box: {" Mine "}, "new_field": {"Release day"}, "new_value": {"Friday"}}); r.code != http.StatusSeeOther {
-		t.Fatalf("save: code %d %s", r.code, formError(r))
-	}
-	fields, _ = st.ListFields(ctx)
-	if len(fields) != 2 || fields[1].Name != "Release day" {
-		t.Fatalf("fields: %+v", fields)
-	}
-	day := fields[1]
-	if srcs, _ = st.ListSources(ctx, f.ID); srcs[0].Values[author.ID] != "Mine" || srcs[0].Values[day.ID] != "Friday" ||
-		srcs[0].FeedAuthor != "Reported" {
-		t.Errorf("saved: %+v", srcs[0])
-	}
-	if page := get(t, h, site.FeedPath(f)).body; !strings.Contains(page, `How Money Works <span class="meta">· Mine</span> <span class="meta">· Friday</span>`) {
-		t.Error("the feed page should show every field's value, in order")
-	}
-	// Adding a field that exists, in another case, sets its value instead.
-	save(url.Values{"new_field": {"release DAY"}, "new_value": {"Monday"}})
-	if fields, _ = st.ListFields(ctx); len(fields) != 2 {
-		t.Errorf("an existing field was added again: %+v", fields)
-	}
-	if srcs, _ = st.ListSources(ctx, f.ID); len(srcs[0].Values) != 1 || srcs[0].Values[day.ID] != "Monday" {
-		t.Errorf("after setting an existing field: %+v", srcs[0].Values)
-	}
-	r := save(url.Values{"new_value": {"Orphan"}, box: {"Kept"}})
-	if r.code != http.StatusUnprocessableEntity || formError(r) != "Give the new field a name." ||
-		!strings.Contains(r.body, `value="Kept"`) || !strings.Contains(r.body, `value="Orphan"`) {
-		t.Errorf("a value with no field name: code %d, error %q", r.code, formError(r))
-	}
-}
-
-func TestFieldSettings(t *testing.T) {
-	ctx := context.Background()
-	s, st := newServer(t)
-	h := s.Handler()
-	fields, _ := st.ListFields(ctx)
-	author := fields[0]
-	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
-	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a", Values: map[int64]string{author.ID: "Ann"}})
-
-	page := get(t, h, "/settings").body
-	for _, want := range []string{`<h2 id="fields">Fields</h2>`, `id="field-` + itoa(author.ID) + `"`,
-		"1 source has a value · shows the feed&#39;s own author when a source has none"} {
-		if !strings.Contains(page, want) {
-			t.Errorf("settings should contain %q", want)
-		}
-	}
-	if strings.Contains(page, "Add Author back") {
-		t.Error("Author is there, so there's nothing to add back")
-	}
-
-	for _, tt := range []struct {
-		path string
-		form url.Values
-		want string
-	}{
-		{"/settings/fields", url.Values{"name": {" "}}, "A field needs a name."},
-		{"/settings/fields", url.Values{"name": {"author"}}, `There's already a field called "author".`},
-		{"/settings/fields", url.Values{"name": {"Day"}}, "Added the field Day."},
-		{"/settings/fields/" + itoa(author.ID), url.Values{"name": {"day"}}, `There's already a field called "day".`},
-		{"/settings/fields/" + itoa(author.ID), url.Values{"name": {"Creator"}}, "Renamed Author to Creator."},
-	} {
-		if r := post(t, h, tt.path, tt.form); message(r) != tt.want {
-			t.Errorf("%s %v: %q, want %q", tt.path, tt.form, message(r), tt.want)
-		}
-	}
-	post(t, h, "/settings/fields/"+itoa(author.ID)+"/move", url.Values{"dir": {"down"}})
-	if fields, _ = st.ListFields(ctx); fields[0].Name != "Day" || fields[1].Name != "Creator" {
-		t.Errorf("after move: %+v", fields)
-	}
-	if r := post(t, h, "/settings/fields/999/delete", nil); r.code != http.StatusNotFound {
-		t.Errorf("deleting a missing field: code %d", r.code)
-	}
-	if r := post(t, h, "/settings/fields/"+itoa(author.ID)+"/delete", nil); message(r) != "Deleted the field Creator." {
-		t.Errorf("delete: %q", message(r))
-	}
-	if page := get(t, h, "/settings").body; !strings.Contains(page, "Add Author back") {
-		t.Error("a deleted built-in field should be offered back")
-	}
-	if r := post(t, h, "/settings/fields/restore", url.Values{"fills": {"author"}}); message(r) != "Added the field Author back." {
-		t.Errorf("restore: %q", message(r))
-	}
-	if r := post(t, h, "/settings/fields/restore", url.Values{"fills": {"mood"}}); r.code != http.StatusBadRequest {
-		t.Errorf("restoring an unknown field: code %d", r.code)
 	}
 }
 
@@ -1011,11 +823,11 @@ func TestConfigFile(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/settings/export?part=settings", nil))
 	settingsOnly := rec.Body.String()
 	if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Disposition"), `attachment; filename="myfeed-settings-`) ||
-		!strings.Contains(settingsOnly, `"settings"`) || !strings.Contains(settingsOnly, `"name": "Author"`) ||
+		!strings.Contains(settingsOnly, `"settings"`) || !strings.Contains(settingsOnly, `"name": "Hide YouTube Shorts"`) ||
 		strings.Contains(settingsOnly, `"feeds"`) || strings.Contains(settingsOnly, "http://a/feed") {
 		t.Errorf("settings-only export: %d %v\n%s", rec.Code, rec.Header(), settingsOnly)
 	}
-	if r := postConfig(t, h, settingsOnly); message(r) != "Imported: settings, themes, filters and fields; the file has no feeds." {
+	if r := postConfig(t, h, settingsOnly); message(r) != "Imported: settings, themes and filters; the file has no feeds." {
 		t.Errorf("settings-only import: %q", message(r))
 	}
 

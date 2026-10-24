@@ -143,27 +143,6 @@ func TestBuildNestsSections(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 
-	// Grouped by a field, sections are ignored: one heading per value, then Other.
-	fields, _ := st.ListFields(ctx)
-	st.EditSources(ctx, feed.ID, []store.SourceEdit{
-		{ID: srcs[0].ID, SourceFields: store.SourceFields{URL: "http://go", Title: "Go Blog", SectionID: golang.ID,
-			Values: map[int64]string{fields[0].ID: "Rob"}}},
-		{ID: srcs[2].ID, SourceFields: store.SourceFields{URL: "http://wire", Title: "Wire", SectionID: news.ID,
-			Values: map[int64]string{fields[0].ID: "ann"}}},
-	})
-	st.SetFeedLayout(ctx, feed.ID, store.GroupByField(fields[0].ID))
-	grouped, _ := st.GetFeedByID(ctx, feed.ID)
-	if d, err = Build(ctx, st, grouped, now); err != nil {
-		t.Fatal(err)
-	}
-	got = nil
-	walk(d.Body)
-	if want := []string{"#ann", "Wire", "#Rob", "Go Blog", "#Other", "Top"}; strings.Join(got, ",") != strings.Join(want, ",") {
-		t.Errorf("grouped: got %q, want %q", got, want)
-	}
-	st.SetFeedLayout(ctx, feed.ID, store.LayoutSections)
-	d, _ = Build(ctx, st, feed, now)
-
 	msg, _ := d.Render()
 	if !strings.Contains(msg.Text, "# Tech\n\n## Go\n\n== GO BLOG ==") {
 		t.Errorf("text should nest headings:\n%s", msg.Text)

@@ -15,7 +15,7 @@ type Transfer struct {
 
 // CopySources copies sources of the feed from to the feed to: the ones in
 // ids, or with ids empty, all of them. Each copy keeps the source's name,
-// its fields, its stories per edition, its filter choices and the stories
+// its stories per edition, its filter choices and the stories
 // fetched so far, and goes in the section of the same name in the other
 // feed, which is made if it's missing. A source whose URL the other feed
 // already has is skipped.
@@ -98,7 +98,6 @@ func (s *Store) transfer(ctx context.Context, from, to int64, ids []int64, move 
 			return res, err
 		}
 		for _, q := range []string{
-			`INSERT INTO field_values (source_id, field_id, value) SELECT ?, field_id, value FROM field_values WHERE source_id = ?`,
 			`INSERT INTO filter_choices (filter_id, source_id, enabled) SELECT filter_id, ?, enabled FROM filter_choices WHERE source_id = ?`,
 			`INSERT INTO items (source_id, guid, title, link, summary, author, published_at, fetched_at)
 			 SELECT ?, guid, title, link, summary, author, published_at, fetched_at FROM items WHERE source_id = ?`,
@@ -113,7 +112,7 @@ func (s *Store) transfer(ctx context.Context, from, to int64, ids []int64, move 
 }
 
 // DuplicateFeed makes a feed called name that's set up like f, with its
-// schedule, zone, stories per source, layout, order and filter choices,
+// schedule, zone, stories per source, order and filter choices,
 // but no sources yet.
 func (s *Store) DuplicateFeed(ctx context.Context, f Feed, name string) (Feed, error) {
 	dup, err := s.CreateFeed(ctx, name, f.Schedule, f.Timezone)
@@ -124,9 +123,6 @@ func (s *Store) DuplicateFeed(ctx context.Context, f Feed, name string) (Feed, e
 		return dup, err
 	}
 	if err := s.SetFeedSort(ctx, dup.ID, f.SortSources, f.SortSections); err != nil {
-		return dup, err
-	}
-	if err := s.SetFeedLayout(ctx, dup.ID, f.Layout); err != nil {
 		return dup, err
 	}
 	choices, err := s.FeedChoices(ctx, f.ID)

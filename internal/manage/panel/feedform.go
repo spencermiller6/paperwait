@@ -17,7 +17,7 @@ import (
 )
 
 // The feed settings form creates a feed (/feeds/new) or changes one
-// (/feeds/{id}/settings): its name, stories per source, layout, order,
+// (/feeds/{id}/settings): its name, stories per source, order,
 // schedule and time zone, plus importing sources from OPML. Sources and sections themselves
 // are arranged on the feed page.
 
@@ -28,7 +28,6 @@ type feedForm struct {
 	Cancel       string // where "Cancel" goes
 	Name         string
 	Max          string   // stories per source, as entered; empty to use Settings
-	Layouts      []choice // sections, or grouping by each field, current one checked
 	SortSources  []choice // the orders sources can be kept in, current one checked
 	SortSections []choice // likewise for sections
 	Settings     store.Settings
@@ -65,60 +64,20 @@ var frequencyLabels = map[string]string{
 }
 
 // sortChoices lists the orders to keep things in, with the current one
-// checked: as arranged, by name, and by each of fields (nil for sections,
-// which have none).
-func sortChoices(current store.SortOrder, fields []store.Field) []choice {
-	out := []choice{
+// checked.
+func sortChoices(current store.SortOrder) []choice {
+	return []choice{
 		{Value: string(store.SortManual), Label: "As arranged", Checked: current == store.SortManual},
 		{Value: string(store.SortName), Label: "Name", Checked: current == store.SortName},
 	}
-	for _, f := range fields {
-		o := store.SortByField(f.ID)
-		out = append(out, choice{Value: string(o), Label: f.Name + ", then name", Checked: current == o})
-	}
-	return out
 }
 
-// layoutChoices lists the layouts, with the current one checked.
-func layoutChoices(current store.Layout, fields []store.Field) []choice {
-	out := []choice{{Value: string(store.LayoutSections), Label: "Sections", Checked: current == store.LayoutSections}}
-	for _, f := range fields {
-		l := store.GroupByField(f.ID)
-		out = append(out, choice{Value: string(l), Label: f.Name, Checked: current == l})
-	}
-	return out
-}
-
-// formLayout reads the layout menu.
-func formLayout(r *http.Request, fields []store.Field) (store.Layout, error) {
-	l := store.Layout(r.FormValue("layout"))
-	if l == store.LayoutSections {
-		return l, nil
-	}
-	id, ok := l.FieldID()
-	if !ok {
-		return "", fmt.Errorf("there's no layout called %q", l)
-	}
-	if !slices.ContainsFunc(fields, func(f store.Field) bool { return f.ID == id }) {
-		return "", errors.New("that field no longer exists; pick another layout")
-	}
-	return l, nil
-}
-
-// formSort reads one of the order menus, which offers fields (nil for
-// sections) as well as as arranged and by name.
-func formSort(r *http.Request, name string, fields []store.Field) (store.SortOrder, error) {
-	o := store.SortOrder(r.FormValue(name))
-	if o == store.SortManual || o == store.SortName {
+// formSort reads one of the order menus.
+func formSort(r *http.Request, name string) (store.SortOrder, error) {
+	if o := store.SortOrder(r.FormValue(name)); o.Valid() {
 		return o, nil
 	}
-	if id, ok := o.FieldID(); ok && slices.ContainsFunc(fields, func(f store.Field) bool { return f.ID == id }) {
-		return o, nil
-	}
-	if _, ok := o.FieldID(); ok && fields != nil {
-		return "", errors.New("that field no longer exists; pick another order")
-	}
-	return "", fmt.Errorf("there's no order called %q", o)
+	return "", fmt.Errorf("there's no order called %q", r.FormValue(name))
 }
 
 func newScheduleView(f schedule.Form, tz string) scheduleView {
@@ -180,11 +139,10 @@ func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing
 		}
 	}
 	form.Filters = panelChoices(r, problem, func(c store.Choices) filtersPanel { return feedFilters(filters, feed, c) }, saved)
-	sortSources, sortSections, layout := feed.SortSources, feed.SortSections, feed.Layout
+	sortSources, sortSections := feed.SortSources, feed.SortSections
 	switch {
 	case problem != "":
 		sortSources, sortSections = store.SortOrder(r.FormValue("sort_sources")), store.SortOrder(r.FormValue("sort_sections"))
-		layout = store.Layout(r.FormValue("layout"))
 		tz := strings.TrimSpace(r.FormValue("timezone"))
 		form.Name = strings.TrimSpace(r.FormValue("name"))
 		form.Max = strings.TrimSpace(r.FormValue("max_per_source"))
@@ -199,13 +157,7 @@ func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing
 		form.Schedule = newScheduleView(schedule.FromCron("0 6 * * *"), "UTC")
 		form.Schedule.LocalTZ = true
 	}
-	fields, err := s.Store.ListFields(r.Context())
-	if err != nil {
-		s.Fail(w, err)
-		return
-	}
-	form.Layouts = layoutChoices(layout, fields)
-	form.SortSources, form.SortSections = sortChoices(sortSources, fields), sortChoices(sortSections, nil)
+	form.SortSources, form.SortSections = sortChoices(sortSources), sortChoices(sortSections)
 	title := "New feed"
 	if existing != nil {
 		form.Editing = true
@@ -266,22 +218,12 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 		problem(capitalize(err.Error()) + ".")
 		return
 	}
-	fields, err := s.Store.ListFields(r.Context())
-	if err != nil {
-		s.Fail(w, err)
-		return
-	}
-	sortSources, err := formSort(r, "sort_sources", fields)
+	sortSources, err := formSort(r, "sort_sources")
 	if err != nil {
 		problem(capitalize(err.Error()) + ".")
 		return
 	}
-	sortSections, err := formSort(r, "sort_sections", nil)
-	if err != nil {
-		problem(capitalize(err.Error()) + ".")
-		return
-	}
-	layout, err := formLayout(r, fields)
+	sortSections, err := formSort(r, "sort_sections")
 	if err != nil {
 		problem(capitalize(err.Error()) + ".")
 		return
@@ -313,10 +255,6 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 	}
 	f.MaxPerSource = maxPerSource
 	if err := s.Store.SetFeedSort(r.Context(), f.ID, sortSources, sortSections); err != nil {
-		s.Fail(w, err)
-		return
-	}
-	if err := s.Store.SetFeedLayout(r.Context(), f.ID, layout); err != nil {
 		s.Fail(w, err)
 		return
 	}

@@ -15,29 +15,19 @@
            placeholder="Default ({{.Settings.MaxPerSource}})">
     <p class="hint">Empty uses the <a href="/settings">default for all feeds</a>. Sources can set their own.</p>
 
-    <h2>Layout and order</h2>
-    <label for="layout">Group by</label>
-    <select id="layout" name="layout" class="narrow">
-{{- range .Layouts}}
-      <option value="{{.Value}}" {{if .Checked}}selected{{end}}>{{.Label}}</option>
-{{- end}}
-    </select>
-    <p class="hint">The sections you arrange, or one heading per value of a field, with sources that have none under
-      Other. Grouping by a field keeps your sections for when you switch back.</p>
+    <h2>Order</h2>
     <label for="sort_sources">Order sources by</label>
     <select id="sort_sources" name="sort_sources" class="narrow">
 {{- range .SortSources}}
       <option value="{{.Value}}" {{if .Checked}}selected{{end}}>{{.Label}}</option>
 {{- end}}
     </select>
-    <label for="sort_sections">Order groups by</label>
-    <select id="sort_sections" name="sort_sections" class="narrow" data-locked-by="layout">
+    <label for="sort_sections">Order sections by</label>
+    <select id="sort_sections" name="sort_sections" class="narrow">
 {{- range .SortSections}}
       <option value="{{.Value}}" {{if .Checked}}selected{{end}}>{{.Label}}</option>
 {{- end}}
     </select>
-    <p class="hint locked-hint" hidden>Groups made from a field are always ordered by name, with Other last. The order
-      you chose applies again when you group by sections.</p>
     <p class="hint">Sorted orders stay sorted as you add and rename things. Switching back to As arranged restores your
       own order.</p>
 

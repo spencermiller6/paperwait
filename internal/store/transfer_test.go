@@ -11,16 +11,13 @@ import (
 func TestCopyAndMoveSources(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	fields, _ := st.ListFields(ctx)
-	author := fields[0]
 	filters, _ := st.ListFilters(ctx)
 	shorts := filters[0]
 
 	from, _ := st.CreateFeed(ctx, "From", "", "UTC")
 	to, _ := st.CreateFeed(ctx, "To", "", "UTC")
 	local, _ := st.EnsureSection(ctx, from.ID, []string{"News", "Local"})
-	st.AddSource(ctx, from.ID, SourceFields{URL: "http://a", Title: "A", SectionID: local, MaxPerSource: 3,
-		Values: map[int64]string{author.ID: "Ann"}})
+	st.AddSource(ctx, from.ID, SourceFields{URL: "http://a", Title: "A", SectionID: local, MaxPerSource: 3})
 	st.AddSource(ctx, from.ID, SourceFields{URL: "http://b", Title: "B"})
 	st.AddSource(ctx, from.ID, SourceFields{URL: "http://c", Title: "C"})
 	st.AddSource(ctx, to.ID, SourceFields{URL: "http://c", Title: "Already here"})
@@ -52,7 +49,7 @@ func TestCopyAndMoveSources(t *testing.T) {
 	}
 	copied, _ := st.ListSources(ctx, to.ID)
 	ca := copied[1]
-	if ca.ID == a.ID || ca.MaxPerSource != 3 || ca.Values[author.ID] != "Ann" || ca.FeedTitle != "A's own title" ||
+	if ca.ID == a.ID || ca.MaxPerSource != 3 || ca.FeedTitle != "A's own title" ||
 		ca.LastFetchedAt.IsZero() {
 		t.Errorf("copy lost something: %+v", ca)
 	}
@@ -80,7 +77,7 @@ func TestCopyAndMoveSources(t *testing.T) {
 		t.Errorf("after move, other: %s", got)
 	}
 	moved, _ := st.ListSources(ctx, other.ID)
-	if moved[0].ID != a.ID || moved[0].Values[author.ID] != "Ann" {
+	if moved[0].ID != a.ID {
 		t.Errorf("moved source changed: %+v", moved[0])
 	}
 	if c, _ := st.SourceChoices(ctx, other.ID); !c[a.ID][shorts.ID] {

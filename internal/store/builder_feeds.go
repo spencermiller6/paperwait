@@ -22,20 +22,17 @@ type Feed struct {
 	// arranged in.
 	SortSources  SortOrder
 	SortSections SortOrder
-	// Layout is how the feed groups its sources: under its sections, or
-	// under one heading per value of a field.
-	Layout      Layout
-	CreatedAt   time.Time
-	SourceCount int
+	CreatedAt    time.Time
+	SourceCount  int
 }
 
-const feedCols = `f.id, f.name, f.schedule, f.timezone, COALESCE(f.max_per_source, 0), f.sort_sources, f.sort_sections, f.layout, f.created_at,
+const feedCols = `f.id, f.name, f.schedule, f.timezone, COALESCE(f.max_per_source, 0), f.sort_sources, f.sort_sections, f.created_at,
 	(SELECT COUNT(*) FROM sources WHERE feed_id = f.id)`
 
 func scanFeed(sc interface{ Scan(...any) error }) (Feed, error) {
 	var f Feed
 	var created int64
-	err := sc.Scan(&f.ID, &f.Name, &f.Schedule, &f.Timezone, &f.MaxPerSource, &f.SortSources, &f.SortSections, &f.Layout, &created, &f.SourceCount)
+	err := sc.Scan(&f.ID, &f.Name, &f.Schedule, &f.Timezone, &f.MaxPerSource, &f.SortSources, &f.SortSections, &created, &f.SourceCount)
 	f.CreatedAt = time.Unix(created, 0)
 	return f, err
 }

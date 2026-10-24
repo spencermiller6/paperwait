@@ -14,15 +14,10 @@ type SortOrder string
 const (
 	SortManual SortOrder = ""     // as arranged on the feed page
 	SortName   SortOrder = "name" // A–Z by name, ignoring case
-	// SortByField makes the rest. Sections have no fields, so for them a
-	// field's order is the same as SortName.
 )
 
-// Valid reports whether o is one of the orders above, or sorts by a field.
-func (o SortOrder) Valid() bool {
-	_, byField := o.FieldID()
-	return o == SortManual || o == SortName || byField
-}
+// Valid reports whether o is one of the orders above.
+func (o SortOrder) Valid() bool { return o == SortManual || o == SortName }
 
 // SectionName is the source's section path for display, like "Tech / Go".
 func (s Source) SectionName() string { return strings.Join(s.SectionPath, " / ") }
@@ -38,12 +33,6 @@ func (s *Store) SetFeedMaxPerSource(ctx context.Context, id int64, n int) error 
 func (s *Store) SetFeedSort(ctx context.Context, id int64, sources, sections SortOrder) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE feeds SET sort_sources = ?, sort_sections = ? WHERE id = ?`,
 		sources, sections, id)
-	return err
-}
-
-// SetFeedLayout sets how the feed groups its sources.
-func (s *Store) SetFeedLayout(ctx context.Context, id int64, layout Layout) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE feeds SET layout = ? WHERE id = ?`, layout, id)
 	return err
 }
 

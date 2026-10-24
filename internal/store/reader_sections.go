@@ -1,7 +1,6 @@
 package store
 
 import (
-	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -331,92 +330,26 @@ func BuildOutline(sections []Section, sources []Source) *Outline {
 	return root
 }
 
-// OtherGroup is the heading for sources with no value, when a feed groups
-// its sources by a field.
-const OtherGroup = "Other"
-
-// Arrange lays out a feed the way it's shown: under its sections, or, when
-// it groups by a field, under one heading per value of that field, A–Z and
-// ignoring case, with the sources that have none last under OtherGroup.
-// Either way, sources are sorted the way the feed keeps them. fields are
-// every field.
-func Arrange(f Feed, sections []Section, sources []Source, fields []Field) *Outline {
-	id, grouped := f.Layout.FieldID()
-	i := slices.IndexFunc(fields, func(fl Field) bool { return fl.ID == id })
-	if !grouped || i < 0 {
-		root := BuildOutline(sections, sources)
-		root.Sort(f, fields)
-		return root
-	}
-	field := fields[i]
-	// A heading is spelled the way the first source as arranged spells it,
-	// so sorting doesn't change it.
-	spelling := map[string]string{}
-	for _, src := range sources {
-		if v := src.Value(field); v != "" && spelling[strings.ToLower(v)] == "" {
-			spelling[strings.ToLower(v)] = v
-		}
-	}
-	all := &Outline{Sources: slices.Clone(sources)}
-	all.Sort(Feed{SortSources: f.SortSources}, fields)
-
-	root := &Outline{}
-	groups := map[string]*Outline{}
-	var other *Outline
-	for _, src := range all.Sources {
-		v := src.Value(field)
-		if v == "" {
-			if other == nil {
-				other = &Outline{Section: Section{Name: OtherGroup}}
-			}
-			other.Sources = append(other.Sources, src)
-			continue
-		}
-		key := strings.ToLower(v)
-		g := groups[key]
-		if g == nil {
-			g = &Outline{Section: Section{Name: spelling[key]}}
-			groups[key] = g
-			root.Children = append(root.Children, g)
-		}
-		g.Sources = append(g.Sources, src)
-	}
-	slices.SortStableFunc(root.Children, func(a, b *Outline) int {
-		return strings.Compare(strings.ToLower(a.Section.Name), strings.ToLower(b.Section.Name))
-	})
-	if other != nil {
-		root.Children = append(root.Children, other)
-	}
+// Arrange lays out a feed the way it's shown: under its sections, with
+// sources and sections sorted the way the feed keeps them.
+func Arrange(f Feed, sections []Section, sources []Source) *Outline {
+	root := BuildOutline(sections, sources)
+	root.Sort(f)
 	return root
 }
 
 // Sort orders each section's sources, and its subsections, the way the feed
 // keeps them; what it keeps as arranged stays in the order it was listed.
-// fields are every field, for a feed whose sources are sorted by one.
-func (o *Outline) Sort(f Feed, fields []Field) {
+func (o *Outline) Sort(f Feed) {
 	byName := func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) }
 	if f.SortSources == SortName {
 		slices.SortStableFunc(o.Sources, func(a, b Source) int { return byName(a.DisplayName(), b.DisplayName()) })
-	} else if id, ok := f.SortSources.FieldID(); ok {
-		if i := slices.IndexFunc(fields, func(fl Field) bool { return fl.ID == id }); i >= 0 {
-			field := fields[i]
-			slices.SortStableFunc(o.Sources, func(a, b Source) int {
-				x, y := a.Value(field), b.Value(field)
-				switch {
-				case x == "" && y != "":
-					return 1 // no value goes last
-				case x != "" && y == "":
-					return -1
-				}
-				return cmp.Or(byName(x, y), byName(a.DisplayName(), b.DisplayName()))
-			})
-		}
 	}
 	if f.SortSections != SortManual {
 		slices.SortStableFunc(o.Children, func(a, b *Outline) int { return byName(a.Section.Name, b.Section.Name) })
 	}
 	for _, c := range o.Children {
-		c.Sort(f, fields)
+		c.Sort(f)
 	}
 }
 

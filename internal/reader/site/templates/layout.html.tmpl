@@ -223,27 +223,6 @@
     menu.addEventListener("change", sync);
     sync();
   }
-  // In feed settings, groups made from a field are always ordered by name,
-  // so their order shows Name and can't be changed while the feed groups by
-  // a field. A disabled menu isn't sent, so a hidden copy keeps the saved
-  // choice, for when the feed groups by sections again.
-  for (const menu of document.querySelectorAll("select[data-locked-by]")) {
-    const by = document.getElementById(menu.dataset.lockedBy);
-    const hint = menu.nextElementSibling;
-    const keep = Object.assign(document.createElement("input"), { type: "hidden", name: menu.name });
-    let chosen = menu.value;
-    const sync = () => {
-      const locked = by.value !== "";
-      if (!menu.disabled) chosen = menu.value;
-      menu.disabled = locked;
-      menu.value = locked ? "name" : chosen;
-      keep.value = chosen;
-      if (locked) menu.after(keep); else keep.remove();
-      hint.hidden = !locked;
-    };
-    by.addEventListener("change", sync);
-    sync();
-  }
   // On the feed page, drag a source by its handle to reorder it or move it
   // to another section; the row follows the pointer and the new place is
   // saved on release. The handles also take the up and down arrow keys.

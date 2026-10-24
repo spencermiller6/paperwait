@@ -75,18 +75,12 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
-	fields, err := s.fieldsPanel(r.Context())
-	if err != nil {
-		s.Fail(w, err)
-		return
-	}
 	data := struct {
 		store.Settings
 		Themes     []themeChoice
 		PreviewCSS template.CSS
 		Filters    filtersPanel
-		Fields     fieldsPanel
-	}{set, choices, template.CSS(theme.PreviewCSS(themes)), settingsFilters(filters), fields}
+	}{set, choices, template.CSS(theme.PreviewCSS(themes)), settingsFilters(filters)}
 	s.render(w, r, "settings", site.Page{Title: "Settings", Nav: "settings", Data: data})
 }
 

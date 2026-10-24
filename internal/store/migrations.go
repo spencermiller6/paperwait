@@ -271,6 +271,14 @@ UPDATE feeds SET schedule = '0 6 * * *' WHERE schedule = '';
 -- Their files are left where they are.
 DROP TABLE editions;
 DROP TABLE published;
+`}, {sql: `
+-- Sources have no fields any more: a feed is laid out by its sections and
+-- sorted as arranged or by name. What a feed reports about itself, such as
+-- its author, is still kept on the source.
+DROP TABLE field_values;
+DROP TABLE fields;
+UPDATE feeds SET sort_sources = '' WHERE sort_sources LIKE 'field:%';
+ALTER TABLE feeds DROP COLUMN layout;
 `}}
 
 // dropUnblockedEditions makes every edition, and every record of one

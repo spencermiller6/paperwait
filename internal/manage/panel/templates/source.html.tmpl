@@ -42,33 +42,6 @@
     </div>
     <p class="hint">Empty fields use the defaults shown. Sections are arranged on the <a href="{{.FeedPath}}">feed's page</a>.</p>
 
-    <h2 id="fields">Fields</h2>
-{{- if .Fields}}
-    <div class="fields">
-{{- range .Fields}}
-      <div>
-        <label for="field-{{.ID}}">{{.Name}}</label>
-        <input type="text" id="field-{{.ID}}" name="field-{{.ID}}" value="{{.Value}}" {{if .Placeholder}}placeholder="{{.Placeholder}}"{{end}}>
-      </div>
-{{- end}}
-    </div>
-{{- end}}
-    <details {{if or .NewField .NewValue}}open{{end}}>
-      <summary class="button small secondary">+ Add field</summary>
-      <div class="fields">
-        <div>
-          <label for="new_field">Field</label>
-          <input type="text" id="new_field" name="new_field" value="{{.NewField}}" placeholder="Release day">
-        </div>
-        <div>
-          <label for="new_value">Value</label>
-          <input type="text" id="new_value" name="new_value" value="{{.NewValue}}" placeholder="Friday">
-        </div>
-      </div>
-    </details>
-    <p class="hint">Every source has the same fields, and all are optional. Rename or delete them in
-      <a href="/settings#fields">Settings</a>.</p>
-
     <h2 id="filters">Filters</h2>
     <p class="hint">The filters that apply to this source{{if not .New}}; turn on others under Manage filters{{end}}.</p>
 {{template "filters-panel" .Filters}}

@@ -4,11 +4,6 @@
 // which other readers ignore: a feed's stories per source as
 // <myfeed:maxPerSource> in the head, and a source's as a myfeed:maxPerSource
 // attribute on its outline.
-//
-// Fields are declared in the head, as <myfeed:field name="Release day"
-// attr="release-day"/>, and each source's values are attributes on its
-// outline, like myfeed:release-day="Friday". An undeclared attribute is taken
-// as a field named after it.
 package opml
 
 import (
@@ -19,12 +14,10 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
 	"golang.org/x/net/html/charset"
 
 	"myfeed/internal/store"
-	"myfeed/internal/textutil"
 )
 
 // Namespace is the XML namespace of myfeed's own elements and attributes.
@@ -33,18 +26,16 @@ const Namespace = "https://spencermiller.net/ns/myfeed"
 // A Document is a whole OPML file.
 type Document struct {
 	Title        string
-	MaxPerSource int      // the feed's stories per source; zero if not given
-	Fields       []string // the names of the fields, in order
+	MaxPerSource int // the feed's stories per source; zero if not given
 	Body         Folder
 }
 
 // A Subscription is one feed listed in an OPML file.
 type Subscription struct {
 	Title        string
-	URL          string            // xmlUrl
-	SiteURL      string            // htmlUrl
-	MaxPerSource int               // zero if not given
-	Fields       map[string]string // values by field name; nil if none
+	URL          string // xmlUrl
+	SiteURL      string // htmlUrl
+	MaxPerSource int    // zero if not given
 }
 
 // A Folder is an outline without an xmlUrl, which groups subscriptions and
@@ -73,10 +64,6 @@ type document struct {
 	Head struct {
 		Title        string `xml:"title"`
 		MaxPerSource string `xml:"https://spencermiller.net/ns/myfeed maxPerSource"`
-		Fields       []struct {
-			Name string `xml:"name,attr"`
-			Attr string `xml:"attr,attr"`
-		} `xml:"https://spencermiller.net/ns/myfeed field"`
 	} `xml:"head"`
 	Outlines []outline `xml:"body>outline"`
 }
@@ -101,27 +88,6 @@ func (o outline) ownAttr(name string) string {
 	return ""
 }
 
-// fieldValues returns the outline's field values by name, given the names
-// declared for each attribute.
-func (o outline) fieldValues(names map[string]string) map[string]string {
-	var out map[string]string
-	for _, a := range o.Attrs {
-		v := strings.TrimSpace(a.Value)
-		if a.Name.Space != Namespace || a.Name.Local == "maxPerSource" || v == "" {
-			continue
-		}
-		name := names[a.Name.Local]
-		if name == "" {
-			name = a.Name.Local
-		}
-		if out == nil {
-			out = map[string]string{}
-		}
-		out[name] = v
-	}
-	return out
-}
-
 // limit reads a stories-per-source value, ignoring anything unusable.
 func limit(s string) int {
 	n, err := strconv.Atoi(s)
@@ -142,13 +108,6 @@ func Parse(r io.Reader) (Document, error) {
 		return Document{}, fmt.Errorf("parse opml: %w", err)
 	}
 	out := Document{Title: strings.TrimSpace(doc.Head.Title), MaxPerSource: limit(strings.TrimSpace(doc.Head.MaxPerSource))}
-	names := map[string]string{}
-	for _, f := range doc.Head.Fields {
-		if name := strings.TrimSpace(f.Name); name != "" && f.Attr != "" {
-			names[f.Attr] = name
-			out.Fields = append(out.Fields, name)
-		}
-	}
 	var fill func(f *Folder, outs []outline)
 	fill = func(f *Folder, outs []outline) {
 		for _, o := range outs {
@@ -159,7 +118,7 @@ func Parse(r io.Reader) (Document, error) {
 			switch url := o.attr("xmlUrl"); {
 			case url != "":
 				f.Subs = append(f.Subs, Subscription{Title: title, URL: url, SiteURL: o.attr("htmlUrl"),
-					MaxPerSource: limit(o.ownAttr("maxPerSource")), Fields: o.fieldValues(names)})
+					MaxPerSource: limit(o.ownAttr("maxPerSource"))})
 				fill(f, o.Children)
 			case title != "":
 				sub := Folder{Title: title}
@@ -182,7 +141,6 @@ type outOutline struct {
 	Type     string        `xml:"type,attr,omitempty"`
 	XMLURL   string        `xml:"xmlUrl,attr,omitempty"`
 	HTMLURL  string        `xml:"htmlUrl,attr,omitempty"`
-	Fields   []xml.Attr    `xml:",any,attr"`
 	Max      int           `xml:"myfeed:maxPerSource,attr,omitempty"`
 	Children []*outOutline `xml:"outline"`
 }
@@ -194,40 +152,11 @@ type outDocument struct {
 	Version string   `xml:"version,attr"`
 	NS      string   `xml:"xmlns:myfeed,attr"`
 	Head    struct {
-		Title        string     `xml:"title"`
-		DateCreated  string     `xml:"dateCreated"`
-		MaxPerSource int        `xml:"myfeed:maxPerSource,omitempty"`
-		Fields       []outField `xml:"myfeed:field"`
+		Title        string `xml:"title"`
+		DateCreated  string `xml:"dateCreated"`
+		MaxPerSource int    `xml:"myfeed:maxPerSource,omitempty"`
 	} `xml:"head"`
 	Body []*outOutline `xml:"body>outline"`
-}
-
-type outField struct {
-	Name string `xml:"name,attr"`
-	Attr string `xml:"attr,attr"`
-}
-
-// fieldAttrs gives each field name an attribute name of its own: its slug,
-// numbered if another field (or maxPerSource) has it already.
-func fieldAttrs(names []string) map[string]string {
-	out := map[string]string{}
-	taken := map[string]bool{"maxPerSource": true}
-	for _, name := range names {
-		base := textutil.Slug(name)
-		if base == "feed" && !strings.EqualFold(name, "feed") {
-			base = "field" // what Slug falls back to for a name with no letters or digits
-		}
-		if r := []rune(base)[0]; !unicode.IsLetter(r) {
-			base = "field-" + base // XML names can't start with a digit
-		}
-		attr := base
-		for n := 2; taken[attr]; n++ {
-			attr = base + "-" + strconv.Itoa(n)
-		}
-		taken[attr] = true
-		out[name] = attr
-	}
-	return out
 }
 
 // Write writes d as an OPML 2.0 document. Within each folder, its
@@ -239,11 +168,7 @@ func Write(w io.Writer, d Document, created time.Time) error {
 	doc.Head.Title = d.Title
 	doc.Head.DateCreated = created.UTC().Format(time.RFC1123Z)
 	doc.Head.MaxPerSource = d.MaxPerSource
-	attrs := fieldAttrs(d.Fields)
-	for _, name := range d.Fields {
-		doc.Head.Fields = append(doc.Head.Fields, outField{Name: name, Attr: attrs[name]})
-	}
-	doc.Body = outlines(d.Body, d.Fields, attrs)
+	doc.Body = outlines(d.Body)
 
 	if _, err := io.WriteString(w, xml.Header); err != nil {
 		return err
@@ -257,59 +182,38 @@ func Write(w io.Writer, d Document, created time.Time) error {
 	return err
 }
 
-// outlines writes a folder's subscriptions and folders, with the values of
-// the given fields under their attribute names.
-func outlines(f Folder, fields []string, attrs map[string]string) []*outOutline {
+// outlines writes a folder's subscriptions and folders.
+func outlines(f Folder) []*outOutline {
 	var out []*outOutline
 	for _, s := range f.Subs {
 		text := s.Title
 		if text == "" {
 			text = s.URL
 		}
-		o := &outOutline{Text: text, Title: text, Type: "rss", XMLURL: s.URL, HTMLURL: s.SiteURL, Max: s.MaxPerSource}
-		for _, name := range fields {
-			if v := s.Fields[name]; v != "" {
-				o.Fields = append(o.Fields, xml.Attr{Name: xml.Name{Local: "myfeed:" + attrs[name]}, Value: v})
-			}
-		}
-		out = append(out, o)
+		out = append(out, &outOutline{Text: text, Title: text, Type: "rss", XMLURL: s.URL, HTMLURL: s.SiteURL, Max: s.MaxPerSource})
 	}
 	for _, sub := range f.Folders {
-		out = append(out, &outOutline{Text: sub.Title, Title: sub.Title, Children: outlines(sub, fields, attrs)})
+		out = append(out, &outOutline{Text: sub.Title, Title: sub.Title, Children: outlines(sub)})
 	}
 	return out
 }
 
-// FromFeed converts a feed, with its sections, sources and every field, for
-// writing. Like titles, a field shows what the feed reports for it when a
-// source has no value of its own.
-func FromFeed(f store.Feed, o *store.Outline, fields []store.Field) Document {
-	d := Document{Title: f.Name, MaxPerSource: f.MaxPerSource, Body: fromOutline(o, fields)}
-	for _, field := range fields {
-		d.Fields = append(d.Fields, field.Name)
-	}
-	return d
+// FromFeed converts a feed, with its sections and sources, for writing.
+func FromFeed(f store.Feed, o *store.Outline) Document {
+	return Document{Title: f.Name, MaxPerSource: f.MaxPerSource, Body: fromOutline(o)}
 }
 
-func fromOutline(o *store.Outline, fields []store.Field) Folder {
+func fromOutline(o *store.Outline) Folder {
 	f := Folder{Title: o.Section.Name}
 	for _, src := range o.Sources {
 		sub := Subscription{URL: src.URL, SiteURL: src.SiteURL, MaxPerSource: src.MaxPerSource}
 		if name := src.DisplayName(); name != src.URL {
 			sub.Title = name
 		}
-		for _, field := range fields {
-			if v := src.Value(field); v != "" {
-				if sub.Fields == nil {
-					sub.Fields = map[string]string{}
-				}
-				sub.Fields[field.Name] = v
-			}
-		}
 		f.Subs = append(f.Subs, sub)
 	}
 	for _, child := range o.Children {
-		f.Folders = append(f.Folders, fromOutline(child, fields))
+		f.Folders = append(f.Folders, fromOutline(child))
 	}
 	return f
 }
@@ -317,26 +221,11 @@ func fromOutline(o *store.Outline, fields []store.Field) Folder {
 // Import adds a document's subscriptions to a feed, creating a section for
 // each folder (or reusing one with the same name). Sources already in the
 // feed are left as they are, and the document's stories per source only
-// applies if the feed doesn't have its own. Fields are matched by name,
-// ignoring case, and added if they're new. It returns how many sources were
+// applies if the feed doesn't have its own. It returns how many sources were
 // added.
 func Import(ctx context.Context, st *store.Store, f store.Feed, d Document) (added int, err error) {
 	if d.MaxPerSource > 0 && f.MaxPerSource == 0 {
 		if err := st.SetFeedMaxPerSource(ctx, f.ID, d.MaxPerSource); err != nil {
-			return 0, err
-		}
-	}
-	fieldIDs := map[string]int64{}
-	field := func(name string) (int64, error) {
-		if id, ok := fieldIDs[name]; ok {
-			return id, nil
-		}
-		fl, err := st.EnsureField(ctx, name)
-		fieldIDs[name] = fl.ID
-		return fl.ID, err
-	}
-	for _, name := range d.Fields {
-		if _, err := field(name); err != nil {
 			return 0, err
 		}
 	}
@@ -348,19 +237,8 @@ func Import(ctx context.Context, st *store.Store, f store.Feed, d Document) (add
 			return err
 		}
 		for _, sub := range f.Subs {
-			var values map[int64]string
-			for name, v := range sub.Fields {
-				id, err := field(name)
-				if err != nil {
-					return err
-				}
-				if values == nil {
-					values = map[int64]string{}
-				}
-				values[id] = v
-			}
 			ok, err := st.AddSource(ctx, feedID, store.SourceFields{
-				URL: sub.URL, Title: sub.Title, Values: values, SiteURL: sub.SiteURL, SectionID: sectionID, MaxPerSource: sub.MaxPerSource})
+				URL: sub.URL, Title: sub.Title, SiteURL: sub.SiteURL, SectionID: sectionID, MaxPerSource: sub.MaxPerSource})
 			if err != nil {
 				return err
 			}

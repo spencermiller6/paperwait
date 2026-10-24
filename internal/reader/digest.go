@@ -87,10 +87,6 @@ func Build(ctx context.Context, st *store.Store, feed store.Feed, blockEnd time.
 	if err != nil {
 		return nil, err
 	}
-	fields, err := st.ListFields(ctx)
-	if err != nil {
-		return nil, err
-	}
 	settings, err := st.GetSettings(ctx)
 	if err != nil {
 		return nil, err
@@ -134,7 +130,7 @@ func Build(ctx context.Context, st *store.Store, feed store.Feed, blockEnd time.
 		bySource[src.ID] = kept
 	}
 	limit := func(src store.Source) int { return settings.PerSource(feed, src) }
-	d.Body = d.section(store.Arrange(feed, sections, sources, fields), 0, bySource, limit, loc)
+	d.Body = d.section(store.Arrange(feed, sections, sources), 0, bySource, limit, loc)
 	return d, nil
 }
 

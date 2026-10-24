@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -69,7 +68,7 @@ func (s *Server) feeds(w http.ResponseWriter, r *http.Request) {
 type sourceRow struct {
 	ID        int64
 	Name      string
-	Values    []string // its fields' values, in order, leaving out empty ones
+	Author    string // as its feed reports it
 	URL       string
 	SiteURL   string
 	LastFetch string // empty if never fetched
@@ -77,16 +76,11 @@ type sourceRow struct {
 	Max       int // the source's own stories per edition, zero if it inherits
 }
 
-func sourceRowOf(src store.Source, fields []store.Field, loc *time.Location) sourceRow {
-	row := sourceRow{ID: src.ID, Name: src.DisplayName(), URL: src.URL, SiteURL: src.SiteURL, Error: src.LastError,
-		Max: src.MaxPerSource}
+func sourceRowOf(src store.Source, loc *time.Location) sourceRow {
+	row := sourceRow{ID: src.ID, Name: src.DisplayName(), Author: src.FeedAuthor, URL: src.URL, SiteURL: src.SiteURL,
+		Error: src.LastError, Max: src.MaxPerSource}
 	if !src.LastFetchedAt.IsZero() {
 		row.LastFetch = src.LastFetchedAt.In(loc).Format("Jan 2, 15:04")
-	}
-	for _, f := range fields {
-		if v := src.Value(f); v != "" {
-			row.Values = append(row.Values, v)
-		}
 	}
 	return row
 }
@@ -105,14 +99,6 @@ type sectionView struct {
 	Count       int             // sources in it and its subsections
 	Subsections int             // sections inside it, at any depth
 	Parents     []sectionOption // where it can be moved: anywhere but inside itself
-}
-
-// groupView is one heading on the page of a feed that groups its sources by
-// a field: a value of the field, or Other for sources with none.
-type groupView struct {
-	Name    string
-	Other   bool
-	Sources []sourceRow
 }
 
 // DeleteHint says what deleting the section does.
@@ -153,13 +139,8 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
-	fields, err := s.Store.ListFields(r.Context())
-	if err != nil {
-		s.Fail(w, err)
-		return
-	}
 	loc := site.Location(f.Timezone)
-	outline := store.Arrange(f, sections, sources, fields)
+	outline := store.Arrange(f, sections, sources)
 	options := sectionOptions(sections)
 
 	var sectionViews func(parent *store.Outline) []sectionView
@@ -183,7 +164,7 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			for _, src := range node.Sources {
-				v.Sources = append(v.Sources, sourceRowOf(src, fields, loc))
+				v.Sources = append(v.Sources, sourceRowOf(src, loc))
 			}
 			out = append(out, v)
 		}
@@ -198,10 +179,6 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		Sources   []sourceRow // at the top of the feed
 		Sections  []sectionView
 		Options   []sectionOption
-		GroupedBy string       // the field the feed groups by, instead of its sections; empty if none
-		Groups    []groupView  // its groups, when it has them
-		Since     string       // when the period an edition made now would cover starts
-		BlockEnd  string       // when the block it\'s in ends, for a scheduled feed
 		Others    []feedOption // feeds sources can be copied or moved to
 	}{Feed: feedRowOf(f, time.Now()), PerSource: settings.FeedPerSource(f), Count: len(sources),
 		Sorted: f.SortSources != store.SortManual, Options: options}
@@ -209,29 +186,9 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
-	if id, ok := f.Layout.FieldID(); ok {
-		for _, fl := range fields {
-			if fl.ID == id {
-				data.GroupedBy = fl.Name
-			}
-		}
-	}
-	if data.GroupedBy != "" {
-		// The heading already shows the grouped field's value.
-		id, _ := f.Layout.FieldID()
-		shown := slices.DeleteFunc(slices.Clone(fields), func(fl store.Field) bool { return fl.ID == id })
-		for _, node := range outline.Children {
-			g := groupView{Name: node.Section.Name, Other: node.Section.ID == 0 && node.Section.Name == store.OtherGroup}
-			for _, src := range node.Sources {
-				g.Sources = append(g.Sources, sourceRowOf(src, shown, loc))
-			}
-			data.Groups = append(data.Groups, g)
-		}
-	} else {
-		data.Sections = sectionViews(outline)
-		for _, src := range outline.Sources {
-			data.Sources = append(data.Sources, sourceRowOf(src, fields, loc))
-		}
+	data.Sections = sectionViews(outline)
+	for _, src := range outline.Sources {
+		data.Sources = append(data.Sources, sourceRowOf(src, loc))
 	}
 	s.render(w, r, "feed", site.Page{Title: f.Name, Nav: "feeds", Data: data})
 }

@@ -16,10 +16,9 @@ type Source struct {
 	ID            int64
 	FeedID        int64
 	URL           string
-	Title         string           // chosen by the user; empty means use FeedTitle
-	FeedTitle     string           // the title the feed itself reports, updated on fetch
-	Values        map[int64]string // the user's own value for each field, by its ID
-	FeedAuthor    string           // the author the feed itself reports, updated on fetch
+	Title         string // chosen by the user; empty means use FeedTitle
+	FeedTitle     string // the title the feed itself reports, updated on fetch
+	FeedAuthor    string // the author the feed itself reports, updated on fetch
 	SiteURL       string
 	SectionID     int64     // zero for a source at the top of the feed
 	SectionPath   []string  // names from the top-level section down to its own
@@ -43,7 +42,6 @@ func (s Source) DisplayName() string {
 type SourceFields struct {
 	URL          string
 	Title        string
-	Values       map[int64]string // by field ID; empty ones are left out
 	SiteURL      string
 	SectionID    int64 // zero for the top of the feed; must belong to the same feed
 	MaxPerSource int   // zero to use the feed's
@@ -69,14 +67,8 @@ func (s *Store) AddSource(ctx context.Context, feedID int64, f SourceFields) (ad
 	if err != nil {
 		return false, err
 	}
-	if n, err := res.RowsAffected(); err != nil || n == 0 {
-		return false, err
-	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return false, err
-	}
-	return true, setValues(ctx, s.db, id, f.Values)
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 // EditSources applies a bulk edit to a feed's sources in one transaction:
@@ -127,9 +119,6 @@ func (s *Store) EditSources(ctx context.Context, feedID int64, edits []SourceEdi
 		if _, err := tx.ExecContext(ctx, query, e.URL, e.Title, e.SiteURL, e.SectionID, e.MaxPerSource, e.ID); err != nil {
 			return nil, uniqueErr(err, e.URL)
 		}
-		if err := setValues(ctx, tx, e.ID, e.Values); err != nil {
-			return nil, err
-		}
 	}
 	for _, e := range edits {
 		if e.Remove || e.ID != 0 {
@@ -144,9 +133,6 @@ func (s *Store) EditSources(ctx context.Context, feedID int64, edits []SourceEdi
 		}
 		id, err := res.LastInsertId()
 		if err != nil {
-			return nil, err
-		}
-		if err := setValues(ctx, tx, id, e.Values); err != nil {
 			return nil, err
 		}
 		unfetched = append(unfetched, id)
@@ -201,9 +187,6 @@ func (s *Store) ListAllSources(ctx context.Context) ([]Source, error) {
 func (s *Store) querySources(ctx context.Context, where string, args ...any) ([]Source, error) {
 	out, err := s.scanSources(ctx, where, args...)
 	if err != nil {
-		return nil, err
-	}
-	if err := loadValues(ctx, s.db, out, where, args...); err != nil {
 		return nil, err
 	}
 	sections, err := s.querySections(ctx, where, args...)

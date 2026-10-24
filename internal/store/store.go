@@ -1,7 +1,7 @@
 // Package store keeps myfeed's data in one SQLite database. Each side owns
 // its own tables, and its queries are in files named for it: builder_*.go
 // for feeds, sources and the stories fetched into them; reader_*.go for how
-// feeds are laid out and read (sections, fields, filters, settings and
+// feeds are laid out and read (sections, filters, settings and
 // themes). transfer.go copies and moves sources with both sides' settings,
 // for management. Some tables still hold both sides' columns, such as a
 // source's section beside its URL.
