@@ -1,59 +1,48 @@
 {{define "content"}}
-{{- $series := .Series}}
+{{- with .Feed}}
   <div class="masthead">
-    <h1>{{or .Feed "Editions"}}</h1>
-{{- if $series}}
-    <p>{{if .Schedule}}{{.Schedule}} · {{end}}<a href="/">all feeds</a></p>
+    <h1>{{.Name}}</h1>
+    <p>{{.Describe}} · <a href="/">all feeds</a></p>
+  </div>
+{{- else}}
+  <div class="masthead"><h1>Editions</h1></div>
+{{- end}}
+{{- if .Feed}}
+{{- if .Editions}}
+  <ul class="rows">
+{{- range .Editions}}
+    <li><a class="rowlink row" href="{{.URL}}">
+      <span class="title">{{.Date}}</span>
+      <span class="grow"></span>
+      <span class="meta">{{.Time}}</span>
+    </a></li>
+{{- end}}
+  </ul>
+{{- if or .Older .Newest}}
+  <div class="actions" style="margin-top:16px">
+{{- if .Newest}}
+    <a class="button small secondary" href="/feeds/{{.Feed.ID}}/editions">Newest</a>
+{{- end}}
+{{- if .Older}}
+    <a class="button small secondary" href="{{.Older}}">Older</a>
 {{- end}}
   </div>
-{{- if .View}}
-  <div class="segmented small toggle" role="group" aria-label="Show editions">
-    <a href="/?view=feeds" {{if eq .View "feeds"}}aria-current="page"{{end}}>By feed</a>
-    <a href="/?view=all" {{if eq .View "all"}}aria-current="page"{{end}}>All editions</a>
-  </div>
 {{- end}}
-{{- if eq .View "feeds"}}
-{{- if .Feeds}}
+{{- else}}
+  <p class="muted" style="text-align:center">No editions yet. The first comes out {{.Feed.Next}}.</p>
+{{- end}}
+{{- else if .Feeds}}
   <ul class="rows">
 {{- range .Feeds}}
-    <li><a class="rowlink row" href="/editions/{{.Latest}}">
+    <li><a class="rowlink row" href="{{.URL}}">
       <span class="title">{{.Feed}}</span>
       <span class="grow muted">Latest {{.Date}}</span>
-      <span class="meta">{{.Time}} · {{.Count}} {{if eq .Count 1}}edition{{else}}editions{{end}}</span>
+      <span class="meta">{{.Time}}</span>
     </a></li>
 {{- end}}
   </ul>
 {{- else}}
-{{template "no-editions"}}
-{{- end}}
-{{- else if .Editions}}
-  <ul class="rows">
-{{- range .Editions}}
-    <li class="row">
-      <a class="rowlink row grow" href="/editions/{{.ID}}">
-        <span class="title">{{.Feed}}</span>
-        <span class="grow muted">{{.Date}}</span>
-        <span class="meta">{{.Time}} ·
-          {{if .Items}}{{.Items}} {{if eq .Items 1}}story{{else}}stories{{end}}{{else}}nothing new{{end}}</span>
-      </a>
-      <form method="post" action="/editions/{{.ID}}/delete"
-            onsubmit="return confirm({{printf "Delete the edition of %s from %s at %s?" .Feed .Date .Time}})">
-{{- if $series}}
-        <input type="hidden" name="series" value="{{$series}}">
-{{- end}}
-        <button class="small danger" title="Delete this edition">Delete</button>
-      </form>
-    </li>
-{{- end}}
-  </ul>
-{{- else if $series}}
-  <p class="muted" style="text-align:center">This feed has no editions yet.</p>
-{{- else}}
-{{template "no-editions"}}
-{{- end}}
-{{end}}
-
-{{define "no-editions"}}
   <p class="muted" style="text-align:center">No editions yet. They appear here as your
   <a href="/feeds">feeds</a> come out on their schedules.</p>
 {{- end}}
+{{end}}

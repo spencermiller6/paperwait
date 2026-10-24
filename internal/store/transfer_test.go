@@ -59,7 +59,7 @@ func TestCopyAndMoveSources(t *testing.T) {
 	if c, _ := st.SourceChoices(ctx, to.ID); !c[ca.ID][shorts.ID] {
 		t.Errorf("copy lost its filter choice: %+v", c)
 	}
-	if items, _ := st.PeriodItems(ctx, to.ID, Period{End: time.Now().Add(time.Minute)}, 0); len(items) != 1 {
+	if items, _ := st.PeriodItems(ctx, to.ID, Period{End: time.Now().Add(time.Minute)}); len(items) != 1 {
 		t.Errorf("copy should bring the stories fetched so far: %+v", items)
 	}
 	// Copying again finds everything there.
@@ -86,7 +86,7 @@ func TestCopyAndMoveSources(t *testing.T) {
 	if c, _ := st.SourceChoices(ctx, other.ID); !c[a.ID][shorts.ID] {
 		t.Errorf("move lost the filter choice: %+v", c)
 	}
-	if items, _ := st.PeriodItems(ctx, other.ID, Period{End: time.Now().Add(time.Minute)}, 0); len(items) != 1 {
+	if items, _ := st.PeriodItems(ctx, other.ID, Period{End: time.Now().Add(time.Minute)}); len(items) != 1 {
 		t.Errorf("move should bring the stories: %+v", items)
 	}
 	// A move that would clash leaves the source where it is.

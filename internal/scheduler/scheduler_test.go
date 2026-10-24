@@ -8,13 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"myfeed/internal/deliver"
 	"myfeed/internal/fetch"
 	"myfeed/internal/pipeline"
 	"myfeed/internal/store"
 )
 
-func TestPublishLatest(t *testing.T) {
+func TestFetchAsBlocksEnd(t *testing.T) {
 	ctx := context.Background()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
@@ -22,32 +21,30 @@ func TestPublishLatest(t *testing.T) {
 	}
 	defer st.Close()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	s := &Scheduler{Store: st, Log: log, tried: map[int64]time.Time{}, Pipeline: &pipeline.Pipeline{
-		Store: st, Fetcher: fetch.New(), Deliverer: deliver.File{Dir: t.TempDir()}, Log: log}}
+	s := &Scheduler{Store: st, Log: log, fetched: map[int64]time.Time{},
+		Pipeline: &pipeline.Pipeline{Store: st, Fetcher: fetch.New(), Log: log}}
 
 	day := func(d int) time.Time { return time.Date(2026, 10, d, 6, 0, 0, 0, time.UTC) }
 	f, _ := st.CreateFeed(ctx, "Daily", "0 6 * * *", "UTC")
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://127.0.0.1:1/feed"}) // fetching fails at once
-	srcs, _ := st.ListSources(ctx, f.ID)
-	st.UpsertItems(ctx, srcs[0].ID, []store.NewItem{
-		{GUID: "tue", Title: "tue", PublishedAt: day(20).Add(2 * time.Hour)},
-		{GUID: "wed", Title: "wed", PublishedAt: day(21).Add(2 * time.Hour)},
-	})
+	fetchedAt := func() time.Time {
+		srcs, _ := st.ListSources(ctx, f.ID)
+		return srcs[0].LastFetchedAt
+	}
 
-	// Back on Thursday after days off: only the latest block, Wednesday
-	// to Thursday, gets an edition.
-	s.publish(ctx, day(22).Add(5*time.Second))
-	es, _ := st.ListEditions(ctx, 10, 0)
-	if len(es) != 1 || !es[0].BlockEnd.Equal(day(22)) || es[0].ItemCount != 1 || !es[0].Period.Start.Equal(day(21)) {
-		t.Fatalf("editions: %+v", es)
+	// Once a block has ended, the feed is fetched for it, once.
+	s.fetch(ctx, day(22).Add(5*time.Second))
+	first := fetchedAt()
+	if first.IsZero() || !s.fetched[f.ID].Equal(day(22)) {
+		t.Fatalf("fetched at %v, for %v", first, s.fetched[f.ID])
 	}
-	// Nothing more until Friday's run, and then Friday's.
-	s.publish(ctx, day(22).Add(time.Hour))
-	if es, _ := st.ListEditions(ctx, 10, 0); len(es) != 1 {
-		t.Errorf("made more editions: %+v", es)
+	s.fetch(ctx, day(22).Add(time.Hour))
+	if !s.fetched[f.ID].Equal(day(22)) {
+		t.Errorf("fetched again within the block: %v", s.fetched[f.ID])
 	}
-	s.publish(ctx, day(23).Add(5*time.Second))
-	if es, _ := st.ListEditions(ctx, 10, 0); len(es) != 2 || !es[0].BlockEnd.Equal(day(23)) || es[0].ItemCount != 0 {
-		t.Errorf("Friday's: %+v", es)
+	// And again when the next one ends.
+	s.fetch(ctx, day(23).Add(5*time.Second))
+	if !s.fetched[f.ID].Equal(day(23)) {
+		t.Errorf("not fetched for the next block: %v", s.fetched[f.ID])
 	}
 }

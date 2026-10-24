@@ -2,212 +2,198 @@ package web
 
 import (
 	"bytes"
-	"errors"
-	"fmt"
 	"html/template"
 	"net/http"
-	"net/url"
-	"os"
-	"strconv"
+	"slices"
+	"time"
 
-	"myfeed/internal/deliver"
+	"myfeed/internal/digest"
+	"myfeed/internal/schedule"
 	"myfeed/internal/store"
 )
 
-// editionLimit caps the archive page; older editions stay on disk.
-const editionLimit = 200
+// A feed's editions are the blocks of its schedule that have ended, from
+// the one its oldest stored story falls in. Each is rendered from the
+// stored stories with the feed's settings as they are when it's read, so
+// nothing about an edition is kept, and nothing shows when its stories
+// were fetched.
 
-// viewCookie remembers whether the archive shows editions by feed or all
-// together.
-const viewCookie = "editions_view"
+// editionsPageSize is how many editions a page of a feed's has.
+const editionsPageSize = 30
 
-// Ways to see the archive.
-const (
-	viewByFeed = "feeds"
-	viewAll    = "all"
-)
+// blockFormat names a block in an edition's address, by the run that ends
+// it, in UTC so it's never ambiguous.
+const blockFormat = "2006-01-02T15:04Z"
 
-// editionView is one edition on the archive page.
+// EditionPath is the address of f's edition of the block ending at end, on
+// the web UI.
+func EditionPath(f store.Feed, end time.Time) string {
+	return feedPath(f) + "/editions/" + end.UTC().Format(blockFormat)
+}
+
+// editionView is one edition in a list.
 type editionView struct {
-	ID    int64
-	Feed  string
-	Date  string // "Friday, 16 October 2026"
-	Time  string // "06:00"
-	Items int
+	URL  string
+	Feed string
+	Date string // "Friday, 16 October 2026"
+	Time string // "06:00"
+	at   time.Time
 }
 
-func editionViewOf(e store.Edition) editionView {
-	// Dated by its block, whenever it was made.
-	end := e.BlockEnd.In(location(e.Timezone))
-	return editionView{ID: e.ID, Feed: e.FeedName, Date: end.Format("Monday, 2 January 2006"), Time: end.Format("15:04"),
-		Items: e.ItemCount}
+func editionViewOf(f store.Feed, end time.Time) editionView {
+	at := end.In(location(f.Timezone))
+	return editionView{URL: EditionPath(f, end), Feed: f.Name, Date: at.Format("Monday, 2 January 2006"),
+		Time: at.Format("15:04"), at: end}
 }
 
-// seriesView is one feed on the archive page by feed, which opens its
-// latest edition.
-type seriesView struct {
-	Latest int64 // its latest edition's ID
-	Feed   string
-	Count  int
-	Date   string // of its latest edition
-	Time   string
-}
-
-// archivePage is what the "editions" template needs.
+// archivePage is what the "editions" template needs: every feed's latest
+// edition, or one feed's editions.
 type archivePage struct {
-	View     string // viewByFeed or viewAll, for the toggle; empty on one feed's page
-	Series   int64  // the feed shown, or zero
-	Feed     string
+	Feeds    []editionView
+	Feed     *feedRow // the feed whose editions are listed
 	Editions []editionView
-	Feeds    []seriesView
-	Schedule string // the feed's schedule in words, while it exists
+	Older    string // the feed's next page back, if there is one
+	Newest   bool   // a page other than the feed's first, which links back to it
 }
 
-// editions shows the archive: one feed's editions with ?series=, or
-// otherwise every feed's, one row each or all editions together, as the
-// viewer last chose.
+// editions lists every feed's latest edition, the newest first.
 func (s *Server) editions(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	if q.Has("series") {
-		series, err := strconv.ParseInt(q.Get("series"), 10, 64)
-		if err != nil || series == 0 {
-			http.NotFound(w, r)
-			return
-		}
-		s.seriesPage(w, r, series)
-		return
-	}
-	view := q.Get("view")
-	if view == viewByFeed || view == viewAll {
-		http.SetCookie(w, &http.Cookie{Name: viewCookie, Value: view, Path: "/", MaxAge: 365 * 24 * 60 * 60,
-			SameSite: http.SameSiteLaxMode})
-	} else if c, err := r.Cookie(viewCookie); err == nil && c.Value == viewAll {
-		view = viewAll
-	} else {
-		view = viewByFeed
-	}
-	data := archivePage{View: view}
-	if view == viewAll {
-		es, err := s.Store.ListEditions(r.Context(), editionLimit, 0)
-		if err != nil {
-			s.fail(w, err)
-			return
-		}
-		for _, e := range es {
-			data.Editions = append(data.Editions, editionViewOf(e))
-		}
-	} else {
-		sums, err := s.Store.ListSeries(r.Context())
-		if err != nil {
-			s.fail(w, err)
-			return
-		}
-		for _, sum := range sums {
-			v := editionViewOf(sum.Latest)
-			data.Feeds = append(data.Feeds, seriesView{Latest: sum.Latest.ID, Feed: v.Feed, Count: sum.Count, Date: v.Date, Time: v.Time})
-		}
-	}
-	s.render(w, r, "editions", page{Title: "Editions", Nav: "editions", Data: data})
-}
-
-// deleteEdition removes an edition from the archive, with its files when
-// the deliverer can take them back. What its feed publishes next isn't
-// affected.
-func (s *Server) deleteEdition(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	feeds, err := s.Store.ListFeeds(r.Context())
 	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	e, err := s.Store.DeleteEdition(r.Context(), id)
-	if errors.Is(err, store.ErrNotFound) {
-		http.NotFound(w, r)
-		return
-	} else if err != nil {
 		s.fail(w, err)
 		return
 	}
-	if rm, ok := s.Pipeline.Deliverer.(deliver.Remover); ok {
-		if err := rm.Remove(e.Destination); err != nil {
-			s.Log.Warn("remove edition files", "edition", e.ID, "err", err)
+	var data archivePage
+	now := time.Now()
+	for _, f := range feeds {
+		if _, last, ok, err := s.Pipeline.Blocks(r.Context(), f, now); err != nil {
+			s.fail(w, err)
+			return
+		} else if ok {
+			data.Feeds = append(data.Feeds, editionViewOf(f, last))
 		}
 	}
-	back := "/"
-	if series := r.FormValue("series"); series != "" {
-		back += "?" + url.Values{"series": {series}}.Encode()
+	slices.SortStableFunc(data.Feeds, func(a, b editionView) int { return b.at.Compare(a.at) })
+	s.render(w, r, "editions", page{Title: "Editions", Nav: "editions", Data: data})
+}
+
+// feedEditions lists a feed's editions, newest first, a page at a time:
+// ?before= is the block a page goes back from.
+func (s *Server) feedEditions(w http.ResponseWriter, r *http.Request) {
+	f, ok := s.feedFromPath(w, r)
+	if !ok {
+		return
 	}
-	redirect(w, r, back, fmt.Sprintf("Deleted the %s edition of %s.",
-		e.Period.End.In(location(e.Timezone)).Format("2 January 2006, 15:04"), e.FeedName))
+	first, last, ok, err := s.Pipeline.Blocks(r.Context(), f, time.Now())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	row := feedRowOf(f, time.Now())
+	data := archivePage{Feed: &row}
+	if raw := r.URL.Query().Get("before"); raw != "" {
+		before, err := time.Parse(blockFormat, raw)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		last, data.Newest = schedule.Prev(f.Schedule, f.Timezone, before), true
+	}
+	for end := last; ok && !end.IsZero() && !end.Before(first); end = schedule.Prev(f.Schedule, f.Timezone, end) {
+		if len(data.Editions) == editionsPageSize {
+			data.Older = feedPath(f) + "/editions?before=" + data.Editions[len(data.Editions)-1].at.UTC().Format(blockFormat)
+			break
+		}
+		data.Editions = append(data.Editions, editionViewOf(f, end))
+	}
+	s.render(w, r, "editions", page{Title: f.Name + " editions", Nav: "editions", Data: data})
+}
+
+// latest opens the feed's latest edition.
+func (s *Server) latest(w http.ResponseWriter, r *http.Request) {
+	f, ok := s.feedFromPath(w, r)
+	if !ok {
+		return
+	}
+	_, last, ok, err := s.Pipeline.Blocks(r.Context(), f, time.Now())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if !ok {
+		redirect(w, r, feedPath(f), "No editions yet. The first comes out "+feedRowOf(f, time.Now()).Next()+".")
+		return
+	}
+	http.Redirect(w, r, EditionPath(f, last), http.StatusSeeOther)
 }
 
 // editionNav goes above an edition, to step through its feed's editions.
 var editionNav = template.Must(template.New("nav").Parse(`<nav style="max-width:640px;margin:0 auto 12px;display:flex;gap:12px;
 align-items:baseline;font:13px/1.4 Helvetica,Arial,sans-serif;color:#555">
-<span style="flex:1">{{with .Older}}<a href="/editions/{{.ID}}" rel="prev" style="color:inherit">← {{.Label}}</a>{{end}}</span>
-<a href="/?series={{.Series}}" style="color:inherit">All {{.Feed}} editions</a>
-<span style="flex:1;text-align:right">{{with .Newer}}<a href="/editions/{{.ID}}" rel="next" style="color:inherit">{{.Label}} →</a>{{end}}</span>
+<span style="flex:1">{{with .Older}}<a href="{{.URL}}" rel="prev" style="color:inherit">← {{.Label}}</a>{{end}}</span>
+<a href="{{.All}}" style="color:inherit">All {{.Feed}} editions</a>
+<span style="flex:1;text-align:right">{{with .Newer}}<a href="{{.URL}}" rel="next" style="color:inherit">{{.Label}} →</a>{{end}}</span>
 </nav>
 `))
 
 // An editionStep is the edition before or after one, in editionNav.
 type editionStep struct {
-	ID    int64
+	URL   string
 	Label string // "Tue Oct 20, 06:00"
 }
 
-// editionTime is when an edition's block ends, for steps between editions.
-func editionTime(d store.Edition) string {
-	return d.BlockEnd.In(location(d.Timezone)).Format("Mon Jan 2, 15:04")
+func editionStepOf(f store.Feed, end time.Time) *editionStep {
+	return &editionStep{URL: EditionPath(f, end), Label: end.In(location(f.Timezone)).Format("Mon Jan 2, 15:04")}
 }
 
-// edition serves the HTML file recorded for a delivery, with links to the
-// feed's editions before and after it. Only paths stored by AddEdition
-// are ever read, never anything taken from the request.
+// edition renders a feed's edition of one of its blocks, with links to the
+// editions either side.
 func (s *Server) edition(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
+	f, ok := s.feedFromPath(w, r)
+	if !ok {
+		return
+	}
+	end, err := time.Parse(blockFormat, r.PathValue("block"))
+	if err != nil || !digest.IsRun(f, end) {
 		http.NotFound(w, r)
 		return
 	}
-	d, err := s.Store.GetEdition(r.Context(), id)
-	if errors.Is(err, store.ErrNotFound) {
-		http.NotFound(w, r)
-		return
-	} else if err != nil {
-		s.fail(w, err)
-		return
-	}
-	body, err := os.ReadFile(d.Destination)
-	if errors.Is(err, os.ErrNotExist) {
-		http.Error(w, "This edition's file is no longer on disk.", http.StatusGone)
-		return
-	} else if err != nil {
-		s.fail(w, err)
-		return
-	}
-	o, n, hasOlder, hasNewer, err := s.Store.AdjacentEditions(r.Context(), d)
+	first, last, ok, err := s.Pipeline.Blocks(r.Context(), f, time.Now())
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	var older, newer *editionStep
-	if hasOlder {
-		older = &editionStep{ID: o.ID, Label: editionTime(o)}
+	if !ok || end.Before(first) || end.After(last) {
+		http.NotFound(w, r)
+		return
 	}
-	if hasNewer {
-		newer = &editionStep{ID: n.ID, Label: editionTime(n)}
+	d, err := digest.Build(r.Context(), s.Store, f, end)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	out, err := d.Render()
+	if err != nil {
+		s.fail(w, err)
+		return
 	}
 	nav := struct {
-		Feed         string
-		Series       int64
+		Feed, All    string
 		Older, Newer *editionStep
-	}{Feed: d.FeedName, Series: d.Series, Older: older, Newer: newer}
+	}{Feed: f.Name, All: feedPath(f) + "/editions"}
+	if prev := schedule.Prev(f.Schedule, f.Timezone, end); !prev.IsZero() && !prev.Before(first) {
+		nav.Older = editionStepOf(f, prev)
+	}
+	if next := schedule.Next(f.Schedule, f.Timezone, end); !next.IsZero() && !next.After(last) {
+		nav.Newer = editionStepOf(f, next)
+	}
 	var buf bytes.Buffer
 	if err := editionNav.Execute(&buf, nav); err != nil {
 		s.fail(w, err)
 		return
 	}
 	// Just inside <body>, or first if there's none.
+	body := []byte(out.HTML)
 	at := 0
 	if i := bytes.Index(body, []byte("<body")); i >= 0 {
 		if j := bytes.IndexByte(body[i:], '>'); j >= 0 {

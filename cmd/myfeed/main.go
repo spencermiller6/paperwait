@@ -13,7 +13,6 @@ import (
 	"syscall"
 	_ "time/tzdata" // every zone the UI offers works even without system tzdata
 
-	"myfeed/internal/deliver"
 	"myfeed/internal/fetch"
 	"myfeed/internal/pipeline"
 	"myfeed/internal/store"
@@ -46,9 +45,9 @@ Configuration:
   config import FILE.json                       add and update from such a file (never deletes)
 
 Running:
-  latest FEED [-open]                           show (or open) FEED's latest edition, making it if need be
-  run [-out DIR] [-addr localhost:8080]         publish feeds on their schedules and
-                                                serve the web UI ("-addr ''" turns it off)
+  latest FEED [-addr ADDR] [-open]              print (or open) the address of FEED's latest edition
+  run [-addr localhost:8080]                    fetch feeds as their blocks end and serve the
+                                                web UI ("-addr ''" turns it off)
 
 Schedules are standard 5-field cron expressions, evaluated in the feed's timezone.
 Data lives in $XDG_DATA_HOME/myfeed (override the database with -db or $MYFEED_DB).
@@ -57,9 +56,8 @@ Data lives in $XDG_DATA_HOME/myfeed (override the database with -db or $MYFEED_D
 func usage() { fmt.Fprint(os.Stderr, usageText) }
 
 type app struct {
-	st     *store.Store
-	log    *slog.Logger
-	outDir string // default output directory for digests
+	st  *store.Store
+	log *slog.Logger
 }
 
 func main() {
@@ -94,11 +92,7 @@ func run(args []string) error {
 	}
 	defer st.Close()
 
-	a := &app{
-		st:     st,
-		log:    slog.New(slog.NewTextHandler(os.Stderr, nil)),
-		outDir: filepath.Join(dataDir(), "digests"),
-	}
+	a := &app{st: st, log: slog.New(slog.NewTextHandler(os.Stderr, nil))}
 
 	cmd, cmdArgs := rest[0], rest[1:]
 	switch cmd {
@@ -122,13 +116,8 @@ func run(args []string) error {
 	}
 }
 
-func (a *app) pipeline(outDir string) *pipeline.Pipeline {
-	return &pipeline.Pipeline{
-		Store:     a.st,
-		Fetcher:   fetch.New(),
-		Deliverer: deliver.File{Dir: outDir},
-		Log:       a.log,
-	}
+func (a *app) pipeline() *pipeline.Pipeline {
+	return &pipeline.Pipeline{Store: a.st, Fetcher: fetch.New(), Log: a.log}
 }
 
 func dataDir() string {

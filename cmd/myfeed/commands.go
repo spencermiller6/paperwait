@@ -262,7 +262,7 @@ func (a *app) importCmd(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := a.pipeline(a.outDir).FetchAdded(ctx, before); err != nil {
+	if _, err := a.pipeline().FetchAdded(ctx, before); err != nil {
 		return err
 	}
 	fmt.Printf("imported %d sources into %q (%d already present)\n", added, f.Name, root.Body.Count()-added)
@@ -368,7 +368,7 @@ func (a *app) configCmd(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		if _, err := a.pipeline(a.outDir).FetchAdded(ctx, before); err != nil {
+		if _, err := a.pipeline().FetchAdded(ctx, before); err != nil {
 			return err
 		}
 		fmt.Printf("imported: %s\n", res)
@@ -381,19 +381,20 @@ func (a *app) configCmd(ctx context.Context, args []string) error {
 
 func (a *app) latestCmd(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("latest", flag.ContinueOnError)
+	addr := fs.String("addr", "localhost:8080", "address of the web UI")
 	open := fs.Bool("open", false, "open it in the default browser")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
-	if err := needArgs(pos, 1, "latest FEED [-open]"); err != nil {
+	if err := needArgs(pos, 1, "latest FEED [-addr ADDR] [-open]"); err != nil {
 		return err
 	}
 	feed, err := a.st.GetFeed(ctx, pos[0])
 	if err != nil {
 		return err
 	}
-	e, ok, err := a.pipeline(a.outDir).Latest(ctx, feed, time.Now())
+	_, last, ok, err := a.pipeline().Blocks(ctx, feed, time.Now())
 	if err != nil {
 		return err
 	}
@@ -401,24 +402,16 @@ func (a *app) latestCmd(ctx context.Context, args []string) error {
 		fmt.Println("no editions yet")
 		return nil
 	}
-	loc, err := time.LoadLocation(e.Timezone)
-	if err != nil {
-		loc = time.UTC
-	}
-	stories := "stories"
-	if e.ItemCount == 1 {
-		stories = "story"
-	}
-	fmt.Printf("%s: %d %s in %s\n", e.BlockEnd.In(loc).Format("Mon Jan 2, 15:04"), e.ItemCount, stories, e.Destination)
+	url := "http://" + *addr + web.EditionPath(feed, last)
+	fmt.Println(url)
 	if *open {
-		return exec.Command("xdg-open", e.Destination).Start()
+		return exec.Command("xdg-open", url).Start()
 	}
 	return nil
 }
 
 func (a *app) runCmd(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
-	out := fs.String("out", a.outDir, "directory to write digests to")
 	addr := fs.String("addr", "localhost:8080", `address for the web UI ("" disables it)`)
 	if _, err := parse(fs, args); err != nil {
 		return err
@@ -430,9 +423,9 @@ func (a *app) runCmd(ctx context.Context, args []string) error {
 	errc := make(chan error, 2)
 	running := 1
 
-	p := a.pipeline(*out)
+	p := a.pipeline()
 	s := &scheduler.Scheduler{Store: a.st, Pipeline: p, Log: a.log}
-	a.log.Info("scheduler started", "out", *out, "time", time.Now().Format(time.RFC1123))
+	a.log.Info("scheduler started", "time", time.Now().Format(time.RFC1123))
 	go func() { errc <- s.Run(ctx) }()
 	if *addr != "" {
 		w := &web.Server{Store: a.st, Pipeline: p, Log: a.log}

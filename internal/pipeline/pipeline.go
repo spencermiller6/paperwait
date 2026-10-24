@@ -1,24 +1,21 @@
-// Package pipeline wires together fetching, digest building and delivery.
+// Package pipeline fetches feeds' sources and knows which blocks of their
+// schedules have stories to read.
 package pipeline
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"time"
 
-	"myfeed/internal/deliver"
 	"myfeed/internal/digest"
 	"myfeed/internal/fetch"
-	"myfeed/internal/schedule"
 	"myfeed/internal/store"
 )
 
 type Pipeline struct {
-	Store     *store.Store
-	Fetcher   *fetch.Fetcher
-	Deliverer deliver.Deliverer
-	Log       *slog.Logger
+	Store   *store.Store
+	Fetcher *fetch.Fetcher
+	Log     *slog.Logger
 }
 
 // RefreshStats summarises a fetch run.
@@ -74,46 +71,23 @@ func (p *Pipeline) FetchAdded(ctx context.Context, before []store.Source) (Refre
 	return p.Refresh(ctx, added)
 }
 
-// Latest returns the feed's edition of its latest block that has ended by
-// now, making it if it hasn't got one: fetching the feed's sources first,
-// then building it from what's stored, so a block without stories gets an
-// empty edition. It's false when none of the feed's blocks has ended.
-func (p *Pipeline) Latest(ctx context.Context, feed store.Feed, now time.Time) (store.Edition, bool, error) {
-	end := schedule.Prev(feed.Schedule, feed.Timezone, now.Add(time.Second))
-	if end.IsZero() {
-		return store.Edition{}, false, nil
-	}
-	if e, ok, err := p.Store.BlockEdition(ctx, feed.ID, end); err != nil || ok {
-		return e, ok, err
-	}
+// RefreshFeed fetches the feed's sources.
+func (p *Pipeline) RefreshFeed(ctx context.Context, feed store.Feed) (RefreshStats, error) {
 	sources, err := p.Store.ListSources(ctx, feed.ID)
 	if err != nil {
-		return store.Edition{}, false, err
+		return RefreshStats{}, err
 	}
-	if _, err := p.Refresh(ctx, sources); err != nil {
-		return store.Edition{}, false, fmt.Errorf("refresh: %w", err)
+	return p.Refresh(ctx, sources)
+}
+
+// Blocks returns the span of the feed's blocks that have ended: from the
+// one its oldest stored story falls in, to the latest by now. It's false
+// when the feed has no stories, or none of those blocks has ended.
+func (p *Pipeline) Blocks(ctx context.Context, feed store.Feed, now time.Time) (first, last time.Time, ok bool, err error) {
+	oldest, ok, err := p.Store.OldestStory(ctx, feed.ID)
+	if err != nil || !ok {
+		return first, last, false, err
 	}
-	d, err := digest.Build(ctx, p.Store, feed, end)
-	if err != nil {
-		return store.Edition{}, false, fmt.Errorf("build digest: %w", err)
-	}
-	msg, err := d.Render()
-	if err != nil {
-		return store.Edition{}, false, err
-	}
-	dest, err := p.Deliverer.Deliver(ctx, msg)
-	if err != nil {
-		return store.Edition{}, false, fmt.Errorf("deliver: %w", err)
-	}
-	// Hand the edition to the archive with all it needs, then note it in
-	// the feed's own record.
-	e := store.Edition{Series: feed.ID, FeedName: feed.Name, Timezone: feed.Timezone,
-		Destination: dest, ItemCount: d.Count(), Period: d.Period, BlockEnd: end}
-	if e.ID, err = p.Store.AddEdition(ctx, e); err != nil {
-		return store.Edition{}, false, fmt.Errorf("archive edition: %w", err)
-	}
-	if err := p.Store.RecordPublished(ctx, feed.ID, d.Period, end); err != nil {
-		return store.Edition{}, false, fmt.Errorf("record published: %w", err)
-	}
-	return e, true, nil
+	first, last = digest.BlockOf(feed, oldest), digest.LastRun(feed, now)
+	return first, last, !first.IsZero() && !last.IsZero() && !first.After(last), nil
 }

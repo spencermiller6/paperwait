@@ -1,4 +1,4 @@
-// Package scheduler publishes feeds on their cron schedules.
+// Package scheduler fetches feeds as the blocks of their schedules end.
 package scheduler
 
 import (
@@ -10,6 +10,7 @@ import (
 
 	"github.com/robfig/cron/v3"
 
+	"myfeed/internal/digest"
 	"myfeed/internal/pipeline"
 	"myfeed/internal/schedule"
 	"myfeed/internal/store"
@@ -33,8 +34,8 @@ func Validate(sched, tz string) error {
 	return nil
 }
 
-// tick is how often the scheduler looks for blocks that have ended, so an
-// edition comes out at most this long after its run.
+// tick is how often the scheduler looks for blocks that have ended, so a
+// feed is fetched at most this long after its run.
 const tick = 15 * time.Second
 
 type Scheduler struct {
@@ -42,22 +43,22 @@ type Scheduler struct {
 	Pipeline *pipeline.Pipeline
 	Log      *slog.Logger
 
-	// tried is, for each feed, the latest block it's had an edition made
-	// for, or tried to, so each is tried once.
-	tried map[int64]time.Time
+	// fetched is, for each feed, the latest block it's been fetched for, or
+	// tried to be, so each is fetched once.
+	fetched map[int64]time.Time
 }
 
-// Run blocks until ctx is cancelled. Each feed gets an edition of its
-// latest block as the block ends, or as soon as myfeed is running again
-// after missing it; blocks before that are left without one. Feeds are
-// re-read every tick, so changes made through the CLI take effect without
-// a restart.
+// Run blocks until ctx is cancelled. When a block of a feed's schedule
+// ends, or as soon as myfeed is running again after missing it, the feed's
+// sources are fetched, so the block's stories are stored for reading.
+// Feeds are re-read every tick, so changes made through the CLI take effect
+// without a restart.
 func (s *Scheduler) Run(ctx context.Context) error {
-	s.tried = map[int64]time.Time{}
+	s.fetched = map[int64]time.Time{}
 	ticker := time.NewTicker(tick)
 	defer ticker.Stop()
 	for {
-		s.publish(ctx, time.Now())
+		s.fetch(ctx, time.Now())
 		select {
 		case <-ticker.C:
 		case <-ctx.Done():
@@ -66,9 +67,9 @@ func (s *Scheduler) Run(ctx context.Context) error {
 	}
 }
 
-// publish makes the edition of each feed's latest block, if it hasn't got
-// one.
-func (s *Scheduler) publish(ctx context.Context, now time.Time) {
+// fetch fetches each feed whose latest block ended since it was last
+// fetched.
+func (s *Scheduler) fetch(ctx context.Context, now time.Time) {
 	feeds, err := s.Store.ListFeeds(ctx)
 	if err != nil {
 		s.Log.Error("load feeds", "err", err)
@@ -78,23 +79,24 @@ func (s *Scheduler) publish(ctx context.Context, now time.Time) {
 		if Validate(f.Schedule, f.Timezone) != nil {
 			continue
 		}
-		end := schedule.Prev(f.Schedule, f.Timezone, now.Add(time.Second))
-		tried, seen := s.tried[f.ID]
+		end := digest.LastRun(f, now)
+		fetched, seen := s.fetched[f.ID]
 		if !seen {
 			s.Log.Info("scheduled", "feed", f.Name, "schedule", f.Schedule, "tz", f.Timezone,
 				"next", schedule.Next(f.Schedule, f.Timezone, now).Format(time.RFC1123))
-			s.tried[f.ID] = time.Time{}
+			s.fetched[f.ID] = time.Time{}
 		}
-		if end.IsZero() || (seen && tried.Equal(end)) {
+		if end.IsZero() || (seen && fetched.Equal(end)) {
 			continue
 		}
-		// Tried either way: a failure is logged rather than retried every tick.
-		s.tried[f.ID] = end
-		e, _, err := s.Pipeline.Latest(ctx, f, now)
+		// Fetched either way: a failure is logged rather than retried every tick.
+		s.fetched[f.ID] = end
+		stats, err := s.Pipeline.RefreshFeed(ctx, f)
 		if err != nil {
-			s.Log.Error("publish failed", "feed", f.Name, "err", err)
+			s.Log.Error("fetch failed", "feed", f.Name, "err", err)
 			continue
 		}
-		s.Log.Info("edition", "feed", f.Name, "block", e.BlockEnd.Format(time.RFC1123), "items", e.ItemCount, "to", e.Destination)
+		s.Log.Info("fetched", "feed", f.Name, "block", end.Format(time.RFC1123), "sources", stats.Sources,
+			"failed", stats.Failed, "new", stats.NewItems)
 	}
 }

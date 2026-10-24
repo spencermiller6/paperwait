@@ -84,25 +84,11 @@ func TestPeriodItems(t *testing.T) {
 	srcs, _ := st.ListSources(ctx, f.ID)
 
 	six := time.Date(2026, 10, 21, 6, 0, 0, 0, time.UTC)
-	// Each story is published, then fetched, some time from six.
-	add := func(title string, published, fetched time.Duration) {
+	add := func(title string, published time.Duration) {
 		t.Helper()
 		if n, err := st.UpsertItems(ctx, srcs[0].ID, []NewItem{{GUID: title, Title: title, PublishedAt: six.Add(published)}}); err != nil || n != 1 {
 			t.Fatalf("upsert %s: n=%d err=%v", title, n, err)
 		}
-		st.db.Exec(`UPDATE items SET fetched_at = ? WHERE guid = ?`, six.Add(fetched).Unix(), title)
-	}
-	titles := func(p Period) string {
-		t.Helper()
-		items, err := st.PeriodItems(ctx, f.ID, p, time.Hour)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var out []string
-		for _, it := range items {
-			out = append(out, it.Title)
-		}
-		return strings.Join(out, ",")
 	}
 	if n, _ := st.UpsertItems(ctx, srcs[0].ID, []NewItem{{GUID: "x", Title: "x", PublishedAt: six}}); n != 1 {
 		t.Fatal("first upsert should insert")
@@ -112,113 +98,28 @@ func TestPeriodItems(t *testing.T) {
 	}
 	st.db.Exec(`DELETE FROM items`)
 
-	add("edge", 0, 0)
-	add("yesterday", -2*time.Hour, -2*time.Hour)
-	add("grace", -24*time.Hour-30*time.Minute, -24*time.Hour) // just before the first period
-	add("old", -30*time.Hour, -30*time.Hour)
-	add("tomorrow", time.Minute, time.Minute)
-	first := Period{Start: six.Add(-24 * time.Hour), End: six}
-	// Nothing came before the first edition, so its grace counts.
-	if got := titles(first); got != "edge,yesterday,grace" {
-		t.Errorf("first period: %s", got)
-	}
-	if err := st.RecordPublished(ctx, f.ID, first, six); err != nil {
-		t.Fatal(err)
-	}
-	st.db.Exec(`UPDATE published SET made_at = ?`, six.Unix())
-
-	add("seen", -20*time.Minute, -time.Minute)  // in time for the edition at six
-	add("late", -10*time.Minute, 5*time.Minute) // dated before six, but turned up after
-	add("stale", -2*time.Hour, 10*time.Minute)  // turned up late, but too long ago
-	add("new", time.Hour, time.Hour)
-	second := Period{Start: six, End: six.Add(24 * time.Hour)}
-	if got := titles(second); got != "new,tomorrow,late" {
-		t.Errorf("second period: %s", got)
-	}
-	// Publishing again within a period repeats its stories.
-	if got := titles(first); got != "edge,late,seen,stale,yesterday,grace" {
-		t.Errorf("first period again: %s", got)
-	}
-}
-
-// addEdition archives an edition of f, as published at the time.
-func addEdition(t *testing.T, st *Store, f Feed, dest string, p Period, blockEnd time.Time) int64 {
-	t.Helper()
-	id, err := st.AddEdition(context.Background(), Edition{Series: f.ID, FeedName: f.Name, Timezone: f.Timezone,
-		Destination: dest, ItemCount: 1, Period: p, BlockEnd: blockEnd})
+	add("edge", 0)
+	add("yesterday", -2*time.Hour)
+	add("start", -24*time.Hour) // when the period starts, so not in it
+	add("old", -30*time.Hour)
+	add("tomorrow", time.Minute)
+	items, err := st.PeriodItems(ctx, f.ID, Period{Start: six.Add(-24 * time.Hour), End: six})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return id
-}
-
-func TestEditions(t *testing.T) {
-	ctx := context.Background()
-	st := newStore(t)
-	a, _ := st.CreateFeed(ctx, "A", "", "America/New_York")
-	b, _ := st.CreateFeed(ctx, "B", "", "UTC")
-	day := func(d int) Period { return Period{End: time.Date(2026, 10, d, 6, 0, 0, 0, time.UTC)} }
-	aID := addEdition(t, st, a, "/out/a.html", day(20), day(20).End)
-	addEdition(t, st, b, "/out/b.html", day(21), day(21).End)
-
-	es, err := st.ListEditions(ctx, 10, 0)
-	if err != nil || len(es) != 2 || es[0].FeedName != "B" || es[1].FeedName != "A" {
-		t.Fatalf("want newest first: %+v, err=%v", es, err)
+	var got []string
+	for _, it := range items {
+		got = append(got, it.Title)
 	}
-	if es[1].Timezone != "America/New_York" || es[1].Destination != "/out/a.html" || es[1].Series != a.ID {
-		t.Errorf("unexpected edition %+v", es[1])
+	if strings.Join(got, ",") != "edge,yesterday" {
+		t.Errorf("period: %v", got)
 	}
-	if es, _ := st.ListEditions(ctx, 1, 0); len(es) != 1 {
-		t.Errorf("limit ignored: got %d", len(es))
+	if oldest, ok, _ := st.OldestStory(ctx, f.ID); !ok || !oldest.Equal(six.Add(-30*time.Hour)) {
+		t.Errorf("oldest story = %v, %v", oldest, ok)
 	}
-	if es, _ := st.ListEditions(ctx, 10, a.ID); len(es) != 1 || es[0].ID != aID {
-		t.Errorf("one series: %+v", es)
-	}
-	if _, err := st.GetEdition(ctx, 999); !errors.Is(err, ErrNotFound) {
-		t.Errorf("missing edition: got %v, want ErrNotFound", err)
-	}
-
-	// An edition is as it was published: renaming or deleting its feed
-	// changes nothing about it.
-	if err := st.UpdateFeed(ctx, a.ID, "Morning", "", "Europe/Paris"); err != nil {
-		t.Fatal(err)
-	}
-	st.DeleteFeed(ctx, a.ID)
-	e, err := st.GetEdition(ctx, aID)
-	if err != nil || e.FeedName != "A" || e.Timezone != "America/New_York" || e.Series != a.ID {
-		t.Errorf("edition after its feed was renamed and deleted = %+v, err=%v", e, err)
-	}
-	// Nor will another feed take its series, even when it was the newest.
-	c, _ := st.CreateFeed(ctx, "C", "", "UTC")
-	addEdition(t, st, c, "/out/c.html", day(22), day(22).End)
-	st.DeleteFeed(ctx, c.ID)
-	if d, _ := st.CreateFeed(ctx, "D", "", "UTC"); d.ID == c.ID || d.ID == a.ID {
-		t.Errorf("a feed took the ID of one with editions: %d", d.ID)
-	}
-
-	gone, err := st.DeleteEdition(ctx, aID)
-	if err != nil || gone.Destination != "/out/a.html" {
-		t.Errorf("delete = %+v, err=%v", gone, err)
-	}
-	if _, err := st.DeleteEdition(ctx, aID); !errors.Is(err, ErrNotFound) {
-		t.Errorf("deleting twice: got %v, want ErrNotFound", err)
-	}
-}
-
-// Deleting editions is the archive's business: the feed carries on from
-// what it published.
-func TestDeletingEditionsLeavesPublishing(t *testing.T) {
-	ctx := context.Background()
-	st := newStore(t)
-	f, _ := st.CreateFeed(ctx, "F", "0 0 * * *", "UTC")
-	p := Period{Start: time.Date(2026, 10, 21, 0, 0, 0, 0, time.UTC), End: time.Date(2026, 10, 22, 0, 0, 0, 0, time.UTC)}
-	id := addEdition(t, st, f, "/out/f.html", p, p.End)
-	st.RecordPublished(ctx, f.ID, p, p.End)
-	st.DeleteEdition(ctx, id)
-	var published int
-	st.db.QueryRow(`SELECT COUNT(*) FROM published WHERE feed_id = ?`, f.ID).Scan(&published)
-	if published != 1 {
-		t.Errorf("the feed's record of publishing it should stay: %d", published)
+	other, _ := st.CreateFeed(ctx, "Other", "0 6 * * *", "UTC")
+	if _, ok, _ := st.OldestStory(ctx, other.ID); ok {
+		t.Error("a feed without stories has no oldest")
 	}
 }
 
@@ -256,12 +157,6 @@ func TestMigrationDropsEditionsWithoutBlocks(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	if _, err := st.GetEdition(ctx, 1); !errors.Is(err, ErrNotFound) {
-		t.Errorf("the edition without a block should be gone: %v", err)
-	}
-	if e, err := st.GetEdition(ctx, 2); err != nil || !e.BlockEnd.Equal(time.Unix(200, 0)) {
-		t.Errorf("the block's edition should stay: %+v, err=%v", e, err)
-	}
 	for _, f := range []string{"old.html", "old.txt"} {
 		if _, err := os.Stat(filepath.Join(dir, f)); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("%s should be removed: %v", f, err)
@@ -270,14 +165,12 @@ func TestMigrationDropsEditionsWithoutBlocks(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "kept.html")); err != nil {
 		t.Errorf("kept.html should stay: %v", err)
 	}
-	var published, items int
-	st.db.QueryRow(`SELECT COUNT(*) FROM published`).Scan(&published)
+	// Editions are no longer kept at all, but stories are.
+	assertNoEditionTables(t, st)
+	var items int
 	st.db.QueryRow(`SELECT COUNT(*) FROM items`).Scan(&items)
-	if published != 1 || items != 1 {
-		t.Errorf("published records %d (want 1), stories %d (want 1)", published, items)
-	}
-	if f, _ := st.CreateFeed(ctx, "New", "0 6 * * *", "UTC"); f.ID <= 1 {
-		t.Errorf("new feed took an old series: %d", f.ID)
+	if items != 1 {
+		t.Errorf("stories = %d, want 1", items)
 	}
 	var on int
 	st.db.QueryRow(`PRAGMA foreign_keys`).Scan(&on)
@@ -1090,93 +983,6 @@ func TestFilters(t *testing.T) {
 	}
 }
 
-func TestEditionBlocks(t *testing.T) {
-	ctx := context.Background()
-	st := newStore(t)
-	f, _ := st.CreateFeed(ctx, "F", "0 6 * * *", "UTC")
-	day := func(d int) time.Time { return time.Date(2026, 10, d, 6, 0, 0, 0, time.UTC) }
-	block := func(d int) Period { return Period{Start: day(d - 1), End: day(d)} }
-
-	mon := addEdition(t, st, f, "/out/mon.html", block(19), day(19))
-	tue := addEdition(t, st, f, "/out/tue.html", block(20), day(20))
-	// A block has one edition.
-	if _, err := st.AddEdition(ctx, Edition{Series: f.ID, FeedName: f.Name, Timezone: f.Timezone, Destination: "/out/again.html",
-		Period: block(20), BlockEnd: day(20)}); !errors.Is(err, ErrExists) {
-		t.Errorf("second edition of a block: got %v, want ErrExists", err)
-	}
-	if e, ok, _ := st.BlockEdition(ctx, f.ID, day(20)); !ok || e.ID != tue {
-		t.Errorf("block edition = %+v, %v", e, ok)
-	}
-	// Made late, Wednesday's still goes between them by period.
-	wed := addEdition(t, st, f, "/out/wed.html", block(21), day(21))
-	thu := addEdition(t, st, f, "/out/thu.html", block(22), day(22))
-	if _, err := st.db.Exec(`UPDATE editions SET sent_at = sent_at + 100 WHERE id = ?`, wed); err != nil {
-		t.Fatal(err)
-	}
-	other, _ := st.CreateFeed(ctx, "Other", "", "UTC")
-	addEdition(t, st, other, "/out/other.html", block(21), day(21))
-
-	es, _ := st.ListEditions(ctx, 10, f.ID)
-	var order []int64
-	for _, e := range es {
-		order = append(order, e.ID)
-	}
-	if want := []int64{thu, wed, tue, mon}; !slices.Equal(order, want) {
-		t.Errorf("editions newest period first, without replaced ones: %v, want %v", order, want)
-	}
-	steps := func(id int64) string {
-		e, _ := st.GetEdition(ctx, id)
-		older, newer, hasOlder, hasNewer, err := st.AdjacentEditions(ctx, e)
-		if err != nil {
-			t.Fatal(err)
-		}
-		out := "-"
-		if hasOlder {
-			out = filepath.Base(older.Destination)
-		}
-		out += " "
-		if hasNewer {
-			out += filepath.Base(newer.Destination)
-		} else {
-			out += "-"
-		}
-		return out
-	}
-	for id, want := range map[int64]string{mon: "- tue.html", wed: "tue.html thu.html", thu: "wed.html -"} {
-		if got := steps(id); got != want {
-			t.Errorf("around %d: %s, want %s", id, got, want)
-		}
-	}
-}
-
-func TestListSeries(t *testing.T) {
-	ctx := context.Background()
-	st := newStore(t)
-	a, _ := st.CreateFeed(ctx, "A", "0 6 * * *", "UTC")
-	b, _ := st.CreateFeed(ctx, "B", "0 6 * * *", "UTC")
-	day := func(d int) time.Time { return time.Date(2026, 10, d, 6, 0, 0, 0, time.UTC) }
-	block := func(d int) Period { return Period{Start: day(d - 1), End: day(d)} }
-	addEdition(t, st, a, "/out/a19.html", block(19), day(19))
-	addEdition(t, st, a, "/out/a20.html", block(20), day(20))
-	addEdition(t, st, b, "/out/b21.html", block(21), day(21))
-
-	sums, err := st.ListSeries(ctx)
-	if err != nil || len(sums) != 2 {
-		t.Fatalf("series = %+v, err=%v", sums, err)
-	}
-	// Newest first.
-	if sums[0].Series != b.ID || sums[0].Count != 1 || sums[1].Series != a.ID || sums[1].Count != 2 ||
-		sums[1].Latest.Destination != "/out/a20.html" {
-		t.Errorf("series = %+v", sums)
-	}
-	if e, ok, _ := st.BlockEdition(ctx, a.ID, day(20)); !ok || e.Destination != "/out/a20.html" {
-		t.Errorf("block edition = %+v, %v", e, ok)
-	}
-	if _, ok, _ := st.BlockEdition(ctx, a.ID, day(21)); ok {
-		t.Error("no edition for that block")
-	}
-}
-
 func TestMigrationDropsPreviews(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -1216,18 +1022,21 @@ func TestMigrationDropsPreviews(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	es, _ := st.ListEditions(ctx, 10, 0)
-	if len(es) != 1 || es[0].ID != 1 {
-		t.Errorf("only the full edition should stay: %+v", es)
-	}
+	assertNoEditionTables(t, st)
 	for f, want := range map[string]bool{full: true, preview: false, shared: false} {
 		if _, err := os.Stat(f); (err == nil) != want {
 			t.Errorf("%s exists = %v, want %v", filepath.Base(f), err == nil, want)
 		}
 	}
-	var published int
-	st.db.QueryRow(`SELECT COUNT(*) FROM published`).Scan(&published)
-	if published != 1 {
-		t.Errorf("published records = %d, want 1", published)
+}
+
+// assertNoEditionTables checks that the tables of editions, and of
+// publishing them, are gone.
+func assertNoEditionTables(t *testing.T, st *Store) {
+	t.Helper()
+	var n int
+	st.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE name IN ('editions', 'published', 'deliveries')`).Scan(&n)
+	if n != 0 {
+		t.Errorf("%d edition tables left", n)
 	}
 }

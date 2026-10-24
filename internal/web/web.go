@@ -47,8 +47,6 @@ type Server struct {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.editions)
-	mux.HandleFunc("GET /editions/{id}", s.edition)
-	mux.HandleFunc("POST /editions/{id}/delete", s.deleteEdition)
 
 	mux.HandleFunc("GET /settings", s.settingsPage)
 	mux.HandleFunc("POST /settings", s.saveSettings)
@@ -96,6 +94,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /feeds/{id}/sections/{sid}/move", s.moveSection)
 	mux.HandleFunc("POST /feeds/{id}/sections/{sid}/delete", s.deleteSection)
 	mux.HandleFunc("GET /feeds/{id}/latest", s.latest)
+	mux.HandleFunc("GET /feeds/{id}/editions", s.feedEditions)
+	mux.HandleFunc("GET /feeds/{id}/editions/{block}", s.edition)
 
 	// Reject form posts made from other sites, which a browser would
 	// otherwise send along with any login credentials for this one.

@@ -413,7 +413,13 @@ CREATE INDEX deliveries_block ON deliveries (series, block_end);
 -- Every feed has a schedule, so each story belongs to one block of it. A
 -- feed that was published only by hand comes out daily at 06:00 in its zone.
 UPDATE feeds SET schedule = '0 6 * * *' WHERE schedule = '';
-`}, {rebuild: true, code: dropUnblockedEditions}, {code: dropPreviews}}
+`}, {rebuild: true, code: dropUnblockedEditions}, {code: dropPreviews}, {sql: `
+-- Editions are rendered from the stored stories when they're read, so
+-- neither the editions made so far nor the record of making them are kept.
+-- Their files are left where they are.
+DROP TABLE editions;
+DROP TABLE published;
+`}}
 
 // dropUnblockedEditions makes every edition, and every record of one
 // published, belong to a block. Ones from before blocks go, with their files
@@ -644,11 +650,8 @@ func (s *Store) CreateFeed(ctx context.Context, name, schedule, tz string) (Feed
 	} else if !errors.Is(err, ErrNotFound) {
 		return Feed{}, err
 	}
-	// Editions in the archive go by their feed's ID, so a new feed never
-	// takes the ID of one that has editions, even once it's deleted.
-	if _, err := s.db.ExecContext(ctx, `
-		INSERT INTO feeds (id, name, schedule, timezone, created_at)
-		VALUES (MAX((SELECT COALESCE(MAX(id), 0) FROM feeds), (SELECT COALESCE(MAX(series), 0) FROM editions)) + 1, ?, ?, ?, ?)`,
+	if _, err := s.db.ExecContext(ctx,
+		`INSERT INTO feeds (name, schedule, timezone, created_at) VALUES (?, ?, ?, ?)`,
 		name, schedule, tz, time.Now().Unix()); err != nil {
 		return Feed{}, err
 	}
@@ -1038,29 +1041,22 @@ func (s *Store) UpsertItems(ctx context.Context, sourceID int64, items []NewItem
 	return inserted, tx.Commit()
 }
 
-// A Period is the stretch of time an edition covers: stories published
-// after Start, up to and including End.
+// A Period is a stretch of time, such as a block of a feed's schedule:
+// stories published after Start, up to and including End.
 type Period struct {
 	Start, End time.Time
 }
 
 // PeriodItems returns the feed's items published in p, grouped by source (in
-// source order), newest first within each. Stories published in the grace
-// before p are included too if they arrived late: after the edition whose
-// period they belong to was made, or with no such edition at all.
-func (s *Store) PeriodItems(ctx context.Context, feedID int64, p Period, grace time.Duration) ([]Item, error) {
-	start := p.Start.Unix()
+// source order), newest first within each.
+func (s *Store) PeriodItems(ctx context.Context, feedID int64, p Period) ([]Item, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT i.id, i.source_id, COALESCE(NULLIF(s.title, ''), NULLIF(s.feed_title, ''), s.url),
 		       i.title, i.link, i.summary, i.author, i.published_at
 		FROM items i JOIN sources s ON s.id = i.source_id
-		WHERE s.feed_id = ? AND i.published_at <= ? AND (i.published_at > ?
-			OR i.published_at > ? AND NOT EXISTS (
-				SELECT 1 FROM published p
-				WHERE p.feed_id = s.feed_id AND p.period_start < i.published_at
-				  AND i.published_at <= p.period_end AND i.fetched_at <= p.made_at))
+		WHERE s.feed_id = ? AND i.published_at > ? AND i.published_at <= ?
 		ORDER BY s.id, i.published_at DESC, i.id DESC`,
-		feedID, p.End.Unix(), start, start-int64(grace/time.Second))
+		feedID, p.Start.Unix(), p.End.Unix())
 	if err != nil {
 		return nil, err
 	}

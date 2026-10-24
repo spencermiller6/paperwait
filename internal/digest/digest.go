@@ -11,7 +11,6 @@ import (
 	texttemplate "text/template"
 	"time"
 
-	"myfeed/internal/deliver"
 	"myfeed/internal/store"
 	"myfeed/internal/textutil"
 )
@@ -27,11 +26,6 @@ var (
 )
 
 const summaryLen = 300
-
-// Grace is how far before its period an edition looks for stories that
-// arrived too late for the edition before, as feeds often publish a story
-// with an earlier time than it appears.
-const Grace = time.Hour
 
 // Entry is one story in a section, with display strings precomputed.
 type Entry struct {
@@ -61,7 +55,6 @@ type Section struct {
 type Digest struct {
 	Feed      store.Feed
 	Date      string
-	Created   time.Time    // when its block ended
 	Period    store.Period // when the stories in it were published
 	Body      Section
 	Hidden    int // stories left out by filters
@@ -79,7 +72,7 @@ func Build(ctx context.Context, st *store.Store, feed store.Feed, blockEnd time.
 	if err != nil {
 		loc = time.UTC
 	}
-	items, err := st.PeriodItems(ctx, feed.ID, period, Grace)
+	items, err := st.PeriodItems(ctx, feed.ID, period)
 	if err != nil {
 		return nil, err
 	}
@@ -117,10 +110,9 @@ func Build(ctx context.Context, st *store.Store, feed store.Feed, blockEnd time.
 	}
 
 	d := &Digest{
-		Feed:    feed,
-		Date:    blockEnd.In(loc).Format("Monday, 2 January 2006"),
-		Created: blockEnd.In(loc),
-		Period:  period,
+		Feed:   feed,
+		Date:   blockEnd.In(loc).Format("Monday, 2 January 2006"),
+		Period: period,
 	}
 	// Filters come first, so a source's stories cap counts only stories shown.
 	for _, src := range sources {
@@ -195,8 +187,16 @@ func (d *Digest) Subject() string {
 	return fmt.Sprintf("%s — %s", d.Feed.Name, d.Date)
 }
 
-// Render produces the delivery-ready message.
-func (d *Digest) Render() (deliver.Message, error) {
+// A Rendered digest is an edition ready to read, as HTML with a plain-text
+// alternative.
+type Rendered struct {
+	Subject string
+	HTML    string
+	Text    string
+}
+
+// Render renders the digest.
+func (d *Digest) Render() (Rendered, error) {
 	view := struct {
 		Feed    string
 		Subject string
@@ -208,16 +208,10 @@ func (d *Digest) Render() (deliver.Message, error) {
 
 	var htmlBuf, textBuf bytes.Buffer
 	if err := htmlTmpl.Execute(&htmlBuf, view); err != nil {
-		return deliver.Message{}, fmt.Errorf("render html: %w", err)
+		return Rendered{}, fmt.Errorf("render html: %w", err)
 	}
 	if err := textTmpl.Execute(&textBuf, view); err != nil {
-		return deliver.Message{}, fmt.Errorf("render text: %w", err)
+		return Rendered{}, fmt.Errorf("render text: %w", err)
 	}
-	return deliver.Message{
-		Feed:    d.Feed.Name,
-		Subject: d.Subject(),
-		HTML:    htmlBuf.String(),
-		Text:    textBuf.String(),
-		Created: d.Created,
-	}, nil
+	return Rendered{Subject: d.Subject(), HTML: htmlBuf.String(), Text: textBuf.String()}, nil
 }

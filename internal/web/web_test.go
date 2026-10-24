@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -13,7 +12,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -21,7 +19,6 @@ import (
 	"testing"
 	"time"
 
-	"myfeed/internal/deliver"
 	"myfeed/internal/fetch"
 	"myfeed/internal/opml"
 	"myfeed/internal/pipeline"
@@ -50,12 +47,7 @@ func newServerAt(t *testing.T, path string) (*Server, *store.Store, *sql.DB) {
 	}
 	t.Cleanup(func() { db.Close() })
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	p := &pipeline.Pipeline{
-		Store:     st,
-		Fetcher:   fetch.New(),
-		Deliverer: deliver.File{Dir: t.TempDir()},
-		Log:       log,
-	}
+	p := &pipeline.Pipeline{Store: st, Fetcher: fetch.New(), Log: log}
 	return &Server{Store: st, Pipeline: p, Log: log}, st, db
 }
 
@@ -144,110 +136,73 @@ func TestEditions(t *testing.T) {
 		t.Errorf("empty index: code=%d body=%q", r.code, r.body)
 	}
 
-	f, _ := st.CreateFeed(ctx, "Morning <Post>", "", "UTC")
-	path := filepath.Join(t.TempDir(), "edition.html")
-	os.WriteFile(path, []byte("<h1>the paper</h1>"), 0o644)
-	day := func(d int) time.Time { return time.Date(2026, 10, d, 6, 0, 0, 0, time.UTC) }
-	id, err := st.AddEdition(ctx, store.Edition{Series: f.ID, FeedName: f.Name, Timezone: f.Timezone, Destination: path,
-		BlockEnd: day(20), Period: store.Period{End: day(20)}})
-	if err != nil {
-		t.Fatal(err)
+	f, _ := st.CreateFeed(ctx, "Morning <Post>", "0 6 * * *", "UTC")
+	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://127.0.0.1:1/feed", Title: "Wire"})
+	srcs, _ := st.ListSources(ctx, f.ID)
+	path := "/feeds/" + itoa(f.ID)
+	day := 24 * time.Hour
+	last := schedule.Prev(f.Schedule, f.Timezone, time.Now().Add(time.Second))
+	end := func(back int) time.Time { return last.Add(-time.Duration(back) * day) }
+	at := func(back int) string { return path + "/editions/" + end(back).UTC().Format("2006-01-02T15:04Z") }
+	if r := get(t, h, path+"/latest"); !strings.HasPrefix(message(r), "No editions yet. The first comes out ") {
+		t.Errorf("latest of a feed without stories: %q", message(r))
 	}
-	goneID, err := st.AddEdition(ctx, store.Edition{Series: f.ID, FeedName: f.Name, Timezone: f.Timezone,
-		Destination: filepath.Join(t.TempDir(), "deleted.html"), BlockEnd: day(21), Period: store.Period{End: day(21)}})
-	if err != nil {
-		t.Fatal(err)
+	if r := get(t, h, path+"/editions"); !strings.Contains(r.body, "No editions yet") {
+		t.Errorf("editions of a feed without stories: %s", r.body)
 	}
 
-	// By feed, the first time: one row for the feed, which opens its
-	// latest edition.
+	// Stories from the latest block and the one two before it.
+	st.UpsertItems(ctx, srcs[0].ID, []store.NewItem{
+		{GUID: "0", Title: "latest story", Link: "https://example.com/0", PublishedAt: end(0).Add(-2 * time.Hour)},
+		{GUID: "2", Title: "oldest story", Link: "https://example.com/2", PublishedAt: end(2).Add(-2 * time.Hour)},
+	})
+
+	// Every feed, opening its latest edition.
 	r := get(t, h, "/")
-	if r.code != 200 || !strings.Contains(r.body, `href="/editions/`+itoa(goneID)+`"`) || !strings.Contains(r.body, "2 editions") ||
-		strings.Contains(r.body, `href="/editions/`+itoa(id)+`"`) {
-		t.Errorf("index by feed: code=%d body=%q", r.code, r.body)
+	if r.code != 200 || !strings.Contains(r.body, `href="`+at(0)+`"`) || !strings.Contains(r.body, "Morning &lt;Post&gt;") {
+		t.Errorf("index: code=%d body=%q", r.code, r.body)
 	}
-	if !strings.Contains(r.body, "Morning &lt;Post&gt;") {
-		t.Error("feed name should be HTML-escaped on the index")
+	if r := get(t, h, path+"/latest"); r.location != at(0) {
+		t.Errorf("latest: %q, want %q", r.location, at(0))
 	}
-	// All editions, which is remembered.
-	req := httptest.NewRequest("GET", "/?view=all", nil)
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-	if !strings.Contains(rec.Body.String(), `href="/editions/`+itoa(id)+`"`) || !strings.Contains(rec.Body.String(), `aria-current="page">All editions`) {
-		t.Errorf("all editions: %s", rec.Body.String())
+	// The feed's editions go back to its oldest story, alike.
+	r = get(t, h, path+"/editions")
+	for _, back := range []int{0, 1, 2} {
+		if !strings.Contains(r.body, `href="`+at(back)+`"`) {
+			t.Errorf("the feed's editions should include %s", at(back))
+		}
 	}
-	req = httptest.NewRequest("GET", "/", nil)
-	for _, c := range rec.Result().Cookies() {
-		req.AddCookie(c)
-	}
-	if r := do(t, h, req); !strings.Contains(r.body, `href="/editions/`+itoa(id)+`"`) {
-		t.Errorf("the archive should remember all editions: %s", r.body)
+	if strings.Contains(r.body, at(3)) || strings.Contains(r.body, "story") || strings.Contains(r.body, "/delete") {
+		t.Errorf("the feed's editions: %s", r.body)
 	}
 
-	if r := get(t, h, "/editions/"+itoa(id)); r.code != 200 || !strings.HasSuffix(r.body, "</nav>\n<h1>the paper</h1>") ||
-		!strings.Contains(r.body, `href="/?series=`+itoa(f.ID)+`"`) || !strings.Contains(r.body, `href="/editions/`+itoa(goneID)+`" rel="next"`) {
-		t.Errorf("edition: code=%d body=%q", r.code, r.body)
+	// An edition is rendered from the stories, with links either side.
+	r = get(t, h, at(0))
+	if r.code != 200 || !strings.Contains(r.body, "latest story") || !strings.Contains(r.body, `href="`+at(1)+`" rel="prev"`) ||
+		strings.Contains(r.body, `rel="next"`) || !strings.Contains(r.body, `href="`+path+`/editions"`) {
+		t.Errorf("latest edition: code=%d %s", r.code, r.body)
 	}
-	if r := get(t, h, "/editions/"+itoa(goneID)); r.code != http.StatusGone {
-		t.Errorf("deleted file: code=%d, want 410", r.code)
+	if r := get(t, h, at(1)); !strings.Contains(r.body, "Nothing came in for this edition.") {
+		t.Errorf("empty edition: %s", r.body)
 	}
-	for _, p := range []string{"/editions/999", "/editions/abc", "/nope", "/feeds/999", "/feeds/abc"} {
+	// It shows the feed as it is now: a section added since shows at once.
+	news, _ := st.CreateSection(ctx, f.ID, 0, "News")
+	st.MoveSource(ctx, f.ID, srcs[0].ID, news.ID, 0)
+	if r := get(t, h, at(0)); !strings.Contains(r.body, ">News</h2>") {
+		t.Errorf("the edition should show the new section: %s", r.body)
+	}
+
+	for _, p := range []string{"/nope", "/feeds/999", "/feeds/abc", "/editions/1", at(3), at(-1), path + "/editions/x",
+		path + "/editions/" + end(0).Add(time.Hour).UTC().Format("2006-01-02T15:04Z")} {
 		if r := get(t, h, p); r.code != 404 {
 			t.Errorf("%s: code=%d, want 404", p, r.code)
 		}
 	}
-}
 
-func TestEditionsOutliveFeeds(t *testing.T) {
-	ctx := context.Background()
-	s, st := newServer(t)
-	h := s.Handler()
-	dir := s.Pipeline.Deliverer.(deliver.File).Dir
-
-	f, _ := st.CreateFeed(ctx, "Morning", "", "UTC")
-	other, _ := st.CreateFeed(ctx, "Evening", "", "UTC")
-	block := time.Date(2026, 10, 20, 6, 0, 0, 0, time.UTC)
-	edition := func(feed store.Feed, name string) (int64, string) {
-		base := filepath.Join(dir, name)
-		os.WriteFile(base+".html", []byte("<h1>"+name+"</h1>"), 0o644)
-		os.WriteFile(base+".txt", []byte(name), 0o644)
-		block = block.Add(24 * time.Hour)
-		id, err := st.AddEdition(ctx, store.Edition{Series: feed.ID, FeedName: feed.Name, Timezone: feed.Timezone,
-			Destination: base + ".html", BlockEnd: block, Period: store.Period{End: block}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return id, base
-	}
-	keep, _ := edition(f, "keep")
-	drop, dropBase := edition(f, "drop")
-	edition(other, "other")
-
-	if r := post(t, h, "/feeds/"+itoa(f.ID)+"/delete", nil); r.code != http.StatusSeeOther {
-		t.Fatalf("delete feed: code=%d", r.code)
-	}
-	r := get(t, h, "/?series="+itoa(f.ID))
-	if r.code != 200 || !strings.Contains(r.body, "/editions/"+itoa(keep)) || strings.Contains(r.body, "Evening") {
-		t.Errorf("a deleted feed's editions, by name: code=%d body=%q", r.code, r.body)
-	}
-	if r := get(t, h, "/editions/"+itoa(keep)); r.code != 200 || !strings.HasSuffix(r.body, "<h1>keep</h1>") {
-		t.Errorf("a deleted feed's edition: code=%d body=%q", r.code, r.body)
-	}
-
-	r = post(t, h, "/editions/"+itoa(drop)+"/delete", url.Values{"series": {itoa(f.ID)}})
-	if r.code != http.StatusSeeOther || !strings.HasPrefix(r.location, "/?series="+itoa(f.ID)+"&msg=") {
-		t.Errorf("delete edition: code=%d location=%q", r.code, r.location)
-	}
-	if _, err := st.GetEdition(ctx, drop); !errors.Is(err, store.ErrNotFound) {
-		t.Errorf("deleted edition still listed: %v", err)
-	}
-	for _, ext := range []string{".html", ".txt"} {
-		if _, err := os.Stat(dropBase + ext); !errors.Is(err, os.ErrNotExist) {
-			t.Errorf("%s file left behind: %v", ext, err)
-		}
-	}
-	if r := post(t, h, "/editions/"+itoa(drop)+"/delete", nil); r.code != 404 {
-		t.Errorf("deleting twice: code=%d, want 404", r.code)
+	// A deleted feed's editions go with it.
+	post(t, h, path+"/delete", nil)
+	if r := get(t, h, "/"); strings.Contains(r.body, "Morning") {
+		t.Errorf("a deleted feed's editions should go: %s", r.body)
 	}
 }
 
@@ -391,8 +346,8 @@ func TestFeedLifecycle(t *testing.T) {
 			t.Errorf("%s: code=%d", p, r.code)
 		}
 	}
-	// A feed made today gets the edition of its latest block that has ended.
-	if r := get(t, h, path+"/latest"); !strings.HasPrefix(r.location, "/editions/") {
+	// Its stories so far are in a block that hasn't ended yet.
+	if r := get(t, h, path+"/latest"); !strings.HasPrefix(message(r), "No editions yet. The first comes out ") {
 		t.Errorf("latest edition of a new feed: %q", r.location)
 	}
 
@@ -1514,39 +1469,5 @@ func TestTransferSources(t *testing.T) {
 	}
 	if r := post(t, h, path+"/sources/transfer", url.Values{"to": {"999"}, "all": {"1"}}); !strings.Contains(r.location, "err=That+feed+is+gone") {
 		t.Errorf("missing feed: %q", r.location)
-	}
-}
-
-func TestLatestEdition(t *testing.T) {
-	ctx := context.Background()
-	s, st := newServer(t)
-	h := s.Handler()
-	// A new feed with nothing in its latest block.
-	f, _ := st.CreateFeed(ctx, "Daily", "0 6 * * *", "UTC")
-	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://127.0.0.1:1/feed", Title: "Wire"}) // fetching fails at once
-	path := "/feeds/" + itoa(f.ID)
-
-	// Latest edition makes its latest block's edition, empty, which says so.
-	r := get(t, h, path+"/latest")
-	es, _ := st.ListEditions(ctx, 10, f.ID)
-	if len(es) != 1 || r.location != "/editions/"+itoa(es[0].ID) || es[0].ItemCount != 0 {
-		t.Fatalf("latest: %q, editions %+v", r.location, es)
-	}
-	if r := get(t, h, r.location); !strings.Contains(r.body, "Nothing came in for this edition.") {
-		t.Errorf("empty edition: %s", r.body)
-	}
-	if r := get(t, h, "/?series="+itoa(f.ID)); !strings.Contains(r.body, "nothing new") {
-		t.Errorf("feed's editions: %s", r.body)
-	}
-	// Opening it again finds it.
-	if again := get(t, h, path+"/latest"); again.location != r.location {
-		t.Errorf("latest again: %q", again.location)
-	}
-	// Its editions can be deleted.
-	if r := post(t, h, "/editions/"+itoa(es[0].ID)+"/delete", url.Values{"series": {itoa(f.ID)}}); !strings.Contains(message(r), "Deleted the") {
-		t.Errorf("delete: %q", r.location)
-	}
-	if es, _ := st.ListEditions(ctx, 10, f.ID); len(es) != 0 {
-		t.Errorf("deleted edition still there: %+v", es)
 	}
 }
