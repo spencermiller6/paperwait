@@ -544,39 +544,31 @@ func migrateTo(t *testing.T, db *sql.DB, n int) {
 	}
 }
 
-func TestPerSourceLimits(t *testing.T) {
+func TestStoryLimits(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
 	set, err := st.GetSettings(ctx)
-	if err != nil || set != DefaultSettings {
-		t.Fatalf("defaults: %+v %v", set, err)
+	if err != nil || set != DefaultSettings || set.MaxPerSection != 0 {
+		t.Fatalf("defaults, every story: %+v %v", set, err)
 	}
-	if err := st.SaveSettings(ctx, Settings{MaxPerSource: 7}); err != nil {
+	if err := st.SaveSettings(ctx, Settings{MaxPerSection: 7}); err != nil {
 		t.Fatal(err)
 	}
-	st.SaveSettings(ctx, Settings{MaxPerSource: 8}) // saving again replaces it
-	set, _ = st.GetSettings(ctx)
+	st.SaveSettings(ctx, Settings{MaxPerSection: 8}) // saving again replaces it
+	if set, _ = st.GetSettings(ctx); set.MaxPerSection != 8 {
+		t.Errorf("saved: %+v", set)
+	}
+	st.SaveSettings(ctx, Settings{})
+	if set, _ = st.GetSettings(ctx); set.MaxPerSection != 0 {
+		t.Errorf("cleared: %+v", set)
+	}
 
 	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
 	st.AddSource(ctx, f.ID, SourceFields{URL: "http://own", MaxPerSource: 2})
-	st.AddSource(ctx, f.ID, SourceFields{URL: "http://inherits"})
-	limits := func() []int {
-		f, _ = st.GetFeedByID(ctx, f.ID)
-		srcs, _ := st.ListSources(ctx, f.ID)
-		return []int{set.PerSource(f, srcs[0]), set.PerSource(f, srcs[1]), set.FeedPerSource(f)}
-	}
-	if got := limits(); !slices.Equal(got, []int{2, 8, 8}) {
-		t.Errorf("global default: %v", got)
-	}
-	st.SetFeedMaxPerSource(ctx, f.ID, 4)
-	if got := limits(); !slices.Equal(got, []int{2, 4, 4}) {
-		t.Errorf("feed default: %v", got)
-	}
+	st.AddSource(ctx, f.ID, SourceFields{URL: "http://uncapped"})
 	srcs, _ := st.ListSources(ctx, f.ID)
-	st.EditSources(ctx, f.ID, []SourceEdit{{ID: srcs[0].ID, SourceFields: SourceFields{URL: "http://own"}}})
-	st.SetFeedMaxPerSource(ctx, f.ID, 0)
-	if got := limits(); !slices.Equal(got, []int{8, 8, 8}) {
-		t.Errorf("all inherited: %v", got)
+	if srcs[0].MaxPerSource != 2 || srcs[1].MaxPerSource != 0 {
+		t.Errorf("sources: %+v", srcs)
 	}
 }
 
@@ -586,10 +578,10 @@ func TestThemeSettings(t *testing.T) {
 	if set, _ := st.GetSettings(ctx); set.Theme != "auto" || set.CustomCSS != "" {
 		t.Errorf("defaults: %+v", set)
 	}
-	if err := st.SaveSettings(ctx, Settings{MaxPerSource: 5, Theme: "nord", CustomCSS: "body { margin: 0 }"}); err != nil {
+	if err := st.SaveSettings(ctx, Settings{MaxPerSection: 5, Theme: "nord", CustomCSS: "body { margin: 0 }"}); err != nil {
 		t.Fatal(err)
 	}
-	if set, _ := st.GetSettings(ctx); set != (Settings{MaxPerSource: 5, Theme: "nord", CustomCSS: "body { margin: 0 }"}) {
+	if set, _ := st.GetSettings(ctx); set != (Settings{MaxPerSection: 5, Theme: "nord", CustomCSS: "body { margin: 0 }"}) {
 		t.Errorf("saved: %+v", set)
 	}
 
@@ -609,7 +601,7 @@ func TestThemeSettings(t *testing.T) {
 	if err := st.DeleteTheme(ctx, "nord"); err != nil {
 		t.Fatal(err)
 	}
-	if set, _ := st.GetSettings(ctx); set.Theme != "auto" || set.MaxPerSource != 5 {
+	if set, _ := st.GetSettings(ctx); set.Theme != "auto" || set.MaxPerSection != 5 {
 		t.Errorf("after deleting the chosen theme: %+v", set)
 	}
 	if err := st.DeleteTheme(ctx, "nord"); !errors.Is(err, ErrNotFound) {

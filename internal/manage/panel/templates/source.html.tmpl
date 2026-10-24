@@ -36,10 +36,12 @@
       <div>
         <label for="max_per_source">Stories per edition</label>
         <input type="number" id="max_per_source" name="max_per_source" value="{{.Max}}" min="1" max="100" class="short"
-               placeholder="Default ({{.Inherit}})">
+               placeholder="Every story">
       </div>
     </div>
-    <p class="hint">Empty fields use the defaults shown. Sections are arranged on the <a href="{{.FeedPath}}">feed's page</a>.</p>
+    <p class="hint">Stories per edition caps this source's newest stories{{if .PerSection}}; its section shows
+      {{.PerSection}} at most in all, from <a href="/settings">Settings</a>{{end}}. Sections are arranged on the
+      <a href="{{.FeedPath}}">feed's page</a>.</p>
 
     <h2 id="filters">Filters</h2>
     <p class="hint">The filters that apply to this source{{if not .New}}; turn on others under Manage filters{{end}}.</p>

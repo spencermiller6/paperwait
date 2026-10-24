@@ -14,9 +14,6 @@ type Feed struct {
 	Name     string
 	Schedule string // 5-field cron expression
 	Timezone string // IANA zone the schedule is evaluated in
-	// MaxPerSource caps the stories each source gets in an edition, unless
-	// the source sets its own; zero means use the global setting.
-	MaxPerSource int
 	// SortSources and SortSections keep the feed's sources, and its
 	// sections, in an order of their own instead of the one they were
 	// arranged in.
@@ -26,13 +23,13 @@ type Feed struct {
 	SourceCount  int
 }
 
-const feedCols = `f.id, f.name, f.schedule, f.timezone, COALESCE(f.max_per_source, 0), f.sort_sources, f.sort_sections, f.created_at,
+const feedCols = `f.id, f.name, f.schedule, f.timezone, f.sort_sources, f.sort_sections, f.created_at,
 	(SELECT COUNT(*) FROM sources WHERE feed_id = f.id)`
 
 func scanFeed(sc interface{ Scan(...any) error }) (Feed, error) {
 	var f Feed
 	var created int64
-	err := sc.Scan(&f.ID, &f.Name, &f.Schedule, &f.Timezone, &f.MaxPerSource, &f.SortSources, &f.SortSections, &created, &f.SourceCount)
+	err := sc.Scan(&f.ID, &f.Name, &f.Schedule, &f.Timezone, &f.SortSources, &f.SortSections, &created, &f.SourceCount)
 	f.CreatedAt = time.Unix(created, 0)
 	return f, err
 }

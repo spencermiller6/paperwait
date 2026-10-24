@@ -37,7 +37,7 @@ func TestBuildAndRender(t *testing.T) {
 	items[0].Title = "<script>alert(1)</script>"
 	st.UpsertItems(ctx, srcs[0].ID, items)
 
-	// Each source gets its own limit, else the feed's, else the global one.
+	// A source's own number caps it; the global number caps the section.
 	count := func() []int {
 		feed, _ = st.GetFeedByID(ctx, feed.ID)
 		d, err := Build(ctx, st, feed, now)
@@ -50,24 +50,21 @@ func TestBuildAndRender(t *testing.T) {
 		}
 		return n
 	}
-	if got := count(); fmt.Sprint(got) != "[10 2]" {
-		t.Errorf("default limits: %v", got)
+	if got := count(); fmt.Sprint(got) != "[15 2]" {
+		t.Errorf("every story: %v", got)
 	}
-	st.SaveSettings(ctx, store.Settings{MaxPerSource: 12})
-	if got := count(); fmt.Sprint(got) != "[12 2]" {
-		t.Errorf("global limit: %v", got)
-	}
-	st.SetFeedMaxPerSource(ctx, feed.ID, 5)
-	if got := count(); fmt.Sprint(got) != "[5 2]" {
-		t.Errorf("feed limit: %v", got)
+	// The newest 10 of the section's 17: Chatty's two and Wire's newest 8.
+	st.SaveSettings(ctx, store.Settings{MaxPerSection: 10})
+	if got := count(); fmt.Sprint(got) != "[8 2]" {
+		t.Errorf("section limit: %v", got)
 	}
 
 	d, err := Build(ctx, st, feed, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Count() != 7 {
-		t.Fatalf("want 7 items, got %d", d.Count())
+	if d.Count() != 10 {
+		t.Fatalf("want 10 items, got %d", d.Count())
 	}
 
 	msg, err := d.Render()
@@ -152,15 +149,45 @@ func TestBuildNestsSections(t *testing.T) {
 	}
 }
 
+func TestSectionCapsCountSeparately(t *testing.T) {
+	ctx := context.Background()
+	st, _ := store.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
+	defer st.Close()
+	st.SaveSettings(ctx, store.Settings{MaxPerSection: 2})
+	feed, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	secs, _ := st.ListSections(ctx, feed.ID)
+	inner, _ := st.CreateSection(ctx, feed.ID, secs[0].ID, "Inner")
+	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://outer", Title: "Outer"})
+	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://inner", Title: "In", SectionID: inner.ID})
+	srcs, _ := st.ListSources(ctx, feed.ID)
+	now := time.Now()
+	for _, src := range srcs {
+		st.UpsertItems(ctx, src.ID, []store.NewItem{
+			{GUID: "1", Title: "1", PublishedAt: now},
+			{GUID: "2", Title: "2", PublishedAt: now.Add(-time.Minute)},
+			{GUID: "3", Title: "3", PublishedAt: now.Add(-2 * time.Minute)},
+		})
+	}
+	d, err := Build(ctx, st, feed, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, g := range allGroups(d) {
+		got = append(got, fmt.Sprintf("%s:%d", g.Source, len(g.Entries)))
+	}
+	if want := "Outer:2,In:2"; strings.Join(got, ",") != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 func TestBuildFilters(t *testing.T) {
 	ctx := context.Background()
 	st, _ := store.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
 	defer st.Close()
 	feed, _ := st.CreateFeed(ctx, "F", "", "UTC")
-	st.SetFeedMaxPerSource(ctx, feed.ID, 2)
-	feed, _ = st.GetFeedByID(ctx, feed.ID)
-	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://tube", Title: "Tube"})
-	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://shorts-fan", Title: "Fan"})
+	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://tube", Title: "Tube", MaxPerSource: 2})
+	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://shorts-fan", Title: "Fan", MaxPerSource: 2})
 	srcs, _ := st.ListSources(ctx, feed.ID)
 	now := time.Now()
 	for _, src := range srcs {

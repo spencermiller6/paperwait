@@ -279,7 +279,11 @@ DROP TABLE field_values;
 DROP TABLE fields;
 UPDATE feeds SET sort_sources = '' WHERE sort_sources LIKE 'field:%';
 ALTER TABLE feeds DROP COLUMN layout;
-`}, {code: everySourceInASection}}
+`}, {code: everySourceInASection}, {sql: `
+-- Stories are capped per section now, by a global number and each source's own.
+ALTER TABLE feeds DROP COLUMN max_per_source;
+UPDATE settings SET key = 'max_per_section' WHERE key = 'max_per_source';
+`}}
 
 // everySourceInASection gives every feed a section, and puts the sources at
 // the top of a feed in its General section, made if it's missing.

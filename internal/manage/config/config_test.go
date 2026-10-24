@@ -25,9 +25,8 @@ func newStore(t *testing.T) *store.Store {
 func TestRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	st.SaveSettings(ctx, store.Settings{MaxPerSource: 7})
+	st.SaveSettings(ctx, store.Settings{MaxPerSection: 7})
 	f, _ := st.CreateFeed(ctx, "Morning", "0 6 * * *", "Europe/London")
-	st.SetFeedMaxPerSource(ctx, f.ID, 4)
 	music, _ := st.CreateSection(ctx, f.ID, 0, "Music")
 	bass, _ := st.CreateSection(ctx, f.ID, music.ID, "Bass")
 	st.CreateSection(ctx, f.ID, 0, "Empty")
@@ -47,7 +46,7 @@ func TestRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := buf.String()
-	for _, want := range []string{`"version": 1`, `"maxPerSource": 7`, `"url": "http://top?a=1&b=2"`, `"name": "Empty"`, `"timezone": "Europe/London"`, `"feedTitle": "Bass Weekly"`,
+	for _, want := range []string{`"version": 1`, `"maxPerSection": 7`, `"maxPerSource": 2`, `"url": "http://top?a=1&b=2"`, `"name": "Empty"`, `"timezone": "Europe/London"`, `"feedTitle": "Bass Weekly"`,
 		`"sortSources": "name"`, `"sortSections": "name"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output should contain %s:\n%s", want, out)
@@ -101,9 +100,8 @@ func TestRoundTrip(t *testing.T) {
 func TestImportMerges(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	st.SaveSettings(ctx, store.Settings{MaxPerSource: 7})
+	st.SaveSettings(ctx, store.Settings{MaxPerSection: 7})
 	f, _ := st.CreateFeed(ctx, "Morning", "", "UTC")
-	st.SetFeedMaxPerSource(ctx, f.ID, 4)
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://kept", Title: "Not in the file"})
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://moved", Title: "Old", MaxPerSource: 3})
 	st.CreateFeed(ctx, "Untouched", "0 7 * * *", "UTC")
@@ -124,11 +122,11 @@ func TestImportMerges(t *testing.T) {
 
 	// Settings the file leaves out keep their value; the feed and the sources
 	// it lists match the file; nothing else changes.
-	if set, _ := st.GetSettings(ctx); set.MaxPerSource != 7 {
-		t.Errorf("global setting changed to %d", set.MaxPerSource)
+	if set, _ := st.GetSettings(ctx); set.MaxPerSection != 7 {
+		t.Errorf("global setting changed to %d", set.MaxPerSection)
 	}
 	f, _ = st.GetFeed(ctx, "Morning")
-	if f.Schedule != "0 6 * * 1-5" || f.Timezone != "UTC" || f.MaxPerSource != 0 {
+	if f.Schedule != "0 6 * * 1-5" || f.Timezone != "UTC" {
 		t.Errorf("feed %+v", f)
 	}
 	srcs, _ := st.ListSources(ctx, f.ID)
@@ -149,7 +147,7 @@ func TestImportMerges(t *testing.T) {
 func TestSettingsOnly(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	st.SaveSettings(ctx, store.Settings{MaxPerSource: 7, CustomCSS: "p { color: red }"})
+	st.SaveSettings(ctx, store.Settings{MaxPerSection: 7, CustomCSS: "p { color: red }"})
 	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a"})
 	cfg, err := Export(ctx, st)
@@ -174,7 +172,7 @@ func TestSettingsOnly(t *testing.T) {
 	if err != nil || res != (Result{}) {
 		t.Fatalf("import: %+v, %v", res, err)
 	}
-	if set, _ := fresh.GetSettings(ctx); set.MaxPerSource != 7 || set.CustomCSS != "p { color: red }" {
+	if set, _ := fresh.GetSettings(ctx); set.MaxPerSection != 7 || set.CustomCSS != "p { color: red }" {
 		t.Errorf("settings %+v", set)
 	}
 	if feeds, _ := fresh.ListFeeds(ctx); len(feeds) != 0 {
@@ -188,17 +186,17 @@ func TestReadRejects(t *testing.T) {
 		{`{"version": 1, "feeds": [], "maxPerSouce": 3}`, `the file isn't valid: unknown field "maxPerSouce"`},
 		{`{"version": 2, "feeds": []}`, "version 2 isn't supported"},
 		{`{"version": 1, "feeds": []} {}`, "more than one JSON value"},
-		{`{"version": 1, "settings": {"maxPerSource": 500}, "feeds": [
+		{`{"version": 1, "settings": {"maxPerSection": 500}, "feeds": [
 			{"name": " "},
 			{"name": "A", "schedule": "every day", "timezone": "Mars/Base"},
-			{"name": "A", "maxPerSource": -1, "sources": [{"url": "ftp://x"}, {"url": "http://y", "siteUrl": "y"}],
+			{"name": "A", "sources": [{"url": "ftp://x", "maxPerSource": -1}, {"url": "http://y", "siteUrl": "y"}],
 			 "sections": [{"name": "S", "sources": [{"url": "http://y"}]}, {"name": "s"}, {"name": ""}]}]}`,
 			strings.Join([]string{
-				"settings: maxPerSource should be from 1 to 100, or left out",
+				"settings: maxPerSection should be from 1 to 100, or left out",
 				"feed #1 has no name",
 				`feed "A": invalid timezone "Mars/Base"`,
 				`feed "A" is listed twice`,
-				`feed "A": maxPerSource should be`,
+				`feed "A": source ftp://x: maxPerSource should be`,
 				`feed "A": source "ftp://x" isn't an http:// or https:// address`,
 				`feed "A": the website of http://y isn't`,
 				`feed "A": source http://y is listed twice`,
@@ -233,7 +231,7 @@ func TestThemesRoundTrip(t *testing.T) {
 		palette[key] = fmt.Sprintf("#%02x%02x%02x", i*16, i*16, i*16)
 	}
 	st.SaveTheme(ctx, store.Theme{Slug: "nord", Name: "Nord", Author: "Arctic", Variant: "dark", Palette: palette})
-	st.SaveSettings(ctx, store.Settings{MaxPerSource: 10, Theme: "nord", CustomCSS: "body { margin: 0 }"})
+	st.SaveSettings(ctx, store.Settings{MaxPerSection: 10, Theme: "nord", CustomCSS: "body { margin: 0 }"})
 
 	cfg, _ := Export(ctx, st)
 	var buf bytes.Buffer

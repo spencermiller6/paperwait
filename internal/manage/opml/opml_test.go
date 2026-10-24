@@ -144,8 +144,6 @@ func TestSettingsRoundTrip(t *testing.T) {
 	}
 	defer st.Close()
 	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
-	st.SetFeedMaxPerSource(ctx, f.ID, 5)
-	f, _ = st.GetFeedByID(ctx, f.ID)
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a/feed", MaxPerSource: 2})
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://b/feed"})
 	srcs, _ := st.ListSources(ctx, f.ID)
@@ -157,13 +155,13 @@ func TestSettingsRoundTrip(t *testing.T) {
 	out := buf.String()
 	// The namespace is declared once, and each setting uses its prefix.
 	for _, want := range []string{`<opml version="2.0" xmlns:myfeed="` + Namespace + `">`,
-		`<myfeed:maxPerSource>5</myfeed:maxPerSource>`, `xmlUrl="http://a/feed" myfeed:maxPerSource="2"`,
+		`xmlUrl="http://a/feed" myfeed:maxPerSource="2"`,
 		`xmlUrl="http://b/feed">`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output should contain %q:\n%s", want, out)
 		}
 	}
-	if strings.Count(out, "xmlns") != 1 || strings.Count(out, "maxPerSource") != 3 {
+	if strings.Count(out, "xmlns") != 1 || strings.Count(out, "maxPerSource") != 1 {
 		t.Errorf("unexpected namespace use:\n%s", out)
 	}
 
@@ -171,32 +169,25 @@ func TestSettingsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if doc.MaxPerSource != 5 || doc.Body.Subs[0].MaxPerSource != 2 || doc.Body.Subs[1].MaxPerSource != 0 {
+	if doc.Body.Subs[0].MaxPerSource != 2 || doc.Body.Subs[1].MaxPerSource != 0 {
 		t.Errorf("parsed %+v", doc)
 	}
 
-	// Importing gives a new feed the file's settings, but never overrides a
-	// feed's own.
 	g, _ := st.CreateFeed(ctx, "G", "", "UTC")
 	if _, err := Import(ctx, st, g, doc); err != nil {
 		t.Fatal(err)
 	}
-	g, _ = st.GetFeedByID(ctx, g.ID)
 	gs, _ := st.ListSources(ctx, g.ID)
-	if g.MaxPerSource != 5 || gs[0].MaxPerSource != 2 || gs[1].MaxPerSource != 0 {
-		t.Errorf("imported: feed %d, sources %+v", g.MaxPerSource, gs)
-	}
-	st.SetFeedMaxPerSource(ctx, g.ID, 3)
-	g, _ = st.GetFeedByID(ctx, g.ID)
-	Import(ctx, st, g, doc)
-	if g, _ = st.GetFeedByID(ctx, g.ID); g.MaxPerSource != 3 {
-		t.Errorf("import overrode the feed's own setting: %d", g.MaxPerSource)
+	if gs[0].MaxPerSource != 2 || gs[1].MaxPerSource != 0 {
+		t.Errorf("imported: sources %+v", gs)
 	}
 
-	// Another program's prefix for the same namespace is understood too.
+	// Another program's prefix for the same namespace is understood too, and
+	// what older files have in the head (stories per source for the whole
+	// feed) is ignored.
 	other := `<opml xmlns:x="` + Namespace + `"><head><x:maxPerSource>4</x:maxPerSource></head>
 		<body><outline text="A" xmlUrl="http://a" x:maxPerSource="1" maxPerSource="9" x:author="Bo"/></body></opml>`
-	if doc, err := Parse(strings.NewReader(other)); err != nil || doc.MaxPerSource != 4 || doc.Body.Subs[0].MaxPerSource != 1 {
+	if doc, err := Parse(strings.NewReader(other)); err != nil || doc.Body.Subs[0].MaxPerSource != 1 {
 		t.Errorf("other prefix: %+v %v", doc, err)
 	}
 }

@@ -1,9 +1,9 @@
 // Package opml reads and writes feed subscription lists in OPML.
 //
 // Settings OPML has no place for are written in myfeed's own namespace,
-// which other readers ignore: a feed's stories per source as
-// <myfeed:maxPerSource> in the head, and a source's as a myfeed:maxPerSource
-// attribute on its outline.
+// which other readers ignore: a source's stories per edition as a
+// myfeed:maxPerSource attribute on its outline. Anything else unrecognised,
+// such as the stories per source older files have in the head, is ignored.
 package opml
 
 import (
@@ -25,9 +25,8 @@ const Namespace = "https://spencermiller.net/ns/myfeed"
 
 // A Document is a whole OPML file.
 type Document struct {
-	Title        string
-	MaxPerSource int // the feed's stories per source; zero if not given
-	Body         Folder
+	Title string
+	Body  Folder
 }
 
 // A Subscription is one feed listed in an OPML file.
@@ -62,8 +61,7 @@ type outline struct {
 
 type document struct {
 	Head struct {
-		Title        string `xml:"title"`
-		MaxPerSource string `xml:"https://spencermiller.net/ns/myfeed maxPerSource"`
+		Title string `xml:"title"`
 	} `xml:"head"`
 	Outlines []outline `xml:"body>outline"`
 }
@@ -107,7 +105,7 @@ func Parse(r io.Reader) (Document, error) {
 	if err := dec.Decode(&doc); err != nil {
 		return Document{}, fmt.Errorf("parse opml: %w", err)
 	}
-	out := Document{Title: strings.TrimSpace(doc.Head.Title), MaxPerSource: limit(strings.TrimSpace(doc.Head.MaxPerSource))}
+	out := Document{Title: strings.TrimSpace(doc.Head.Title)}
 	var fill func(f *Folder, outs []outline)
 	fill = func(f *Folder, outs []outline) {
 		for _, o := range outs {
@@ -152,9 +150,8 @@ type outDocument struct {
 	Version string   `xml:"version,attr"`
 	NS      string   `xml:"xmlns:myfeed,attr"`
 	Head    struct {
-		Title        string `xml:"title"`
-		DateCreated  string `xml:"dateCreated"`
-		MaxPerSource int    `xml:"myfeed:maxPerSource,omitempty"`
+		Title       string `xml:"title"`
+		DateCreated string `xml:"dateCreated"`
 	} `xml:"head"`
 	Body []*outOutline `xml:"body>outline"`
 }
@@ -167,7 +164,6 @@ func Write(w io.Writer, d Document, created time.Time) error {
 	doc.NS = Namespace
 	doc.Head.Title = d.Title
 	doc.Head.DateCreated = created.UTC().Format(time.RFC1123Z)
-	doc.Head.MaxPerSource = d.MaxPerSource
 	doc.Body = outlines(d.Body)
 
 	if _, err := io.WriteString(w, xml.Header); err != nil {
@@ -200,7 +196,7 @@ func outlines(f Folder) []*outOutline {
 
 // FromFeed converts a feed, with its sections and sources, for writing.
 func FromFeed(f store.Feed, o *store.Outline) Document {
-	return Document{Title: f.Name, MaxPerSource: f.MaxPerSource, Body: fromOutline(o)}
+	return Document{Title: f.Name, Body: fromOutline(o)}
 }
 
 func fromOutline(o *store.Outline) Folder {
@@ -220,15 +216,8 @@ func fromOutline(o *store.Outline) Folder {
 
 // Import adds a document's subscriptions to a feed, creating a section for
 // each folder (or reusing one with the same name). Sources already in the
-// feed are left as they are, and the document's stories per source only
-// applies if the feed doesn't have its own. It returns how many sources were
-// added.
+// feed are left as they are. It returns how many sources were added.
 func Import(ctx context.Context, st *store.Store, f store.Feed, d Document) (added int, err error) {
-	if d.MaxPerSource > 0 && f.MaxPerSource == 0 {
-		if err := st.SetFeedMaxPerSource(ctx, f.ID, d.MaxPerSource); err != nil {
-			return 0, err
-		}
-	}
 	feedID := f.ID
 	var walk func(f Folder, path []string) error
 	walk = func(f Folder, path []string) error {

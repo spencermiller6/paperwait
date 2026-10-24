@@ -17,9 +17,9 @@ import (
 )
 
 // The feed settings form creates a feed (/feeds/new) or changes one
-// (/feeds/{id}/settings): its name, stories per source, order,
-// schedule and time zone, plus importing sources from OPML. Sources and sections themselves
-// are arranged on the feed page.
+// (/feeds/{id}/settings): its name, order, schedule and time zone, plus
+// importing sources from OPML. Sources and sections themselves are arranged
+// on the feed page.
 
 // feedForm is what the "feedform" template needs.
 type feedForm struct {
@@ -27,7 +27,6 @@ type feedForm struct {
 	Action       string // where the form posts
 	Cancel       string // where "Cancel" goes
 	Name         string
-	Max          string   // stories per source, as entered; empty to use Settings
 	SortSources  []choice // the orders sources can be kept in, current one checked
 	SortSections []choice // likewise for sections
 	Settings     store.Settings
@@ -145,13 +144,9 @@ func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing
 		sortSources, sortSections = store.SortOrder(r.FormValue("sort_sources")), store.SortOrder(r.FormValue("sort_sections"))
 		tz := strings.TrimSpace(r.FormValue("timezone"))
 		form.Name = strings.TrimSpace(r.FormValue("name"))
-		form.Max = strings.TrimSpace(r.FormValue("max_per_source"))
 		form.Schedule = newScheduleView(schedule.FromValues(r.Form), tz)
 	case existing != nil:
 		form.Name = existing.Name
-		if existing.MaxPerSource > 0 {
-			form.Max = strconv.Itoa(existing.MaxPerSource)
-		}
 		form.Schedule = newScheduleView(schedule.FromCron(existing.Schedule), existing.Timezone)
 	default:
 		form.Schedule = newScheduleView(schedule.FromCron("0 6 * * *"), "UTC")
@@ -213,11 +208,6 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 		problem(capitalize(err.Error()) + ".")
 		return
 	}
-	maxPerSource, err := parseLimit(r.FormValue("max_per_source"), false)
-	if err != nil {
-		problem(capitalize(err.Error()) + ".")
-		return
-	}
 	sortSources, err := formSort(r, "sort_sources")
 	if err != nil {
 		problem(capitalize(err.Error()) + ".")
@@ -249,11 +239,6 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 		s.Fail(w, err)
 		return
 	}
-	if err := s.Store.SetFeedMaxPerSource(r.Context(), f.ID, maxPerSource); err != nil {
-		s.Fail(w, err)
-		return
-	}
-	f.MaxPerSource = maxPerSource
 	if err := s.Store.SetFeedSort(r.Context(), f.ID, sortSources, sortSections); err != nil {
 		s.Fail(w, err)
 		return

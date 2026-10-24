@@ -22,21 +22,21 @@ import (
 
 // sourceForm is what the "source" template needs.
 type sourceForm struct {
-	Feed      store.Feed
-	FeedPath  string
-	Action    string
-	New       bool
-	Title     string // as entered; empty uses FeedTitle
-	FeedTitle string // what the source calls itself
-	URL       string
-	SiteURL   string
-	SectionID int64
-	Sections  []sectionOption
-	Max       string // stories per edition as entered; empty uses Inherit
-	Inherit   int    // what the feed gives sources without their own
-	LastFetch string // empty if never fetched
-	Failed    string // the last fetch's error
-	Filters   filtersPanel
+	Feed       store.Feed
+	FeedPath   string
+	Action     string
+	New        bool
+	Title      string // as entered; empty uses FeedTitle
+	FeedTitle  string // what the source calls itself
+	URL        string
+	SiteURL    string
+	SectionID  int64
+	Sections   []sectionOption
+	Max        string // stories per edition as entered; empty for no cap of its own
+	PerSection int    // the global cap on each section, zero for none
+	LastFetch  string // empty if never fetched
+	Failed     string // the last fetch's error
+	Filters    filtersPanel
 }
 
 // Name is how the page refers to the source.
@@ -138,7 +138,7 @@ func (s *Server) renderSourceForm(w http.ResponseWriter, r *http.Request, f stor
 	}, saved)
 	form.Feed, form.FeedPath = f, site.FeedPath(f)
 	form.Sections = sectionOptions(sections)
-	form.Inherit = settings.FeedPerSource(f)
+	form.PerSection = settings.MaxPerSection
 	form.New = src == nil
 	form.Action = site.FeedPath(f) + "/sources"
 	title := "Add a source"
@@ -172,7 +172,7 @@ func readSourceForm(r *http.Request) (sourceForm, store.SourceFields, string) {
 	form.SectionID, _ = strconv.ParseInt(r.FormValue("section"), 10, 64)
 	fields := store.SourceFields{URL: form.URL, Title: form.Title, SiteURL: form.SiteURL, SectionID: form.SectionID}
 	var err error
-	switch fields.MaxPerSource, err = parseLimit(form.Max, false); {
+	switch fields.MaxPerSource, err = parseLimit(form.Max, "stories per edition"); {
 	case form.URL == "":
 		return form, fields, "A source needs a feed URL."
 	case !isWebURL(form.URL):
@@ -329,7 +329,7 @@ func sourceAnchor(f store.Feed, id int64) string {
 	return site.FeedPath(f) + "#source-" + strconv.FormatInt(id, 10)
 }
 
-// limitText shows a stories-per-source limit in a field, empty for inherit.
+// limitText shows a source's stories per edition in a field, empty for no cap.
 func limitText(n int) string {
 	if n == 0 {
 		return ""

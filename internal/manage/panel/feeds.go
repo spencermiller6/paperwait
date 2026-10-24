@@ -195,14 +195,14 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data := struct {
-		Feed      feedRow
-		PerSource int // stories per source, for sources without their own
-		Count     int
-		Sorted    bool // the feed keeps sources A–Z, so they can't be dragged
-		Sections  []sectionView
-		Options   []sectionOption
-		Others    []feedOption // feeds sources can be copied or moved to
-	}{Feed: feedRowOf(f, time.Now()), PerSource: settings.FeedPerSource(f), Count: len(sources),
+		Feed       feedRow
+		PerSection int // stories each section shows, zero for every story
+		Count      int
+		Sorted     bool // the feed keeps sources A–Z, so they can't be dragged
+		Sections   []sectionView
+		Options    []sectionOption
+		Others     []feedOption // feeds sources can be copied or moved to
+	}{Feed: feedRowOf(f, time.Now()), PerSection: settings.MaxPerSection, Count: len(sources),
 		Sorted: f.SortSources != store.SortManual, Options: options}
 	if data.Others, err = s.otherFeeds(r, f); err != nil {
 		s.Fail(w, err)

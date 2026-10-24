@@ -23,7 +23,7 @@ type Source struct {
 	SiteURL       string
 	SectionID     int64     // every source is in a section
 	SectionPath   []string  // names from the top-level section down to its own
-	MaxPerSource  int       // stories per edition; zero means use the feed's
+	MaxPerSource  int       // caps its stories in an edition; zero for no cap of its own
 	LastFetchedAt time.Time // zero if never fetched
 	LastError     string
 }
@@ -45,7 +45,7 @@ type SourceFields struct {
 	Title        string
 	SiteURL      string
 	SectionID    int64 // must belong to the same feed; zero for the feed's first section
-	MaxPerSource int   // zero to use the feed's
+	MaxPerSource int   // zero for no cap of its own
 }
 
 // A SourceEdit is one row of a bulk edit: ID 0 adds a source, Remove deletes it,

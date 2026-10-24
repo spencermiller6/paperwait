@@ -22,13 +22,6 @@ func (o SortOrder) Valid() bool { return o == SortManual || o == SortName }
 // SectionName is the source's section path for display, like "Tech / Go".
 func (s Source) SectionName() string { return strings.Join(s.SectionPath, " / ") }
 
-// SetFeedMaxPerSource sets how many stories each of the feed's sources gets
-// per edition; zero goes back to the global setting.
-func (s *Store) SetFeedMaxPerSource(ctx context.Context, id int64, n int) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE feeds SET max_per_source = NULLIF(?, 0) WHERE id = ?`, n, id)
-	return err
-}
-
 // SetFeedSort sets how the feed keeps its sources and its sections ordered.
 func (s *Store) SetFeedSort(ctx context.Context, id int64, sources, sections SortOrder) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE feeds SET sort_sources = ?, sort_sections = ? WHERE id = ?`,

@@ -5,10 +5,12 @@ package reader
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"embed"
 	"fmt"
 	htmltemplate "html/template"
+	"slices"
 	"strings"
 	texttemplate "text/template"
 	"time"
@@ -113,7 +115,7 @@ func Build(ctx context.Context, st *store.Store, feed store.Feed, blockEnd time.
 		Date:   blockEnd.In(loc).Format("Monday, 2 January 2006"),
 		Period: period,
 	}
-	// Filters come first, so a source's stories cap counts only stories shown.
+	// Filters come first, so the caps count only stories that would be shown.
 	for _, src := range sources {
 		active := store.Active(filters, feedChoices, sourceChoices[src.ID])
 		if len(active) == 0 {
@@ -129,8 +131,7 @@ func Build(ctx context.Context, st *store.Store, feed store.Feed, blockEnd time.
 		}
 		bySource[src.ID] = kept
 	}
-	limit := func(src store.Source) int { return settings.PerSource(feed, src) }
-	d.Body = d.section(store.Arrange(feed, sections, sources), 0, bySource, limit, loc)
+	d.Body = d.section(store.Arrange(feed, sections, sources), 0, bySource, settings.MaxPerSection, loc)
 	return d, nil
 }
 
@@ -145,16 +146,36 @@ func passes(filters []store.Filter, it store.Item) bool {
 }
 
 // section turns one node of the feed's outline into a Section, leaving out
-// sources and sections with nothing to show.
-func (d *Digest) section(node *store.Outline, level int, bySource map[int64][]store.Item, limit func(store.Source) int, loc *time.Location) Section {
+// sources and sections with nothing to show. Each source is capped at its own
+// number first; then the section keeps its newest perSection stories (zero
+// for every one), whichever of its sources they're from. The sections inside
+// it count their own.
+func (d *Digest) section(node *store.Outline, level int, bySource map[int64][]store.Item, perSection int, loc *time.Location) Section {
 	sec := Section{Name: node.Section.Name, Level: level}
+	var all []store.Item
 	for _, src := range node.Sources {
-		items := bySource[src.ID]
-		if len(items) == 0 {
-			continue
+		if items := bySource[src.ID]; src.MaxPerSource > 0 {
+			bySource[src.ID] = items[:min(len(items), src.MaxPerSource)]
 		}
+		all = append(all, bySource[src.ID]...)
+	}
+	keep := func(store.Item) bool { return true }
+	if perSection > 0 && len(all) > perSection {
+		slices.SortFunc(all, func(a, b store.Item) int {
+			return cmp.Or(b.PublishedAt.Compare(a.PublishedAt), cmp.Compare(b.ID, a.ID))
+		})
+		kept := map[int64]bool{}
+		for _, it := range all[:perSection] {
+			kept[it.ID] = true
+		}
+		keep = func(it store.Item) bool { return kept[it.ID] }
+	}
+	for _, src := range node.Sources {
 		group := SourceGroup{Source: src.DisplayName()}
-		for _, it := range items[:min(len(items), limit(src))] {
+		for _, it := range bySource[src.ID] {
+			if !keep(it) {
+				continue
+			}
 			group.Entries = append(group.Entries, Entry{
 				Title:   it.Title,
 				Link:    it.Link,
@@ -163,10 +184,12 @@ func (d *Digest) section(node *store.Outline, level int, bySource map[int64][]st
 			})
 			d.itemCount++
 		}
-		sec.Sources = append(sec.Sources, group)
+		if len(group.Entries) > 0 {
+			sec.Sources = append(sec.Sources, group)
+		}
 	}
 	for _, child := range node.Children {
-		if c := d.section(child, level+1, bySource, limit, loc); len(c.Sources) > 0 || len(c.Sections) > 0 {
+		if c := d.section(child, level+1, bySource, perSection, loc); len(c.Sources) > 0 || len(c.Sections) > 0 {
 			sec.Sections = append(sec.Sections, c)
 		}
 	}

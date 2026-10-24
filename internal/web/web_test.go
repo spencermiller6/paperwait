@@ -424,7 +424,7 @@ func TestSourcePage(t *testing.T) {
 	}
 	newPage := get(t, h, path+"/sources/new?section="+itoa(local.ID)).body
 	for _, want := range []string{`<h1>Add a source</h1>`, `action="` + path + `/sources"`,
-		`<option value="` + itoa(local.ID) + `" selected>News / Local</option>`, `placeholder="Default (10)"`, "Add source</button>"} {
+		`<option value="` + itoa(local.ID) + `" selected>News / Local</option>`, `placeholder="Every story"`, "Add source</button>"} {
 		if !strings.Contains(newPage, want) {
 			t.Errorf("new source page should contain %q", want)
 		}
@@ -441,7 +441,7 @@ func TestSourcePage(t *testing.T) {
 		{url.Values{"title": {"Kept"}}, "A source needs a feed URL."},
 		{url.Values{"url": {"not a url"}}, `"not a url" isn't a web address`},
 		{url.Values{"url": {a}, "site": {"ftp://x"}}, `The website "ftp://x" should start with http://`},
-		{url.Values{"url": {a}, "max_per_source": {"0"}}, "Stories per source should be a whole number"},
+		{url.Values{"url": {a}, "max_per_source": {"0"}}, "Stories per edition should be a whole number"},
 		{url.Values{"url": {a}, "section": {"999"}}, "That section no longer exists."},
 	} {
 		r := post(t, h, path+"/sources", tt.form)
@@ -740,68 +740,60 @@ func TestSortOrder(t *testing.T) {
 	}
 }
 
-func TestPerSourceLimits(t *testing.T) {
+func TestStoryLimits(t *testing.T) {
 	ctx := context.Background()
 	s, st := newServer(t)
 	h := s.Handler()
 
-	// The global setting.
-	if page := get(t, h, "/settings").body; !strings.Contains(page, `name="max_per_source" value="10"`) {
-		t.Error("settings page should show the default of 10")
+	// The global setting: empty shows every story.
+	if page := get(t, h, "/settings").body; !strings.Contains(page, `name="max_per_section" value=""`) {
+		t.Error("settings page should start empty")
 	}
-	for _, bad := range []string{"", "0", "101", "x"} {
-		if r := post(t, h, "/settings", url.Values{"max_per_source": {bad}}); !strings.Contains(message(r), "whole number from 1 to 100") {
+	for _, bad := range []string{"0", "101", "x"} {
+		if r := post(t, h, "/settings", url.Values{"max_per_section": {bad}}); !strings.Contains(message(r), "whole number from 1 to 100") {
 			t.Errorf("%q: %q", bad, message(r))
 		}
 	}
-	if r := post(t, h, "/settings", url.Values{"max_per_source": {"6"}}); message(r) != "Saved." {
+	if r := post(t, h, "/settings", url.Values{"max_per_section": {"6"}}); message(r) != "Saved." {
 		t.Fatalf("save settings: %q", message(r))
 	}
-
-	// A feed shows the global value as its placeholder until it sets its own.
-	if page := get(t, h, "/feeds/new").body; !strings.Contains(page, `placeholder="Default (6)"`) {
-		t.Error("new feed form should show the global default")
+	if page := get(t, h, "/settings").body; !strings.Contains(page, `name="max_per_section" value="6"`) {
+		t.Error("settings page should show the saved value")
 	}
-	postFile(t, h, "/feeds", url.Values{"name": {"F"}, "frequency": {"daily"}, "max_per_source": {"4"}}, "")
+
+	postFile(t, h, "/feeds", url.Values{"name": {"F"}, "frequency": {"daily"}}, "")
 	f, err := st.GetFeed(ctx, "F")
-	if err != nil || f.MaxPerSource != 4 {
-		t.Fatalf("feed: %+v %v", f, err)
+	if err != nil {
+		t.Fatal(err)
 	}
 	path := "/feeds/" + itoa(f.ID)
+	if settings := get(t, h, path+"/settings").body; strings.Contains(settings, "max_per_source") {
+		t.Error("feeds have no number of their own")
+	}
 	post(t, h, path+"/sources", url.Values{"url": {"http://127.0.0.1:1/a"}, "max_per_source": {"2"}})
 	post(t, h, path+"/sources", url.Values{"url": {"http://127.0.0.1:1/b"}})
 	srcs, _ := st.ListSources(ctx, f.ID)
 	if len(srcs) != 2 || srcs[0].MaxPerSource != 2 || srcs[1].MaxPerSource != 0 {
 		t.Fatalf("sources: %+v", srcs)
 	}
-
-	if settings := get(t, h, path+"/settings").body; !strings.Contains(settings, `name="max_per_source" value="4"`) {
-		t.Error("feed settings should show the feed's own value")
-	}
-	// A source shows what it would inherit from the feed.
-	if page := get(t, h, path+"/sources/"+itoa(srcs[1].ID)).body; !strings.Contains(page, `value="" min="1" max="100" class="short"
-               placeholder="Default (4)"`) {
-		t.Error("source page should show the feed's value as its placeholder")
+	if page := get(t, h, path+"/sources/"+itoa(srcs[1].ID)).body; !strings.Contains(page, `placeholder="Every story"`) ||
+		!strings.Contains(page, "its section shows\n      6 at most in all") {
+		t.Error("source page should say it's uncapped and give the section cap")
 	}
 	feedPage := get(t, h, path).body
-	for _, want := range []string{"up to 4 stories per source", "up to 2 per edition"} {
+	for _, want := range []string{"up to 6 stories per section", "up to 2 per edition"} {
 		if !strings.Contains(feedPage, want) {
 			t.Errorf("feed page should contain %q", want)
 		}
 	}
 
-	// Bad values are reported; clearing the feed's goes back to the global one.
-	if r := postFile(t, h, path, url.Values{"name": {"F"}, "frequency": {"daily"}, "max_per_source": {"0"}}, ""); !strings.Contains(formError(r), "Stories per source should be") {
-		t.Errorf("bad feed value: %q", formError(r))
+	// Clearing the global number shows every story.
+	post(t, h, "/settings", url.Values{"max_per_section": {""}})
+	if set, _ := st.GetSettings(ctx); set.MaxPerSection != 0 {
+		t.Errorf("cleared: %+v", set)
 	}
-	postFile(t, h, path, url.Values{"name": {"F"}, "frequency": {"daily"}}, "")
-	post(t, h, path+"/sources/"+itoa(srcs[0].ID), url.Values{"url": {srcs[0].URL}})
-	f, _ = st.GetFeed(ctx, "F")
-	if srcs, _ := st.ListSources(ctx, f.ID); f.MaxPerSource != 0 || srcs[0].MaxPerSource != 0 {
-		t.Errorf("after clearing: feed %d, source %d", f.MaxPerSource, srcs[0].MaxPerSource)
-	}
-	if feedPage := get(t, h, path).body; !strings.Contains(feedPage, "up to 6 stories per source") {
-		t.Error("feed page should fall back to the global setting")
+	if feedPage := get(t, h, path).body; strings.Contains(feedPage, "per section") {
+		t.Error("feed page shouldn't mention a cap there isn't")
 	}
 }
 
@@ -1057,11 +1049,11 @@ func TestThemes(t *testing.T) {
 		t.Errorf("clear css: %q", message(r))
 	}
 	// Changing appearance leaves other settings alone.
-	if set, _ := st.GetSettings(ctx); set.MaxPerSource != 10 || set.CustomCSS != "" {
+	if set, _ := st.GetSettings(ctx); set.MaxPerSection != 0 || set.CustomCSS != "" {
 		t.Errorf("settings: %+v", set)
 	}
-	post(t, h, "/settings", url.Values{"max_per_source": {"4"}})
-	if set, _ := st.GetSettings(ctx); set.Theme != "auto" || set.MaxPerSource != 4 {
+	post(t, h, "/settings", url.Values{"max_per_section": {"4"}})
+	if set, _ := st.GetSettings(ctx); set.Theme != "auto" || set.MaxPerSection != 4 {
 		t.Errorf("saving editions settings changed the theme: %+v", set)
 	}
 }

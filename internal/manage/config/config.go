@@ -23,7 +23,7 @@ import (
 // Version is written to every file, so the format can change later.
 const Version = 1
 
-// maxLimit bounds every stories-per-source value, as in the web UI.
+// maxLimit bounds every stories value, as in the web UI.
 const maxLimit = 100
 
 type Config struct {
@@ -43,9 +43,9 @@ func (cfg Config) SettingsOnly() Config {
 
 // Empty settings are left as they are on import.
 type Settings struct {
-	MaxPerSource int    `json:"maxPerSource,omitempty"`
-	Theme        string `json:"theme,omitempty"` // "auto", a built-in theme or one of Themes, by its slug
-	CustomCSS    string `json:"customCss,omitempty"`
+	MaxPerSection int    `json:"maxPerSection,omitempty"` // the newest stories each section shows
+	Theme         string `json:"theme,omitempty"`         // "auto", a built-in theme or one of Themes, by its slug
+	CustomCSS     string `json:"customCss,omitempty"`
 }
 
 // A Theme is an imported Base16 colour scheme, with its colours base00 to
@@ -57,14 +57,12 @@ type Theme struct {
 	Palette map[string]string `json:"palette"`
 }
 
-// A Feed's sources and sections are its top level; a zero MaxPerSource
-// means it uses Settings. FilterChoices turn filters, by name, on or off for
+// A Feed's sections are its top level. FilterChoices turn filters, by name, on or off for
 // the feed.
 type Feed struct {
 	Name          string          `json:"name"`
-	Schedule      string          `json:"schedule,omitempty"` // 5-field cron; empty for daily at 06:00
-	Timezone      string          `json:"timezone,omitempty"` // defaults to UTC
-	MaxPerSource  int             `json:"maxPerSource,omitempty"`
+	Schedule      string          `json:"schedule,omitempty"`     // 5-field cron; empty for daily at 06:00
+	Timezone      string          `json:"timezone,omitempty"`     // defaults to UTC
 	SortSources   string          `json:"sortSources,omitempty"`  // "name" for A–Z; empty as listed
 	SortSections  string          `json:"sortSections,omitempty"` // "name" for A–Z; empty as listed
 	FilterChoices map[string]bool `json:"filterChoices,omitempty"`
@@ -79,8 +77,8 @@ type Section struct {
 }
 
 // A Source's Title is the name you gave it; FeedTitle is the one the source
-// reports, which fetching keeps up to date. A zero MaxPerSource means it
-// uses its feed's. FilterChoices turn filters, by name, on or off for the source.
+// reports, which fetching keeps up to date. MaxPerSource caps its stories
+// per edition; zero for no cap of its own. FilterChoices turn filters, by name, on or off for the source.
 type Source struct {
 	URL           string          `json:"url"`
 	Title         string          `json:"title,omitempty"`
@@ -97,7 +95,7 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 	if err != nil {
 		return cfg, err
 	}
-	cfg.Settings = Settings{MaxPerSource: set.MaxPerSource, Theme: set.Theme, CustomCSS: set.CustomCSS}
+	cfg.Settings = Settings{MaxPerSection: set.MaxPerSection, Theme: set.Theme, CustomCSS: set.CustomCSS}
 	themes, err := st.ListThemes(ctx)
 	if err != nil {
 		return cfg, err
@@ -150,7 +148,7 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 		}
 		body := section(store.BuildOutline(sections, sources), decorate)
 		feed := Feed{Name: f.Name, Schedule: f.Schedule, Timezone: f.Timezone,
-			MaxPerSource: f.MaxPerSource, SortSources: string(f.SortSources), SortSections: string(f.SortSections),
+			SortSources: string(f.SortSources), SortSections: string(f.SortSections),
 			Sources: body.Sources, Sections: body.Sections}
 		feed.FilterChoices = names(feedChoices)
 		cfg.Feeds = append(cfg.Feeds, feed)
@@ -206,12 +204,12 @@ func Read(r io.Reader) (Config, error) {
 func (cfg *Config) check() []string {
 	var problems []string
 	fail := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
-	limit := func(where string, n int) {
+	limit := func(where, name string, n int) {
 		if n < 0 || n > maxLimit {
-			fail("%s: maxPerSource should be from 1 to %d, or left out", where, maxLimit)
+			fail("%s: %s should be from 1 to %d, or left out", where, name, maxLimit)
 		}
 	}
-	limit("settings", cfg.Settings.MaxPerSource)
+	limit("settings", "maxPerSection", cfg.Settings.MaxPerSection)
 	if err := theme.CheckCSS(cfg.Settings.CustomCSS); err != nil {
 		fail("settings: %v", err)
 	}
@@ -248,7 +246,6 @@ func (cfg *Config) check() []string {
 		if err := builder.Validate(f.Schedule, f.Timezone); err != nil {
 			fail("%s: %v", where, err)
 		}
-		limit(where, f.MaxPerSource)
 		if f.SortSources != "" && f.SortSources != string(store.SortName) {
 			fail("%s: unknown sortSources %q", where, f.SortSources)
 		}
@@ -273,7 +270,7 @@ func (cfg *Config) check() []string {
 				if src.SiteURL != "" && !isWebURL(src.SiteURL) {
 					fail("%s: the website of %s isn't an http:// or https:// address", where, src.URL)
 				}
-				limit(where+": source "+src.URL, src.MaxPerSource)
+				limit(where+": source "+src.URL, "maxPerSource", src.MaxPerSource)
 			}
 			names := map[string]bool{}
 			for j := range sections {
@@ -374,8 +371,8 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 			return res, err
 		}
 	}
-	if cfg.Settings.MaxPerSource > 0 {
-		set.MaxPerSource = cfg.Settings.MaxPerSource
+	if cfg.Settings.MaxPerSection > 0 {
+		set.MaxPerSection = cfg.Settings.MaxPerSection
 	}
 	if cfg.Settings.Theme != "" {
 		set.Theme = cfg.Settings.Theme
@@ -401,9 +398,6 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 				return res, err
 			}
 			res.FeedsUpdated++
-		}
-		if err := st.SetFeedMaxPerSource(ctx, f.ID, fc.MaxPerSource); err != nil {
-			return res, err
 		}
 		if err := st.SetFeedSort(ctx, f.ID, store.SortOrder(fc.SortSources), store.SortOrder(fc.SortSections)); err != nil {
 			return res, err

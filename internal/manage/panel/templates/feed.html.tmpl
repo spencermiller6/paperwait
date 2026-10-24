@@ -3,7 +3,7 @@
   <div class="masthead">
     <h1>{{.Feed.Name}}</h1>
     <p>{{.Feed.Describe}}{{if .Feed.Next}} · next {{.Feed.Next}}{{end}}
-      · up to {{.PerSource}} {{if eq .PerSource 1}}story{{else}}stories{{end}} per source</p>
+      {{- if .PerSection}} · up to {{.PerSection}} {{if eq .PerSection 1}}story{{else}}stories{{end}} per section{{end}}</p>
   </div>
 
   <div class="actions">

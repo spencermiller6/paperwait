@@ -18,19 +18,19 @@ import (
 	"myfeed/internal/store"
 )
 
-// maxLimit bounds every stories-per-source field.
+// maxLimit bounds every stories field.
 const maxLimit = 100
 
-// parseLimit reads a stories-per-source field. Empty means inherit (zero)
-// unless required is set.
-func parseLimit(raw string, required bool) (int, error) {
+// parseLimit reads a stories field, named what in the error. Empty means
+// no cap (zero).
+func parseLimit(raw, what string) (int, error) {
 	raw = strings.TrimSpace(raw)
-	if raw == "" && !required {
+	if raw == "" {
 		return 0, nil
 	}
 	n, err := strconv.Atoi(raw)
 	if err != nil || n < 1 || n > maxLimit {
-		return 0, fmt.Errorf("stories per source should be a whole number from 1 to %d", maxLimit)
+		return 0, fmt.Errorf("%s should be a whole number from 1 to %d, or empty", what, maxLimit)
 	}
 	return n, nil
 }
@@ -195,7 +195,7 @@ func (s *Server) saveCustomCSS(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
-	n, err := parseLimit(r.FormValue("max_per_source"), true)
+	n, err := parseLimit(r.FormValue("max_per_section"), "stories per section")
 	if err != nil {
 		site.RedirectErr(w, r, "/settings", capitalize(err.Error())+".")
 		return
@@ -205,7 +205,7 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
-	set.MaxPerSource = n
+	set.MaxPerSection = n
 	if err := s.Store.SaveSettings(r.Context(), set); err != nil {
 		s.Fail(w, err)
 		return
