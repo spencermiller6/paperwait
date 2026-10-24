@@ -23,7 +23,8 @@ stored story, and each links to the one before and after it.
 
 The web UI also creates and deletes feeds, sets schedules, adds, removes and
 imports sources (which are fetched as they're added), arranges a feed's sources
-into nested sections by dragging, and copies or moves ticked sources to another
+into nested sections by dragging (every source is in a section; a new feed starts
+with General), and copies or moves ticked sources to another
 feed. Each source has its own page for its name, feed URL, website, section and
 stories per edition, and a feed's settings page holds its schedule and OPML
 import and export (`myfeed export FEED` does the same from the CLI). It has no

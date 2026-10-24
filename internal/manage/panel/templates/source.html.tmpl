@@ -27,7 +27,6 @@
       <div>
         <label for="section">Section</label>
         <select id="section" name="section">
-          <option value="">No section</option>
 {{- $section := .SectionID}}
 {{- range .Sections}}
           <option value="{{.ID}}" {{if eq .ID $section}}selected{{end}}>{{.Label}}</option>

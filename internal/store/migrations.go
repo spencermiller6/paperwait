@@ -279,7 +279,41 @@ DROP TABLE field_values;
 DROP TABLE fields;
 UPDATE feeds SET sort_sources = '' WHERE sort_sources LIKE 'field:%';
 ALTER TABLE feeds DROP COLUMN layout;
-`}}
+`}, {code: everySourceInASection}}
+
+// everySourceInASection gives every feed a section, and puts the sources at
+// the top of a feed in its General section, made if it's missing.
+func everySourceInASection(ctx context.Context, tx *sql.Tx) error {
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM feeds WHERE id IN (SELECT feed_id FROM sources WHERE section_id IS NULL)
+		OR id NOT IN (SELECT feed_id FROM sections)`)
+	if err != nil {
+		return err
+	}
+	var feeds []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		feeds = append(feeds, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, feed := range feeds {
+		section, err := ensureSection(ctx, tx, feed, []string{DefaultSection})
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE sources SET section_id = ? WHERE feed_id = ? AND section_id IS NULL`,
+			section, feed); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // dropUnblockedEditions makes every edition, and every record of one
 // published, belong to a block. Ones from before blocks go, with their files

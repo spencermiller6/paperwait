@@ -43,9 +43,26 @@ func (s *Store) CreateFeed(ctx context.Context, name, schedule, tz string) (Feed
 	} else if !errors.Is(err, ErrNotFound) {
 		return Feed{}, err
 	}
-	if _, err := s.db.ExecContext(ctx,
+	// A feed starts with a section for its sources to go in.
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Feed{}, err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx,
 		`INSERT INTO feeds (name, schedule, timezone, created_at) VALUES (?, ?, ?, ?)`,
-		name, schedule, tz, time.Now().Unix()); err != nil {
+		name, schedule, tz, time.Now().Unix())
+	if err != nil {
+		return Feed{}, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return Feed{}, err
+	}
+	if _, err := ensureSection(ctx, tx, id, []string{DefaultSection}); err != nil {
+		return Feed{}, err
+	}
+	if err := tx.Commit(); err != nil {
 		return Feed{}, err
 	}
 	return s.GetFeed(ctx, name)

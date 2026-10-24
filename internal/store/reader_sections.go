@@ -84,6 +84,30 @@ func checkSection(ctx context.Context, q querier, feedID, id int64) error {
 	return err
 }
 
+// DefaultSection is the section a new feed starts with, and that sources
+// go in when they're given none and the feed has no section to put them in.
+const DefaultSection = "General"
+
+// ErrLastSection is deleting a feed's last top-level section while sources
+// are in it, which would leave them nowhere.
+var ErrLastSection = errors.New("the feed's last section still has sources")
+
+// sourceSection returns where a source given section id goes: that
+// section, which must be in the feed, or for zero, the feed's first
+// top-level section, made as DefaultSection if it has none. Every source is
+// in a section.
+func sourceSection(ctx context.Context, q querier, feedID, id int64) (int64, error) {
+	if id != 0 {
+		return id, checkSection(ctx, q, feedID, id)
+	}
+	err := q.QueryRowContext(ctx, `SELECT id FROM sections WHERE feed_id = ? AND parent_id IS NULL
+		ORDER BY position, id LIMIT 1`, feedID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ensureSection(ctx, q, feedID, []string{DefaultSection})
+	}
+	return id, err
+}
+
 // nextPosition is the position after the last child of parentID.
 func nextPosition(ctx context.Context, q querier, feedID, parentID int64) (int, error) {
 	var pos int
@@ -198,7 +222,9 @@ func (s *Store) MoveSection(ctx context.Context, feedID, id int64, up bool) erro
 }
 
 // DeleteSection deletes a section and the sections inside it. Their sources
-// stay in the feed, moved up to the deleted section's parent.
+// stay in the feed, moved up to the deleted section's parent, or for a
+// top-level section, to the feed's first other one; with none, it fails
+// with ErrLastSection if any sources would be left without a section.
 func (s *Store) DeleteSection(ctx context.Context, feedID, id int64) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -209,11 +235,30 @@ func (s *Store) DeleteSection(ctx context.Context, feedID, id int64) error {
 	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `
-		WITH RECURSIVE doomed(id) AS (
-			SELECT ? UNION ALL SELECT s.id FROM sections s JOIN doomed d ON s.parent_id = d.id)
-		UPDATE sources SET section_id = NULLIF(?, 0) WHERE section_id IN (SELECT id FROM doomed)`,
-		id, sec.ParentID); err != nil {
+	// Its sources, and its subsections', go up to the section it's in, or
+	// for a top-level section, to the first other one.
+	to := sec.ParentID
+	if to == 0 {
+		err := tx.QueryRowContext(ctx, `SELECT id FROM sections WHERE feed_id = ? AND parent_id IS NULL AND id != ?
+			ORDER BY position, id LIMIT 1`, feedID, id).Scan(&to)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+	}
+	const doomed = `WITH RECURSIVE doomed(id) AS (
+		SELECT ? UNION ALL SELECT s.id FROM sections s JOIN doomed d ON s.parent_id = d.id)`
+	if to == 0 {
+		var n int
+		if err := tx.QueryRowContext(ctx, doomed+` SELECT COUNT(*) FROM sources WHERE section_id IN (SELECT id FROM doomed)`,
+			id).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			return fmt.Errorf("section %q: %w", sec.Name, ErrLastSection)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, doomed+` UPDATE sources SET section_id = ? WHERE section_id IN (SELECT id FROM doomed)`,
+		id, to); err != nil {
 		return err
 	}
 	// Subsections go with it through ON DELETE CASCADE.

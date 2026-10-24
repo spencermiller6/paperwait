@@ -92,6 +92,7 @@ type sectionView struct {
 	Name        string
 	ParentID    int64
 	ParentName  string // empty at the top of the feed
+	MovesTo     string // where its sources go if it's deleted; empty if nowhere
 	Sources     []sourceRow
 	Children    []sectionView
 	First, Last bool            // among its siblings, for the move buttons
@@ -107,11 +108,13 @@ func (v sectionView) DeleteHint() string {
 	if v.Subsections > 0 {
 		hint = fmt.Sprintf("Deletes the %d %s inside it too. ", v.Subsections, plural(v.Subsections, "section", "sections"))
 	}
-	where := "to the top of the feed"
-	if v.ParentName != "" {
-		where = "up to " + v.ParentName
+	switch {
+	case v.ParentName != "":
+		return hint + "Its sources stay in the feed, moved up to " + v.ParentName + "."
+	case v.MovesTo != "":
+		return hint + "Its sources stay in the feed, moved to " + v.MovesTo + "."
 	}
-	return hint + "Its sources stay in the feed, moved " + where + "."
+	return hint + "It's the feed's only section, so it can only be deleted while it has no sources."
 }
 
 // DeleteConfirm is the question asked before deleting.
@@ -143,6 +146,23 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 	outline := store.Arrange(f, sections, sources)
 	options := sectionOptions(sections)
 
+	// A top-level section's sources go to the first other one, in the order
+	// they were arranged in.
+	var topLevel []store.Section
+	for _, sec := range sections {
+		if sec.ParentID == 0 {
+			topLevel = append(topLevel, sec)
+		}
+	}
+	movesTo := func(id int64) string {
+		for _, sec := range topLevel {
+			if sec.ID != id {
+				return sec.Name
+			}
+		}
+		return ""
+	}
+
 	var sectionViews func(parent *store.Outline) []sectionView
 	sectionViews = func(parent *store.Outline) []sectionView {
 		var out []sectionView
@@ -152,6 +172,9 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 				ParentName: parent.Section.Name, First: i == 0, Last: i == len(parent.Children)-1,
 				Sorted: f.SortSections != store.SortManual,
 				Count:  node.SourceCount(), Children: sectionViews(node),
+			}
+			if v.ParentID == 0 {
+				v.MovesTo = movesTo(v.ID)
 			}
 			inside := map[int64]bool{node.Section.ID: true}
 			node.Walk(func(n *store.Outline, _ int) {
@@ -175,8 +198,7 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		Feed      feedRow
 		PerSource int // stories per source, for sources without their own
 		Count     int
-		Sorted    bool        // the feed keeps sources A–Z, so they can't be dragged
-		Sources   []sourceRow // at the top of the feed
+		Sorted    bool // the feed keeps sources A–Z, so they can't be dragged
 		Sections  []sectionView
 		Options   []sectionOption
 		Others    []feedOption // feeds sources can be copied or moved to
@@ -187,9 +209,6 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data.Sections = sectionViews(outline)
-	for _, src := range outline.Sources {
-		data.Sources = append(data.Sources, sourceRowOf(src, loc))
-	}
 	s.render(w, r, "feed", site.Page{Title: f.Name, Nav: "feeds", Data: data})
 }
 

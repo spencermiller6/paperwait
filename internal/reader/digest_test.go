@@ -45,7 +45,7 @@ func TestBuildAndRender(t *testing.T) {
 			t.Fatal(err)
 		}
 		var n []int
-		for _, g := range d.Body.Sources {
+		for _, g := range allGroups(d) {
 			n = append(n, len(g.Entries))
 		}
 		return n
@@ -138,7 +138,7 @@ func TestBuildNestsSections(t *testing.T) {
 	walk(d.Body)
 	// Top-level sources come first; sections follow in order, and ones with
 	// nothing new (Empty, Quiet) are left out.
-	want := []string{"Top", "#News", "Wire", "#Tech", "##Go", "Go Blog"}
+	want := []string{"#General", "Top", "#News", "Wire", "#Tech", "##Go", "Go Blog"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("got %q, want %q", got, want)
 	}
@@ -182,7 +182,7 @@ func TestBuildFilters(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got []string
-	for _, g := range d.Body.Sources {
+	for _, g := range allGroups(d) {
 		for _, e := range g.Entries {
 			got = append(got, g.Source+":"+e.Title)
 		}
@@ -237,7 +237,21 @@ func TestCopiedSourceBacklog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Count() != 1 || d.Body.Sources[0].Entries[0].Title != "story 0" {
-		t.Errorf("want only today's story, got %+v", d.Body.Sources)
+	if d.Count() != 1 || allGroups(d)[0].Entries[0].Title != "story 0" {
+		t.Errorf("want only today's story, got %+v", allGroups(d))
 	}
+}
+
+// allGroups is every source's group in d, wherever its section.
+func allGroups(d *Digest) []SourceGroup {
+	var out []SourceGroup
+	var walk func(s Section)
+	walk = func(s Section) {
+		out = append(out, s.Sources...)
+		for _, c := range s.Sections {
+			walk(c)
+		}
+	}
+	walk(d.Body)
+	return out
 }

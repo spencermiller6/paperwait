@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -20,7 +21,7 @@ type Source struct {
 	FeedTitle     string // the title the feed itself reports, updated on fetch
 	FeedAuthor    string // the author the feed itself reports, updated on fetch
 	SiteURL       string
-	SectionID     int64     // zero for a source at the top of the feed
+	SectionID     int64     // every source is in a section
 	SectionPath   []string  // names from the top-level section down to its own
 	MaxPerSource  int       // stories per edition; zero means use the feed's
 	LastFetchedAt time.Time // zero if never fetched
@@ -43,7 +44,7 @@ type SourceFields struct {
 	URL          string
 	Title        string
 	SiteURL      string
-	SectionID    int64 // zero for the top of the feed; must belong to the same feed
+	SectionID    int64 // must belong to the same feed; zero for the feed's first section
 	MaxPerSource int   // zero to use the feed's
 }
 
@@ -55,9 +56,10 @@ type SourceEdit struct {
 	SourceFields
 }
 
-// AddSource adds a source to the feed; added is false if its URL was already present.
+// AddSource adds a source to the feed; added is false if its URL was already
+// present. Without a section, it goes in the feed's first.
 func (s *Store) AddSource(ctx context.Context, feedID int64, f SourceFields) (added bool, err error) {
-	if err := checkSection(ctx, s.db, feedID, f.SectionID); err != nil {
+	if f.SectionID, err = sourceSection(ctx, s.db, feedID, f.SectionID); err != nil {
 		return false, err
 	}
 	res, err := s.db.ExecContext(ctx, `
@@ -90,11 +92,13 @@ func (s *Store) EditSources(ctx context.Context, feedID int64, edits []SourceEdi
 			}
 		}
 	}
-	for _, e := range edits {
+	edits = slices.Clone(edits)
+	for i := range edits {
+		e := &edits[i]
 		if e.Remove {
 			continue
 		}
-		if err := checkSection(ctx, tx, feedID, e.SectionID); err != nil {
+		if e.SectionID, err = sourceSection(ctx, tx, feedID, e.SectionID); err != nil {
 			return nil, err
 		}
 		if e.ID == 0 {

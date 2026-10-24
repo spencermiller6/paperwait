@@ -129,7 +129,12 @@ func (s *Server) deleteSection(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.Store.DeleteSection(r.Context(), f.ID, sec.ID); err != nil {
+	err := s.Store.DeleteSection(r.Context(), f.ID, sec.ID)
+	if errors.Is(err, store.ErrLastSection) {
+		site.RedirectErr(w, r, sectionAnchor(f, sec.ID), fmt.Sprintf("%s is the feed's only section. Move its sources "+
+			"into another section first.", sec.Name))
+		return
+	} else if err != nil {
 		s.Fail(w, err)
 		return
 	}

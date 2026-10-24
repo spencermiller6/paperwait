@@ -304,12 +304,13 @@ func TestMigrationTurnsFoldersIntoSections(t *testing.T) {
 	for _, s := range srcs {
 		got = append(got, s.SectionName())
 	}
-	// Folder names differing only in case share a section.
-	if want := []string{"News / Local", "News", "", "News"}; !slices.Equal(got, want) {
+	// Folder names differing only in case share a section, and a source
+	// without one goes in General.
+	if want := []string{"News / Local", "News", "General", "News"}; !slices.Equal(got, want) {
 		t.Errorf("sections %q, want %q", got, want)
 	}
-	if secs, _ := st.ListSections(ctx, 1); len(secs) != 2 {
-		t.Errorf("want 2 sections, got %+v", secs)
+	if secs, _ := st.ListSections(ctx, 1); len(secs) != 3 {
+		t.Errorf("want 3 sections, got %+v", secs)
 	}
 }
 
@@ -317,6 +318,12 @@ func TestSections(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
 	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	// Without the section it starts with, to work with these alone.
+	general, _ := st.ListSections(ctx, f.ID)
+	if len(general) != 1 || general[0].Name != DefaultSection {
+		t.Fatalf("a new feed's sections: %+v", general)
+	}
+	st.DeleteSection(ctx, f.ID, general[0].ID)
 	other, _ := st.CreateFeed(ctx, "Other", "", "UTC")
 
 	tech, err := st.CreateSection(ctx, f.ID, 0, "Tech")
@@ -430,12 +437,12 @@ func TestMoveSource(t *testing.T) {
 		section     int64
 		want        string
 	}{
-		{"c", "a", 0, "c,a,b News:n1,n2 Empty:"},
-		{"c", "", 0, "a,b,c News:n1,n2 Empty:"},
-		{"a", "n2", news.ID, "b,c News:n1,a,n2 Empty:"},
-		{"n1", "", news.ID, "b,c News:a,n2,n1 Empty:"},
-		{"b", "", empty.ID, "c News:a,n2,n1 Empty:b"},
-		{"b", "c", 0, "b,c News:a,n2,n1 Empty:"},
+		{"c", "a", 0, " General:c,a,b News:n1,n2 Empty:"},
+		{"c", "", 0, " General:a,b,c News:n1,n2 Empty:"},
+		{"a", "n2", news.ID, " General:b,c News:n1,a,n2 Empty:"},
+		{"n1", "", news.ID, " General:b,c News:a,n2,n1 Empty:"},
+		{"b", "", empty.ID, " General:c News:a,n2,n1 Empty:b"},
+		{"b", "c", 0, " General:b,c News:a,n2,n1 Empty:"},
 	} {
 		if err := st.MoveSource(ctx, f.ID, ids[tt.src], tt.section, ids[tt.before]); err != nil {
 			t.Fatalf("move %s before %q: %v", tt.src, tt.before, err)
@@ -447,7 +454,7 @@ func TestMoveSource(t *testing.T) {
 
 	// New sources go last.
 	st.AddSource(ctx, f.ID, SourceFields{URL: "d"})
-	if got := layout(); got != "b,c,d News:a,n2,n1 Empty:" {
+	if got := layout(); got != " General:b,c,d News:a,n2,n1 Empty:" {
 		t.Errorf("after add: %q", got)
 	}
 
@@ -464,7 +471,7 @@ func TestMoveSource(t *testing.T) {
 			t.Errorf("%s: got %v, want ErrNotFound", tt.name, err)
 		}
 	}
-	if got := layout(); got != "b,c,d News:a,n2,n1 Empty:" {
+	if got := layout(); got != " General:b,c,d News:a,n2,n1 Empty:" {
 		t.Errorf("failed moves changed the order: %q", got)
 	}
 }
@@ -510,12 +517,12 @@ func TestSortOutline(t *testing.T) {
 		sources, sections SortOrder
 		want              string
 	}{
-		{SortManual, SortManual, "carrot,Banana,http://a zed:Zucchini,yam Inner B: inner a: Alpha:"},
-		{SortName, SortManual, "Banana,carrot,http://a zed:yam,Zucchini Inner B: inner a: Alpha:"},
-		{SortManual, SortName, "carrot,Banana,http://a Alpha: zed:Zucchini,yam inner a: Inner B:"},
-		{SortName, SortName, "Banana,carrot,http://a Alpha: zed:yam,Zucchini inner a: Inner B:"},
+		{SortManual, SortManual, " General:carrot,Banana,http://a zed:Zucchini,yam Inner B: inner a: Alpha:"},
+		{SortName, SortManual, " General:Banana,carrot,http://a zed:yam,Zucchini Inner B: inner a: Alpha:"},
+		{SortManual, SortName, " Alpha: General:carrot,Banana,http://a zed:Zucchini,yam inner a: Inner B:"},
+		{SortName, SortName, " Alpha: General:Banana,carrot,http://a zed:yam,Zucchini inner a: Inner B:"},
 		// Going back to manual restores the arranged order.
-		{SortManual, SortManual, "carrot,Banana,http://a zed:Zucchini,yam Inner B: inner a: Alpha:"},
+		{SortManual, SortManual, " General:carrot,Banana,http://a zed:Zucchini,yam Inner B: inner a: Alpha:"},
 	} {
 		if got := layout(tt.sources, tt.sections); got != tt.want {
 			t.Errorf("sources %q, sections %q: got %q, want %q", tt.sources, tt.sections, got, tt.want)
@@ -847,5 +854,42 @@ func assertNoEditionTables(t *testing.T, st *Store) {
 	st.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE name IN ('editions', 'published', 'deliveries')`).Scan(&n)
 	if n != 0 {
 		t.Errorf("%d edition tables left", n)
+	}
+}
+
+func TestEverySourceInASection(t *testing.T) {
+	ctx := context.Background()
+	st := newStore(t)
+	f, _ := st.CreateFeed(ctx, "F", "0 6 * * *", "UTC")
+	secs, _ := st.ListSections(ctx, f.ID)
+	if len(secs) != 1 || secs[0].Name != DefaultSection {
+		t.Fatalf("a new feed's sections: %+v", secs)
+	}
+	general := secs[0].ID
+	// A source given no section goes in the feed's first.
+	news, _ := st.CreateSection(ctx, f.ID, 0, "News")
+	st.AddSource(ctx, f.ID, SourceFields{URL: "http://a"})
+	if srcs, _ := st.ListSources(ctx, f.ID); srcs[0].SectionID != general {
+		t.Errorf("source without a section: %+v", srcs[0])
+	}
+	// Deleting General moves its source to News, the only other one; then
+	// News, the last, can't go while it has the source.
+	if err := st.DeleteSection(ctx, f.ID, general); err != nil {
+		t.Fatal(err)
+	}
+	if srcs, _ := st.ListSources(ctx, f.ID); srcs[0].SectionID != news.ID {
+		t.Errorf("after deleting General: %+v", srcs[0])
+	}
+	if err := st.DeleteSection(ctx, f.ID, news.ID); !errors.Is(err, ErrLastSection) {
+		t.Errorf("deleting the last section with sources: got %v, want ErrLastSection", err)
+	}
+	// Without sources it can, and a source added after brings General back.
+	st.RemoveSource(ctx, f.ID, "http://a")
+	if err := st.DeleteSection(ctx, f.ID, news.ID); err != nil {
+		t.Fatal(err)
+	}
+	st.AddSource(ctx, f.ID, SourceFields{URL: "http://b"})
+	if srcs, _ := st.ListSources(ctx, f.ID); len(srcs) != 1 || srcs[0].SectionName() != DefaultSection {
+		t.Errorf("source added to a feed with no sections: %+v", srcs)
 	}
 }

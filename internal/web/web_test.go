@@ -497,7 +497,7 @@ func TestSourcePage(t *testing.T) {
 	if message(r) != "Saved Alpha." || !strings.HasSuffix(r.location, "#source-"+ka) {
 		t.Errorf("save: %q %s", message(r), r.location)
 	}
-	if g, _ := s.sourceByURL(httptest.NewRequest("GET", "/", nil), f, a); g.Title != "Alpha" || g.SectionID != 0 || g.MaxPerSource != 0 {
+	if g, _ := s.sourceByURL(httptest.NewRequest("GET", "/", nil), f, a); g.Title != "Alpha" || g.SectionName() != "General" || g.MaxPerSource != 0 {
 		t.Errorf("saved: %+v", g)
 	}
 	if r := post(t, h, path+"/sources/"+ka, url.Values{"url": {b}}); formError(r) != "Another source in this feed already has that feed URL." {
@@ -528,7 +528,8 @@ func TestSourcePage(t *testing.T) {
 		t.Errorf("Content-Disposition = %q", cd)
 	}
 	doc, err := opml.Parse(rec.Body)
-	if err != nil || doc.Body.Count() != 1 || doc.Body.Subs[0].URL != b || len(doc.Body.Folders) != 1 || doc.Body.Folders[0].Folders[0].Title != "Local" {
+	if err != nil || doc.Body.Count() != 1 || len(doc.Body.Subs) != 0 || len(doc.Body.Folders) != 2 ||
+		doc.Body.Folders[0].Title != "General" || doc.Body.Folders[0].Subs[0].URL != b || doc.Body.Folders[1].Folders[0].Title != "Local" {
 		t.Errorf("opml export: %+v %v", doc, err)
 	}
 }
@@ -539,6 +540,10 @@ func TestSectionsCRUD(t *testing.T) {
 	h := s.Handler()
 	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
 	path := "/feeds/" + itoa(f.ID)
+	// Without the section it starts with, to work with these alone.
+	if secs, _ := st.ListSections(ctx, f.ID); len(secs) == 1 {
+		st.DeleteSection(ctx, f.ID, secs[0].ID)
+	}
 	ids := func() map[string]int64 {
 		secs, _ := st.ListSections(ctx, f.ID)
 		out := map[string]int64{}
@@ -609,11 +614,21 @@ func TestSectionsCRUD(t *testing.T) {
 	if r := post(t, h, path+"/sections/"+itoa(news)+"/delete", nil); message(r) != "Deleted section News." {
 		t.Errorf("delete: %q", message(r))
 	}
-	if srcs, _ := st.ListSources(ctx, f.ID); len(srcs) != 1 || srcs[0].SectionID != 0 {
-		t.Errorf("source should move to the top: %+v", srcs)
+	// A top-level section's sources go to the first other one.
+	if srcs, _ := st.ListSources(ctx, f.ID); len(srcs) != 1 || srcs[0].SectionName() != "Tech" {
+		t.Errorf("source should move to Tech: %+v", srcs)
 	}
 	if got := ids(); len(got) != 1 || got["Tech"] == 0 {
 		t.Errorf("only Tech should be left: %v", got)
+	}
+	if page := get(t, h, path).body; !strings.Contains(page, "It&#39;s the feed&#39;s only section") {
+		t.Error("the only section should say it can't be deleted while it has sources")
+	}
+	if r := post(t, h, path+"/sections/"+itoa(tech)+"/delete", nil); !strings.HasPrefix(message(r), "Tech is the feed's only section.") {
+		t.Errorf("deleting the only section with sources: %q", message(r))
+	}
+	if got := ids(); len(got) != 1 {
+		t.Errorf("the only section should stay: %v", got)
 	}
 
 	// Another feed's sections aren't reachable through this one.
@@ -635,8 +650,9 @@ func TestMoveSource(t *testing.T) {
 	a, b := itoa(srcs[0].ID), itoa(srcs[1].ID)
 	path := "/feeds/" + itoa(f.ID)
 
+	general := itoa(srcs[0].SectionID) // where a source given no section goes
 	page := get(t, h, path).body
-	for _, want := range []string{`data-move="` + path + `/sources/move"`, `<ul class="rows" data-section="0"><li class="row" data-source="` + a + `" id="source-` + a + `">`,
+	for _, want := range []string{`data-move="` + path + `/sources/move"`, `<ul class="rows" data-section="` + general + `"><li class="row" data-source="` + a + `" id="source-` + a + `">`,
 		`<ul class="rows" data-section="` + itoa(news.ID) + `">`, `aria-label="Move http://a"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("feed page should contain %q", want)
@@ -649,8 +665,8 @@ func TestMoveSource(t *testing.T) {
 	if got, _ := st.ListSources(ctx, f.ID); got[0].URL != "http://a" || got[0].SectionID != news.ID || got[1].URL != "http://b" {
 		t.Errorf("after move: %+v", got)
 	}
-	// The top list is empty now, but still there to drop into.
-	if page := get(t, h, path).body; !strings.Contains(page, `<ul class="rows" data-section="0"></ul>`) {
+	// General's list is empty now, but still there to drop into.
+	if page := get(t, h, path).body; !strings.Contains(page, `<ul class="rows" data-section="`+general+`"></ul>`) {
 		t.Error("an empty list should still be rendered, with no whitespace")
 	}
 	for _, tt := range []struct {
@@ -660,7 +676,7 @@ func TestMoveSource(t *testing.T) {
 		{url.Values{"source": {"x"}}, http.StatusBadRequest},
 		{url.Values{"source": {a}, "before": {"x"}}, http.StatusBadRequest},
 		{url.Values{"source": {"999"}}, http.StatusConflict},
-		{url.Values{"source": {a}, "before": {b}}, http.StatusConflict}, // b isn't at the top
+		{url.Values{"source": {a}, "before": {b}}, http.StatusConflict}, // b isn't in General
 	} {
 		if r := post(t, h, path+"/sources/move", tt.form); r.code != tt.code {
 			t.Errorf("%v: code %d, want %d", tt.form, r.code, tt.code)

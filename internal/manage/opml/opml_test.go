@@ -115,21 +115,23 @@ func TestImportCreatesSections(t *testing.T) {
 	for _, s := range srcs {
 		got = append(got, s.URL+"@"+s.SectionName())
 	}
-	// "news" joins the existing News section.
-	if want := []string{"http://a/feed@", "http://b/feed@News", "http://c/feed@News / Local"}; !reflect.DeepEqual(got, want) {
+	// "news" joins the existing News section, and A stays in General, where
+	// a new feed's sources go.
+	if want := []string{"http://a/feed@General", "http://b/feed@News", "http://c/feed@News / Local"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 	if srcs[1].SectionID != news.ID {
 		t.Errorf("b should be in the existing News section")
 	}
-	if secs, _ := st.ListSections(ctx, f.ID); len(secs) != 3 {
-		t.Errorf("want News, Local and Empty, got %+v", secs)
+	if secs, _ := st.ListSections(ctx, f.ID); len(secs) != 4 {
+		t.Errorf("want General, News, Local and Empty, got %+v", secs)
 	}
 
 	// Export gives the same tree back.
 	secs, _ := st.ListSections(ctx, f.ID)
 	tree := FromFeed(f, store.BuildOutline(secs, srcs)).Body
-	if tree.Count() != 3 || len(tree.Folders) != 2 || tree.Folders[0].Folders[0].Title != "Local" || tree.Folders[1].Title != "Empty" {
+	if tree.Count() != 3 || len(tree.Folders) != 3 || len(tree.Subs) != 0 || tree.Folders[1].Folders[0].Title != "Local" ||
+		tree.Folders[2].Title != "Empty" {
 		t.Errorf("export tree %+v", tree)
 	}
 }

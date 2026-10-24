@@ -48,7 +48,7 @@ func (s *Store) MoveSource(ctx context.Context, feedID, sourceID, sectionID, bef
 	if err := checkSource(ctx, tx, feedID, sourceID); err != nil {
 		return err
 	}
-	if err := checkSection(ctx, tx, feedID, sectionID); err != nil {
+	if sectionID, err = sourceSection(ctx, tx, feedID, sectionID); err != nil {
 		return err
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT id, COALESCE(section_id, 0) FROM sources
