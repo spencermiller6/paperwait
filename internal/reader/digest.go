@@ -42,7 +42,9 @@ type Entry struct {
 
 // SourceGroup holds the entries of one source.
 type SourceGroup struct {
+	ID      int64
 	Source  string
+	Link    string // where its heading links to, if anywhere
 	Entries []Entry
 }
 
@@ -50,7 +52,9 @@ type SourceGroup struct {
 // sections inside it. The top of the feed is a Section with Level 0 and no
 // Name; its children have Level 1, and so on.
 type Section struct {
+	ID       int64
 	Name     string
+	Link     string // where its heading links to, if anywhere
 	Level    int
 	Sources  []SourceGroup
 	Sections []Section
@@ -59,6 +63,7 @@ type Section struct {
 // Digest is a single edition of a feed.
 type Digest struct {
 	Feed      store.Feed
+	Part      string // the section or source it's an edition of, if only one
 	Date      string
 	Period    store.Period // when the stories in it were published
 	Body      Section
@@ -69,9 +74,27 @@ type Digest struct {
 // Count is how many stories the edition has.
 func (d *Digest) Count() int { return d.itemCount }
 
+// A Part is one section or source of a feed, to make an edition of just
+// that: every story it has in the block, with no caps. A section's includes
+// the sections inside it.
+type Part struct {
+	SectionID int64
+	SourceID  int64
+}
+
 // Build collects the stories of feed's block ending at blockEnd into a
 // Digest, dated by it.
 func Build(ctx context.Context, st *store.Store, feed store.Feed, blockEnd time.Time) (*Digest, error) {
+	return build(ctx, st, feed, blockEnd, Part{})
+}
+
+// BuildPart is Build for one part of the feed. It returns store.ErrNotFound
+// if the feed has no such section or source.
+func BuildPart(ctx context.Context, st *store.Store, feed store.Feed, blockEnd time.Time, part Part) (*Digest, error) {
+	return build(ctx, st, feed, blockEnd, part)
+}
+
+func build(ctx context.Context, st *store.Store, feed store.Feed, blockEnd time.Time, part Part) (*Digest, error) {
 	period := builder.Block(feed, blockEnd)
 	loc, err := time.LoadLocation(feed.Timezone)
 	if err != nil {
@@ -131,8 +154,56 @@ func Build(ctx context.Context, st *store.Store, feed store.Feed, blockEnd time.
 		}
 		bySource[src.ID] = kept
 	}
-	d.Body = d.section(store.Arrange(feed, sections, sources), 0, bySource, settings.MaxPerSection, loc)
+	perSection := settings.MaxPerSection
+	if part != (Part{}) {
+		perSection = 0
+		for i := range sources {
+			sources[i].MaxPerSource = 0
+		}
+	}
+	outline := store.Arrange(feed, sections, sources)
+	switch {
+	case part.SectionID != 0:
+		var node *store.Outline
+		outline.Walk(func(n *store.Outline, _ int) {
+			if n.Section.ID == part.SectionID {
+				node = n
+			}
+		})
+		if node == nil {
+			return nil, fmt.Errorf("section %d: %w", part.SectionID, store.ErrNotFound)
+		}
+		d.Part = node.Section.Name
+		d.Body.Sections = []Section{d.section(node, 1, bySource, perSection, loc)}
+	case part.SourceID != 0:
+		i := slices.IndexFunc(sources, func(src store.Source) bool { return src.ID == part.SourceID })
+		if i < 0 {
+			return nil, fmt.Errorf("source %d: %w", part.SourceID, store.ErrNotFound)
+		}
+		d.Part = sources[i].DisplayName()
+		d.Body = d.section(&store.Outline{Sources: sources[i : i+1]}, 0, bySource, perSection, loc)
+	default:
+		d.Body = d.section(outline, 0, bySource, settings.MaxPerSection, loc)
+	}
 	return d, nil
+}
+
+// Link sets where the headings link to: section and source give the
+// address for a section's or a source's ID, or "" for none.
+func (d *Digest) Link(section, source func(id int64) string) {
+	var walk func(s *Section)
+	walk = func(s *Section) {
+		if s.Level > 0 {
+			s.Link = section(s.ID)
+		}
+		for i := range s.Sources {
+			s.Sources[i].Link = source(s.Sources[i].ID)
+		}
+		for i := range s.Sections {
+			walk(&s.Sections[i])
+		}
+	}
+	walk(&d.Body)
 }
 
 // passes reports whether a story gets past every filter.
@@ -151,7 +222,7 @@ func passes(filters []store.Filter, it store.Item) bool {
 // for every one), whichever of its sources they're from. The sections inside
 // it count their own.
 func (d *Digest) section(node *store.Outline, level int, bySource map[int64][]store.Item, perSection int, loc *time.Location) Section {
-	sec := Section{Name: node.Section.Name, Level: level}
+	sec := Section{ID: node.Section.ID, Name: node.Section.Name, Level: level}
 	var all []store.Item
 	for _, src := range node.Sources {
 		if items := bySource[src.ID]; src.MaxPerSource > 0 {
@@ -171,7 +242,7 @@ func (d *Digest) section(node *store.Outline, level int, bySource map[int64][]st
 		keep = func(it store.Item) bool { return kept[it.ID] }
 	}
 	for _, src := range node.Sources {
-		group := SourceGroup{Source: src.DisplayName()}
+		group := SourceGroup{ID: src.ID, Source: src.DisplayName()}
 		for _, it := range bySource[src.ID] {
 			if !keep(it) {
 				continue
@@ -206,6 +277,9 @@ func meta(it store.Item, loc *time.Location) string {
 
 // Subject is the title used for the email subject line and HTML <title>.
 func (d *Digest) Subject() string {
+	if d.Part != "" {
+		return fmt.Sprintf("%s — %s — %s", d.Feed.Name, d.Part, d.Date)
+	}
 	return fmt.Sprintf("%s — %s", d.Feed.Name, d.Date)
 }
 
@@ -221,12 +295,13 @@ type Rendered struct {
 func (d *Digest) Render() (Rendered, error) {
 	view := struct {
 		Feed    string
+		Part    string
 		Subject string
 		Date    string
 		Count   int
 		Hidden  int
 		Body    Section
-	}{d.Feed.Name, d.Subject(), d.Date, d.itemCount, d.Hidden, d.Body}
+	}{d.Feed.Name, d.Part, d.Subject(), d.Date, d.itemCount, d.Hidden, d.Body}
 
 	var htmlBuf, textBuf bytes.Buffer
 	if err := htmlTmpl.Execute(&htmlBuf, view); err != nil {

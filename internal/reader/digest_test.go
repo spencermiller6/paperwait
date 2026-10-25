@@ -2,6 +2,7 @@ package reader
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -178,6 +179,51 @@ func TestSectionCapsCountSeparately(t *testing.T) {
 	}
 	if want := "Outer:2,In:2"; strings.Join(got, ",") != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestBuildPart(t *testing.T) {
+	ctx := context.Background()
+	st, _ := store.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
+	defer st.Close()
+	st.SaveSettings(ctx, store.Settings{MaxPerSection: 1})
+	feed, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	secs, _ := st.ListSections(ctx, feed.ID)
+	inner, _ := st.CreateSection(ctx, feed.ID, secs[0].ID, "Inner")
+	other, _ := st.CreateSection(ctx, feed.ID, 0, "Other")
+	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://a", Title: "A", MaxPerSource: 1})
+	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://b", Title: "B", SectionID: inner.ID})
+	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://c", Title: "C", SectionID: other.ID})
+	srcs, _ := st.ListSources(ctx, feed.ID)
+	now := time.Now()
+	for _, src := range srcs {
+		st.UpsertItems(ctx, src.ID, []store.NewItem{
+			{GUID: "1", Title: "1", PublishedAt: now},
+			{GUID: "2", Title: "2", PublishedAt: now.Add(-time.Minute)},
+		})
+	}
+	groups := func(part Part) string {
+		d, err := BuildPart(ctx, st, feed, now, part)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, g := range allGroups(d) {
+			got = append(got, fmt.Sprintf("%s:%d", g.Source, len(g.Entries)))
+		}
+		return d.Part + " " + strings.Join(got, ",")
+	}
+	// No caps, a source's own included; a section has the ones inside it.
+	if got := groups(Part{SectionID: secs[0].ID}); got != "General A:2,B:2" {
+		t.Errorf("section: %q", got)
+	}
+	if got := groups(Part{SourceID: srcs[0].ID}); got != "A A:2" {
+		t.Errorf("source: %q", got)
+	}
+	for _, part := range []Part{{SectionID: 999}, {SourceID: 999}} {
+		if _, err := BuildPart(ctx, st, feed, now, part); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("%+v: %v", part, err)
+		}
 	}
 }
 

@@ -208,11 +208,28 @@ func TestEditions(t *testing.T) {
 	// It shows the feed as it is now: a section added since shows at once.
 	news, _ := st.CreateSection(ctx, f.ID, 0, "News")
 	st.MoveSource(ctx, f.ID, srcs[0].ID, news.ID, 0)
-	if r := get(t, h, at(0)); !strings.Contains(r.body, ">News</h2>") {
+	if r := get(t, h, at(0)); !strings.Contains(r.body, ">News</a></h2>") {
 		t.Errorf("the edition should show the new section: %s", r.body)
+	}
+	// Its headings open that section's or source's stories in the block, with
+	// links to the same either side and back to the whole edition.
+	wire := "/sources/" + itoa(srcs[0].ID)
+	if r := get(t, h, at(0)); !strings.Contains(r.body, `href="`+at(0)+wire+`">Wire</a>`) ||
+		!strings.Contains(r.body, `href="`+at(0)+"/sections/"+itoa(news.ID)+`">News</a>`) {
+		t.Errorf("the edition's headings should link: %s", r.body)
+	}
+	if r := get(t, h, at(0)+"/sections/"+itoa(news.ID)); r.code != 200 || !strings.Contains(r.body, "latest story") ||
+		!strings.Contains(r.body, ">News</h2>") || !strings.Contains(r.body, `href="`+at(0)+wire+`"`) ||
+		!strings.Contains(r.body, `href="`+at(0)+`" rel="up"`) || !strings.Contains(r.body, "<title>Morning &lt;Post&gt; — News — ") {
+		t.Errorf("a section's edition: code=%d %s", r.code, r.body)
+	}
+	if r := get(t, h, at(1)+wire); r.code != 200 || !strings.Contains(r.body, "Nothing came in from Wire for this edition.") ||
+		!strings.Contains(r.body, `href="`+at(2)+wire+`" rel="prev"`) || !strings.Contains(r.body, `href="`+at(0)+wire+`" rel="next"`) {
+		t.Errorf("a source's edition: code=%d %s", r.code, r.body)
 	}
 
 	for _, p := range []string{"/nope", "/feeds/999", "/feeds/abc", "/editions/1", at(3), at(-1), path + "/editions/x",
+		at(0) + "/sources/999", at(0) + "/sections/999", at(0) + "/sections/x", at(3) + wire,
 		path + "/editions/" + end(0).Add(time.Hour).UTC().Format("2006-01-02T15:04Z")} {
 		if r := get(t, h, p); r.code != 404 {
 			t.Errorf("%s: code=%d, want 404", p, r.code)

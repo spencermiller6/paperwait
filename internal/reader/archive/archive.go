@@ -1,13 +1,16 @@
 // Package archive is the reader's web pages: every feed's latest edition,
-// a feed's editions, and an edition itself, rendered as it's read.
+// a feed's editions, and an edition itself or one section or source of it,
+// rendered as it's read.
 package archive
 
 import (
 	"bytes"
 	"embed"
+	"errors"
 	"html/template"
 	"net/http"
 	"slices"
+	"strconv"
 	"time"
 
 	"myfeed/internal/builder"
@@ -39,7 +42,9 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /{$}", s.editions)
 	mux.HandleFunc("GET /feeds/{id}/latest", s.latest)
 	mux.HandleFunc("GET /feeds/{id}/editions", s.feedEditions)
-	mux.HandleFunc("GET /feeds/{id}/editions/{block}", s.edition)
+	mux.HandleFunc("GET /feeds/{id}/editions/{block}", s.edition(""))
+	mux.HandleFunc("GET /feeds/{id}/editions/{block}/sections/{part}", s.edition("sections"))
+	mux.HandleFunc("GET /feeds/{id}/editions/{block}/sources/{part}", s.edition("sources"))
 }
 
 // editionsPageSize is how many editions a page of a feed's has.
@@ -53,6 +58,12 @@ const blockFormat = "2006-01-02T15:04Z"
 // the web UI.
 func EditionPath(f store.Feed, end time.Time) string {
 	return site.FeedPath(f) + "/editions/" + end.UTC().Format(blockFormat)
+}
+
+// partPath is the address of the edition of just one section or source
+// (kind "sections" or "sources") of the block ending at end.
+func partPath(f store.Feed, end time.Time, kind string, id int64) string {
+	return EditionPath(f, end) + "/" + kind + "/" + strconv.FormatInt(id, 10)
 }
 
 // editionView is one edition in a list.
@@ -164,10 +175,11 @@ func (s *Server) latest(w http.ResponseWriter, r *http.Request) {
 }
 
 // editionNav goes above an edition, to step through its feed's editions.
+// Above one section's or source's, Up goes back to the whole edition.
 var editionNav = template.Must(template.New("nav").Parse(`<nav style="max-width:640px;margin:0 auto 12px;display:flex;gap:12px;
 align-items:baseline;font:13px/1.4 Helvetica,Arial,sans-serif;color:#555">
 <span style="flex:1">{{with .Older}}<a href="{{.URL}}" rel="prev" style="color:inherit">← {{.Label}}</a>{{end}}</span>
-<a href="{{.All}}" style="color:inherit">All {{.Feed}} editions</a>
+{{with .Up}}<a href="{{.}}" rel="up" style="color:inherit">Whole edition</a>{{else}}<a href="{{.All}}" style="color:inherit">All {{.Feed}} editions</a>{{end}}
 <span style="flex:1;text-align:right">{{with .Newer}}<a href="{{.URL}}" rel="next" style="color:inherit">{{.Label}} →</a>{{end}}</span>
 </nav>
 `))
@@ -178,13 +190,15 @@ type editionStep struct {
 	Label string // "Tue Oct 20, 06:00"
 }
 
-func editionStepOf(f store.Feed, end time.Time) *editionStep {
-	return &editionStep{URL: EditionPath(f, end), Label: end.In(site.Location(f.Timezone)).Format("Mon Jan 2, 15:04")}
+// edition renders a feed's edition of one of its blocks, or with kind
+// "sections" or "sources" of one section or source in it, with links to the
+// same either side. Its headings link to their own sections' and sources'
+// editions.
+func (s *Server) edition(kind string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { s.serveEdition(w, r, kind) }
 }
 
-// edition renders a feed's edition of one of its blocks, with links to the
-// editions either side.
-func (s *Server) edition(w http.ResponseWriter, r *http.Request) {
+func (s *Server) serveEdition(w http.ResponseWriter, r *http.Request, kind string) {
 	f, ok := s.FeedFromPath(w, r)
 	if !ok {
 		return
@@ -193,6 +207,19 @@ func (s *Server) edition(w http.ResponseWriter, r *http.Request) {
 	if err != nil || !builder.IsRun(f, end) {
 		http.NotFound(w, r)
 		return
+	}
+	var part reader.Part
+	if kind != "" {
+		id, err := strconv.ParseInt(r.PathValue("part"), 10, 64)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		if kind == "sections" {
+			part.SectionID = id
+		} else {
+			part.SourceID = id
+		}
 	}
 	first, last, ok, err := s.Builder.Blocks(r.Context(), f, time.Now())
 	if err != nil {
@@ -203,25 +230,49 @@ func (s *Server) edition(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	d, err := reader.Build(r.Context(), s.Store, f, end)
-	if err != nil {
+	d, err := reader.BuildPart(r.Context(), s.Store, f, end, part)
+	if errors.Is(err, store.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	} else if err != nil {
 		s.Fail(w, err)
 		return
 	}
+	// pathAt is the address of this page in the block ending at at.
+	pathAt := func(at time.Time) string { return EditionPath(f, at) }
+	if kind != "" {
+		id := part.SectionID + part.SourceID
+		pathAt = func(at time.Time) string { return partPath(f, at, kind, id) }
+	}
+	linkTo := func(k string, current int64) func(int64) string {
+		return func(id int64) string {
+			if id == current {
+				return "" // the page it's on
+			}
+			return partPath(f, end, k, id)
+		}
+	}
+	d.Link(linkTo("sections", part.SectionID), linkTo("sources", part.SourceID))
 	out, err := d.Render()
 	if err != nil {
 		s.Fail(w, err)
 		return
 	}
 	nav := struct {
-		Feed, All    string
-		Older, Newer *editionStep
+		Feed, All, Up string
+		Older, Newer  *editionStep
 	}{Feed: f.Name, All: site.FeedPath(f) + "/editions"}
+	if kind != "" {
+		nav.Up = EditionPath(f, end)
+	}
+	step := func(at time.Time) *editionStep {
+		return &editionStep{URL: pathAt(at), Label: at.In(site.Location(f.Timezone)).Format("Mon Jan 2, 15:04")}
+	}
 	if prev := schedule.Prev(f.Schedule, f.Timezone, end); !prev.IsZero() && !prev.Before(first) {
-		nav.Older = editionStepOf(f, prev)
+		nav.Older = step(prev)
 	}
 	if next := schedule.Next(f.Schedule, f.Timezone, end); !next.IsZero() && !next.After(last) {
-		nav.Newer = editionStepOf(f, next)
+		nav.Newer = step(next)
 	}
 	var buf bytes.Buffer
 	if err := editionNav.Execute(&buf, nav); err != nil {

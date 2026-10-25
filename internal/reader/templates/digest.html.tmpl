@@ -20,6 +20,8 @@
   .source { font-size: 13px; font-weight: normal; text-transform: uppercase; letter-spacing: 2px; margin: 32px 0 12px;
             padding-bottom: 4px; border-bottom: 1px solid #bbb; color: #333; }
   .section + .source { margin-top: 16px; }
+  .section a, .source a { color: inherit; text-decoration: none; }
+  .section a:hover, .source a:hover { text-decoration: underline; }
   .story { margin: 0 0 20px; }
   .headline { margin: 0 0 2px; font-size: 19px; line-height: 1.3; }
   .headline a { color: #1a1a1a; text-decoration: none; }
@@ -36,7 +38,7 @@
   <div class="masthead"><h1>{{.Feed}}</h1></div>
   <div class="dateline">{{.Date}}</div>
 {{- if not .Count}}
-  <p class="nothing">Nothing came in for this edition.</p>
+  <p class="nothing">Nothing came in{{with .Part}} from {{.}}{{end}} for this edition.</p>
 {{- end}}
 {{template "section" .Body}}
   <div class="footer">{{.Count}} stories{{if .Hidden}} · {{.Hidden}} hidden by filters{{end}}</div>
@@ -45,14 +47,14 @@
 </html>
 {{- define "section"}}
 {{- if eq .Level 1}}
-  <h2 class="section l1">{{.Name}}</h2>
+  <h2 class="section l1">{{if .Link}}<a href="{{.Link}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h2>
 {{- else if eq .Level 2}}
-  <h3 class="section l2">{{.Name}}</h3>
+  <h3 class="section l2">{{if .Link}}<a href="{{.Link}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h3>
 {{- else if gt .Level 2}}
-  <h4 class="section l3">{{.Name}}</h4>
+  <h4 class="section l3">{{if .Link}}<a href="{{.Link}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h4>
 {{- end}}
 {{- range .Sources}}
-  <h5 class="source">{{.Source}}</h5>
+  <h5 class="source">{{if .Link}}<a href="{{.Link}}">{{.Source}}</a>{{else}}{{.Source}}{{end}}</h5>
 {{- range .Entries}}
   <div class="story">
     <h6 class="headline">{{if .Link}}<a href="{{.Link}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</h6>
