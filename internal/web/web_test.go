@@ -257,6 +257,80 @@ func TestEditions(t *testing.T) {
 	}
 }
 
+func TestSavedStories(t *testing.T) {
+	ctx := context.Background()
+	s, st := newServer(t)
+	h := s.Handler()
+
+	if r := get(t, h, "/saved"); r.code != 200 || !strings.Contains(r.body, "Nothing saved yet") {
+		t.Errorf("empty saved page: code=%d %s", r.code, r.body)
+	}
+	f, _ := st.CreateFeed(ctx, "Morning", "0 6 * * *", "UTC")
+	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://127.0.0.1:1/feed", Title: "Wire"})
+	srcs, _ := st.ListSources(ctx, f.ID)
+	last := schedule.Prev(f.Schedule, f.Timezone, time.Now().Add(time.Second))
+	st.UpsertItems(ctx, srcs[0].ID, []store.NewItem{
+		{GUID: "1", Title: "keeper", Link: "https://example.com/1", Author: "Ann", PublishedAt: last.Add(-time.Hour)},
+	})
+	items, _ := st.PeriodItems(ctx, f.ID, store.Period{End: last})
+	id := itoa(items[0].ID)
+	edition := "/feeds/" + itoa(f.ID) + "/editions/" + last.UTC().Format("2006-01-02T15:04Z")
+	save := "/stories/" + id + "/save?" + url.Values{"back": {edition}}.Encode()
+
+	// Each story in an edition has a Save button, which comes back to it.
+	if r := get(t, h, edition); !strings.Contains(r.body, `action="`+html.EscapeString(save)+`"`) ||
+		!strings.Contains(r.body, `aria-pressed="false">Save</button>`) {
+		t.Errorf("the edition should have a Save button: %s", r.body)
+	}
+	if r := post(t, h, save, url.Values{"saved": {"1"}}); r.location != edition+"#story-"+id {
+		t.Errorf("save: code=%d location=%q", r.code, r.location)
+	}
+	post(t, h, save, url.Values{"saved": {"1"}}) // saving again changes nothing
+	if r := get(t, h, edition); !strings.Contains(r.body, `aria-pressed="true">Saved</button>`) {
+		t.Errorf("the edition should show it's saved: %s", r.body)
+	}
+	r := get(t, h, "/saved")
+	if strings.Count(r.body, "keeper") != 1 || !strings.Contains(r.body, "Wire · Morning · Ann · ") {
+		t.Errorf("saved page: %s", r.body)
+	}
+	// Unsaving from the edition, and saving again.
+	post(t, h, save, url.Values{"saved": {"0"}})
+	if r := get(t, h, "/saved"); strings.Contains(r.body, "keeper") {
+		t.Errorf("unsaved story still listed: %s", r.body)
+	}
+	post(t, h, save, url.Values{"saved": {"1"}})
+
+	// A saved story outlives its feed.
+	post(t, h, "/feeds/"+itoa(f.ID)+"/delete", nil)
+	r = get(t, h, "/saved")
+	if !strings.Contains(r.body, `href="https://example.com/1">keeper</a>`) {
+		t.Fatalf("a saved story should outlive its feed: %s", r.body)
+	}
+	saved, _ := st.ListSaved(ctx)
+	if len(saved) != 1 || saved[0].ItemID != 0 {
+		t.Fatalf("saved = %+v", saved)
+	}
+	if r := post(t, h, "/saved/"+itoa(saved[0].ID)+"/remove", nil); r.location != "/saved" {
+		t.Errorf("remove: code=%d location=%q", r.code, r.location)
+	}
+	if r := get(t, h, "/saved"); !strings.Contains(r.body, "Nothing saved yet") {
+		t.Errorf("removed story still listed: %s", r.body)
+	}
+
+	if r := post(t, h, "/stories/999/save", url.Values{"saved": {"1"}}); r.code != 404 {
+		t.Errorf("saving a missing story: code=%d", r.code)
+	}
+	if r := post(t, h, "/stories/x/save", nil); r.code != 404 {
+		t.Errorf("saving a bad ID: code=%d", r.code)
+	}
+	// It only goes back to a page of this site.
+	for _, back := range []string{"https://evil.example/", "//evil.example/", `/\evil.example`} {
+		if r := post(t, h, "/stories/999/save?"+url.Values{"back": {back}}.Encode(), url.Values{"saved": {"0"}}); r.location != "/saved#story-999" {
+			t.Errorf("back=%q: location=%q", back, r.location)
+		}
+	}
+}
+
 func TestFeedLifecycle(t *testing.T) {
 	ctx := context.Background()
 	s, st := newServer(t)

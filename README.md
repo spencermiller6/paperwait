@@ -19,7 +19,9 @@ another). An edition is one block of it: the stories published between two
 runs, rendered from the stored stories with the feed's settings as they are
 when you read it, so changes to sections, order or filters show in every
 edition straight away. A feed's editions go back to the block of its oldest
-stored story, and each links to the one before and after it.
+stored story, and each links to the one before and after it. Each story in an
+edition can be saved for later, to the Saved page, which keeps a copy of it
+even after its source or feed is removed.
 
 The web UI also creates and deletes feeds, sets schedules, adds, removes and
 imports sources (which are fetched as they're added), arranges a feed's sources

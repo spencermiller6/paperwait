@@ -27,6 +27,9 @@
   .headline a { color: #1a1a1a; text-decoration: none; }
   .headline a:hover { text-decoration: underline; }
   .meta { font-size: 12px; color: #777; margin: 0 0 4px; font-family: Helvetica, Arial, sans-serif; }
+  .save { display: inline; }
+  .save button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+  .save button[aria-pressed=true] { color: #1a1a1a; text-decoration: none; }
   .summary { margin: 0; font-size: 15px; color: #333; }
   .nothing { margin: 40px 0; text-align: center; font-style: italic; color: #777; }
   .footer { margin-top: 32px; padding-top: 12px; border-top: 1px solid #1a1a1a;
@@ -56,9 +59,15 @@
 {{- range .Sources}}
   <h5 class="source">{{if .Link}}<a href="{{.Link}}">{{.Source}}</a>{{else}}{{.Source}}{{end}}</h5>
 {{- range .Entries}}
-  <div class="story">
+  <div class="story" id="story-{{.ID}}">
     <h6 class="headline">{{if .Link}}<a href="{{.Link}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</h6>
+{{- if .Save}}
+    <div class="meta">{{.Meta}} · <form class="save" method="post" action="{{.Save}}">
+      <input type="hidden" name="saved" value="{{if .Saved}}0{{else}}1{{end}}">
+      <button aria-pressed="{{.Saved}}">{{if .Saved}}Saved{{else}}Save{{end}}</button></form></div>
+{{- else}}
     <p class="meta">{{.Meta}}</p>
+{{- end}}
 {{- if .Summary}}
     <p class="summary">{{.Summary}}</p>
 {{- end}}

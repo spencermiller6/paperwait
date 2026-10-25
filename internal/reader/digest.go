@@ -32,12 +32,18 @@ var (
 
 const summaryLen = 300
 
+// Excerpt shortens a story's summary to what's shown of it.
+func Excerpt(summary string) string { return textutil.Truncate(summary, summaryLen) }
+
 // Entry is one story in a section, with display strings precomputed.
 type Entry struct {
+	ID      int64 // the stored story's
 	Title   string
 	Link    string
 	Summary string
 	Meta    string // "Author · Sep 19, 08:15"
+	Save    string // where its Save button posts to, if it has one
+	Saved   bool
 }
 
 // SourceGroup holds the entries of one source.
@@ -278,6 +284,25 @@ func (d *Digest) Link(section, source func(id int64) string) {
 	walk(&d.Body)
 }
 
+// Saving gives each story a button to save it for later, or unsave it:
+// action gives the address it posts to for a story's ID, and saved says
+// which stories are saved already.
+func (d *Digest) Saving(saved map[int64]bool, action func(id int64) string) {
+	var walk func(s *Section)
+	walk = func(s *Section) {
+		for i := range s.Sources {
+			for j := range s.Sources[i].Entries {
+				e := &s.Sources[i].Entries[j]
+				e.Save, e.Saved = action(e.ID), saved[e.ID]
+			}
+		}
+		for i := range s.Sections {
+			walk(&s.Sections[i])
+		}
+	}
+	walk(&d.Body)
+}
+
 // passes reports whether a story gets past every filter.
 func passes(filters []store.Filter, it store.Item) bool {
 	for _, f := range filters {
@@ -320,9 +345,10 @@ func (d *Digest) section(node *store.Outline, level int, bySource map[int64][]st
 				continue
 			}
 			group.Entries = append(group.Entries, Entry{
+				ID:      it.ID,
 				Title:   it.Title,
 				Link:    it.Link,
-				Summary: textutil.Truncate(it.Summary, summaryLen),
+				Summary: Excerpt(it.Summary),
 				Meta:    meta(it, loc),
 			})
 			d.itemCount++

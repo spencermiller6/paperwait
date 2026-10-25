@@ -1,6 +1,6 @@
 // Package archive is the reader's web pages: every feed's latest edition,
-// a feed's editions, and an edition itself or one section or source of it,
-// rendered as it's read.
+// a feed's editions, an edition itself or one section or source of it,
+// rendered as it's read, and the stories saved from them.
 package archive
 
 import (
@@ -9,8 +9,10 @@ import (
 	"errors"
 	"html/template"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"myfeed/internal/builder"
@@ -29,7 +31,10 @@ import (
 //go:embed templates/*
 var templates embed.FS
 
-var editionsPage = site.Parse("editions", templates, "templates/editions.html.tmpl")
+var (
+	editionsPage = site.Parse("editions", templates, "templates/editions.html.tmpl")
+	savedPage    = site.Parse("saved", templates, "templates/saved.html.tmpl")
+)
 
 // A Server serves the reader's pages.
 type Server struct {
@@ -45,6 +50,9 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /feeds/{id}/editions/{block}", s.edition(""))
 	mux.HandleFunc("GET /feeds/{id}/editions/{block}/sections/{part}", s.edition("sections"))
 	mux.HandleFunc("GET /feeds/{id}/editions/{block}/sources/{part}", s.edition("sources"))
+	mux.HandleFunc("GET /saved", s.saved)
+	mux.HandleFunc("POST /saved/{id}/remove", s.removeSaved)
+	mux.HandleFunc("POST /stories/{id}/save", s.saveStory)
 }
 
 // editionsPageSize is how many editions a page of a feed's has.
@@ -182,6 +190,25 @@ align-items:baseline;font:13px/1.4 Helvetica,Arial,sans-serif;color:#555">
 {{with .Up}}<a href="{{.}}" rel="up" style="color:inherit">Whole edition</a>{{else}}<a href="{{.All}}" style="color:inherit">All {{.Feed}} editions</a>{{end}}
 <span style="flex:1;text-align:right">{{with .Newer}}<a href="{{.URL}}" rel="next" style="color:inherit">{{.Label}} →</a>{{end}}</span>
 </nav>
+<script>
+// Saving a story doesn't leave the page. Without JavaScript the form posts,
+// and comes back to the story.
+document.addEventListener("submit", e => {
+  const form = e.target.closest("form.save");
+  if (!form) return;
+  e.preventDefault();
+  const on = form.elements.saved.value === "1";
+  fetch(form.action, { method: "POST", body: new URLSearchParams(new FormData(form)), redirect: "manual" })
+    .then(res => {
+      if (res.type !== "opaqueredirect" && !res.ok) throw res;
+      form.elements.saved.value = on ? "0" : "1";
+      const b = form.querySelector("button");
+      b.textContent = on ? "Saved" : "Save";
+      b.setAttribute("aria-pressed", on);
+    })
+    .catch(() => form.submit());
+});
+</script>
 `))
 
 // An editionStep is the edition before or after one, in editionNav.
@@ -254,6 +281,14 @@ func (s *Server) serveEdition(w http.ResponseWriter, r *http.Request, kind strin
 		}
 	}
 	d.Link(linkTo("sections", part.SectionID), linkTo("sources", part.SourceID))
+	saved, err := s.Store.SavedItems(r.Context())
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	d.Saving(saved, func(id int64) string {
+		return "/stories/" + strconv.FormatInt(id, 10) + "/save?" + url.Values{"back": {r.URL.Path}}.Encode()
+	})
 	out, err := d.Render()
 	if err != nil {
 		s.Fail(w, err)
@@ -307,4 +342,75 @@ func (s *Server) serveEdition(w http.ResponseWriter, r *http.Request, kind strin
 	w.Write(body[:at])
 	w.Write(buf.Bytes())
 	w.Write(body[at:])
+}
+
+// savedView is one saved story on the Saved page.
+type savedView struct {
+	Title   string
+	Link    string
+	Summary string
+	Meta    string // "Source · Feed · Author · Sep 19, 08:15"
+	Remove  string // where its Remove button posts to
+}
+
+// saved lists the saved stories, the most recently saved first.
+func (s *Server) saved(w http.ResponseWriter, r *http.Request) {
+	stories, err := s.Store.ListSaved(r.Context())
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	views := make([]savedView, len(stories))
+	for i, st := range stories {
+		meta := st.SourceName + " · " + st.FeedName
+		if st.Author != "" {
+			meta += " · " + st.Author
+		}
+		meta += " · " + st.PublishedAt.In(site.Location(st.Timezone)).Format("Jan 2, 15:04")
+		views[i] = savedView{Title: st.Title, Link: st.Link, Summary: reader.Excerpt(st.Summary), Meta: meta,
+			Remove: "/saved/" + strconv.FormatInt(st.ID, 10) + "/remove"}
+	}
+	s.Render(w, r, savedPage, site.Page{Title: "Saved", Nav: "saved", Data: views})
+}
+
+// removeSaved removes a story from the Saved page.
+func (s *Server) removeSaved(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if err := s.Store.RemoveSaved(r.Context(), id); err != nil {
+		s.Fail(w, err)
+		return
+	}
+	http.Redirect(w, r, "/saved", http.StatusSeeOther)
+}
+
+// saveStory saves a story from an edition, or with saved=0 unsaves it, then
+// goes back to it in the page ?back= names.
+func (s *Server) saveStory(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if r.FormValue("saved") == "0" {
+		err = s.Store.UnsaveStory(r.Context(), id)
+	} else {
+		err = s.Store.SaveStory(r.Context(), id)
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	} else if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	// Only back to a page of this site.
+	back := r.URL.Query().Get("back")
+	if !strings.HasPrefix(back, "/") || strings.HasPrefix(back, "//") || strings.HasPrefix(back, "/\\") {
+		back = "/saved"
+	}
+	http.Redirect(w, r, back+"#story-"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 }

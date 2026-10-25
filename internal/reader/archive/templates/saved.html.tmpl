@@ -1,0 +1,21 @@
+{{define "content"}}
+  <div class="masthead"><h1>Saved</h1></div>
+{{- if .}}
+  <ul class="rows">
+{{- range .}}
+    <li class="row">
+      <div class="grow">
+        <div class="title">{{if .Link}}<a class="rowlink" href="{{.Link}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</div>
+        <div class="meta">{{.Meta}}</div>
+{{- if .Summary}}
+        <p class="muted" style="margin:4px 0 0;font-size:15px">{{.Summary}}</p>
+{{- end}}
+      </div>
+      <form method="post" action="{{.Remove}}"><button class="small secondary">Remove</button></form>
+    </li>
+{{- end}}
+  </ul>
+{{- else}}
+  <p class="muted" style="text-align:center">Nothing saved yet. Save a story from an edition to keep it here.</p>
+{{- end}}
+{{end}}

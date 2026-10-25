@@ -283,6 +283,23 @@ ALTER TABLE feeds DROP COLUMN layout;
 -- Stories are capped per section now, by a global number and each source's own.
 ALTER TABLE feeds DROP COLUMN max_per_source;
 UPDATE settings SET key = 'max_per_section' WHERE key = 'max_per_source';
+`}, {sql: `
+-- Stories saved for later. Each is a copy, so it outlives the source and
+-- feed it came from; item_id is the story it was saved from while that's
+-- still stored.
+CREATE TABLE saved (
+	id           INTEGER PRIMARY KEY,
+	item_id      INTEGER UNIQUE REFERENCES items(id) ON DELETE SET NULL,
+	feed_name    TEXT NOT NULL,
+	source_name  TEXT NOT NULL,
+	timezone     TEXT NOT NULL, -- the feed's, to show when it was published
+	title        TEXT NOT NULL,
+	link         TEXT NOT NULL,
+	summary      TEXT NOT NULL,
+	author       TEXT NOT NULL,
+	published_at INTEGER NOT NULL,
+	saved_at     INTEGER NOT NULL
+);
 `}}
 
 // everySourceInASection gives every feed a section, and puts the sources at
