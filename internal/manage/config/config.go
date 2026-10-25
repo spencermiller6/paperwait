@@ -44,6 +44,7 @@ func (cfg Config) SettingsOnly() Config {
 // Empty settings are left as they are on import.
 type Settings struct {
 	MaxPerSection int    `json:"maxPerSection,omitempty"` // the newest stories each section shows
+	SkipEmpty     *bool  `json:"skipEmpty,omitempty"`     // older and newer links skip empty editions
 	Theme         string `json:"theme,omitempty"`         // "auto", a built-in theme or one of Themes, by its slug
 	CustomCSS     string `json:"customCss,omitempty"`
 }
@@ -95,7 +96,7 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 	if err != nil {
 		return cfg, err
 	}
-	cfg.Settings = Settings{MaxPerSection: set.MaxPerSection, Theme: set.Theme, CustomCSS: set.CustomCSS}
+	cfg.Settings = Settings{MaxPerSection: set.MaxPerSection, SkipEmpty: &set.SkipEmpty, Theme: set.Theme, CustomCSS: set.CustomCSS}
 	themes, err := st.ListThemes(ctx)
 	if err != nil {
 		return cfg, err
@@ -373,6 +374,9 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 	}
 	if cfg.Settings.MaxPerSection > 0 {
 		set.MaxPerSection = cfg.Settings.MaxPerSection
+	}
+	if cfg.Settings.SkipEmpty != nil {
+		set.SkipEmpty = *cfg.Settings.SkipEmpty
 	}
 	if cfg.Settings.Theme != "" {
 		set.Theme = cfg.Settings.Theme

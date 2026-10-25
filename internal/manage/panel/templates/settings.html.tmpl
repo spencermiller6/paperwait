@@ -58,6 +58,9 @@
            placeholder="Every story">
     <p class="hint">Each section of an edition shows its newest stories, up to this many; sections inside it count
       their own. Empty shows every story. Sources can also cap their own, so a busy one can't crowd out the rest.</p>
+    <label class="check"><input type="checkbox" name="skip_empty" value="on" {{if .SkipEmpty}}checked{{end}}> Skip empty editions</label>
+    <p class="hint">Older and newer links go past editions, sections and sources with nothing in them, looking up
+      to a year away.</p>
     <div class="formactions"><button data-apply data-busy="Applying…">Apply</button></div>
   </form>
 

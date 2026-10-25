@@ -227,6 +227,59 @@ func TestBuildPart(t *testing.T) {
 	}
 }
 
+func TestNearest(t *testing.T) {
+	ctx := context.Background()
+	st, _ := store.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
+	defer st.Close()
+	feed, _ := st.CreateFeed(ctx, "F", "0 6 * * *", "UTC")
+	other, _ := st.CreateSection(ctx, feed.ID, 0, "Other")
+	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://a", Title: "A"})
+	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://b", Title: "B", SectionID: other.ID})
+	srcs, _ := st.ListSources(ctx, feed.ID)
+	day := 24 * time.Hour
+	end := time.Date(2026, 10, 20, 6, 0, 0, 0, time.UTC)
+	story := func(src store.Source, guid, title string, back time.Duration) {
+		st.UpsertItems(ctx, src.ID, []store.NewItem{{GUID: guid, Title: title, Link: "http://x/" + guid, PublishedAt: end.Add(-back)}})
+	}
+	story(srcs[0], "1", "a", 3*day+time.Hour)  // the block ending 3 days back
+	story(srcs[1], "2", "b", 2*day+time.Hour)  // 2 days back
+	story(srcs[0], "3", "a", -5*day+time.Hour) // 5 days on
+	story(srcs[1], "4", "b", 400*day)          // over a year back
+	filters, _ := st.ListFilters(ctx)
+	shorts := filters[0]
+	shorts.Enabled = true
+	st.SaveFilter(ctx, shorts)
+	st.UpsertItems(ctx, srcs[1].ID, []store.NewItem{{GUID: "5", Title: "short", Link: "https://www.youtube.com/shorts/x", PublishedAt: end.Add(-day - time.Hour)}})
+
+	near := func(part Part, older bool) string {
+		at, err := Nearest(ctx, st, feed, end, part, older)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if at.IsZero() {
+			return "none"
+		}
+		return fmt.Sprint(int(end.Sub(at) / day))
+	}
+	for _, tt := range []struct {
+		part         Part
+		older, newer string
+	}{
+		{Part{}, "2", "-5"},
+		{Part{SourceID: srcs[0].ID}, "3", "-5"},
+		// B's Short, a day back, is filtered out; its story over a year back is too far.
+		{Part{SourceID: srcs[1].ID}, "2", "none"},
+		{Part{SectionID: other.ID}, "2", "none"},
+	} {
+		if got := near(tt.part, true) + " " + near(tt.part, false); got != tt.older+" "+tt.newer {
+			t.Errorf("%+v: got %s, want %s %s", tt.part, got, tt.older, tt.newer)
+		}
+	}
+	if _, err := Nearest(ctx, st, feed, end, Part{SourceID: 999}, true); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("missing source: %v", err)
+	}
+}
+
 func TestBuildFilters(t *testing.T) {
 	ctx := context.Background()
 	st, _ := store.Open(ctx, filepath.Join(t.TempDir(), "test.db"))

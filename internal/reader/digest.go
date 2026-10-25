@@ -100,6 +100,91 @@ func build(ctx context.Context, st *store.Store, feed store.Feed, blockEnd time.
 	if err != nil {
 		loc = time.UTC
 	}
+	in, err := load(ctx, st, feed, period)
+	if err != nil {
+		return nil, err
+	}
+	d := &Digest{
+		Feed:   feed,
+		Date:   blockEnd.In(loc).Format("Monday, 2 January 2006"),
+		Period: period,
+		Hidden: in.hidden,
+	}
+	if part == (Part{}) {
+		d.Body = d.section(in.outline, 0, in.bySource, in.settings.MaxPerSection, loc)
+		return d, nil
+	}
+	// One part has every story, with no caps.
+	node, name, err := in.part(part)
+	if err != nil {
+		return nil, err
+	}
+	node.Walk(func(n *store.Outline, _ int) { clearCaps(n) })
+	clearCaps(node)
+	d.Part = name
+	if part.SectionID != 0 {
+		d.Body.Sections = []Section{d.section(node, 1, in.bySource, 0, loc)}
+	} else {
+		d.Body = d.section(node, 0, in.bySource, 0, loc)
+	}
+	return d, nil
+}
+
+// clearCaps takes away the caps of a section's own sources.
+func clearCaps(n *store.Outline) {
+	for i := range n.Sources {
+		n.Sources[i].MaxPerSource = 0
+	}
+}
+
+// Nearest returns the end of the nearest block before the one ending at
+// blockEnd, or after it unless older, in which the feed (or just one part of
+// it, unless part is zero) has a story the filters let through. It looks up
+// to a year away, and returns zero if there's none in that time.
+func Nearest(ctx context.Context, st *store.Store, feed store.Feed, blockEnd time.Time, part Part, older bool) (time.Time, error) {
+	period := store.Period{Start: blockEnd, End: blockEnd.AddDate(1, 0, 0)}
+	if older {
+		start := builder.Block(feed, blockEnd).Start
+		period = store.Period{Start: start.AddDate(-1, 0, 0), End: start}
+	}
+	in, err := load(ctx, st, feed, period)
+	if err != nil {
+		return time.Time{}, err
+	}
+	node := in.outline
+	if part != (Part{}) {
+		if node, _, err = in.part(part); err != nil {
+			return time.Time{}, err
+		}
+	}
+	var nearest time.Time
+	consider := func(n *store.Outline) {
+		for _, src := range n.Sources {
+			for _, it := range in.bySource[src.ID] {
+				if nearest.IsZero() || older == it.PublishedAt.After(nearest) {
+					nearest = it.PublishedAt
+				}
+			}
+		}
+	}
+	consider(node)
+	node.Walk(func(n *store.Outline, _ int) { consider(n) })
+	if nearest.IsZero() {
+		return time.Time{}, nil
+	}
+	return builder.BlockOf(feed, nearest), nil
+}
+
+// stories are a feed's stories in a period that the filters let through,
+// with its layout and settings.
+type stories struct {
+	outline  *store.Outline
+	settings store.Settings
+	bySource map[int64][]store.Item // each source's, newest first
+	hidden   int                    // stories the filters left out
+}
+
+func load(ctx context.Context, st *store.Store, feed store.Feed, period store.Period) (*stories, error) {
 	items, err := st.PeriodItems(ctx, feed.ID, period)
 	if err != nil {
 		return nil, err
@@ -128,15 +213,9 @@ func build(ctx context.Context, st *store.Store, feed store.Feed, blockEnd time.
 	if err != nil {
 		return nil, err
 	}
-	bySource := map[int64][]store.Item{}
+	in := &stories{outline: store.Arrange(feed, sections, sources), settings: settings, bySource: map[int64][]store.Item{}}
 	for _, it := range items {
-		bySource[it.SourceID] = append(bySource[it.SourceID], it)
-	}
-
-	d := &Digest{
-		Feed:   feed,
-		Date:   blockEnd.In(loc).Format("Monday, 2 January 2006"),
-		Period: period,
+		in.bySource[it.SourceID] = append(in.bySource[it.SourceID], it)
 	}
 	// Filters come first, so the caps count only stories that would be shown.
 	for _, src := range sources {
@@ -145,47 +224,40 @@ func build(ctx context.Context, st *store.Store, feed store.Feed, blockEnd time.
 			continue
 		}
 		var kept []store.Item
-		for _, it := range bySource[src.ID] {
+		for _, it := range in.bySource[src.ID] {
 			if passes(active, it) {
 				kept = append(kept, it)
 			} else {
-				d.Hidden++
+				in.hidden++
 			}
 		}
-		bySource[src.ID] = kept
+		in.bySource[src.ID] = kept
 	}
-	perSection := settings.MaxPerSection
-	if part != (Part{}) {
-		perSection = 0
-		for i := range sources {
-			sources[i].MaxPerSource = 0
+	return in, nil
+}
+
+// part finds a part of the feed in its outline, as a section with what's
+// inside it or a source on its own, and names it. It returns
+// store.ErrNotFound if the feed has no such section or source.
+func (in *stories) part(part Part) (*store.Outline, string, error) {
+	var found *store.Outline
+	name := ""
+	check := func(n *store.Outline) {
+		if part.SectionID != 0 && n.Section.ID == part.SectionID {
+			found, name = n, n.Section.Name
 		}
-	}
-	outline := store.Arrange(feed, sections, sources)
-	switch {
-	case part.SectionID != 0:
-		var node *store.Outline
-		outline.Walk(func(n *store.Outline, _ int) {
-			if n.Section.ID == part.SectionID {
-				node = n
+		for i, src := range n.Sources {
+			if part.SourceID != 0 && src.ID == part.SourceID {
+				found, name = &store.Outline{Sources: n.Sources[i : i+1]}, src.DisplayName()
 			}
-		})
-		if node == nil {
-			return nil, fmt.Errorf("section %d: %w", part.SectionID, store.ErrNotFound)
 		}
-		d.Part = node.Section.Name
-		d.Body.Sections = []Section{d.section(node, 1, bySource, perSection, loc)}
-	case part.SourceID != 0:
-		i := slices.IndexFunc(sources, func(src store.Source) bool { return src.ID == part.SourceID })
-		if i < 0 {
-			return nil, fmt.Errorf("source %d: %w", part.SourceID, store.ErrNotFound)
-		}
-		d.Part = sources[i].DisplayName()
-		d.Body = d.section(&store.Outline{Sources: sources[i : i+1]}, 0, bySource, perSection, loc)
-	default:
-		d.Body = d.section(outline, 0, bySource, settings.MaxPerSection, loc)
 	}
-	return d, nil
+	check(in.outline)
+	in.outline.Walk(func(n *store.Outline, _ int) { check(n) })
+	if found == nil {
+		return nil, "", fmt.Errorf("part %+v: %w", part, store.ErrNotFound)
+	}
+	return found, name, nil
 }
 
 // Link sets where the headings link to: section and source give the

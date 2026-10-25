@@ -10,6 +10,7 @@ import (
 // Settings apply to every feed.
 type Settings struct {
 	MaxPerSection int    // the newest stories each section shows per edition; zero for every story
+	SkipEmpty     bool   // older and newer links skip editions with nothing in them
 	Theme         string // the web UI's theme: a built-in or imported one's slug, or "auto"
 	CustomCSS     string // added after the theme, to restyle anything
 }
@@ -35,6 +36,8 @@ func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
 			if n, err := strconv.Atoi(value); err == nil && n > 0 {
 				out.MaxPerSection = n
 			}
+		case "skip_empty":
+			out.SkipEmpty = value == "1"
 		case "theme":
 			if value != "" {
 				out.Theme = value
@@ -56,6 +59,7 @@ func (s *Store) SaveSettings(ctx context.Context, set Settings) error {
 	defer tx.Rollback()
 	for key, value := range map[string]string{
 		"max_per_section": strconv.Itoa(set.MaxPerSection),
+		"skip_empty":      map[bool]string{true: "1", false: "0"}[set.SkipEmpty],
 		"theme":           set.Theme,
 		"custom_css":      set.CustomCSS,
 	} {

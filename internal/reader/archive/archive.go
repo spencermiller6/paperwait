@@ -192,7 +192,8 @@ type editionStep struct {
 
 // edition renders a feed's edition of one of its blocks, or with kind
 // "sections" or "sources" of one section or source in it, with links to the
-// same either side. Its headings link to their own sections' and sources'
+// same either side: the blocks next to it, or with SkipEmpty set the nearest
+// ones with something in them. Its headings link to their own sections' and sources'
 // editions.
 func (s *Server) edition(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) { s.serveEdition(w, r, kind) }
@@ -268,10 +269,25 @@ func (s *Server) serveEdition(w http.ResponseWriter, r *http.Request, kind strin
 	step := func(at time.Time) *editionStep {
 		return &editionStep{URL: pathAt(at), Label: at.In(site.Location(f.Timezone)).Format("Mon Jan 2, 15:04")}
 	}
-	if prev := schedule.Prev(f.Schedule, f.Timezone, end); !prev.IsZero() && !prev.Before(first) {
+	prev, next := schedule.Prev(f.Schedule, f.Timezone, end), schedule.Next(f.Schedule, f.Timezone, end)
+	settings, err := s.Store.GetSettings(r.Context())
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	if settings.SkipEmpty {
+		if prev, err = reader.Nearest(r.Context(), s.Store, f, end, part, true); err == nil {
+			next, err = reader.Nearest(r.Context(), s.Store, f, end, part, false)
+		}
+		if err != nil {
+			s.Fail(w, err)
+			return
+		}
+	}
+	if !prev.IsZero() && !prev.Before(first) {
 		nav.Older = step(prev)
 	}
-	if next := schedule.Next(f.Schedule, f.Timezone, end); !next.IsZero() && !next.After(last) {
+	if !next.IsZero() && !next.After(last) {
 		nav.Newer = step(next)
 	}
 	var buf bytes.Buffer

@@ -227,6 +227,20 @@ func TestEditions(t *testing.T) {
 		!strings.Contains(r.body, `href="`+at(2)+wire+`" rel="prev"`) || !strings.Contains(r.body, `href="`+at(0)+wire+`" rel="next"`) {
 		t.Errorf("a source's edition: code=%d %s", r.code, r.body)
 	}
+	// Skipping empty editions, older and newer go past the empty block.
+	if r := post(t, h, "/settings", url.Values{"skip_empty": {"on"}}); message(r) != "Saved." {
+		t.Fatalf("save settings: %q", message(r))
+	}
+	if page := get(t, h, "/settings").body; !strings.Contains(page, `name="skip_empty" value="on" checked`) {
+		t.Error("the settings page should show it's on")
+	}
+	if r := get(t, h, at(0)); !strings.Contains(r.body, `href="`+at(2)+`" rel="prev"`) {
+		t.Errorf("older should skip the empty edition: %s", r.body)
+	}
+	if r := get(t, h, at(2)+wire); !strings.Contains(r.body, `href="`+at(0)+wire+`" rel="next"`) || strings.Contains(r.body, `rel="prev"`) {
+		t.Errorf("newer should skip the empty block: %s", r.body)
+	}
+	post(t, h, "/settings", url.Values{})
 
 	for _, p := range []string{"/nope", "/feeds/999", "/feeds/abc", "/editions/1", at(3), at(-1), path + "/editions/x",
 		at(0) + "/sources/999", at(0) + "/sections/999", at(0) + "/sections/x", at(3) + wire,
@@ -1070,7 +1084,7 @@ func TestThemes(t *testing.T) {
 		t.Errorf("settings: %+v", set)
 	}
 	post(t, h, "/settings", url.Values{"max_per_section": {"4"}})
-	if set, _ := st.GetSettings(ctx); set.Theme != "auto" || set.MaxPerSection != 4 {
+	if set, _ := st.GetSettings(ctx); set.Theme != "auto" || set.MaxPerSection != 4 || set.SkipEmpty {
 		t.Errorf("saving editions settings changed the theme: %+v", set)
 	}
 }

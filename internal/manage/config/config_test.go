@@ -147,7 +147,7 @@ func TestImportMerges(t *testing.T) {
 func TestSettingsOnly(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	st.SaveSettings(ctx, store.Settings{MaxPerSection: 7, CustomCSS: "p { color: red }"})
+	st.SaveSettings(ctx, store.Settings{MaxPerSection: 7, SkipEmpty: true, CustomCSS: "p { color: red }"})
 	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a"})
 	cfg, err := Export(ctx, st)
@@ -172,8 +172,20 @@ func TestSettingsOnly(t *testing.T) {
 	if err != nil || res != (Result{}) {
 		t.Fatalf("import: %+v, %v", res, err)
 	}
-	if set, _ := fresh.GetSettings(ctx); set.MaxPerSection != 7 || set.CustomCSS != "p { color: red }" {
+	if set, _ := fresh.GetSettings(ctx); set.MaxPerSection != 7 || !set.SkipEmpty || set.CustomCSS != "p { color: red }" {
 		t.Errorf("settings %+v", set)
+	}
+	// Turning it off is imported too, while leaving it out changes nothing.
+	off, _ := Read(strings.NewReader(`{"version": 1, "settings": {"skipEmpty": false}}`))
+	Import(ctx, fresh, off)
+	if set, _ := fresh.GetSettings(ctx); set.SkipEmpty {
+		t.Error("skipEmpty false should turn it off")
+	}
+	fresh.SaveSettings(ctx, store.Settings{SkipEmpty: true})
+	none, _ := Read(strings.NewReader(`{"version": 1, "settings": {}}`))
+	Import(ctx, fresh, none)
+	if set, _ := fresh.GetSettings(ctx); !set.SkipEmpty {
+		t.Error("leaving skipEmpty out should keep it")
 	}
 	if feeds, _ := fresh.ListFeeds(ctx); len(feeds) != 0 {
 		t.Errorf("feeds %+v", feeds)

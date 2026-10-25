@@ -578,10 +578,10 @@ func TestThemeSettings(t *testing.T) {
 	if set, _ := st.GetSettings(ctx); set.Theme != "auto" || set.CustomCSS != "" {
 		t.Errorf("defaults: %+v", set)
 	}
-	if err := st.SaveSettings(ctx, Settings{MaxPerSection: 5, Theme: "nord", CustomCSS: "body { margin: 0 }"}); err != nil {
+	if err := st.SaveSettings(ctx, Settings{MaxPerSection: 5, SkipEmpty: true, Theme: "nord", CustomCSS: "body { margin: 0 }"}); err != nil {
 		t.Fatal(err)
 	}
-	if set, _ := st.GetSettings(ctx); set != (Settings{MaxPerSection: 5, Theme: "nord", CustomCSS: "body { margin: 0 }"}) {
+	if set, _ := st.GetSettings(ctx); set != (Settings{MaxPerSection: 5, SkipEmpty: true, Theme: "nord", CustomCSS: "body { margin: 0 }"}) {
 		t.Errorf("saved: %+v", set)
 	}
 

@@ -206,6 +206,7 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	set.MaxPerSection = n
+	set.SkipEmpty = r.FormValue("skip_empty") != ""
 	if err := s.Store.SaveSettings(r.Context(), set); err != nil {
 		s.Fail(w, err)
 		return
