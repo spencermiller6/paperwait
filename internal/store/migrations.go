@@ -300,6 +300,31 @@ CREATE TABLE saved (
 	published_at INTEGER NOT NULL,
 	saved_at     INTEGER NOT NULL
 );
+`}, {sql: `
+-- A saved story is known by its source's URL and its guid, which are the
+-- same in every feed with a copy of the source, instead of by one copy of
+-- it. A saved story whose own is gone already gets a guid of its own.
+CREATE TABLE saved_new (
+	id           INTEGER PRIMARY KEY,
+	source_url   TEXT NOT NULL,
+	guid         TEXT NOT NULL,
+	feed_name    TEXT NOT NULL,
+	source_name  TEXT NOT NULL,
+	timezone     TEXT NOT NULL, -- the feed's, to show when it was published
+	title        TEXT NOT NULL,
+	link         TEXT NOT NULL,
+	summary      TEXT NOT NULL,
+	author       TEXT NOT NULL,
+	published_at INTEGER NOT NULL,
+	saved_at     INTEGER NOT NULL,
+	UNIQUE (source_url, guid)
+);
+INSERT INTO saved_new
+SELECT v.id, COALESCE(s.url, ''), COALESCE(i.guid, 'saved:' || v.id), v.feed_name, v.source_name, v.timezone,
+	v.title, v.link, v.summary, v.author, v.published_at, v.saved_at
+FROM saved v LEFT JOIN items i ON i.id = v.item_id LEFT JOIN sources s ON s.id = i.source_id;
+DROP TABLE saved;
+ALTER TABLE saved_new RENAME TO saved;
 `}}
 
 // everySourceInASection gives every feed a section, and puts the sources at

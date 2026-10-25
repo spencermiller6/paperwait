@@ -281,7 +281,7 @@ func (s *Server) serveEdition(w http.ResponseWriter, r *http.Request, kind strin
 		}
 	}
 	d.Link(linkTo("sections", part.SectionID), linkTo("sources", part.SourceID))
-	saved, err := s.Store.SavedItems(r.Context())
+	saved, err := s.Store.SavedItems(r.Context(), f.ID)
 	if err != nil {
 		s.Fail(w, err)
 		return

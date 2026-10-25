@@ -300,6 +300,32 @@ func TestSavedStories(t *testing.T) {
 	}
 	post(t, h, save, url.Values{"saved": {"1"}})
 
+	// It's saved in every feed with a copy of its source, and only once.
+	other, _ := st.CreateFeed(ctx, "Evening", "0 6 * * *", "UTC")
+	if _, err := st.CopySources(ctx, f.ID, other.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	copied, _ := st.PeriodItems(ctx, other.ID, store.Period{End: last})
+	if len(copied) != 1 || copied[0].ID == items[0].ID {
+		t.Fatalf("copied stories = %+v", copied)
+	}
+	copyID := itoa(copied[0].ID)
+	otherEdition := "/feeds/" + itoa(other.ID) + "/editions/" + schedule.Prev(other.Schedule, other.Timezone, time.Now().Add(time.Second)).UTC().Format("2006-01-02T15:04Z")
+	if r := get(t, h, otherEdition); !strings.Contains(r.body, `aria-pressed="true">Saved</button>`) {
+		t.Errorf("the copy should show it's saved: %s", r.body)
+	}
+	post(t, h, "/stories/"+copyID+"/save", url.Values{"saved": {"1"}})
+	if r := get(t, h, "/saved"); strings.Count(r.body, "keeper") != 1 {
+		t.Errorf("saving the copy should keep one: %s", r.body)
+	}
+	// Unsaving the copy unsaves it everywhere.
+	post(t, h, "/stories/"+copyID+"/save", url.Values{"saved": {"0"}})
+	if r := get(t, h, edition); !strings.Contains(r.body, `aria-pressed="false">Save</button>`) {
+		t.Errorf("unsaving the copy should unsave the original: %s", r.body)
+	}
+	post(t, h, save, url.Values{"saved": {"1"}})
+	post(t, h, "/feeds/"+itoa(other.ID)+"/delete", nil)
+
 	// A saved story outlives its feed.
 	post(t, h, "/feeds/"+itoa(f.ID)+"/delete", nil)
 	r = get(t, h, "/saved")
@@ -307,7 +333,7 @@ func TestSavedStories(t *testing.T) {
 		t.Fatalf("a saved story should outlive its feed: %s", r.body)
 	}
 	saved, _ := st.ListSaved(ctx)
-	if len(saved) != 1 || saved[0].ItemID != 0 {
+	if len(saved) != 1 {
 		t.Fatalf("saved = %+v", saved)
 	}
 	if r := post(t, h, "/saved/"+itoa(saved[0].ID)+"/remove", nil); r.location != "/saved" {
