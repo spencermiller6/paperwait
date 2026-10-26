@@ -24,7 +24,8 @@ Usage: myfeed [-db PATH] COMMAND [ARGS]
 
 Feeds:
   feed add NAME [-schedule CRON] [-tz ZONE]     schedule defaults to "0 6 * * *" (daily at 06:00)
-  feed set NAME [-schedule CRON] [-tz ZONE]
+  feed set NAME [-schedule CRON] [-tz ZONE] [-deliver web|email]
+                                                email sends each edition as its block ends
   feed list
   feed rm NAME
 
@@ -50,6 +51,9 @@ Running:
                                                 web UI ("-addr ''" turns it off)
 
 Schedules are standard 5-field cron expressions, evaluated in the feed's timezone.
+Email goes to the address under Settings in the web UI, through the SMTP server in
+$MYFEED_SMTP_HOST, $MYFEED_SMTP_PORT (587), $MYFEED_SMTP_USER, $MYFEED_SMTP_PASS and
+$MYFEED_SMTP_FROM (the user, unless set).
 Data lives in $XDG_DATA_HOME/myfeed (override the database with -db or $MYFEED_DB).
 `
 

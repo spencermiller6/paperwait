@@ -1,6 +1,7 @@
 package panel
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/http"
@@ -12,13 +13,14 @@ import (
 	"myfeed/internal/builder"
 	"myfeed/internal/builder/schedule"
 	"myfeed/internal/manage/opml"
+	"myfeed/internal/reader/deliver"
 	"myfeed/internal/reader/site"
 	"myfeed/internal/store"
 )
 
 // The feed settings form creates a feed (/feeds/new) or changes one
-// (/feeds/{id}/settings): its name, order, schedule and time zone, plus
-// importing sources from OPML. Sources and sections themselves are arranged
+// (/feeds/{id}/settings): its name, order, schedule and time zone, how
+// it's delivered, plus importing sources from OPML. Sources and sections themselves are arranged
 // on the feed page.
 
 // feedForm is what the "feedform" template needs.
@@ -32,6 +34,7 @@ type feedForm struct {
 	Settings     store.Settings
 	Current      feedRow // the saved feed, when editing
 	Schedule     scheduleView
+	Delivery     []choice // the modes it can be delivered by, current one checked
 	Filters      filtersPanel
 	Others       []feedOption // feeds the sources can be copied to, when editing
 }
@@ -69,6 +72,16 @@ func sortChoices(current store.SortOrder) []choice {
 		{Value: string(store.SortManual), Label: "As arranged", Checked: current == store.SortManual},
 		{Value: string(store.SortName), Label: "Name", Checked: current == store.SortName},
 	}
+}
+
+// deliveryChoices lists the modes a feed can be delivered by, with the
+// current one checked.
+func deliveryChoices(current string) []choice {
+	var out []choice
+	for _, c := range deliver.Choices {
+		out = append(out, choice{Value: c.Mode, Label: c.Label, Checked: c.Mode == current})
+	}
+	return out
 }
 
 // formSort reads one of the order menus.
@@ -139,9 +152,17 @@ func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing
 	}
 	form.Filters = panelChoices(r, problem != "", func(c store.Choices) filtersPanel { return feedFilters(filters, feed, c) }, saved)
 	sortSources, sortSections := feed.SortSources, feed.SortSections
+	delivery := deliver.Web
+	if existing != nil {
+		if delivery, err = deliver.ModeOf(r.Context(), s.Store, feed.ID); err != nil {
+			s.Fail(w, err)
+			return
+		}
+	}
 	switch {
 	case problem != "":
 		sortSources, sortSections = store.SortOrder(r.FormValue("sort_sources")), store.SortOrder(r.FormValue("sort_sections"))
+		delivery = r.FormValue("delivery")
 		tz := strings.TrimSpace(r.FormValue("timezone"))
 		form.Name = strings.TrimSpace(r.FormValue("name"))
 		form.Schedule = newScheduleView(schedule.FromValues(r.Form), tz)
@@ -153,6 +174,7 @@ func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing
 		form.Schedule.LocalTZ = true
 	}
 	form.SortSources, form.SortSections = sortChoices(sortSources), sortChoices(sortSections)
+	form.Delivery = deliveryChoices(delivery)
 	title := "New feed"
 	if existing != nil {
 		form.Editing = true
@@ -218,6 +240,11 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 		problem(capitalize(err.Error()) + ".")
 		return
 	}
+	delivery := cmp.Or(r.FormValue("delivery"), deliver.Web)
+	if !deliver.Valid(delivery) {
+		problem(fmt.Sprintf("There's no delivery mode called %q.", delivery))
+		return
+	}
 	// Parse the OPML file before saving anything, so a bad file changes nothing.
 	root, err := uploadedOPML(r)
 	if err != nil {
@@ -240,6 +267,10 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 		return
 	}
 	if err := s.Store.SetFeedSort(r.Context(), f.ID, sortSources, sortSections); err != nil {
+		s.Fail(w, err)
+		return
+	}
+	if err := deliver.SetMode(r.Context(), s.Store, f.ID, delivery); err != nil {
 		s.Fail(w, err)
 		return
 	}

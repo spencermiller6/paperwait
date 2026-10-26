@@ -33,6 +33,16 @@
 {{- end}}
 {{template "schedule-fields" .Schedule}}
 
+    <h2>Delivery</h2>
+    <label for="delivery">Deliver editions by</label>
+    <select id="delivery" name="delivery" class="narrow">
+{{- range .Delivery}}
+      <option value="{{.Value}}" {{if .Checked}}selected{{end}}>{{.Label}}</option>
+{{- end}}
+    </select>
+    <p class="hint">Every edition can be read here. Email also sends each one, as its block ends, to the address
+      under <a href="/settings#email">Settings</a>. Editions with nothing in them aren't sent.</p>
+
     <h2 id="filters">Filters</h2>
     <p class="hint">The filters that apply to this feed{{if .Editing}}; turn on others under Manage filters{{end}}.
       Sources can still choose for themselves.</p>

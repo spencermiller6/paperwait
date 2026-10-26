@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"myfeed/internal/manage/config"
+	"myfeed/internal/reader/deliver"
 	"myfeed/internal/reader/site"
 	"myfeed/internal/reader/theme"
 	"myfeed/internal/store"
@@ -205,8 +206,14 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
+	emailTo, err := deliver.Recipient(r.FormValue("email_to"))
+	if err != nil {
+		site.RedirectErr(w, r, "/settings#email", capitalize(err.Error())+".")
+		return
+	}
 	set.MaxPerSection = n
 	set.SkipEmpty = r.FormValue("skip_empty") != ""
+	set.EmailTo = emailTo
 	if err := s.Store.SaveSettings(r.Context(), set); err != nil {
 		s.Fail(w, err)
 		return

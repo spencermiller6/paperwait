@@ -1,0 +1,220 @@
+package deliver
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"mime"
+	"mime/multipart"
+	"net"
+	"net/mail"
+	"net/textproto"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"myfeed/internal/reader"
+	"myfeed/internal/store"
+)
+
+// sent records what's sent through it.
+type sent struct {
+	editions []reader.Rendered
+	err      error
+}
+
+func (s *sent) Send(_ context.Context, ed reader.Rendered) error {
+	s.editions = append(s.editions, ed)
+	return s.err
+}
+
+func TestBlock(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	var logged bytes.Buffer
+	mode := &sent{}
+	d := &Deliverer{Store: st, Modes: map[string]Mode{Email: mode}, Log: slog.New(slog.NewTextHandler(&logged, nil))}
+
+	day := func(d int) time.Time { return time.Date(2026, 10, d, 6, 0, 0, 0, time.UTC) }
+	feed, _ := st.CreateFeed(ctx, "Daily", "0 6 * * *", "UTC")
+	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://a/feed", Title: "Wire"})
+	srcs, _ := st.ListSources(ctx, feed.ID)
+	st.UpsertItems(ctx, srcs[0].ID, []store.NewItem{{GUID: "a", Title: "Story", PublishedAt: day(22).Add(-time.Hour)}})
+
+	// A feed read on the web only isn't sent.
+	d.Block(ctx, feed, day(22))
+	if len(mode.editions) != 0 {
+		t.Fatalf("web feed sent %d", len(mode.editions))
+	}
+	if err := SetMode(ctx, st, feed.ID, Email); err != nil {
+		t.Fatal(err)
+	}
+	// An empty block isn't sent.
+	d.Block(ctx, feed, day(21))
+	if len(mode.editions) != 0 {
+		t.Fatalf("empty block sent %d", len(mode.editions))
+	}
+	// One with stories is, once.
+	d.Block(ctx, feed, day(22))
+	d.Block(ctx, feed, day(22))
+	if len(mode.editions) != 1 || !strings.Contains(mode.editions[0].Text, "Story") {
+		t.Fatalf("sent %+v", mode.editions)
+	}
+	// An older one isn't sent after a newer one.
+	st.UpsertItems(ctx, srcs[0].ID, []store.NewItem{{GUID: "b", Title: "Old", PublishedAt: day(20).Add(-time.Hour)}})
+	d.Block(ctx, feed, day(20))
+	if len(mode.editions) != 1 {
+		t.Fatalf("older block sent: %d", len(mode.editions))
+	}
+	// A failed send is logged and not tried again.
+	mode.err = errors.New("server said no")
+	st.UpsertItems(ctx, srcs[0].ID, []store.NewItem{{GUID: "c", Title: "New", PublishedAt: day(23).Add(-time.Hour)}})
+	d.Block(ctx, feed, day(23))
+	d.Block(ctx, feed, day(23))
+	if len(mode.editions) != 2 || !strings.Contains(logged.String(), "server said no") {
+		t.Fatalf("sent %d, logged %s", len(mode.editions), logged.String())
+	}
+	// A mode that isn't set up is logged, and the block can still be sent once it is.
+	delete(d.Modes, Email)
+	mode.err = nil
+	st.UpsertItems(ctx, srcs[0].ID, []store.NewItem{{GUID: "d", Title: "Later", PublishedAt: day(24).Add(-time.Hour)}})
+	d.Block(ctx, feed, day(24))
+	if !strings.Contains(logged.String(), "email isn't set up") {
+		t.Errorf("logged %s", logged.String())
+	}
+	d.Modes[Email] = mode
+	d.Block(ctx, feed, day(24))
+	if len(mode.editions) != 3 {
+		t.Errorf("sent %d once set up", len(mode.editions))
+	}
+
+	if got, _ := ModeOf(ctx, st, feed.ID); got != Email {
+		t.Errorf("mode %q", got)
+	}
+	if err := SetMode(ctx, st, feed.ID, "pigeon"); err == nil {
+		t.Error("set an unknown mode")
+	}
+}
+
+func TestMessage(t *testing.T) {
+	ed := reader.Rendered{Subject: "Morning — Sunday", HTML: "<p>" + strings.Repeat("long ", 300) + "</p>", Text: "Morning\n= plain"}
+	raw, err := message("me@example.com", "you@example.org", ed, time.Date(2026, 10, 25, 6, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(raw), "\r\n") {
+		if len(line) > 998 {
+			t.Fatalf("line of %d characters", len(line))
+		}
+	}
+	msg, err := mail.ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if subject, _ := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject")); subject != ed.Subject {
+		t.Errorf("subject %q", subject)
+	}
+	if msg.Header.Get("To") != "you@example.org" || !strings.HasSuffix(msg.Header.Get("Message-ID"), "@example.com>") {
+		t.Errorf("header %v", msg.Header)
+	}
+	kind, params, _ := mime.ParseMediaType(msg.Header.Get("Content-Type"))
+	if kind != "multipart/alternative" {
+		t.Fatalf("content type %q", kind)
+	}
+	r := multipart.NewReader(msg.Body, params["boundary"])
+	for _, want := range []struct{ kind, body string }{{"text/plain", ed.Text}, {"text/html", ed.HTML}} {
+		part, err := r.NextPart() // decodes quoted-printable
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(part)
+		// Lines end in CRLF in mail.
+		if !strings.HasPrefix(part.Header.Get("Content-Type"), want.kind) || strings.ReplaceAll(string(body), "\r\n", "\n") != want.body {
+			t.Errorf("%s part: %q", want.kind, body)
+		}
+	}
+}
+
+func TestRecipient(t *testing.T) {
+	for raw, want := range map[string]string{"": "", " you@example.org ": "you@example.org", "You <you@example.org>": "you@example.org"} {
+		if got, err := Recipient(raw); err != nil || got != want {
+			t.Errorf("%q: %q, %v", raw, got, err)
+		}
+	}
+	if _, err := Recipient("not an address"); err == nil {
+		t.Error("took a non-address")
+	}
+}
+
+// TestEmailSend sends an edition to a fake mail server that offers no TLS,
+// so no login.
+func TestEmailSend(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	got := make(chan []string, 1)
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		c := textproto.NewConn(conn)
+		var lines []string
+		c.PrintfLine("220 fake")
+		for {
+			line, err := c.ReadLine()
+			if err != nil {
+				return
+			}
+			lines = append(lines, line)
+			switch {
+			case strings.HasPrefix(line, "EHLO"):
+				c.PrintfLine("250 fake")
+			case line == "DATA":
+				c.PrintfLine("354 go on")
+				body, _ := c.ReadDotLines()
+				lines = append(lines, body...)
+				c.PrintfLine("250 queued")
+			case line == "QUIT":
+				c.PrintfLine("221 bye")
+				got <- lines
+				return
+			default:
+				c.PrintfLine("250 ok")
+			}
+		}
+	}()
+
+	host, port, _ := net.SplitHostPort(ln.Addr().String())
+	e := &EmailMode{Store: st, SMTP: SMTP{Host: host, Port: port, From: "me@example.com"}}
+	ed := reader.Rendered{Subject: "Morning", HTML: "<p>hi</p>", Text: "hi"}
+	if err := e.Send(ctx, ed); err == nil {
+		t.Error("sent with no address to send to")
+	}
+	st.SaveSettings(ctx, store.Settings{EmailTo: "you@example.org"})
+	if err := e.Send(ctx, ed); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Join(<-got, "\n")
+	for _, want := range []string{"MAIL FROM:<me@example.com>", "RCPT TO:<you@example.org>", "Subject: Morning", "<p>hi</p>"} {
+		if !strings.Contains(lines, want) {
+			t.Errorf("no %q in\n%s", want, lines)
+		}
+	}
+}

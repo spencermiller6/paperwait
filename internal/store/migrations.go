@@ -325,6 +325,14 @@ SELECT v.id, COALESCE(s.url, ''), COALESCE(i.guid, 'saved:' || v.id), v.feed_nam
 FROM saved v LEFT JOIN items i ON i.id = v.item_id LEFT JOIN sources s ON s.id = i.source_id;
 DROP TABLE saved;
 ALTER TABLE saved_new RENAME TO saved;
+`}, {sql: `
+-- How a feed's editions are delivered besides the web, such as by email,
+-- and the latest block delivered that way, so each is sent once.
+CREATE TABLE feed_delivery (
+	feed_id        INTEGER PRIMARY KEY REFERENCES feeds(id) ON DELETE CASCADE,
+	mode           TEXT NOT NULL,
+	sent_block_end INTEGER NOT NULL DEFAULT 0
+);
 `}}
 
 // everySourceInASection gives every feed a section, and puts the sources at

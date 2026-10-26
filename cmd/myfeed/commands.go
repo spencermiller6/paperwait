@@ -16,6 +16,7 @@ import (
 	"myfeed/internal/manage/config"
 	"myfeed/internal/manage/opml"
 	"myfeed/internal/reader/archive"
+	"myfeed/internal/reader/deliver"
 	"myfeed/internal/reader/site"
 	"myfeed/internal/store"
 	"myfeed/internal/web"
@@ -77,11 +78,12 @@ func (a *app) feedCmd(ctx context.Context, args []string) error {
 		fs := flag.NewFlagSet("feed set", flag.ContinueOnError)
 		sched := fs.String("schedule", "", "cron schedule")
 		tz := fs.String("tz", "", "timezone the schedule runs in")
+		mode := fs.String("deliver", "", "how editions are delivered: web or email")
 		pos, err := parse(fs, args)
 		if err != nil {
 			return err
 		}
-		if err := needArgs(pos, 1, "feed set NAME [-schedule CRON] [-tz ZONE]"); err != nil {
+		if err := needArgs(pos, 1, "feed set NAME [-schedule CRON] [-tz ZONE] [-deliver web|email]"); err != nil {
 			return err
 		}
 		f, err := a.st.GetFeed(ctx, pos[0])
@@ -98,6 +100,11 @@ func (a *app) feedCmd(ctx context.Context, args []string) error {
 		})
 		if err := builder.Validate(f.Schedule, f.Timezone); err != nil {
 			return err
+		}
+		if *mode != "" {
+			if err := deliver.SetMode(ctx, a.st, f.ID, *mode); err != nil {
+				return err
+			}
 		}
 		return a.st.UpdateFeed(ctx, f.ID, f.Name, f.Schedule, f.Timezone)
 
@@ -422,7 +429,17 @@ func (a *app) runCmd(ctx context.Context, args []string) error {
 	running := 1
 
 	p := a.pipeline()
-	s := &builder.Scheduler{Store: a.st, Builder: p, Log: a.log}
+	d := &deliver.Deliverer{Store: a.st, Modes: map[string]deliver.Mode{}, Log: a.log}
+	if host := os.Getenv("MYFEED_SMTP_HOST"); host != "" {
+		d.Modes[deliver.Email] = &deliver.EmailMode{Store: a.st, SMTP: deliver.SMTP{
+			Host:     host,
+			Port:     os.Getenv("MYFEED_SMTP_PORT"),
+			Username: os.Getenv("MYFEED_SMTP_USER"),
+			Password: os.Getenv("MYFEED_SMTP_PASS"),
+			From:     os.Getenv("MYFEED_SMTP_FROM"),
+		}}
+	}
+	s := &builder.Scheduler{Store: a.st, Builder: p, Log: a.log, Announce: d.Block}
 	a.log.Info("scheduler started", "time", time.Now().Format(time.RFC1123))
 	go func() { errc <- s.Run(ctx) }()
 	if *addr != "" {

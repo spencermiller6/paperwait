@@ -39,6 +39,9 @@ type Scheduler struct {
 	Store   *store.Store
 	Builder *Builder
 	Log     *slog.Logger
+	// Announce, if set, is told when a block of a feed's schedule has ended
+	// and been fetched, so its stories are stored.
+	Announce func(ctx context.Context, feed store.Feed, blockEnd time.Time)
 
 	// fetched is, for each feed, the latest block it's been fetched for, or
 	// tried to be, so each is fetched once.
@@ -47,7 +50,8 @@ type Scheduler struct {
 
 // Run blocks until ctx is cancelled. When a block of a feed's schedule
 // ends, or as soon as myfeed is running again after missing it, the feed's
-// sources are fetched, so the block's stories are stored for reading.
+// sources are fetched, so the block's stories are stored for reading, and
+// the block is announced.
 // Feeds are re-read every tick, so changes made through the CLI take effect
 // without a restart.
 func (s *Scheduler) Run(ctx context.Context) error {
@@ -95,5 +99,8 @@ func (s *Scheduler) fetch(ctx context.Context, now time.Time) {
 		}
 		s.Log.Info("fetched", "feed", f.Name, "block", end.Format(time.RFC1123), "sources", stats.Sources,
 			"failed", stats.Failed, "new", stats.NewItems)
+		if s.Announce != nil {
+			s.Announce(ctx, f, end)
+		}
 	}
 }

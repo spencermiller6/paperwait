@@ -61,6 +61,12 @@
     <label class="check"><input type="checkbox" name="skip_empty" value="on" {{if .SkipEmpty}}checked{{end}}> Skip empty editions</label>
     <p class="hint">Older and newer links go past editions, sections and sources with nothing in them, looking up
       to a year away.</p>
+
+    <h2 id="email">Email</h2>
+    <label for="email_to">Email editions to</label>
+    <input type="email" id="email_to" name="email_to" value="{{.EmailTo}}" placeholder="you@example.com">
+    <p class="hint">Feeds delivered by email send each edition here as its block ends. Sending also needs the
+      server's <code>MYFEED_SMTP_</code> settings (see <code>myfeed help</code>).</p>
     <div class="formactions"><button data-apply data-busy="Applying…">Apply</button></div>
   </form>
 

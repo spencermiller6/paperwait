@@ -13,6 +13,7 @@ type Settings struct {
 	SkipEmpty     bool   // older and newer links skip editions with nothing in them
 	Theme         string // the web UI's theme: a built-in or imported one's slug, or "auto"
 	CustomCSS     string // added after the theme, to restyle anything
+	EmailTo       string // where feeds delivered by email are sent
 }
 
 // DefaultSettings are used for any setting that hasn't been saved.
@@ -44,6 +45,8 @@ func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
 			}
 		case "custom_css":
 			out.CustomCSS = value
+		case "email_to":
+			out.EmailTo = value
 		}
 	}
 	return out, rows.Err()
@@ -62,6 +65,7 @@ func (s *Store) SaveSettings(ctx context.Context, set Settings) error {
 		"skip_empty":      map[bool]string{true: "1", false: "0"}[set.SkipEmpty],
 		"theme":           set.Theme,
 		"custom_css":      set.CustomCSS,
+		"email_to":        set.EmailTo,
 	} {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES (?, ?)
 			ON CONFLICT (key) DO UPDATE SET value = excluded.value`, key, value); err != nil {

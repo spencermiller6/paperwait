@@ -23,6 +23,22 @@ stored story, and each links to the one before and after it. Each story in an
 edition can be saved for later, to the Saved page, which keeps a copy of it
 even after its source or feed is removed.
 
+A feed can also be delivered by email: set it to Email on its settings page (or
+`myfeed feed set NAME -deliver email`), and each edition is sent, as its block
+ends, to the address under Settings. Editions with nothing in them aren't sent,
+and each is sent once. Sending goes through your SMTP server, which `run` reads
+from the environment:
+
+```sh
+MYFEED_SMTP_HOST=smtp.example.com   # email is off without it
+MYFEED_SMTP_PORT=587                # the default; STARTTLS is used when offered
+MYFEED_SMTP_USER=you@example.com
+MYFEED_SMTP_PASS=…
+MYFEED_SMTP_FROM=you@example.com    # defaults to the user
+```
+
+On a server, `deploy/myfeed.service` reads these from `/etc/myfeed/smtp.env`.
+
 The web UI also creates and deletes feeds, sets schedules, adds, removes and
 imports sources (which are fetched as they're added), arranges a feed's sources
 into nested sections by dragging (every source is in a section; a new feed starts
@@ -41,7 +57,8 @@ that presents, and management, which coordinates both.
 - `internal/builder` – fetching feeds as their blocks end; `fetch` (RSS/Atom,
   gofeed) and `schedule` (cron, and the schedule picker) below it
 - `internal/reader` – rendering a block of a feed into an edition; `archive`
-  (the reading pages), `site` (the frame every page shares) and `theme` below it
+  (the reading pages), `deliver` (sending editions as blocks end, by email or
+  any mode added later), `site` (the frame every page shares) and `theme` below it
 - `internal/manage` – `panel` (the settings pages), `config` (backups) and
   `opml` (import and export)
 - `internal/store` – the SQLite database, its queries in files named for the
