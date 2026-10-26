@@ -3,9 +3,30 @@
   <div class="actions">
     <a class="button" href="/feeds/new">New feed</a>
   </div>
-{{- if .}}
+{{- if .Failing}}
+  <h2 id="failing">Failing sources</h2>
+  <p class="hint">Sources whose last fetch failed. Some recover on their own; fix the address or delete the rest.</p>
   <ul class="rows">
-{{- range .}}
+{{- range .Failing}}
+    <li class="row">
+      <div class="grow">
+        <div>{{.Name}} <span class="meta">· in <a href="{{.FeedPath}}#source-{{.ID}}">{{.Feed}}</a></span></div>
+        <div class="url">{{.URL}}</div>
+        <div class="meta"><span class="fail">Failed{{if .LastFetch}} {{.LastFetch}}{{end}}: {{.Error}}</span></div>
+      </div>
+      <a class="button small secondary" href="{{.FeedPath}}/sources/{{.ID}}">Edit</a>
+      <form method="post" action="{{.FeedPath}}/sources/{{.ID}}/delete" onsubmit="return confirm({{printf "Delete %s from %s?" .Name .Feed}})">
+        <input type="hidden" name="back" value="feeds">
+        <button class="small danger">Delete</button>
+      </form>
+    </li>
+{{- end}}
+  </ul>
+  <h2>All feeds</h2>
+{{- end}}
+{{- if .Feeds}}
+  <ul class="rows">
+{{- range .Feeds}}
     <li class="row">
       <a class="rowlink grow" href="/feeds/{{.ID}}">
         <div class="title">{{.Name}}</div>

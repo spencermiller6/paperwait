@@ -51,18 +51,44 @@ func feedRowOf(f store.Feed, now time.Time) feedRow {
 	return row
 }
 
+// feedsPage is what the "feeds" template needs: every feed, and the sources
+// whose last fetch failed, to fix or delete.
+type feedsPage struct {
+	Feeds   []feedRow
+	Failing []failingRow
+}
+
+// failingRow is a failing source and the feed it's in.
+type failingRow struct {
+	sourceRow
+	Feed     string
+	FeedPath string
+}
+
 func (s *Server) feeds(w http.ResponseWriter, r *http.Request) {
 	feeds, err := s.Store.ListFeeds(r.Context())
 	if err != nil {
 		s.Fail(w, err)
 		return
 	}
-	now := time.Now()
-	rows := make([]feedRow, len(feeds))
-	for i, f := range feeds {
-		rows[i] = feedRowOf(f, now)
+	sources, err := s.Store.ListAllSources(r.Context())
+	if err != nil {
+		s.Fail(w, err)
+		return
 	}
-	s.render(w, r, "feeds", site.Page{Title: "Feeds", Nav: "feeds", Data: rows})
+	now := time.Now()
+	var page feedsPage
+	byID := map[int64]store.Feed{}
+	for _, f := range feeds {
+		page.Feeds = append(page.Feeds, feedRowOf(f, now))
+		byID[f.ID] = f
+	}
+	for _, src := range sources {
+		if f := byID[src.FeedID]; src.LastError != "" {
+			page.Failing = append(page.Failing, failingRow{sourceRowOf(src, site.Location(f.Timezone)), f.Name, site.FeedPath(f)})
+		}
+	}
+	s.render(w, r, "feeds", site.Page{Title: "Feeds", Nav: "feeds", Data: page})
 }
 
 type sourceRow struct {

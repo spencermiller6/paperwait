@@ -106,3 +106,13 @@ func TestRewrite(t *testing.T) {
 		}
 	}
 }
+
+func TestListedFeedsThatFail(t *testing.T) {
+	srv := serve(t, map[string]string{
+		"/": `<link rel="alternate" type="application/rss+xml" title="Videos" href="/down.xml">`,
+	})
+	got := find(t, srv, "/")
+	if want := []Feed{{URL: srv.URL + "/down.xml", Title: "Videos"}}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}

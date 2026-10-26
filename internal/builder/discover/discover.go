@@ -41,7 +41,8 @@ type Finder struct {
 //   - the feeds its page announces in <link rel="alternate"> tags,
 //   - the first of commonPaths on its site that is a feed.
 //
-// Each feed returned has been fetched and parsed. Finding none is an error.
+// The feeds returned have been fetched and parsed, except a page's listed
+// feeds when none of them load. Finding none is an error.
 func (f *Finder) Find(ctx context.Context, link string) ([]Feed, error) {
 	u, err := url.Parse(link)
 	if err != nil {
@@ -59,8 +60,14 @@ func (f *Finder) Find(ctx context.Context, link string) ([]Feed, error) {
 	if getErr != nil {
 		return nil, getErr
 	}
-	if feeds := f.verify(ctx, announced(body, final)); len(feeds) > 0 {
+	listed := announced(body, final)
+	if feeds := f.verify(ctx, listed); len(feeds) > 0 {
 		return feeds, nil
+	}
+	if len(listed) > 0 {
+		// The page names its feeds but none loaded just now (YouTube's often
+		// fail for a while): trust the page rather than find nothing.
+		return listed, nil
 	}
 	for _, p := range commonPaths {
 		guess := &url.URL{Scheme: final.Scheme, Host: final.Host, Path: p}

@@ -198,21 +198,16 @@ func (s *Server) createSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The link may be a website or channel rather than a feed: use the feed
-	// it leads to, or offer the choice if there are several.
-	found, err := s.Builder.Discover(r.Context(), fields.URL)
-	switch {
-	case errors.Is(err, discover.ErrNoFeed):
-		s.renderSourceForm(w, r, f, nil, form, fmt.Sprintf("Couldn't find a feed at %s.", fields.URL))
-		return
-	case err != nil:
-		s.renderSourceForm(w, r, f, nil, form, fmt.Sprintf("Couldn't load %s: %v", fields.URL, err))
-		return
+	// it leads to, or offer the choice if there are several. One that leads
+	// nowhere is added as it is, and its fetch failing says why.
+	switch found, err := s.Builder.Discover(r.Context(), fields.URL); {
 	case len(found) > 1:
 		form.Found = found
 		s.renderSourceForm(w, r, f, nil, form, "")
 		return
+	case err == nil:
+		form.URL, fields.URL = found[0].URL, found[0].URL
 	}
-	form.URL, fields.URL = found[0].URL, found[0].URL
 	added, err := s.Store.AddSource(r.Context(), f.ID, fields)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
@@ -282,7 +277,11 @@ func (s *Server) deleteSource(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
-	site.Redirect(w, r, site.FeedPath(f), fmt.Sprintf("Deleted %s.", src.DisplayName()))
+	back := site.FeedPath(f)
+	if r.FormValue("back") == "feeds" {
+		back = "/feeds"
+	}
+	site.Redirect(w, r, back, fmt.Sprintf("Deleted %s.", src.DisplayName()))
 }
 
 // sourceChoices returns the filters, the feed's filter choices and the

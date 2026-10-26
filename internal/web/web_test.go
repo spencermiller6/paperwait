@@ -479,13 +479,10 @@ func TestFeedLifecycle(t *testing.T) {
 	if r := post(t, h, path+"/sources", url.Values{"url": {rss.URL + "/b.xml"}}); message(r) != "Added b blog (1 new story)." {
 		t.Errorf("add source: %q", message(r))
 	}
-	// A link that doesn't load isn't added; one that stops working shows its failure.
-	if r := post(t, h, path+"/sources", url.Values{"url": {rss.URL + "/missing"}}); !strings.Contains(formError(r), "Couldn't load") {
-		t.Errorf("broken source: %q", formError(r))
+	// A link that doesn't load is still added, and says it failed.
+	if r := post(t, h, path+"/sources", url.Values{"url": {rss.URL + "/missing"}}); !strings.Contains(message(r), "fetching it failed") {
+		t.Errorf("broken source: %q", message(r))
 	}
-	st.AddSource(ctx, f.ID, store.SourceFields{URL: rss.URL + "/missing"})
-	broken, _ := s.sourceByURL(httptest.NewRequest("GET", "/", nil), f, rss.URL+"/missing")
-	s.Builder.Refresh(ctx, []store.Source{broken})
 	if r := get(t, h, path); !strings.Contains(r.body, "b blog") || !strings.Contains(r.body, "404 Not Found") {
 		t.Error("feed page should show the fetched title and the failure")
 	}
@@ -1488,16 +1485,36 @@ func TestAddSourceFromPage(t *testing.T) {
 	if r := post(t, h, path+"/sources", url.Values{"url": {rss.URL + "/c.xml"}, "title": {"Mine"}}); message(r) != "Added Mine (1 new story)." {
 		t.Errorf("picked feed: %q", message(r))
 	}
-	// One with none says so.
-	if r := post(t, h, path+"/sources", url.Values{"url": {site.URL + "/none"}}); !strings.Contains(formError(r), "Couldn't find a feed") {
-		t.Errorf("no feed: %q", formError(r))
+	// One with none is added as it is, and fails.
+	if r := post(t, h, path+"/sources", url.Values{"url": {site.URL + "/none"}}); !strings.Contains(message(r), "fetching it failed") {
+		t.Errorf("no feed: %q", message(r))
 	}
 	var urls []string
 	srcs, _ := st.ListSources(ctx, f.ID)
 	for _, src := range srcs {
 		urls = append(urls, src.URL)
 	}
-	if want := []string{rss.URL + "/a.xml", rss.URL + "/c.xml"}; !slices.Equal(urls, want) {
+	if want := []string{rss.URL + "/a.xml", rss.URL + "/c.xml", site.URL + "/none"}; !slices.Equal(urls, want) {
 		t.Errorf("sources %v, want %v", urls, want)
+	}
+
+	// The Feeds page lists failing sources, to edit or delete from there.
+	none := srcs[2]
+	feeds := get(t, h, "/feeds").body
+	for _, want := range []string{"Failing sources", site.URL + "/none", path + "/sources/" + itoa(none.ID) + `"`,
+		`action="` + path + "/sources/" + itoa(none.ID) + `/delete"`} {
+		if !strings.Contains(feeds, want) {
+			t.Errorf("feeds page should contain %q", want)
+		}
+	}
+	if strings.Contains(feeds, rss.URL+"/a.xml") {
+		t.Error("a working source isn't failing")
+	}
+	r = post(t, h, path+"/sources/"+itoa(none.ID)+"/delete", url.Values{"back": {"feeds"}})
+	if !strings.HasPrefix(r.location, "/feeds?") {
+		t.Errorf("delete from the Feeds page should go back there, went to %q", r.location)
+	}
+	if strings.Contains(get(t, h, "/feeds").body, "Failing sources") {
+		t.Error("nothing is failing now")
 	}
 }
