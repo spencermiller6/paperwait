@@ -14,7 +14,8 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "$b
 scp -q "$bin" "$host:/tmp/myfeed.new"
 scp -q "$root/deploy/myfeed.service" "$host:/tmp/myfeed.service.new"
 
-ssh "$host" 'set -e
+# -t gives sudo a terminal to ask for the password on.
+ssh -t "$host" 'set -e
   id myfeed >/dev/null 2>&1 || sudo useradd --system --home-dir /var/lib/myfeed --shell /usr/sbin/nologin myfeed
   sudo install -m 0755 /tmp/myfeed.new /usr/local/bin/myfeed
   sudo install -m 0644 /tmp/myfeed.service.new /etc/systemd/system/myfeed.service
