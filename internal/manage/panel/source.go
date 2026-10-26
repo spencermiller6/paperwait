@@ -2,6 +2,7 @@ package panel
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"net/http"
@@ -38,7 +39,8 @@ type sourceForm struct {
 	LastFetch  string // empty if never fetched
 	Failed     string // the last fetch's error
 	Filters    filtersPanel
-	Found      []discover.Feed // the feeds URL leads to, when there are several to pick from
+	Found      []discover.Feed // the feeds Find feed found, when there are several to pick from
+	FindNote   string          // what Find feed did to the address
 }
 
 // Name is how the page refers to the source.
@@ -75,23 +77,29 @@ func (s *Server) sourceFromPath(w http.ResponseWriter, r *http.Request) (store.F
 	if !ok {
 		return f, store.Source{}, false
 	}
+	src, ok := s.sourceFromPathIn(w, r, f)
+	return f, src, ok
+}
+
+// sourceFromPathIn is sourceFromPath with its feed already loaded.
+func (s *Server) sourceFromPathIn(w http.ResponseWriter, r *http.Request, f store.Feed) (store.Source, bool) {
 	id, err := strconv.ParseInt(r.PathValue("sid"), 10, 64)
 	if err != nil {
 		http.NotFound(w, r)
-		return f, store.Source{}, false
+		return store.Source{}, false
 	}
 	sources, err := s.Store.ListSources(r.Context(), f.ID)
 	if err != nil {
 		s.Fail(w, err)
-		return f, store.Source{}, false
+		return store.Source{}, false
 	}
 	for _, src := range sources {
 		if src.ID == id {
-			return f, src, true
+			return src, true
 		}
 	}
 	http.NotFound(w, r)
-	return f, store.Source{}, false
+	return store.Source{}, false
 }
 
 func (s *Server) newSourcePage(w http.ResponseWriter, r *http.Request) {
@@ -135,7 +143,8 @@ func (s *Server) renderSourceForm(w http.ResponseWriter, r *http.Request, f stor
 	if src != nil {
 		source = *src
 	}
-	form.Filters = panelChoices(r, problem != "" || form.Found != nil, func(c store.Choices) filtersPanel {
+	// A form shown again after a post keeps the filter choices it posted.
+	form.Filters = panelChoices(r, r.Method == http.MethodPost, func(c store.Choices) filtersPanel {
 		return sourceFilters(filters, f, source, feedChoices, c)
 	}, saved)
 	form.Feed, form.FeedPath = f, site.FeedPath(f)
@@ -197,17 +206,6 @@ func (s *Server) createSource(w http.ResponseWriter, r *http.Request) {
 		s.renderSourceForm(w, r, f, nil, form, problem)
 		return
 	}
-	// The link may be a website or channel rather than a feed: use the feed
-	// it leads to, or offer the choice if there are several. One that leads
-	// nowhere is added as it is, and its fetch failing says why.
-	switch found, err := s.Builder.Discover(r.Context(), fields.URL); {
-	case len(found) > 1:
-		form.Found = found
-		s.renderSourceForm(w, r, f, nil, form, "")
-		return
-	case err == nil:
-		form.URL, fields.URL = found[0].URL, found[0].URL
-	}
 	added, err := s.Store.AddSource(r.Context(), f.ID, fields)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
@@ -229,6 +227,55 @@ func (s *Server) createSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.fetchAndReturn(w, r, f, src, "Added")
+}
+
+// findFeed is the form's Find feed button: it shows the form again with the
+// feed the address leads to in place of it, or the feeds to pick from if
+// there are several. Their Use buttons put one in place. Nothing is saved.
+func (s *Server) findFeed(w http.ResponseWriter, r *http.Request) {
+	f, ok := s.FeedFromPath(w, r)
+	if !ok {
+		return
+	}
+	var src *store.Source
+	if r.PathValue("sid") != "" {
+		found, ok := s.sourceFromPathIn(w, r, f)
+		if !ok {
+			return
+		}
+		src = &found
+	}
+	form, _, _ := readSourceForm(r)
+	if use := r.FormValue("use"); use != "" {
+		form.URL = use
+		s.renderSourceForm(w, r, f, src, form, "")
+		return
+	}
+	switch {
+	case form.URL == "":
+		s.renderSourceForm(w, r, f, src, form, "Enter a website, channel or feed to find a feed at.")
+		return
+	case !isWebURL(form.URL):
+		s.renderSourceForm(w, r, f, src, form, fmt.Sprintf("%q isn't a web address. It should start with http:// or https://.", form.URL))
+		return
+	}
+	found, err := s.Builder.Discover(r.Context(), form.URL)
+	switch {
+	case errors.Is(err, discover.ErrNoFeed):
+		s.renderSourceForm(w, r, f, src, form, fmt.Sprintf("Couldn't find a feed at %s.", form.URL))
+		return
+	case err != nil:
+		s.renderSourceForm(w, r, f, src, form, fmt.Sprintf("Couldn't load %s: %v", form.URL, err))
+		return
+	case len(found) > 1:
+		form.Found = found
+	case found[0].URL == form.URL:
+		form.FindNote = "That's already a feed."
+	default:
+		form.URL = found[0].URL
+		form.FindNote = "Found " + cmp.Or(found[0].Title, "a feed") + "."
+	}
+	s.renderSourceForm(w, r, f, src, form, "")
 }
 
 func (s *Server) updateSource(w http.ResponseWriter, r *http.Request) {

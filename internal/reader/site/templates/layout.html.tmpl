@@ -51,6 +51,8 @@
   input[type=text], input[type=url], input[type=number] { box-sizing: border-box; width: 100%; padding: 7px 9px; font: 15px var(--font-ui);
           border: 1px solid var(--field-border); background: var(--field); color: var(--ink); border-radius: 0; }
   input.short { width: 120px; }
+  /* A form's default button, for Enter, when the first one shown does something else. */
+  button.default { position: absolute; left: -9999px; }
   input[type=file] { font: 13px var(--font-ui); color: var(--muted); }
   /* The browser draws the file picker's button; this makes it match ours.
      Its wording ("Browse…", "Choose File") still comes from the browser. */
@@ -213,7 +215,7 @@
       if (by && by.name) form.append(Object.assign(document.createElement("input"), { type: "hidden", name: by.name, value: by.value }));
       form.classList.add("busy");
       for (const b of form.querySelectorAll("button")) { b.disabled = true; }
-      const b = form.querySelector("button[data-busy]");
+      const b = by && by.dataset.busy ? by : form.querySelector("button[data-busy]:not([formaction])");
       if (b) b.textContent = b.dataset.busy;
     });
   }

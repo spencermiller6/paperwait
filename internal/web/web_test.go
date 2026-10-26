@@ -1446,7 +1446,7 @@ func TestTransferSources(t *testing.T) {
 	}
 }
 
-func TestAddSourceFromPage(t *testing.T) {
+func TestFindFeed(t *testing.T) {
 	ctx := context.Background()
 	s, st := newServer(t)
 	h := s.Handler()
@@ -1469,37 +1469,50 @@ func TestAddSourceFromPage(t *testing.T) {
 	t.Cleanup(site.Close)
 	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
 	path := "/feeds/" + itoa(f.ID)
-
-	// A page with one feed adds that feed.
-	if r := post(t, h, path+"/sources", url.Values{"url": {site.URL + "/one"}}); message(r) != "Added a blog (1 new story)." {
-		t.Errorf("one feed: %q", message(r))
+	box := func(r response) string {
+		_, after, _ := strings.Cut(r.body, `id="url" name="url" value="`)
+		v, _, _ := strings.Cut(after, `"`)
+		return v
 	}
-	// One with several offers them, keeping what else was typed.
-	r := post(t, h, path+"/sources", url.Values{"url": {site.URL + "/two"}, "title": {"Mine"}})
-	for _, want := range []string{`name="url" value="` + rss.URL + `/b.xml" checked`, `name="url" value="` + rss.URL + `/c.xml" >`,
-		"c blog", "offers 2 feeds", `name="title" value="Mine"`} {
+
+	// Find feed puts the feed a page leads to in the box, keeping the rest of the form.
+	r := post(t, h, path+"/sources/find", url.Values{"url": {site.URL + "/one"}, "title": {"Mine"}})
+	if box(r) != rss.URL+"/a.xml" || !strings.Contains(r.body, "Found a blog.") || !strings.Contains(r.body, `name="title" value="Mine"`) {
+		t.Errorf("one feed: box %q", box(r))
+	}
+	if r := post(t, h, path+"/sources/find", url.Values{"url": {rss.URL + "/a.xml"}}); !strings.Contains(r.body, "already a feed") {
+		t.Error("finding a feed should say it already is one")
+	}
+	// Several are offered, each with a Use button that puts it in the box.
+	r = post(t, h, path+"/sources/find", url.Values{"url": {site.URL + "/two"}})
+	for _, want := range []string{"offers 2 feeds", "c blog", `name="use" value="` + rss.URL + `/c.xml"`} {
 		if !strings.Contains(r.body, want) {
 			t.Errorf("pick list should contain %q", want)
 		}
 	}
-	if r := post(t, h, path+"/sources", url.Values{"url": {rss.URL + "/c.xml"}, "title": {"Mine"}}); message(r) != "Added Mine (1 new story)." {
-		t.Errorf("picked feed: %q", message(r))
+	if box(r) != site.URL+"/two" {
+		t.Errorf("the box keeps the page until one is used: %q", box(r))
 	}
-	// One with none is added as it is, and fails.
-	if r := post(t, h, path+"/sources", url.Values{"url": {site.URL + "/none"}}); !strings.Contains(message(r), "fetching it failed") {
-		t.Errorf("no feed: %q", message(r))
+	if r := post(t, h, path+"/sources/find", url.Values{"url": {site.URL + "/two"}, "use": {rss.URL + "/c.xml"}}); box(r) != rss.URL+"/c.xml" {
+		t.Errorf("use: box %q", box(r))
 	}
-	var urls []string
+	if r := post(t, h, path+"/sources/find", url.Values{"url": {site.URL + "/none"}}); !strings.Contains(formError(r), "Couldn't find a feed") {
+		t.Errorf("no feed: %q", formError(r))
+	}
+	// An existing source's page finds feeds too.
+	post(t, h, path+"/sources", url.Values{"url": {site.URL + "/none"}})
 	srcs, _ := st.ListSources(ctx, f.ID)
-	for _, src := range srcs {
-		urls = append(urls, src.URL)
+	if r := post(t, h, path+"/sources/"+itoa(srcs[0].ID)+"/find", url.Values{"url": {site.URL + "/one"}}); box(r) != rss.URL+"/a.xml" ||
+		!strings.Contains(r.body, "Save changes") {
+		t.Errorf("edit page find: box %q", box(r))
 	}
-	if want := []string{rss.URL + "/a.xml", rss.URL + "/c.xml", site.URL + "/none"}; !slices.Equal(urls, want) {
-		t.Errorf("sources %v, want %v", urls, want)
+	// Finding saves nothing; Add source adds what's in the box as it is.
+	if len(srcs) != 1 || srcs[0].URL != site.URL+"/none" {
+		t.Errorf("sources: %+v", srcs)
 	}
 
 	// The Feeds page lists failing sources, to edit or delete from there.
-	none := srcs[2]
+	none := srcs[0]
 	feeds := get(t, h, "/feeds").body
 	for _, want := range []string{"Failing sources", site.URL + "/none", path + "/sources/" + itoa(none.ID) + `"`,
 		`action="` + path + "/sources/" + itoa(none.ID) + `/delete"`} {
@@ -1507,7 +1520,8 @@ func TestAddSourceFromPage(t *testing.T) {
 			t.Errorf("feeds page should contain %q", want)
 		}
 	}
-	if strings.Contains(feeds, rss.URL+"/a.xml") {
+	post(t, h, path+"/sources", url.Values{"url": {rss.URL + "/a.xml"}})
+	if strings.Contains(get(t, h, "/feeds").body, rss.URL+"/a.xml") {
 		t.Error("a working source isn't failing")
 	}
 	r = post(t, h, path+"/sources/"+itoa(none.ID)+"/delete", url.Values{"back": {"feeds"}})
