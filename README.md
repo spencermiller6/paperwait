@@ -37,7 +37,10 @@ MYFEED_SMTP_PASS=…
 MYFEED_SMTP_FROM=you@example.com    # defaults to the user
 ```
 
-On a server, `deploy/myfeed.service` reads these from `/etc/myfeed/smtp.env`.
+On a server, `deploy/myfeed.service` reads these from `/etc/myfeed/smtp.env`
+(see below). A block is recorded as sent before it's sent, so a failed send
+isn't tried again; to retry it, set the feed to `web` and back to `email`, then
+restart.
 
 The web UI also creates and deletes feeds, sets schedules, adds, removes and
 imports sources (which are fetched as they're added), arranges a feed's sources
@@ -50,6 +53,36 @@ login, so on a server keep it on localhost and put a reverse proxy with
 authentication in front.
 
 Run `bin/myfeed help` for all commands. Data is in `~/.local/share/myfeed`.
+
+## Running on a server
+`deploy/deploy.sh [user@]host` builds myfeed for linux/amd64, installs it as
+`/usr/local/bin/myfeed` with a systemd service (`deploy/myfeed.service`) that
+runs as its own `myfeed` user, and restarts it. The remote user needs sudo; the
+script asks for its password once. Run it again to deploy each new version:
+database changes are applied when myfeed starts, and a restart never resends an
+edition that was already emailed.
+
+The service starts on boot and restarts if it crashes. On the server:
+- data is in `/var/lib/myfeed/myfeed.db`; run the CLI against it with
+  `sudo -u myfeed myfeed -db /var/lib/myfeed/myfeed.db COMMAND`
+- SMTP settings go in `/etc/myfeed/smtp.env` (`KEY=value` lines, no `export`),
+  readable by root only (`sudo chmod 600`); restart after changing it
+- `systemctl status myfeed`, and `sudo journalctl -u myfeed -f` for the log
+  (`delivered` and `delivery failed` lines are about email)
+- the web UI is on the server's `localhost:8080`; reach it from your machine
+  with `ssh -L 8081:localhost:8080 host` and open http://localhost:8081, which
+  leaves 8080 free for a local build
+
+A local build has its own database, so it can run alongside the server. Without
+the `MYFEED_SMTP_` settings it never sends email. To try changes on your real
+feeds, copy the server's setup in (a backup leaves out delivery and the email
+address, so feeds come in web only):
+
+```sh
+ssh host 'sudo -u myfeed myfeed -db /var/lib/myfeed/myfeed.db config export' > backup.json
+go run ./cmd/myfeed config import backup.json   # or -db /tmp/test.db to keep it apart
+go test ./...                                   # before deploying
+```
 
 ## Layout
 myfeed has three parts: a builder that aggregates, a reader
