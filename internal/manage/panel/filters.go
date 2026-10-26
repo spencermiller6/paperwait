@@ -444,10 +444,11 @@ func readChoices(r *http.Request, filters []store.Filter, saved store.Choices) s
 }
 
 // panelChoices are the filter choices a feed's or source's page shows: as
-// saved, with the ones it showed as posted after a rejected save.
-func panelChoices(r *http.Request, problem string, offered func(store.Choices) filtersPanel, saved store.Choices) filtersPanel {
+// saved, or as posted when the page is shown again after a post (a rejected
+// save, or a new source's feeds to pick from).
+func panelChoices(r *http.Request, posted bool, offered func(store.Choices) filtersPanel, saved store.Choices) filtersPanel {
 	p := offered(saved)
-	if problem != "" {
+	if posted {
 		for i := range p.Choices {
 			if v := r.FormValue("filter_" + strconv.FormatInt(p.Choices[i].ID, 10)); v != "" {
 				p.Choices[i].Choice = v

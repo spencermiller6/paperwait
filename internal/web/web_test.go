@@ -479,9 +479,13 @@ func TestFeedLifecycle(t *testing.T) {
 	if r := post(t, h, path+"/sources", url.Values{"url": {rss.URL + "/b.xml"}}); message(r) != "Added b blog (1 new story)." {
 		t.Errorf("add source: %q", message(r))
 	}
-	if r := post(t, h, path+"/sources", url.Values{"url": {rss.URL + "/missing"}}); !strings.Contains(message(r), "fetching it failed") {
-		t.Errorf("broken source: %q", message(r))
+	// A link that doesn't load isn't added; one that stops working shows its failure.
+	if r := post(t, h, path+"/sources", url.Values{"url": {rss.URL + "/missing"}}); !strings.Contains(formError(r), "Couldn't load") {
+		t.Errorf("broken source: %q", formError(r))
 	}
+	st.AddSource(ctx, f.ID, store.SourceFields{URL: rss.URL + "/missing"})
+	broken, _ := s.sourceByURL(httptest.NewRequest("GET", "/", nil), f, rss.URL+"/missing")
+	s.Builder.Refresh(ctx, []store.Source{broken})
 	if r := get(t, h, path); !strings.Contains(r.body, "b blog") || !strings.Contains(r.body, "404 Not Found") {
 		t.Error("feed page should show the fetched title and the failure")
 	}
@@ -569,7 +573,7 @@ func TestSourcePage(t *testing.T) {
 		form url.Values
 		want string
 	}{
-		{url.Values{"title": {"Kept"}}, "A source needs a feed URL."},
+		{url.Values{"title": {"Kept"}}, "A source needs a link."},
 		{url.Values{"url": {"not a url"}}, `"not a url" isn't a web address`},
 		{url.Values{"url": {a}, "site": {"ftp://x"}}, `The website "ftp://x" should start with http://`},
 		{url.Values{"url": {a}, "max_per_source": {"0"}}, "Stories per edition should be a whole number"},
@@ -901,8 +905,9 @@ func TestStoryLimits(t *testing.T) {
 	if settings := get(t, h, path+"/settings").body; strings.Contains(settings, "max_per_source") {
 		t.Error("feeds have no number of their own")
 	}
-	post(t, h, path+"/sources", url.Values{"url": {"http://127.0.0.1:1/a"}, "max_per_source": {"2"}})
-	post(t, h, path+"/sources", url.Values{"url": {"http://127.0.0.1:1/b"}})
+	rss := rssServer(t)
+	post(t, h, path+"/sources", url.Values{"url": {rss.URL + "/a.xml"}, "max_per_source": {"2"}})
+	post(t, h, path+"/sources", url.Values{"url": {rss.URL + "/b.xml"}})
 	srcs, _ := st.ListSources(ctx, f.ID)
 	if len(srcs) != 2 || srcs[0].MaxPerSource != 2 || srcs[1].MaxPerSource != 0 {
 		t.Fatalf("sources: %+v", srcs)
@@ -1441,5 +1446,58 @@ func TestTransferSources(t *testing.T) {
 	}
 	if r := post(t, h, path+"/sources/transfer", url.Values{"to": {"999"}, "all": {"1"}}); !strings.Contains(r.location, "err=That+feed+is+gone") {
 		t.Errorf("missing feed: %q", r.location)
+	}
+}
+
+func TestAddSourceFromPage(t *testing.T) {
+	ctx := context.Background()
+	s, st := newServer(t)
+	h := s.Handler()
+	rss := rssServer(t)
+	page := func(feeds ...string) string {
+		var links string
+		for _, f := range feeds {
+			links += `<link rel="alternate" type="application/rss+xml" href="` + rss.URL + f + `">`
+		}
+		return "<html><head>" + links + "</head></html>"
+	}
+	pages := map[string]string{"/one": page("/a.xml"), "/two": page("/b.xml", "/c.xml"), "/none": page()}
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if p, ok := pages[r.URL.Path]; ok {
+			fmt.Fprint(w, p)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(site.Close)
+	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	path := "/feeds/" + itoa(f.ID)
+
+	// A page with one feed adds that feed.
+	if r := post(t, h, path+"/sources", url.Values{"url": {site.URL + "/one"}}); message(r) != "Added a blog (1 new story)." {
+		t.Errorf("one feed: %q", message(r))
+	}
+	// One with several offers them, keeping what else was typed.
+	r := post(t, h, path+"/sources", url.Values{"url": {site.URL + "/two"}, "title": {"Mine"}})
+	for _, want := range []string{`name="url" value="` + rss.URL + `/b.xml" checked`, `name="url" value="` + rss.URL + `/c.xml" >`,
+		"c blog", "offers 2 feeds", `name="title" value="Mine"`} {
+		if !strings.Contains(r.body, want) {
+			t.Errorf("pick list should contain %q", want)
+		}
+	}
+	if r := post(t, h, path+"/sources", url.Values{"url": {rss.URL + "/c.xml"}, "title": {"Mine"}}); message(r) != "Added Mine (1 new story)." {
+		t.Errorf("picked feed: %q", message(r))
+	}
+	// One with none says so.
+	if r := post(t, h, path+"/sources", url.Values{"url": {site.URL + "/none"}}); !strings.Contains(formError(r), "Couldn't find a feed") {
+		t.Errorf("no feed: %q", formError(r))
+	}
+	var urls []string
+	srcs, _ := st.ListSources(ctx, f.ID)
+	for _, src := range srcs {
+		urls = append(urls, src.URL)
+	}
+	if want := []string{rss.URL + "/a.xml", rss.URL + "/c.xml"}; !slices.Equal(urls, want) {
+		t.Errorf("sources %v, want %v", urls, want)
 	}
 }

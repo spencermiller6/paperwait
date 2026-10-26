@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"myfeed/internal/builder/discover"
 	"myfeed/internal/manage/opml"
 	"myfeed/internal/reader/site"
 	"myfeed/internal/store"
@@ -37,6 +38,7 @@ type sourceForm struct {
 	LastFetch  string // empty if never fetched
 	Failed     string // the last fetch's error
 	Filters    filtersPanel
+	Found      []discover.Feed // the feeds URL leads to, when there are several to pick from
 }
 
 // Name is how the page refers to the source.
@@ -133,7 +135,7 @@ func (s *Server) renderSourceForm(w http.ResponseWriter, r *http.Request, f stor
 	if src != nil {
 		source = *src
 	}
-	form.Filters = panelChoices(r, problem, func(c store.Choices) filtersPanel {
+	form.Filters = panelChoices(r, problem != "" || form.Found != nil, func(c store.Choices) filtersPanel {
 		return sourceFilters(filters, f, source, feedChoices, c)
 	}, saved)
 	form.Feed, form.FeedPath = f, site.FeedPath(f)
@@ -174,7 +176,7 @@ func readSourceForm(r *http.Request) (sourceForm, store.SourceFields, string) {
 	var err error
 	switch fields.MaxPerSource, err = parseLimit(form.Max, "stories per edition"); {
 	case form.URL == "":
-		return form, fields, "A source needs a feed URL."
+		return form, fields, "A source needs a link."
 	case !isWebURL(form.URL):
 		return form, fields, fmt.Sprintf("%q isn't a web address. It should start with http:// or https://.", form.URL)
 	case form.SiteURL != "" && !isWebURL(form.SiteURL):
@@ -195,6 +197,22 @@ func (s *Server) createSource(w http.ResponseWriter, r *http.Request) {
 		s.renderSourceForm(w, r, f, nil, form, problem)
 		return
 	}
+	// The link may be a website or channel rather than a feed: use the feed
+	// it leads to, or offer the choice if there are several.
+	found, err := s.Builder.Discover(r.Context(), fields.URL)
+	switch {
+	case errors.Is(err, discover.ErrNoFeed):
+		s.renderSourceForm(w, r, f, nil, form, fmt.Sprintf("Couldn't find a feed at %s.", fields.URL))
+		return
+	case err != nil:
+		s.renderSourceForm(w, r, f, nil, form, fmt.Sprintf("Couldn't load %s: %v", fields.URL, err))
+		return
+	case len(found) > 1:
+		form.Found = found
+		s.renderSourceForm(w, r, f, nil, form, "")
+		return
+	}
+	form.URL, fields.URL = found[0].URL, found[0].URL
 	added, err := s.Store.AddSource(r.Context(), f.ID, fields)
 	switch {
 	case errors.Is(err, store.ErrNotFound):

@@ -10,9 +10,27 @@
 {{- end}}
 
   <form method="post" action="{{.Action}}">
+{{- if .Found}}
+    <fieldset class="picklist">
+      <legend>Feed</legend>
+{{- range $i, $f := .Found}}
+      <label class="pick">
+        <input type="radio" name="url" value="{{.URL}}" {{if eq $i 0}}checked{{end}}>
+        <span class="grow">{{or .Title .URL}}<span class="url" style="display: block">{{.URL}}</span></span>
+      </label>
+{{- end}}
+    </fieldset>
+    <p class="hint">{{.URL}} offers {{len .Found}} feeds. Pick one, or
+      <a href="{{.FeedPath}}/sources/new?section={{.SectionID}}">start again</a> with another link.</p>
+{{- else if .New}}
+    <label for="url">Link</label>
+    <input type="url" id="url" name="url" value="{{.URL}}" required placeholder="https://example.com" autofocus>
+    <p class="hint">An RSS or Atom feed, or a website or YouTube channel that has one. It's checked when you add it.</p>
+{{- else}}
     <label for="url">Feed URL</label>
-    <input type="url" id="url" name="url" value="{{.URL}}" required placeholder="https://example.com/feed.xml" {{if .New}}autofocus{{end}}>
-    <p class="hint">An RSS or Atom feed. It's checked when you {{if .New}}add it{{else}}save a new address{{end}}.</p>
+    <input type="url" id="url" name="url" value="{{.URL}}" required placeholder="https://example.com/feed.xml">
+    <p class="hint">An RSS or Atom feed. It's checked when you save a new address.</p>
+{{- end}}
 
     <div class="fields">
       <div>

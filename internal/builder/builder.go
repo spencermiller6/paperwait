@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"time"
 
+	"myfeed/internal/builder/discover"
 	"myfeed/internal/builder/fetch"
 	"myfeed/internal/store"
 )
@@ -46,6 +47,13 @@ func (p *Builder) Refresh(ctx context.Context, sources []store.Source) (RefreshS
 		stats.NewItems += n
 	}
 	return stats, nil
+}
+
+// Discover finds the feeds a link leads to: the link itself if it's a feed,
+// or the ones its site offers (see discover.Finder.Find).
+func (p *Builder) Discover(ctx context.Context, link string) ([]discover.Feed, error) {
+	f := &discover.Finder{Client: p.Fetcher.Client, UserAgent: p.Fetcher.UserAgent}
+	return f.Find(ctx, link)
 }
 
 // FetchAdded fetches the sources that weren't among before, ones just

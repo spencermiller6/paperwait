@@ -159,15 +159,15 @@
   fieldset.rule input[type=text] { flex: 1; min-width: 160px; width: auto; }
   label.check { display: flex; gap: 8px; align-items: center; margin-top: 16px; font-size: 14px; }
   label.check input { accent-color: var(--primary); margin: 0; }
-  /* Theme picker and custom CSS on the settings page. */
-  fieldset.themes { border: 0; margin: 0; padding: 0; min-width: 0; }
-  fieldset.themes legend { font: 13px var(--font-ui); color: var(--text-2); padding: 0; margin: 12px 0 4px; }
-  label.theme { display: flex; gap: 12px; align-items: center; margin: 0; padding: 8px 10px; cursor: pointer;
-                font: 15px var(--font-body); color: var(--ink); border: 1px solid var(--rule); border-top-width: 0; }
-  label.theme:first-of-type { border-top-width: 1px; }
-  label.theme:has(input:checked) { border-color: var(--primary); box-shadow: inset 3px 0 0 var(--primary); }
-  label.theme + label.theme:has(input:checked) { margin-top: -1px; border-top-width: 1px; }
-  label.theme input { accent-color: var(--primary); margin: 0; }
+  /* Pick lists (themes on the settings page, feeds found for a new source) and custom CSS. */
+  fieldset.picklist { border: 0; margin: 0; padding: 0; min-width: 0; }
+  fieldset.picklist legend { font: 13px var(--font-ui); color: var(--text-2); padding: 0; margin: 12px 0 4px; }
+  label.pick { display: flex; gap: 12px; align-items: center; margin: 0; padding: 8px 10px; cursor: pointer;
+              font: 15px var(--font-body); color: var(--ink); border: 1px solid var(--rule); border-top-width: 0; }
+  label.pick:first-of-type { border-top-width: 1px; }
+  label.pick:has(input:checked) { border-color: var(--primary); box-shadow: inset 3px 0 0 var(--primary); }
+  label.pick + label.pick:has(input:checked) { margin-top: -1px; border-top-width: 1px; }
+  label.pick input { accent-color: var(--primary); margin: 0; }
   .swatches { display: flex; border: 1px solid var(--rule-2); }
   .swatches i { width: 14px; height: 22px; }
   textarea { box-sizing: border-box; width: 100%; padding: 8px 9px; font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace;

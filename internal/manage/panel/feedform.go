@@ -137,7 +137,7 @@ func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing
 			return
 		}
 	}
-	form.Filters = panelChoices(r, problem, func(c store.Choices) filtersPanel { return feedFilters(filters, feed, c) }, saved)
+	form.Filters = panelChoices(r, problem != "", func(c store.Choices) filtersPanel { return feedFilters(filters, feed, c) }, saved)
 	sortSources, sortSections := feed.SortSources, feed.SortSections
 	switch {
 	case problem != "":

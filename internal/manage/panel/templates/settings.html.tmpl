@@ -4,10 +4,10 @@
 
   <h2 id="appearance">Appearance</h2>
   <form method="post" action="/settings/theme">
-    <fieldset class="themes">
+    <fieldset class="picklist">
       <legend>Theme</legend>
 {{- range .Themes}}
-      <label class="theme">
+      <label class="pick">
         <input type="radio" name="theme" value="{{.Slug}}" {{if .Checked}}checked{{end}}>
         <span class="swatches" aria-hidden="true">{{range .Swatches}}<i style="background: {{.}}"></i>{{end}}</span>
         <span class="grow"><span class="name">{{.Name}}</span>{{if .Description}} <span class="meta">{{.Description}}</span>{{end}}</span>
