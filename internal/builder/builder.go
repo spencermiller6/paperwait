@@ -6,6 +6,7 @@ package builder
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"time"
 
 	"myfeed/internal/builder/discover"
@@ -18,6 +19,7 @@ type Builder struct {
 	Store   *store.Store
 	Fetcher *fetch.Fetcher
 	Log     *slog.Logger
+	Inbox   string // the domain email sources' addresses are at; empty if myfeed doesn't receive email
 }
 
 // RefreshStats summarises a fetch run.
@@ -30,6 +32,8 @@ type RefreshStats struct {
 // Refresh fetches sources and stores any new items. A failing source is
 // logged and recorded but does not abort the run.
 func (p *Builder) Refresh(ctx context.Context, sources []store.Source) (RefreshStats, error) {
+	// Email sources receive their stories instead (see inbox.Server).
+	sources = slices.DeleteFunc(slices.Clone(sources), store.Source.IsEmail)
 	stats := RefreshStats{Sources: len(sources)}
 	for _, r := range p.Fetcher.FetchAll(ctx, sources) {
 		if err := p.Store.RecordFetch(ctx, r.Source.ID, r.Title, r.Author, r.Link, r.Err); err != nil {

@@ -1,0 +1,60 @@
+{{define "content"}}
+  <div class="masthead">
+    <h1>{{if .New}}Add an email source{{else}}{{.Name}}{{end}}</h1>
+    <p>In <a href="{{.FeedPath}}">{{.Feed.Name}}</a>
+{{- if not .New}} · {{if .Received}}last email {{.Received}}{{else}}waiting for its first email{{end}}{{end}}</p>
+  </div>
+{{- if and .New (not .Receives)}}
+  <p class="error">myfeed isn't set up to receive email yet: see Receiving email in the README.</p>
+{{- end}}
+
+  <form method="post" action="{{.Action}}">
+    <button class="default" tabindex="-1" aria-hidden="true">{{if .New}}Add source{{else}}Save changes{{end}}</button>
+    <p class="hint">Mail sent to this source's address becomes stories in this feed. Once it's added, subscribe
+      to newsletters and alerts with the address, or forward mail to it.</p>
+
+    <div class="fields">
+      <div>
+        <label for="title">Name</label>
+        <input type="text" id="title" name="title" value="{{.Title}}" required placeholder="Newsletters" {{if .New}}autofocus{{end}}>
+      </div>
+      <div>
+        <label for="section">Section</label>
+        <select id="section" name="section">
+{{- $section := .SectionID}}
+{{- range .Sections}}
+          <option value="{{.ID}}" {{if eq .ID $section}}selected{{end}}>{{.Label}}</option>
+{{- end}}
+        </select>
+      </div>
+      <div>
+        <label for="max_per_source">Stories per edition</label>
+        <input type="number" id="max_per_source" name="max_per_source" value="{{.Max}}" min="1" max="100" class="short"
+               placeholder="Every story">
+      </div>
+    </div>
+
+    <h2 id="filters">Filters</h2>
+    <p class="hint">The filters that apply to this source{{if not .New}}; turn on others under Manage filters{{end}}.</p>
+{{template "filters-panel" .Filters}}
+
+    <div class="formactions">
+      <button data-busy="{{if .New}}Adding…{{else}}Saving…{{end}}">{{if .New}}Add source{{else}}Save changes{{end}}</button>
+      <a class="button secondary" href="{{.FeedPath}}">Cancel</a>
+    </div>
+  </form>
+
+{{- if .Address}}
+  <h2 id="address">Address</h2>
+  <p><code>{{.Address}}</code></p>
+  <p class="hint">Subscribe to newsletters and alerts with this address, or forward mail to it. Keep it to
+    yourself: anything sent to it shows up here. When the first email arrives, this page says so at the top.</p>
+
+  <h2>Delete</h2>
+  <form method="post" action="{{.Action}}/delete" onsubmit="return confirm({{printf "Delete %s from %s?" .Name .Feed.Name}})">
+    <p class="hint">Removes the source and its stories, and its address stops taking mail, unless a copy in another
+      feed still has it.</p>
+    <div class="submit"><button class="danger">Delete source</button></div>
+  </form>
+{{- end}}
+{{end}}

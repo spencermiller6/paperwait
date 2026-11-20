@@ -54,6 +54,7 @@ Schedules are standard 5-field cron expressions, evaluated in the feed's timezon
 Email goes to the address under Settings in the web UI, through the SMTP server in
 $MYFEED_SMTP_HOST, $MYFEED_SMTP_PORT (587), $MYFEED_SMTP_USER, $MYFEED_SMTP_PASS and
 $MYFEED_SMTP_FROM (the user, unless set).
+Email sources receive mail at $MYFEED_INBOX_DOMAIN, if set, on $MYFEED_INBOX_ADDR (:25).
 Data lives in $XDG_DATA_HOME/myfeed (override the database with -db or $MYFEED_DB).
 `
 
@@ -121,7 +122,8 @@ func run(args []string) error {
 }
 
 func (a *app) pipeline() *builder.Builder {
-	return &builder.Builder{Store: a.st, Fetcher: fetch.New(), Log: a.log}
+	return &builder.Builder{Store: a.st, Fetcher: fetch.New(), Log: a.log,
+		Inbox: os.Getenv("MYFEED_INBOX_DOMAIN")}
 }
 
 func dataDir() string {

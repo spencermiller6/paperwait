@@ -54,6 +54,29 @@ authentication in front.
 
 Run `bin/myfeed help` for all commands. Data is in `~/.local/share/myfeed`.
 
+## Receiving email
+A source can also be an email address: newsletters and alerts, which would
+otherwise arrive one at a time through the day, come in each edition with the
+rest. Press + Email source on a feed's page and name the source (Newsletters).
+It gets its own random address: subscribe to things with it, or forward mail
+to it. Each email becomes a story: its subject the headline, its text the
+summary, dated when it arrived. A copy of the source in another feed has the
+same address, and receives the same mail.
+
+To receive email, myfeed is the mail server for a domain of its own (a
+subdomain such as `myfeed.example.com`, so your main address's mail is
+untouched):
+- give the domain an MX record pointing at the server (and an A record, if
+  it has none: `myfeed.example.com` A → the server's IP, and MX
+  `myfeed.example.com` → `myfeed.example.com`)
+- set `MYFEED_INBOX_DOMAIN=myfeed.example.com`; `run` then listens for mail on
+  port 25 (`MYFEED_INBOX_ADDR` changes it, such as `localhost:2525` to try it
+  out) and refuses mail to any address that isn't a source's
+- open port 25 to the server, if a firewall blocks it
+
+On a server, `MYFEED_INBOX_DOMAIN` goes in `/etc/myfeed/inbox.env`, and the
+service is allowed to use port 25.
+
 ## Running on a server
 `deploy/deploy.sh [user@]host` builds myfeed for linux/amd64, installs it as
 `/usr/local/bin/myfeed` with a systemd service (`deploy/myfeed.service`) that
@@ -88,7 +111,8 @@ go test ./...                                   # before deploying
 myfeed has three parts: a builder that aggregates, a reader
 that presents, and management, which coordinates both.
 - `internal/builder` – fetching feeds as their blocks end; `fetch` (RSS/Atom,
-  gofeed) and `schedule` (cron, and the schedule picker) below it
+  gofeed), `inbox` (receiving mail for email sources) and `schedule` (cron,
+  and the schedule picker) below it
 - `internal/reader` – rendering a block of a feed into an edition; `archive`
   (the reading pages), `deliver` (sending editions as blocks end, by email or
   any mode added later), `site` (the frame every page shares) and `theme` below it

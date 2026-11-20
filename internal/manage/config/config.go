@@ -80,6 +80,7 @@ type Section struct {
 // A Source's Title is the name you gave it; FeedTitle is the one the source
 // reports, which fetching keeps up to date. MaxPerSource caps its stories
 // per edition; zero for no cap of its own. FilterChoices turn filters, by name, on or off for the source.
+// An email source's URL is its mailto: address.
 type Source struct {
 	URL           string          `json:"url"`
 	Title         string          `json:"title,omitempty"`
@@ -261,7 +262,10 @@ func (cfg *Config) check() []string {
 				src := &sources[j]
 				src.URL, src.Title, src.SiteURL = strings.TrimSpace(src.URL), strings.TrimSpace(src.Title), strings.TrimSpace(src.SiteURL)
 				src.FeedTitle = strings.TrimSpace(src.FeedTitle)
+				email := strings.HasPrefix(src.URL, store.EmailScheme)
 				switch {
+				case email:
+					// An address myfeed receives mail at.
 				case !isWebURL(src.URL):
 					fail("%s: source %q isn't an http:// or https:// address", where, src.URL)
 				case urls[src.URL]:

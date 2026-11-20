@@ -12,6 +12,10 @@ Environment=XDG_DATA_HOME=/var/lib
 # SMTP settings for emailing editions (MYFEED_SMTP_HOST=… and so on, see
 # `myfeed help`), if any. Keep it readable by root only: chmod 600.
 EnvironmentFile=-/etc/myfeed/smtp.env
+# MYFEED_INBOX_DOMAIN=myfeed.example.com, to receive email for email sources.
+EnvironmentFile=-/etc/myfeed/inbox.env
+# Receiving email listens on port 25, which needs this as myfeed's own user.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
 ExecStart=/usr/local/bin/myfeed run
 Restart=on-failure
 RestartSec=10

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"myfeed/internal/builder"
+	"myfeed/internal/builder/inbox"
 	"myfeed/internal/builder/schedule"
 	"myfeed/internal/manage/config"
 	"myfeed/internal/manage/opml"
@@ -425,7 +427,7 @@ func (a *app) runCmd(ctx context.Context, args []string) error {
 	// If either the scheduler or the web server stops, stop the other too.
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	errc := make(chan error, 2)
+	errc := make(chan error, 3)
 	running := 1
 
 	p := a.pipeline()
@@ -442,6 +444,11 @@ func (a *app) runCmd(ctx context.Context, args []string) error {
 	s := &builder.Scheduler{Store: a.st, Builder: p, Log: a.log, Announce: d.Block}
 	a.log.Info("scheduler started", "time", time.Now().Format(time.RFC1123))
 	go func() { errc <- s.Run(ctx) }()
+	if p.Inbox != "" {
+		in := &inbox.Server{Store: a.st, Log: a.log, Domain: p.Inbox, Addr: cmp.Or(os.Getenv("MYFEED_INBOX_ADDR"), ":25")}
+		go func() { errc <- in.Serve(ctx) }()
+		running++
+	}
 	if *addr != "" {
 		h := web.Handler(a.st, p, a.log)
 		go func() { errc <- site.Serve(ctx, *addr, h, a.log) }()

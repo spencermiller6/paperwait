@@ -10,9 +10,10 @@ import (
 	"time"
 )
 
-// A Source is a single RSS/Atom URL belonging to a feed. Its fields mirror an
-// OPML outline: Title is text/title, URL is xmlUrl, SiteURL is htmlUrl, and
-// its section is the enclosing outline.
+// A Source is a single RSS/Atom URL belonging to a feed, or an email address
+// (a mailto: URL) that receives mail. Its fields mirror an OPML
+// outline: Title is text/title, URL is xmlUrl, SiteURL is htmlUrl, and its
+// section is the enclosing outline.
 type Source struct {
 	ID            int64
 	FeedID        int64
@@ -24,9 +25,15 @@ type Source struct {
 	SectionID     int64     // every source is in a section
 	SectionPath   []string  // names from the top-level section down to its own
 	MaxPerSource  int       // caps its stories in an edition; zero for no cap of its own
-	LastFetchedAt time.Time // zero if never fetched
+	LastFetchedAt time.Time // zero if never fetched; for an email source, when it last received mail
 	LastError     string
 }
+
+// EmailScheme starts an email source's URL.
+const EmailScheme = "mailto:"
+
+// IsEmail reports whether the source receives mail rather than being fetched.
+func (s Source) IsEmail() bool { return strings.HasPrefix(s.URL, EmailScheme) }
 
 // DisplayName is the chosen title, else the feed's own, else the URL.
 func (s Source) DisplayName() string {
@@ -181,6 +188,13 @@ func (s *Store) RemoveSource(ctx context.Context, feedID int64, url string) erro
 // ListSources returns the sources of one feed.
 func (s *Store) ListSources(ctx context.Context, feedID int64) ([]Source, error) {
 	return s.querySources(ctx, `WHERE feed_id = ?`, feedID)
+}
+
+// SourcesAt returns the sources, in any feed, with the URL: an email source
+// copied to another feed shares its address, and both receive its mail.
+func (s *Store) SourcesAt(ctx context.Context, url string) ([]Source, error) {
+	all, err := s.ListAllSources(ctx)
+	return slices.DeleteFunc(all, func(src Source) bool { return src.URL != url }), err
 }
 
 // ListAllSources returns every source across all feeds.

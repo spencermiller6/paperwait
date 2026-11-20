@@ -117,6 +117,10 @@ func (s *Server) sourcePage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if src.IsEmail() {
+		s.emailPage(w, r, f, src)
+		return
+	}
 	s.renderSourceForm(w, r, f, &src, sourceForm{Title: src.Title, URL: src.URL, SiteURL: src.SiteURL,
 		SectionID: src.SectionID, Max: limitText(src.MaxPerSource)}, "")
 }
@@ -281,6 +285,10 @@ func (s *Server) findFeed(w http.ResponseWriter, r *http.Request) {
 func (s *Server) updateSource(w http.ResponseWriter, r *http.Request) {
 	f, src, ok := s.sourceFromPath(w, r)
 	if !ok {
+		return
+	}
+	if src.IsEmail() {
+		s.updateEmailSource(w, r, f, src)
 		return
 	}
 	form, fields, problem := readSourceForm(r)

@@ -15,7 +15,8 @@
     out at the second.</p>
 
   <h2>Sources ({{.Count}})</h2>
-  <div class="tablebar"><a class="button small" href="{{$path}}/sources/new">+ Add source</a></div>
+  <div class="tablebar"><a class="button small" href="{{$path}}/sources/new">+ Add source</a>
+    <a class="button small secondary" href="{{$path}}/sources/new-email">+ Email source</a></div>
 {{- if not .Count}}
   <p class="muted">No sources yet. Use <em>+ Add source</em>, or import an OPML file from another feed reader
   in the feed's <a href="{{$path}}/settings">Settings</a>.</p>
