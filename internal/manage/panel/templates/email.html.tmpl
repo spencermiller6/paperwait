@@ -1,11 +1,10 @@
 {{define "content"}}
   <div class="masthead">
     <h1>{{if .New}}Add an email source{{else}}{{.Name}}{{end}}</h1>
-    <p>In <a href="{{.FeedPath}}">{{.Feed.Name}}</a>
-{{- if not .New}} · {{if .Received}}last email {{.Received}}{{else}}waiting for its first email{{end}}{{end}}</p>
+    <p>In <a href="{{.FeedPath}}">{{.Feed.Name}}</a></p>
   </div>
-{{- if and .New (not .Receives)}}
-  <p class="error">myfeed isn't set up to receive email yet: see Receiving email in the README.</p>
+{{- if and .New (not .Makes)}}
+  <p class="error">myfeed isn't set up to make email sources yet: see Email sources in the README.</p>
 {{- end}}
 
   <form method="post" action="{{.Action}}">
@@ -48,7 +47,8 @@
   <h2 id="address">Address</h2>
   <p><code>{{.Address}}</code></p>
   <p class="hint">Subscribe to newsletters and alerts with this address, or forward mail to it. Keep it to
-    yourself: anything sent to it shows up here. When the first email arrives, this page says so at the top.</p>
+    yourself: anything sent to it shows up here. Mail arrives with the rest of each edition, and every email
+    opens in full, so a link that confirms a subscription works from there.</p>
 
   <h2>Delete</h2>
   <form method="post" action="{{.Action}}/delete" onsubmit="return confirm({{printf "Delete %s from %s?" .Name .Feed.Name}})">

@@ -6,11 +6,11 @@ package builder
 import (
 	"context"
 	"log/slog"
-	"slices"
 	"time"
 
 	"myfeed/internal/builder/discover"
 	"myfeed/internal/builder/fetch"
+	"myfeed/internal/builder/ktn"
 	"myfeed/internal/store"
 )
 
@@ -20,7 +20,7 @@ type Builder struct {
 	Fetcher *fetch.Fetcher
 	Log     *slog.Logger
 	RSSHub  string // the address of an RSSHub server for Discover to ask, if any
-	Inbox   string // the domain email sources' addresses are at; empty if myfeed doesn't receive email
+	KTN     string // the address of a Kill the Newsletter server to make email sources at, if any
 }
 
 // RefreshStats summarises a fetch run.
@@ -33,8 +33,6 @@ type RefreshStats struct {
 // Refresh fetches sources and stores any new items. A failing source is
 // logged and recorded but does not abort the run.
 func (p *Builder) Refresh(ctx context.Context, sources []store.Source) (RefreshStats, error) {
-	// Email sources receive their stories instead (see inbox.Server).
-	sources = slices.DeleteFunc(slices.Clone(sources), store.Source.IsEmail)
 	stats := RefreshStats{Sources: len(sources)}
 	for _, r := range p.Fetcher.FetchAll(ctx, sources) {
 		if err := p.Store.RecordFetch(ctx, r.Source.ID, r.Title, r.Author, r.Link, r.Err); err != nil {
@@ -60,6 +58,35 @@ func (p *Builder) Discover(ctx context.Context, link string) ([]discover.Feed, e
 	f := &discover.Finder{Client: p.Fetcher.Client, UserAgent: p.Fetcher.UserAgent, RSSHub: p.RSSHub}
 	return f.Find(ctx, link)
 }
+
+// An email source is a feed Kill the Newsletter makes, with its own email
+// address: the mail sent there becomes its stories. It's fetched like any
+// other source.
+func (p *Builder) email() *ktn.Client {
+	return &ktn.Client{Base: p.KTN, HTTP: p.Fetcher.Client, UserAgent: p.Fetcher.UserAgent}
+}
+
+// MakesEmailSources reports whether myfeed is set up to make email sources.
+func (p *Builder) MakesEmailSources() bool { return p.KTN != "" }
+
+// NewEmailSource makes an email source called name, returning its URL.
+func (p *Builder) NewEmailSource(ctx context.Context, name string) (string, error) {
+	return p.email().Create(ctx, name)
+}
+
+// DeleteEmailSource deletes the email source at url, so its address takes no
+// more mail.
+func (p *Builder) DeleteEmailSource(ctx context.Context, url string) error {
+	return p.email().Delete(ctx, url)
+}
+
+// EmailAddress is the address of the email source at url, or "" if url isn't
+// an email source.
+func (p *Builder) EmailAddress(url string) string { return p.email().Address(url) }
+
+// EmailSettingsURL is the page where the email source at url can be deleted
+// by hand, if myfeed couldn't.
+func (p *Builder) EmailSettingsURL(url string) string { return p.email().SettingsURL(url) }
 
 // FetchAdded fetches the sources that weren't among before, ones just
 // added by an import, so their stories and any problems with them show

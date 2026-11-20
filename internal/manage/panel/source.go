@@ -117,7 +117,7 @@ func (s *Server) sourcePage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if src.IsEmail() {
+	if s.isEmail(src) {
 		s.emailPage(w, r, f, src)
 		return
 	}
@@ -287,7 +287,7 @@ func (s *Server) updateSource(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if src.IsEmail() {
+	if s.isEmail(src) {
 		s.updateEmailSource(w, r, f, src)
 		return
 	}
@@ -336,8 +336,25 @@ func (s *Server) deleteSource(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("back") == "feeds" {
 		back = "/feeds"
 	}
-	site.Redirect(w, r, back, fmt.Sprintf("Deleted %s.", src.DisplayName()))
+	msg := fmt.Sprintf("Deleted %s.", src.DisplayName())
+	if s.isEmail(src) {
+		// Its address stops taking mail, unless a copy in another feed still
+		// reads it.
+		copies, err := s.Store.SourcesAt(r.Context(), src.URL)
+		if err == nil && len(copies) == 0 {
+			err = s.Builder.DeleteEmailSource(r.Context(), src.URL)
+		}
+		if err != nil {
+			s.Log.Warn("deleting email source", "url", src.URL, "err", err)
+			msg = fmt.Sprintf("Deleted %s, but its address may still take mail: delete it at %s.",
+				src.DisplayName(), s.Builder.EmailSettingsURL(src.URL))
+		}
+	}
+	site.Redirect(w, r, back, msg)
 }
+
+// isEmail reports whether src is an email source (see builder.NewEmailSource).
+func (s *Server) isEmail(src store.Source) bool { return s.Builder.EmailAddress(src.URL) != "" }
 
 // sourceChoices returns the filters, the feed's filter choices and the
 // source's own (none for a source not added yet).

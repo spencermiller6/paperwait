@@ -55,7 +55,8 @@ Email goes to the address under Settings in the web UI, through the SMTP server 
 $MYFEED_SMTP_HOST, $MYFEED_SMTP_PORT (587), $MYFEED_SMTP_USER, $MYFEED_SMTP_PASS and
 $MYFEED_SMTP_FROM (the user, unless set).
 Find feed also asks the RSSHub server at $MYFEED_RSSHUB, if set, for feeds of sites without good ones.
-Email sources receive mail at $MYFEED_INBOX_DOMAIN, if set, on $MYFEED_INBOX_ADDR (:25).
+Email sources are made at the Kill the Newsletter server at $MYFEED_KTN, if set,
+such as https://kill-the-newsletter.com.
 Data lives in $XDG_DATA_HOME/myfeed (override the database with -db or $MYFEED_DB).
 `
 
@@ -124,7 +125,7 @@ func run(args []string) error {
 
 func (a *app) pipeline() *builder.Builder {
 	return &builder.Builder{Store: a.st, Fetcher: fetch.New(), Log: a.log, RSSHub: os.Getenv("MYFEED_RSSHUB"),
-		Inbox: os.Getenv("MYFEED_INBOX_DOMAIN")}
+		KTN: os.Getenv("MYFEED_KTN")}
 }
 
 func dataDir() string {

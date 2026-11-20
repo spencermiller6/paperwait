@@ -7,15 +7,15 @@ import (
 	"strconv"
 	"strings"
 
-	"myfeed/internal/builder/inbox"
 	"myfeed/internal/reader/site"
 	"myfeed/internal/store"
 )
 
 // The email source page adds a source that receives mail
 // (/feeds/{id}/sources/new-email), or edits one: its name, section, stories
-// per edition. Once it has an address, the page shows it, to subscribe
-// with or forward mail to.
+// per edition. The builder makes it, with its own email address (see
+// builder.NewEmailSource), which the page shows, to subscribe with or
+// forward mail to.
 
 // emailForm is what the "email" template needs.
 type emailForm struct {
@@ -23,14 +23,13 @@ type emailForm struct {
 	FeedPath   string
 	Action     string
 	New        bool
-	Receives   bool // whether myfeed is set up to receive email
+	Makes      bool // whether myfeed is set up to make email sources
 	Title      string
 	SectionID  int64
 	Sections   []sectionOption
 	Max        string
 	PerSection int
 	Address    string // empty for a new source
-	Received   string // when mail last arrived; empty if none has
 	Filters    filtersPanel
 }
 
@@ -79,15 +78,12 @@ func (s *Server) renderEmailForm(w http.ResponseWriter, r *http.Request, f store
 	form.Sections = sectionOptions(sections)
 	form.PerSection = settings.MaxPerSection
 	form.New = src == nil
-	form.Receives = s.Builder.Inbox != ""
+	form.Makes = s.Builder.MakesEmailSources()
 	form.Action = site.FeedPath(f) + "/sources/email"
 	title := "Add an email source"
 	if src != nil {
 		form.Action = sourcePath(f, src.ID)
-		form.Address = inbox.Address(src.URL)
-		if !src.LastFetchedAt.IsZero() {
-			form.Received = src.LastFetchedAt.In(site.Location(f.Timezone)).Format("Jan 2, 15:04")
-		}
+		form.Address = s.Builder.EmailAddress(src.URL)
 		title = src.DisplayName()
 	}
 	if problem != "" {
@@ -127,13 +123,17 @@ func (s *Server) createEmailSource(w http.ResponseWriter, r *http.Request) {
 		s.renderEmailForm(w, r, f, nil, form, problem)
 		return
 	}
-	url, err := inbox.NewURL(s.Builder.Inbox)
+	url, err := s.Builder.NewEmailSource(r.Context(), form.Title)
 	if err != nil {
-		s.renderEmailForm(w, r, f, nil, form, capitalize(err.Error())+": see Receiving email in the README.")
+		s.renderEmailForm(w, r, f, nil, form, capitalize(err.Error())+". See Email sources in the README.")
 		return
 	}
 	fields.URL = url
 	_, err = s.Store.AddSource(r.Context(), f.ID, fields)
+	if err != nil {
+		// Don't leave behind an address nothing reads.
+		s.Builder.DeleteEmailSource(r.Context(), url)
+	}
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		s.renderEmailForm(w, r, f, nil, form, "That section no longer exists. Pick another one.")

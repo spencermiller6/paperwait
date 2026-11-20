@@ -69,28 +69,28 @@ authentication in front.
 
 Run `bin/myfeed help` for all commands. Data is in `~/.local/share/myfeed`.
 
-## Receiving email
+## Email sources
 A source can also be an email address: newsletters and alerts, which would
 otherwise arrive one at a time through the day, come in each edition with the
 rest. Press + Email source on a feed's page and name the source (Newsletters).
-It gets its own random address: subscribe to things with it, or forward mail
-to it. Each email becomes a story: its subject the headline, its text the
-summary, dated when it arrived. A copy of the source in another feed has the
-same address, and receives the same mail.
+It gets its own address: subscribe to things with it, or forward mail to it.
+Each email becomes a story, its subject the headline, and opens in full, so a
+link confirming a subscription works from the edition it arrives in. Deleting
+the source unsubscribes from everything sent to it: its address stops taking
+mail, unless a copy of the source in another feed still has it.
 
-To receive email, myfeed is the mail server for a domain of its own (a
-subdomain such as `myfeed.example.com`, so your main address's mail is
-untouched):
-- give the domain an MX record pointing at the server (and an A record, if
-  it has none: `myfeed.example.com` A → the server's IP, and MX
-  `myfeed.example.com` → `myfeed.example.com`)
-- set `MYFEED_INBOX_DOMAIN=myfeed.example.com`; `run` then listens for mail on
-  port 25 (`MYFEED_INBOX_ADDR` changes it, such as `localhost:2525` to try it
-  out) and refuses mail to any address that isn't a source's
-- open port 25 to the server, if a firewall blocks it
+myfeed makes these with [Kill the Newsletter](https://kill-the-newsletter.com),
+which turns the mail sent to an address into a feed. Point myfeed at it:
 
-On a server, `MYFEED_INBOX_DOMAIN` goes in `/etc/myfeed/inbox.env`, and the
-service is allowed to use port 25.
+```sh
+MYFEED_KTN=https://kill-the-newsletter.com   # or your own server
+```
+
+The source is that feed, so it fetches like any other. Kill the Newsletter keeps
+about 512 KB of mail for each address, and nothing older than 30 days, so a
+source that gets a lot of large mail on a weekly schedule can lose some before
+it's fetched. On a server, `MYFEED_KTN` goes in `/etc/myfeed/ktn.env` (see
+below).
 
 ## Running on a server
 `deploy/deploy.sh [user@]host` builds myfeed for linux/amd64, installs it as
@@ -111,6 +111,8 @@ The service starts on boot and restarts if it crashes. On the server:
   in `/etc/myfeed/rsshub.env` and restart myfeed. Update RSSHub now and then, as
   its fixes for sites that change are the point of it: `sudo docker pull
   diygod/rsshub`, then remove the container and run it again
+- for email sources, put `MYFEED_KTN=https://kill-the-newsletter.com` in
+  `/etc/myfeed/ktn.env` and restart myfeed
 - `systemctl status myfeed`, and `sudo journalctl -u myfeed -f` for the log
   (`delivered` and `delivery failed` lines are about email)
 - the web UI is on the server's `localhost:8080`; reach it from your machine
@@ -132,8 +134,8 @@ go test ./...                                   # before deploying
 myfeed has three parts: a builder that aggregates, a reader
 that presents, and management, which coordinates both.
 - `internal/builder` – fetching feeds as their blocks end; `fetch` (RSS/Atom,
-  gofeed), `inbox` (receiving mail for email sources) and `schedule` (cron,
-  and the schedule picker) below it
+  gofeed), `ktn` (making email sources with Kill the Newsletter) and
+  `schedule` (cron, and the schedule picker) below it
 - `internal/reader` – rendering a block of a feed into an edition; `archive`
   (the reading pages), `deliver` (sending editions as blocks end, by email or
   any mode added later), `site` (the frame every page shares) and `theme` below it

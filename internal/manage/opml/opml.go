@@ -202,9 +202,6 @@ func FromFeed(f store.Feed, o *store.Outline) Document {
 func fromOutline(o *store.Outline) Folder {
 	f := Folder{Title: o.Section.Name}
 	for _, src := range o.Sources {
-		if src.IsEmail() {
-			continue // OPML has no way to describe one
-		}
 		sub := Subscription{URL: src.URL, SiteURL: src.SiteURL, MaxPerSource: src.MaxPerSource}
 		if name := src.DisplayName(); name != src.URL {
 			sub.Title = name

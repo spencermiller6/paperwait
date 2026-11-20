@@ -14,10 +14,8 @@ Environment=XDG_DATA_HOME=/var/lib
 EnvironmentFile=-/etc/myfeed/smtp.env
 # MYFEED_RSSHUB=http://localhost:1200, if an RSSHub server runs alongside.
 EnvironmentFile=-/etc/myfeed/rsshub.env
-# MYFEED_INBOX_DOMAIN=myfeed.example.com, to receive email for email sources.
-EnvironmentFile=-/etc/myfeed/inbox.env
-# Receiving email listens on port 25, which needs this as myfeed's own user.
-AmbientCapabilities=CAP_NET_BIND_SERVICE
+# MYFEED_KTN=https://kill-the-newsletter.com, to make email sources there.
+EnvironmentFile=-/etc/myfeed/ktn.env
 ExecStart=/usr/local/bin/myfeed run
 Restart=on-failure
 RestartSec=10
