@@ -42,6 +42,21 @@ On a server, `deploy/myfeed.service` reads these from `/etc/myfeed/smtp.env`
 isn't tried again; to retry it, set the feed to `web` and back to `email`, then
 restart.
 
+Sites without good feeds of their own, such as YouTube channels (whose own
+feeds often fail for hours), can be read through [RSSHub](https://docs.rsshub.app),
+which makes feeds for them. Run an RSSHub server and point myfeed at it:
+
+```sh
+MYFEED_RSSHUB=http://localhost:1200   # Find feed only asks RSSHub with it
+```
+
+Then Find feed asks RSSHub first: paste a link such as
+`https://www.youtube.com/@name` and it finds RSSHub's feed for it, falling back
+to the site's own feed if RSSHub has none or can't make it just now. The source
+keeps RSSHub's full address, so it fetches like any other feed, and anything a
+site needs, such as a login, is set up in RSSHub rather than myfeed. On a server,
+`MYFEED_RSSHUB` goes in `/etc/myfeed/rsshub.env` (see below).
+
 The web UI also creates and deletes feeds, sets schedules, adds, removes and
 imports sources (which are fetched as they're added), arranges a feed's sources
 into nested sections by dragging (every source is in a section; a new feed starts
@@ -90,6 +105,12 @@ The service starts on boot and restarts if it crashes. On the server:
   `sudo -u myfeed myfeed -db /var/lib/myfeed/myfeed.db COMMAND`
 - SMTP settings go in `/etc/myfeed/smtp.env` (`KEY=value` lines, no `export`),
   readable by root only (`sudo chmod 600`); restart after changing it
+- RSSHub runs best in Docker, on the server's localhost only so it needs no
+  password: `sudo docker run -d --name rsshub --restart unless-stopped -p
+  127.0.0.1:1200:1200 diygod/rsshub`, then put `MYFEED_RSSHUB=http://localhost:1200`
+  in `/etc/myfeed/rsshub.env` and restart myfeed. Update RSSHub now and then, as
+  its fixes for sites that change are the point of it: `sudo docker pull
+  diygod/rsshub`, then remove the container and run it again
 - `systemctl status myfeed`, and `sudo journalctl -u myfeed -f` for the log
   (`delivered` and `delivery failed` lines are about email)
 - the web UI is on the server's `localhost:8080`; reach it from your machine

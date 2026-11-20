@@ -19,6 +19,7 @@ type Builder struct {
 	Store   *store.Store
 	Fetcher *fetch.Fetcher
 	Log     *slog.Logger
+	RSSHub  string // the address of an RSSHub server for Discover to ask, if any
 	Inbox   string // the domain email sources' addresses are at; empty if myfeed doesn't receive email
 }
 
@@ -56,7 +57,7 @@ func (p *Builder) Refresh(ctx context.Context, sources []store.Source) (RefreshS
 // Discover finds the feeds a link leads to: the link itself if it's a feed,
 // or the ones its site offers (see discover.Finder.Find).
 func (p *Builder) Discover(ctx context.Context, link string) ([]discover.Feed, error) {
-	f := &discover.Finder{Client: p.Fetcher.Client, UserAgent: p.Fetcher.UserAgent}
+	f := &discover.Finder{Client: p.Fetcher.Client, UserAgent: p.Fetcher.UserAgent, RSSHub: p.RSSHub}
 	return f.Find(ctx, link)
 }
 

@@ -1,5 +1,6 @@
 // Package discover finds the feeds a link leads to, so a source can be added
-// from a website, a YouTube channel or a feed's own address alike.
+// from a website, a YouTube channel or a feed's own address alike, including
+// the feeds an RSSHub server makes for sites without good ones.
 package discover
 
 import (
@@ -33,10 +34,12 @@ type Feed struct {
 type Finder struct {
 	Client    *http.Client
 	UserAgent string
+	RSSHub    string // the address of an RSSHub server to ask, if any
 }
 
 // Find returns the feeds link leads to, trying in turn:
 //   - link itself, if it's a feed,
+//   - the feeds RSSHub has for it, if there's an RSSHub server (see rsshub),
 //   - the feed a known site keeps at a predictable address (see rewriters),
 //   - the feeds its page announces in <link rel="alternate"> tags,
 //   - the first of commonPaths on its site that is a feed.
@@ -53,6 +56,9 @@ func (f *Finder) Find(ctx context.Context, link string) ([]Feed, error) {
 		if feed, err := gofeed.NewParser().Parse(bytes.NewReader(body)); err == nil {
 			return []Feed{{URL: link, Title: textutil.StripHTML(feed.Title)}}, nil
 		}
+	}
+	if feeds := f.verify(ctx, f.rsshub(ctx, u)); len(feeds) > 0 {
+		return feeds, nil
 	}
 	if feeds := f.verify(ctx, rewrite(u)); len(feeds) > 0 {
 		return feeds, nil
