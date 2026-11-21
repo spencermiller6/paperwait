@@ -22,6 +22,8 @@
         font: 12px var(--font-ui); text-transform: uppercase; letter-spacing: 2px; }
   nav a { color: var(--muted); text-decoration: none; }
   nav a.current, nav a:hover { color: var(--ink); }
+  a.back { display: inline-block; margin-bottom: 8px; font: 13px var(--font-ui); color: var(--muted); text-decoration: none; }
+  a.back:hover { color: var(--ink); }
   .masthead { text-align: center; border-bottom: 4px double var(--ink); padding-bottom: 12px; margin-bottom: 24px; }
   .masthead h1 { margin: 0; font-size: 38px; font-weight: normal; letter-spacing: 1px; overflow-wrap: anywhere; }
   .masthead p { margin: 4px 0 0; color: var(--text-3); font-size: 14px; }
@@ -198,6 +200,9 @@
     <a href="/feeds" {{if eq .Nav "feeds"}}class="current"{{end}}>Feeds</a>
     <a href="/settings" {{if eq .Nav "settings"}}class="current"{{end}}>Settings</a>
   </nav>
+{{- with .Back}}
+  <a class="back" href="{{.URL}}" rel="up">← {{.Label}}</a>
+{{- end}}
 {{- if .Notice}}
   <p class="notice">{{.Notice}}</p>
 {{- end}}
@@ -217,6 +222,32 @@
       for (const b of form.querySelectorAll("button")) { b.disabled = true; }
       const b = by && by.dataset.busy ? by : form.querySelector("button[data-busy]:not([formaction])");
       if (b) b.textContent = b.dataset.busy;
+    });
+  }
+  // Find feed (in a data-find box) and its Use buttons fill in just that box,
+  // without reloading the page, so the rest of what's been typed stays as it
+  // is. Without JavaScript, or if that fails, the form posts as usual.
+  for (const box of document.querySelectorAll("[data-find]")) {
+    box.addEventListener("click", async e => {
+      const b = e.target.closest("button[formaction]");
+      if (!b) return;
+      e.preventDefault();
+      const body = new URLSearchParams(new FormData(b.form));
+      if (b.name) body.set(b.name, b.value);
+      const label = b.textContent;
+      b.disabled = true;
+      if (b.dataset.busy) b.textContent = b.dataset.busy;
+      try {
+        const res = await fetch(b.formAction, { method: "POST", body });
+        const fresh = new DOMParser().parseFromString(await res.text(), "text/html").querySelector("[data-find]");
+        if (!fresh) throw res;
+        box.replaceChildren(...fresh.childNodes);
+        box.querySelector("input")?.focus();
+      } catch {
+        b.disabled = false;
+        b.textContent = label;
+        b.form.requestSubmit(b);
+      }
     });
   }
   // Copying or moving sources asks for a name only when making a new feed.

@@ -11,11 +11,15 @@
 
   <form method="post" action="{{.Action}}">
     <button class="default" tabindex="-1" aria-hidden="true">{{if .New}}Add source{{else}}Save changes{{end}}</button>
+    <div data-find>
     <label for="url">Feed URL</label>
     <div class="row">
       <input type="url" id="url" name="url" value="{{.URL}}" required placeholder="https://example.com/feed.xml" {{if .New}}autofocus{{end}}>
       <button class="secondary" formaction="{{.Action}}/find" data-busy="Finding…" style="white-space: nowrap">Find feed</button>
     </div>
+{{- if .FindError}}
+    <p class="error">{{.FindError}}</p>
+{{- end}}
 {{- if .FindNote}}
     <p class="hint">{{.FindNote}}</p>
 {{- end}}
@@ -32,6 +36,7 @@
 {{- end}}
     <p class="hint">An RSS or Atom feed, checked when you {{if .New}}add it{{else}}save a new address{{end}}. Have a website
       or YouTube channel instead? Enter it and press Find feed.</p>
+    </div>
 
     <div class="fields">
       <div>

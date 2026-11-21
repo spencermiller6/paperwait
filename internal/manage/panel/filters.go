@@ -108,7 +108,8 @@ func (s *Server) filtersPage(w http.ResponseWriter, r *http.Request) {
 			list.Choices = append(list.Choices, choiceOf(f, own, above, from))
 		}
 	}
-	s.render(w, r, "filterlist", site.Page{Title: scope.Title(), Nav: scope.Nav, Data: list})
+	s.render(w, r, "filterlist", site.Page{Title: scope.Title(), Nav: scope.Nav, Data: list,
+		Back: &site.Link{URL: scope.Owner, Label: scope.Where}})
 }
 
 // saveFilterChoices saves a feed's or source's choices from its list.
@@ -135,7 +136,7 @@ func (s *Server) saveFilterChoices(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
-	site.Redirect(w, r, scope.Owner, "Saved the filters for "+scope.Where+".")
+	site.Redirect(w, r, scope.Base, "Saved the filters for "+scope.Where+".")
 }
 
 // filterUse is a feed or source that chose to turn a filter on or off.
@@ -218,7 +219,8 @@ func (s *Server) renderFilterForm(w http.ResponseWriter, r *http.Request, scope 
 	if problem != "" {
 		w.WriteHeader(http.StatusUnprocessableEntity)
 	}
-	s.render(w, r, "filter", site.Page{Title: title, Nav: scope.Nav, Error: problem, Data: form})
+	s.render(w, r, "filter", site.Page{Title: title, Nav: scope.Nav, Error: problem, Data: form,
+		Back: &site.Link{URL: scope.Base, Label: scope.Title()}})
 }
 
 // saveFilter adds a filter (no {fid}) or changes one from the posted form.
@@ -260,7 +262,7 @@ func (s *Server) saveFilter(w http.ResponseWriter, r *http.Request) {
 	if f.ID == 0 {
 		verb = "Added"
 	}
-	site.Redirect(w, r, scope.Base, fmt.Sprintf("%s the %s filter.", verb, saved.Name))
+	site.Redirect(w, r, scope.Base+"/"+strconv.FormatInt(saved.ID, 10), fmt.Sprintf("%s the %s filter.", verb, saved.Name))
 }
 
 func (s *Server) deleteFilter(w http.ResponseWriter, r *http.Request) {

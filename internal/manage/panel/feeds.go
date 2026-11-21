@@ -235,7 +235,7 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data.Sections = sectionViews(outline)
-	s.render(w, r, "feed", site.Page{Title: f.Name, Nav: "feeds", Data: data})
+	s.render(w, r, "feed", site.Page{Title: f.Name, Nav: "feeds", Data: data, Back: &site.Link{URL: "/feeds", Label: "Feeds"}})
 }
 
 // ---- feed actions ----

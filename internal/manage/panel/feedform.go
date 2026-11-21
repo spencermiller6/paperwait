@@ -176,7 +176,9 @@ func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing
 	form.SortSources, form.SortSections = sortChoices(sortSources), sortChoices(sortSections)
 	form.Delivery = deliveryChoices(delivery)
 	title := "New feed"
+	back := &site.Link{URL: "/feeds", Label: "Feeds"}
 	if existing != nil {
+		back = &site.Link{URL: site.FeedPath(*existing), Label: existing.Name}
 		form.Editing = true
 		form.Action, form.Cancel = site.FeedPath(*existing), site.FeedPath(*existing)
 		form.Current = feedRowOf(*existing, time.Now())
@@ -189,7 +191,7 @@ func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing
 	if problem != "" {
 		w.WriteHeader(http.StatusUnprocessableEntity)
 	}
-	s.render(w, r, "feedform", site.Page{Title: title, Nav: "feeds", Error: problem, Data: form})
+	s.render(w, r, "feedform", site.Page{Title: title, Nav: "feeds", Error: problem, Data: form, Back: back})
 }
 
 func (s *Server) createFeed(w http.ResponseWriter, r *http.Request) { s.saveFeed(w, r, nil) }
@@ -311,7 +313,12 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 		}
 		notice += "."
 	}
-	site.Redirect(w, r, site.FeedPath(f), notice)
+	// Saving stays on the settings; a new feed opens on its own page.
+	next := site.FeedPath(f) + "/settings"
+	if existing == nil {
+		next = site.FeedPath(f)
+	}
+	site.Redirect(w, r, next, notice)
 }
 
 func plural(n int, one, many string) string {

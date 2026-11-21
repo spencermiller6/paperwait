@@ -435,7 +435,7 @@ func TestFeedLifecycle(t *testing.T) {
 	st.DeleteFeed(ctx, other.ID)
 	r = postFile(t, h, path, url.Values{"name": {"Breakfast"}, "frequency": {"weekly"}, "time": {"07:30"}, "weekday": {"3", "1"},
 		"monthday": {"15"}, "cron": {"ignored"}, "timezone": {"Europe/Paris"}}, opml)
-	if r.location != path+"?msg=Saved.+Imported+0+new+sources+%281+already+present%29." {
+	if r.location != path+"/settings?msg=Saved.+Imported+0+new+sources+%281+already+present%29." {
 		t.Errorf("edit: %+v", r)
 	}
 	if got, _ := st.GetFeedByID(ctx, f.ID); got.Name != "Breakfast" || got.Schedule != "30 7 * * 1,3" || got.Timezone != "Europe/Paris" {
@@ -588,10 +588,10 @@ func TestSourcePage(t *testing.T) {
 		t.Fatalf("rejected forms added sources: %+v", srcs)
 	}
 
-	// Adding fetches the source and goes back to it on the feed page.
+	// Adding fetches the source and opens its page.
 	r := post(t, h, path+"/sources", url.Values{"url": {a}, "section": {itoa(local.ID)}, "max_per_source": {"3"}})
 	srcs, _ := st.ListSources(ctx, f.ID)
-	if len(srcs) != 1 || r.location != path+"?msg=Added+a+blog+%281+new+story%29.#source-"+itoa(srcs[0].ID) {
+	if len(srcs) != 1 || r.location != path+"/sources/"+itoa(srcs[0].ID)+"?msg=Added+a+blog+%281+new+story%29." {
 		t.Fatalf("add: %+v, sources %+v", r, srcs)
 	}
 	if g := srcs[0]; g.SectionName() != "News / Local" || g.MaxPerSource != 3 || g.FeedTitle != "a blog" || g.SiteURL != "https://example.com/a/" {
@@ -609,7 +609,14 @@ func TestSourcePage(t *testing.T) {
 		!strings.Contains(feedPage, `href="`+path+`/sources/`+ka+`">Edit</a>`) || strings.Contains(feedPage, "/sources/remove") {
 		t.Error("feed page should link each source to its page, with no Remove")
 	}
+	if !strings.Contains(get(t, h, path).body, `<a class="back" href="/feeds" rel="up">← Feeds</a>`) ||
+		strings.Contains(get(t, h, "/feeds").body, `class="back"`) {
+		t.Error("a feed's page goes back to Feeds, which has no back link")
+	}
 	edit := get(t, h, path+"/sources/"+ka).body
+	if !strings.Contains(edit, `<a class="back" href="`+path+`" rel="up">← `) {
+		t.Error("a source's page goes back to its feed")
+	}
 	for _, want := range []string{`<h1>a blog</h1>`, `name="url" value="` + a + `"`, `placeholder="a blog"`,
 		`name="max_per_source" value="3"`, `action="` + path + `/sources/` + ka + `/delete"`, "fetched "} {
 		if !strings.Contains(edit, want) {
@@ -626,7 +633,7 @@ func TestSourcePage(t *testing.T) {
 
 	// Saving without a new address doesn't fetch; a new address does.
 	r = post(t, h, path+"/sources/"+ka, url.Values{"url": {a}, "title": {"Alpha"}})
-	if message(r) != "Saved Alpha." || !strings.HasSuffix(r.location, "#source-"+ka) {
+	if message(r) != "Saved Alpha." || !strings.HasPrefix(r.location, path+"/sources/"+ka+"?") {
 		t.Errorf("save: %q %s", message(r), r.location)
 	}
 	if g, _ := s.sourceByURL(httptest.NewRequest("GET", "/", nil), f, a); g.Title != "Alpha" || g.SectionName() != "General" || g.MaxPerSource != 0 {
@@ -1225,12 +1232,12 @@ func TestFilters(t *testing.T) {
 		`href="/settings/filters">Manage filters</a>`)
 
 	// Switch it on for everything.
-	contains("filter page", get(t, h, "/settings/filters/"+shorts).body, `<h1>Hide YouTube Shorts</h1>`, `back to <a href="/settings/filters">Filters</a>`,
+	contains("filter page", get(t, h, "/settings/filters/"+shorts).body, `<h1>Hide YouTube Shorts</h1>`, `<a class="back" href="/settings/filters" rel="up">← Filters</a>`,
 		`value="hide" checked`, `<option value="link" selected>`, `name="pattern" value="youtube.com/shorts/"`,
 		"On by default, everywhere", "not on anywhere yet")
 	shortsForm := url.Values{"name": {"Hide YouTube Shorts"}, "action": {"hide"}, "field": {"link"}, "match": {"contains"},
 		"pattern": {"youtube.com/shorts/"}, "enabled": {"on"}}
-	if r := post(t, h, "/settings/filters/"+shorts, shortsForm); message(r) != "Saved the Hide YouTube Shorts filter." || r.location != "/settings/filters?msg=Saved+the+Hide+YouTube+Shorts+filter." {
+	if r := post(t, h, "/settings/filters/"+shorts, shortsForm); message(r) != "Saved the Hide YouTube Shorts filter." || r.location != "/settings/filters/"+shorts+"?msg=Saved+the+Hide+YouTube+Shorts+filter." {
 		t.Errorf("save: %q %s", message(r), r.location)
 	}
 
@@ -1255,10 +1262,10 @@ func TestFilters(t *testing.T) {
 	// and links to its own list of filters, for the rest.
 	contains("feed settings", get(t, h, path+"/settings").body, `name="filter_`+shorts+`" value="inherit" checked`,
 		"Default (on)", "on by default, from Settings", `href="`+path+`/filters">Manage filters</a>`)
-	contains("feed's filters", get(t, h, path+"/filters").body, `<h1>Filters for NFL</h1>`, `href="`+path+`/settings#filters">NFL</a>`,
+	contains("feed's filters", get(t, h, path+"/filters").body, `<h1>Filters for NFL</h1>`, `<a class="back" href="`+path+`/settings#filters" rel="up">← NFL</a>`,
 		`action="`+path+`/filters/choices"`, `name="filter_`+shorts+`" value="inherit" checked`, "Default (on)", "on by default, from Settings",
 		`href="`+path+`/filters/new">+ Add filter</a>`)
-	if r := post(t, h, path+"/filters/choices", url.Values{"filter_" + shorts: {"off"}}); r.location != path+"/settings?msg=Saved+the+filters+for+NFL.#filters" {
+	if r := post(t, h, path+"/filters/choices", url.Values{"filter_" + shorts: {"off"}}); r.location != path+"/filters?msg=Saved+the+filters+for+NFL." {
 		t.Errorf("saving the feed's choices: %s", r.location)
 	}
 	if c, _ := st.FeedChoices(ctx, f.ID); len(c) != 1 || c[shortsID] {
@@ -1278,14 +1285,14 @@ func TestFilters(t *testing.T) {
 	// The page for a new filter is the same from every list, except that
 	// from a feed's or source's it can be turned on there too.
 	newPage := get(t, h, nflPath+"/filters/new").body
-	contains("source's new filter page", newPage, `back to <a href="`+nflPath+`/filters">Filters for NFL channel</a>`,
+	contains("source's new filter page", newPage, `<a class="back" href="`+nflPath+`/filters" rel="up">← Filters for NFL channel</a>`,
 		`name="enabled" value="on" > On by default, everywhere`, `name="here" value="on" checked> Also turn on for NFL channel`)
 	if global := get(t, h, "/settings/filters/new").body; strings.Contains(global, `name="here"`) || !strings.Contains(global, `name="enabled" value="on" > On by default`) {
 		t.Error("a new filter from the Filters page starts off, with nowhere else to turn it on")
 	}
 	r := post(t, h, nflPath+"/filters", url.Values{"name": {"Top 100 only"}, "action": {"only"}, "field": {"title"},
 		"match": {"contains"}, "pattern": {"NFL Top 100"}, "here": {"on"}})
-	if message(r) != "Added the Top 100 only filter." || !strings.HasPrefix(r.location, nflPath+"/filters?") {
+	if message(r) != "Added the Top 100 only filter." || !strings.HasPrefix(r.location, nflPath+"/filters/") {
 		t.Errorf("add source filter: %q %s", message(r), r.location)
 	}
 	filters, _ = st.ListFilters(ctx)
@@ -1345,11 +1352,11 @@ func TestFilters(t *testing.T) {
 	}
 
 	// Saving it from another source's list changes the filter, not that
-	// source's choices, and goes back to that list.
+	// source's choices, and stays on its page.
 	topForm := url.Values{"name": {"Top 100 only"}, "action": {"only"}, "field": {"title"}, "match": {"contains"},
 		"pattern": {"NFL Top 100"}, "here": {"on"}}
 	if r := post(t, h, otherPath+"/filters/"+top, topForm); message(r) != "Saved the Top 100 only filter." ||
-		!strings.HasPrefix(r.location, otherPath+"/filters?") {
+		r.location != otherPath+"/filters/"+top+"?msg=Saved+the+Top+100+only+filter." {
 		t.Errorf("saving from elsewhere: %q %s", message(r), r.location)
 	}
 	if c, _ := st.SourceChoices(ctx, f.ID); len(c[srcs[1].ID]) != 0 {

@@ -41,6 +41,7 @@ type sourceForm struct {
 	Filters    filtersPanel
 	Found      []discover.Feed // the feeds Find feed found, when there are several to pick from
 	FindNote   string          // what Find feed did to the address
+	FindError  string          // why Find feed couldn't find one
 }
 
 // Name is how the page refers to the source.
@@ -168,7 +169,8 @@ func (s *Server) renderSourceForm(w http.ResponseWriter, r *http.Request, f stor
 	if problem != "" {
 		w.WriteHeader(http.StatusUnprocessableEntity)
 	}
-	s.render(w, r, "source", site.Page{Title: title, Nav: "feeds", Error: problem, Data: form})
+	s.render(w, r, "source", site.Page{Title: title, Nav: "feeds", Error: problem, Data: form,
+		Back: &site.Link{URL: site.FeedPath(f), Label: f.Name}})
 }
 
 func sourcePath(f store.Feed, id int64) string {
@@ -255,22 +257,23 @@ func (s *Server) findFeed(w http.ResponseWriter, r *http.Request) {
 		s.renderSourceForm(w, r, f, src, form, "")
 		return
 	}
+	// Problems show beside the address, the part of the page Find feed fills in.
 	switch {
 	case form.URL == "":
-		s.renderSourceForm(w, r, f, src, form, "Enter a website, channel or feed to find a feed at.")
+		form.FindError = "Enter a website, channel or feed to find a feed at."
+		s.renderSourceForm(w, r, f, src, form, "")
 		return
 	case !isWebURL(form.URL):
-		s.renderSourceForm(w, r, f, src, form, fmt.Sprintf("%q isn't a web address. It should start with http:// or https://.", form.URL))
+		form.FindError = fmt.Sprintf("%q isn't a web address. It should start with http:// or https://.", form.URL)
+		s.renderSourceForm(w, r, f, src, form, "")
 		return
 	}
 	found, err := s.Builder.Discover(r.Context(), form.URL)
 	switch {
 	case errors.Is(err, discover.ErrNoFeed):
-		s.renderSourceForm(w, r, f, src, form, fmt.Sprintf("Couldn't find a feed at %s.", form.URL))
-		return
+		form.FindError = fmt.Sprintf("Couldn't find a feed at %s.", form.URL)
 	case err != nil:
-		s.renderSourceForm(w, r, f, src, form, fmt.Sprintf("Couldn't load %s: %v", form.URL, err))
-		return
+		form.FindError = fmt.Sprintf("Couldn't load %s: %v", form.URL, err)
 	case len(found) > 1:
 		form.Found = found
 	case found[0].URL == form.URL:
@@ -316,7 +319,7 @@ func (s *Server) updateSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(unfetched) == 0 {
-		site.Redirect(w, r, sourceAnchor(f, src.ID), fmt.Sprintf("Saved %s.", src.DisplayName()))
+		site.Redirect(w, r, sourcePath(f, src.ID), fmt.Sprintf("Saved %s.", src.DisplayName()))
 		return
 	}
 	// A new feed URL is checked straight away, like a new source.
@@ -385,7 +388,7 @@ func (s *Server) sourceByURL(r *http.Request, f store.Feed, url string) (store.S
 }
 
 // fetchAndReturn fetches a new or readdressed source, so a wrong URL shows up
-// now rather than at publish time, then goes back to it on the feed page.
+// now rather than at publish time, then shows its page with how that went.
 func (s *Server) fetchAndReturn(w http.ResponseWriter, r *http.Request, f store.Feed, src store.Source, done string) {
 	stats, err := s.Builder.Refresh(r.Context(), []store.Source{src})
 	if err != nil {
@@ -398,15 +401,11 @@ func (s *Server) fetchAndReturn(w http.ResponseWriter, r *http.Request, f store.
 		return
 	}
 	if stats.Failed > 0 {
-		site.RedirectErr(w, r, sourceAnchor(f, src.ID), fmt.Sprintf("%s %s, but fetching it failed: %s", done, src.DisplayName(), src.LastError))
+		site.RedirectErr(w, r, sourcePath(f, src.ID), fmt.Sprintf("%s %s, but fetching it failed: %s", done, src.DisplayName(), src.LastError))
 		return
 	}
-	site.Redirect(w, r, sourceAnchor(f, src.ID), fmt.Sprintf("%s %s (%d new %s).", done, src.DisplayName(),
+	site.Redirect(w, r, sourcePath(f, src.ID), fmt.Sprintf("%s %s (%d new %s).", done, src.DisplayName(),
 		stats.NewItems, plural(stats.NewItems, "story", "stories")))
-}
-
-func sourceAnchor(f store.Feed, id int64) string {
-	return site.FeedPath(f) + "#source-" + strconv.FormatInt(id, 10)
 }
 
 // limitText shows a source's stories per edition in a field, empty for no cap.

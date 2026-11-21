@@ -50,12 +50,19 @@ type Site struct {
 type Page struct {
 	Title  string
 	Nav    string // which nav link is current
+	Back   *Link  // the page this one is under, linked above it; nil for none
 	Notice string
 	Error  string
 	Data   any
 
 	ThemeCSS  template.CSS // the chosen theme's colours
 	CustomCSS template.CSS // the user's own CSS, after everything else
+}
+
+// A Link is a page to link to and what to call it.
+type Link struct {
+	URL   string
+	Label string
 }
 
 // Render writes the page t, drawn in the shared layout.
