@@ -333,6 +333,13 @@ CREATE TABLE feed_delivery (
 	mode           TEXT NOT NULL,
 	sent_block_end INTEGER NOT NULL DEFAULT 0
 );
+`}, {sql: `
+-- Signed-in browsers, by a hash of the token in each one's cookie. The
+-- password's hash is in settings, as password_hash.
+CREATE TABLE sessions (
+	token_hash TEXT PRIMARY KEY,
+	created_at INTEGER NOT NULL
+);
 `}}
 
 // everySourceInASection gives every feed a section, and puts the sources at

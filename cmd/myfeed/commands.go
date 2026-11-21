@@ -5,15 +5,19 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"slices"
 	"text/tabwriter"
 	"time"
 
+	"golang.org/x/term"
+
 	"myfeed/internal/builder"
 	"myfeed/internal/builder/schedule"
 	"myfeed/internal/manage/config"
+	"myfeed/internal/manage/login"
 	"myfeed/internal/manage/opml"
 	"myfeed/internal/reader/archive"
 	"myfeed/internal/reader/deliver"
@@ -451,6 +455,9 @@ func (a *app) runCmd(ctx context.Context, args []string) error {
 	a.log.Info("scheduler started", "time", time.Now().Format(time.RFC1123))
 	go func() { errc <- s.Run(ctx) }()
 	if *addr != "" {
+		if err := a.warnIfOpen(ctx, *addr); err != nil {
+			return err
+		}
 		h := web.Handler(a.st, p, a.log)
 		go func() { errc <- site.Serve(ctx, *addr, h, a.log) }()
 		running++
@@ -464,4 +471,63 @@ func (a *app) runCmd(ctx context.Context, args []string) error {
 		}
 	}
 	return err
+}
+
+// warnIfOpen logs a warning if the web UI on addr can be reached from other
+// machines without a password.
+func (a *app) warnIfOpen(ctx context.Context, addr string) error {
+	hash, err := a.st.PasswordHash(ctx)
+	if err != nil || hash != nil {
+		return err
+	}
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return err
+	}
+	if ip := net.ParseIP(host); host == "localhost" || ip != nil && ip.IsLoopback() {
+		return nil
+	}
+	a.log.Warn("the web UI has no password and can be reached from other machines: set one with `myfeed passwd`", "addr", addr)
+	return nil
+}
+
+// ---- passwd ----
+
+func (a *app) passwdCmd(ctx context.Context, args []string) error {
+	if len(args) != 0 {
+		return errors.New("usage: myfeed passwd")
+	}
+	fd := int(os.Stdin.Fd())
+	if !term.IsTerminal(fd) {
+		return errors.New("passwd asks for the password, so run it in a terminal")
+	}
+	ask := func(prompt string) (string, error) {
+		fmt.Fprint(os.Stderr, prompt)
+		pw, err := term.ReadPassword(fd)
+		fmt.Fprintln(os.Stderr)
+		return string(pw), err
+	}
+	pw, err := ask("New password: ")
+	if err != nil {
+		return err
+	}
+	if pw == "" {
+		return errors.New("the password can't be empty")
+	}
+	again, err := ask("Again: ")
+	if err != nil {
+		return err
+	}
+	if again != pw {
+		return errors.New("the passwords don't match")
+	}
+	hash, err := login.Hash(pw)
+	if err != nil {
+		return err
+	}
+	if err := a.st.SetPassword(ctx, hash); err != nil {
+		return err
+	}
+	fmt.Println("password set; every browser is signed out")
+	return nil
 }

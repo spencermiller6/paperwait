@@ -76,12 +76,18 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
+	password, err := s.Store.PasswordHash(r.Context())
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
 	data := struct {
 		store.Settings
 		Themes     []themeChoice
 		PreviewCSS template.CSS
 		Filters    filtersPanel
-	}{set, choices, template.CSS(theme.PreviewCSS(themes)), settingsFilters(filters)}
+		Password   bool // whether a password is set, so there's a login to log out of
+	}{set, choices, template.CSS(theme.PreviewCSS(themes)), settingsFilters(filters), password != nil}
 	s.render(w, r, "settings", site.Page{Title: "Settings", Nav: "settings", Data: data})
 }
 

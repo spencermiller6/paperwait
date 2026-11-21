@@ -3,7 +3,7 @@
 // for feeds, sources and the stories fetched into them; reader_*.go for how
 // feeds are laid out and read (sections, filters, settings and
 // themes). transfer.go copies and moves sources with both sides' settings,
-// for management. Some tables still hold both sides' columns, such as a
+// for management, and manage_login.go keeps its password and sessions. Some tables still hold both sides' columns, such as a
 // source's section beside its URL.
 package store
 

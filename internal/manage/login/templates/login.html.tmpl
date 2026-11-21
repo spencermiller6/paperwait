@@ -1,0 +1,9 @@
+{{define "content"}}
+  <div class="masthead"><h1>myfeed</h1></div>
+  <form method="post" action="/login">
+    <input type="hidden" name="next" value="{{.Next}}">
+    <label for="password">Password</label>
+    <input type="password" id="password" name="password" autocomplete="current-password" required autofocus>
+    <div class="formactions"><button data-busy="Logging in…">Log in</button></div>
+  </form>
+{{end}}

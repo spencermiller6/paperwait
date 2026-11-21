@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"myfeed/internal/builder"
+	"myfeed/internal/manage/login"
 	"myfeed/internal/manage/panel"
 	"myfeed/internal/reader/archive"
 	"myfeed/internal/reader/site"
@@ -19,7 +20,9 @@ func Handler(st *store.Store, b *builder.Builder, log *slog.Logger) http.Handler
 	frame := site.Site{Store: st, Log: log}
 	(&archive.Server{Site: frame, Builder: b}).Register(mux)
 	(&panel.Server{Site: frame, Builder: b}).Register(mux)
+	gate := &login.Server{Site: frame}
+	gate.Register(mux)
 	// Reject form posts made from other sites, which a browser would
-	// otherwise send along with any login credentials for this one.
-	return http.NewCrossOriginProtection().Handler(mux)
+	// otherwise send along with the session cookie for this one.
+	return http.NewCrossOriginProtection().Handler(gate.Gate(mux))
 }

@@ -53,7 +53,7 @@
 
   form { margin: 0; }
   label { display: block; font: 13px var(--font-ui); color: var(--text-2); margin: 12px 0 4px; }
-  input[type=text], input[type=url], input[type=number] { box-sizing: border-box; width: 100%; padding: 7px 9px; font: 15px var(--font-ui);
+  input[type=text], input[type=url], input[type=number], input[type=password] { box-sizing: border-box; width: 100%; padding: 7px 9px; font: 15px var(--font-ui);
           border: 1px solid var(--field-border); background: var(--field); color: var(--ink); border-radius: 0; }
   input.short { width: 120px; }
   /* A form's default button, for Enter, when the first one shown does something else. */
@@ -197,12 +197,14 @@
 </head>
 <body>
 <div class="paper">
+{{- if not .Bare}}
   <nav>
     <a href="/" {{if eq .Nav "editions"}}class="current"{{end}}>Editions</a>
     <a href="/saved" {{if eq .Nav "saved"}}class="current"{{end}}>Saved</a>
     <a href="/feeds" {{if eq .Nav "feeds"}}class="current"{{end}}>Feeds</a>
     <a href="/settings" {{if eq .Nav "settings"}}class="current"{{end}}>Settings</a>
   </nav>
+{{- end}}
 {{- with .Above}}
   <nav class="crumbs" aria-label="Breadcrumbs">
     {{- range .}}<a href="{{.URL}}">{{.Label}}</a><span class="sep" aria-hidden="true">›</span>{{end -}}

@@ -103,4 +103,13 @@
       URL, so a renamed section is added as a new one. Nothing is deleted, and if the file has an error, nothing
       changes.</p>
   </form>
+{{- if .Password}}
+
+  <h2 id="login">Login</h2>
+  <form method="post" action="/logout">
+    <p class="hint">Logging out signs out this browser only. Changing the password with <code>myfeed passwd</code>
+      signs out every browser.</p>
+    <div class="submit"><button class="secondary">Log out</button></div>
+  </form>
+{{- end}}
 {{end}}

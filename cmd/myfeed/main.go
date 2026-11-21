@@ -49,6 +49,8 @@ Running:
   latest FEED [-addr ADDR] [-open]              print (or open) the address of FEED's latest edition
   run [-addr localhost:8080]                    fetch feeds as their blocks end and serve the
                                                 web UI ("-addr ''" turns it off)
+  passwd                                        set the web UI's password, signing out every
+                                                browser; with none set, the web UI is open
 
 Schedules are standard 5-field cron expressions, evaluated in the feed's timezone.
 Email goes to the address under Settings in the web UI, through the SMTP server in
@@ -117,6 +119,8 @@ func run(args []string) error {
 		return a.latestCmd(ctx, cmdArgs)
 	case "run":
 		return a.runCmd(ctx, cmdArgs)
+	case "passwd":
+		return a.passwdCmd(ctx, cmdArgs)
 	default:
 		usage()
 		return fmt.Errorf("unknown command %q", cmd)
