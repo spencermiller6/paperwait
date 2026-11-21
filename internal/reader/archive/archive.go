@@ -149,7 +149,7 @@ func (s *Server) feedEditions(w http.ResponseWriter, r *http.Request) {
 		data.Editions = append(data.Editions, editionViewOf(f, end))
 	}
 	s.Render(w, r, editionsPage, site.Page{Title: f.Name + " editions", Nav: "editions", Data: data,
-		Back: &site.Link{URL: "/", Label: "Editions"}})
+		Trail: []site.Link{{URL: "/", Label: "Editions"}, {Label: f.Name}}})
 }
 
 // feedHeader heads a feed's editions.

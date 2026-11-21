@@ -11,6 +11,7 @@ import (
 
 	"myfeed/internal/builder"
 	"myfeed/internal/reader/site"
+	"myfeed/internal/store"
 )
 
 //go:embed templates/*
@@ -20,7 +21,7 @@ var templates embed.FS
 var pages = map[string]*template.Template{}
 
 func init() {
-	for _, name := range []string{"feeds", "feed", "feedform", "source", "email", "settings", "filter", "filterlist"} {
+	for _, name := range []string{"feeds", "failing", "feed", "feedform", "source", "email", "settings", "filter", "filterlist"} {
 		pages[name] = site.Parse(name, templates, "templates/schedule.html.tmpl", "templates/filters.html.tmpl",
 			"templates/transfer.html.tmpl", "templates/"+name+".html.tmpl")
 	}
@@ -57,6 +58,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /feeds", s.feeds)
 	mux.HandleFunc("GET /feeds/new", s.newFeedPage)
+	mux.HandleFunc("GET /feeds/failing", s.failing)
 	mux.HandleFunc("POST /feeds", s.createFeed)
 	mux.HandleFunc("GET /feeds/{id}", s.feed)
 	mux.HandleFunc("GET /feeds/{id}/settings", s.feedSettingsPage)
@@ -78,6 +80,19 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /feeds/{id}/sections/{sid}", s.updateSection)
 	mux.HandleFunc("POST /feeds/{id}/sections/{sid}/move", s.moveSection)
 	mux.HandleFunc("POST /feeds/{id}/sections/{sid}/delete", s.deleteSection)
+}
+
+// feedsCrumb heads the trail of every page under Feeds.
+var feedsCrumb = site.Link{URL: "/feeds", Label: "Feeds"}
+
+// feedTrail is the trail down to a feed's page.
+func feedTrail(f store.Feed) []site.Link {
+	return []site.Link{feedsCrumb, {URL: site.FeedPath(f), Label: f.Name}}
+}
+
+// trail is a page's trail: the pages above it, then its own name.
+func trail(above []site.Link, here string) []site.Link {
+	return append(above[:len(above):len(above)], site.Link{Label: here})
 }
 
 // render writes the named page in the shared frame.

@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -141,6 +142,19 @@ func formError(r response) string {
 }
 
 // message returns the notice or error carried by a redirect.
+// crumbs is the trail shown above a page, as text: "Feeds › Morning", or
+// "← Morning" for a back link.
+func crumbs(r response) string {
+	_, rest, ok := strings.Cut(r.body, `class="crumbs"`)
+	if !ok {
+		return ""
+	}
+	_, rest, _ = strings.Cut(rest, ">")
+	line, _, _ := strings.Cut(rest, "\n")
+	text := regexp.MustCompile(`<[^>]*>`).ReplaceAllString(line, " ")
+	return strings.Join(strings.Fields(html.UnescapeString(text)), " ")
+}
+
 func message(r response) string {
 	u, _ := url.Parse(r.location)
 	q := u.Query()
@@ -609,13 +623,16 @@ func TestSourcePage(t *testing.T) {
 		!strings.Contains(feedPage, `href="`+path+`/sources/`+ka+`">Edit</a>`) || strings.Contains(feedPage, "/sources/remove") {
 		t.Error("feed page should link each source to its page, with no Remove")
 	}
-	if !strings.Contains(get(t, h, path).body, `<a class="back" href="/feeds" rel="up">← Feeds</a>`) ||
-		strings.Contains(get(t, h, "/feeds").body, `class="back"`) {
-		t.Error("a feed's page goes back to Feeds, which has no back link")
+	// Pages show the trail down to them; Feeds is the top.
+	if c := crumbs(get(t, h, path)); c != "Feeds › "+f.Name {
+		t.Errorf("feed page's trail: %q", c)
+	}
+	if c := crumbs(get(t, h, "/feeds")); c != "" {
+		t.Errorf("Feeds has a trail: %q", c)
 	}
 	edit := get(t, h, path+"/sources/"+ka).body
-	if !strings.Contains(edit, `<a class="back" href="`+path+`" rel="up">← `) {
-		t.Error("a source's page goes back to its feed")
+	if c := crumbs(response{body: edit}); c != "Feeds › "+f.Name+" › a blog" || !strings.Contains(edit, `<a href="`+path+`">`+f.Name+`</a>`) {
+		t.Errorf("source page's trail: %q", c)
 	}
 	for _, want := range []string{`<h1>a blog</h1>`, `name="url" value="` + a + `"`, `placeholder="a blog"`,
 		`name="max_per_source" value="3"`, `action="` + path + `/sources/` + ka + `/delete"`, "fetched "} {
@@ -1232,7 +1249,7 @@ func TestFilters(t *testing.T) {
 		`href="/settings/filters">Manage filters</a>`)
 
 	// Switch it on for everything.
-	contains("filter page", get(t, h, "/settings/filters/"+shorts).body, `<h1>Hide YouTube Shorts</h1>`, `<a class="back" href="/settings/filters" rel="up">← Filters</a>`,
+	contains("filter page", get(t, h, "/settings/filters/"+shorts).body, `<h1>Hide YouTube Shorts</h1>`, `<a href="/settings#filters">Settings</a>`, `<a href="/settings/filters">Filters</a>`,
 		`value="hide" checked`, `<option value="link" selected>`, `name="pattern" value="youtube.com/shorts/"`,
 		"On by default, everywhere", "not on anywhere yet")
 	shortsForm := url.Values{"name": {"Hide YouTube Shorts"}, "action": {"hide"}, "field": {"link"}, "match": {"contains"},
@@ -1262,7 +1279,7 @@ func TestFilters(t *testing.T) {
 	// and links to its own list of filters, for the rest.
 	contains("feed settings", get(t, h, path+"/settings").body, `name="filter_`+shorts+`" value="inherit" checked`,
 		"Default (on)", "on by default, from Settings", `href="`+path+`/filters">Manage filters</a>`)
-	contains("feed's filters", get(t, h, path+"/filters").body, `<h1>Filters for NFL</h1>`, `<a class="back" href="`+path+`/settings#filters" rel="up">← NFL</a>`,
+	contains("feed's filters", get(t, h, path+"/filters").body, `<h1>Filters for NFL</h1>`, `<a href="`+path+`/settings#filters">Settings</a>`,
 		`action="`+path+`/filters/choices"`, `name="filter_`+shorts+`" value="inherit" checked`, "Default (on)", "on by default, from Settings",
 		`href="`+path+`/filters/new">+ Add filter</a>`)
 	if r := post(t, h, path+"/filters/choices", url.Values{"filter_" + shorts: {"off"}}); r.location != path+"/filters?msg=Saved+the+filters+for+NFL." {
@@ -1285,7 +1302,7 @@ func TestFilters(t *testing.T) {
 	// The page for a new filter is the same from every list, except that
 	// from a feed's or source's it can be turned on there too.
 	newPage := get(t, h, nflPath+"/filters/new").body
-	contains("source's new filter page", newPage, `<a class="back" href="`+nflPath+`/filters" rel="up">← Filters for NFL channel</a>`,
+	contains("source's new filter page", newPage, `<a href="`+nflPath+`#filters">NFL channel</a>`, `<a href="`+nflPath+`/filters">Filters</a>`,
 		`name="enabled" value="on" > On by default, everywhere`, `name="here" value="on" checked> Also turn on for NFL channel`)
 	if global := get(t, h, "/settings/filters/new").body; strings.Contains(global, `name="here"`) || !strings.Contains(global, `name="enabled" value="on" > On by default`) {
 		t.Error("a new filter from the Filters page starts off, with nowhere else to turn it on")
@@ -1518,24 +1535,76 @@ func TestFindFeed(t *testing.T) {
 		t.Errorf("sources: %+v", srcs)
 	}
 
-	// The Feeds page lists failing sources, to edit or delete from there.
+	// The Feeds page links to the failing sources page, which lists them
+	// under their feed, to edit or delete from there.
 	none := srcs[0]
 	feeds := get(t, h, "/feeds").body
-	for _, want := range []string{"Failing sources", site.URL + "/none", path + "/sources/" + itoa(none.ID) + `"`,
-		`action="` + path + "/sources/" + itoa(none.ID) + `/delete"`} {
+	for _, want := range []string{`href="/feeds/failing"`, "1 source is failing", `href="/feeds/failing#feed-` + itoa(f.ID) + `"`} {
 		if !strings.Contains(feeds, want) {
 			t.Errorf("feeds page should contain %q", want)
 		}
 	}
+	failing := get(t, h, "/feeds/failing").body
+	for _, want := range []string{`id="feed-` + itoa(f.ID) + `"`, site.URL + "/none", path + "/sources/" + itoa(none.ID) + `"`,
+		`action="` + path + "/sources/" + itoa(none.ID) + `/delete"`} {
+		if !strings.Contains(failing, want) {
+			t.Errorf("failing page should contain %q", want)
+		}
+	}
 	post(t, h, path+"/sources", url.Values{"url": {rss.URL + "/a.xml"}})
-	if strings.Contains(get(t, h, "/feeds").body, rss.URL+"/a.xml") {
+	if strings.Contains(get(t, h, "/feeds/failing").body, rss.URL+"/a.xml") {
 		t.Error("a working source isn't failing")
 	}
-	r = post(t, h, path+"/sources/"+itoa(none.ID)+"/delete", url.Values{"back": {"feeds"}})
-	if !strings.HasPrefix(r.location, "/feeds?") {
-		t.Errorf("delete from the Feeds page should go back there, went to %q", r.location)
+	r = post(t, h, path+"/sources/"+itoa(none.ID)+"/delete", url.Values{"back": {"failing"}})
+	if !strings.HasPrefix(r.location, "/feeds/failing?") {
+		t.Errorf("delete from the failing page should go back there, went to %q", r.location)
 	}
-	if strings.Contains(get(t, h, "/feeds").body, "Failing sources") {
+	if strings.Contains(get(t, h, "/feeds").body, "failing") {
 		t.Error("nothing is failing now")
+	}
+	if !strings.Contains(get(t, h, "/feeds/failing").body, "No sources are failing") {
+		t.Error("the failing page should say nothing is failing")
+	}
+}
+
+func TestBreadcrumbSetting(t *testing.T) {
+	ctx := context.Background()
+	s, st := newServer(t)
+	h := s.Handler()
+	f, _ := st.CreateFeed(ctx, "Morning", "", "UTC")
+	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a", Title: "Wire"})
+	srcs, _ := st.ListSources(ctx, f.ID)
+	path := "/feeds/" + itoa(f.ID) + "/sources/" + itoa(srcs[0].ID) + "/filters"
+
+	// Full by default; the global list shows the same filter under Settings.
+	if c := crumbs(get(t, h, path+"/new")); c != "Feeds › Morning › Wire › Filters › Add a filter" {
+		t.Errorf("full: %q", c)
+	}
+	if c := crumbs(get(t, h, "/settings/filters/new")); c != "Settings › Filters › Add a filter" {
+		t.Errorf("full, from Settings: %q", c)
+	}
+	contains := func(body string, want string) {
+		t.Helper()
+		if !strings.Contains(body, want) {
+			t.Errorf("settings page should contain %q", want)
+		}
+	}
+	contains(get(t, h, "/settings").body, `name="breadcrumbs" value="full" checked`)
+
+	// Back link only: the page it's under.
+	post(t, h, "/settings", url.Values{"breadcrumbs": {"back"}})
+	r := get(t, h, path+"/new")
+	if c := crumbs(r); c != "← Filters" || !strings.Contains(r.body, `<a href="`+path+`" rel="up">`) {
+		t.Errorf("back: %q", c)
+	}
+	if c := crumbs(get(t, h, "/feeds")); c != "" {
+		t.Errorf("Feeds has a back link: %q", c)
+	}
+	contains(get(t, h, "/settings").body, `name="breadcrumbs" value="back" checked`)
+
+	// Anything else leaves it as it is.
+	post(t, h, "/settings", url.Values{"breadcrumbs": {"sideways"}})
+	if set, _ := st.GetSettings(ctx); set.Breadcrumbs != "back" {
+		t.Errorf("after a bad value: %q", set.Breadcrumbs)
 	}
 }

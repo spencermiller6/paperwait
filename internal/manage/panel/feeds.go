@@ -28,6 +28,7 @@ type feedRow struct {
 	Timezone string
 	Upcoming []string // next few runs, in the feed's zone
 	Sources  int
+	Failing  int // sources whose last fetch failed
 }
 
 // Next is the next scheduled run, or "" if it has none.
@@ -51,44 +52,81 @@ func feedRowOf(f store.Feed, now time.Time) feedRow {
 	return row
 }
 
-// feedsPage is what the "feeds" template needs: every feed, and the sources
-// whose last fetch failed, to fix or delete.
+// feedsPage is what the "feeds" template needs: every feed, and how many
+// sources are failing across them.
 type feedsPage struct {
 	Feeds   []feedRow
-	Failing []failingRow
-}
-
-// failingRow is a failing source and the feed it's in.
-type failingRow struct {
-	sourceRow
-	Feed     string
-	FeedPath string
+	Failing int
 }
 
 func (s *Server) feeds(w http.ResponseWriter, r *http.Request) {
-	feeds, err := s.Store.ListFeeds(r.Context())
+	groups, feeds, err := s.failingByFeed(r)
 	if err != nil {
 		s.Fail(w, err)
 		return
+	}
+	failing := map[int64]int{}
+	var page feedsPage
+	for _, g := range groups {
+		failing[g.ID] = len(g.Sources)
+		page.Failing += len(g.Sources)
+	}
+	now := time.Now()
+	for _, f := range feeds {
+		row := feedRowOf(f, now)
+		row.Failing = failing[f.ID]
+		page.Feeds = append(page.Feeds, row)
+	}
+	s.render(w, r, "feeds", site.Page{Title: "Feeds", Nav: "feeds", Data: page})
+}
+
+// failingGroup is a feed and its sources whose last fetch failed.
+type failingGroup struct {
+	ID      int64
+	Name    string
+	Path    string
+	Sources []sourceRow
+}
+
+// failingByFeed returns the failing sources grouped by feed, in feed order,
+// leaving out feeds with none, and every feed.
+func (s *Server) failingByFeed(r *http.Request) ([]failingGroup, []store.Feed, error) {
+	feeds, err := s.Store.ListFeeds(r.Context())
+	if err != nil {
+		return nil, nil, err
 	}
 	sources, err := s.Store.ListAllSources(r.Context())
 	if err != nil {
+		return nil, nil, err
+	}
+	byFeed := map[int64][]sourceRow{}
+	loc := map[int64]*time.Location{}
+	for _, f := range feeds {
+		loc[f.ID] = site.Location(f.Timezone)
+	}
+	for _, src := range sources {
+		if src.LastError != "" {
+			byFeed[src.FeedID] = append(byFeed[src.FeedID], sourceRowOf(src, loc[src.FeedID]))
+		}
+	}
+	var groups []failingGroup
+	for _, f := range feeds {
+		if rows := byFeed[f.ID]; len(rows) > 0 {
+			groups = append(groups, failingGroup{ID: f.ID, Name: f.Name, Path: site.FeedPath(f), Sources: rows})
+		}
+	}
+	return groups, feeds, nil
+}
+
+// failing is the page of failing sources, grouped by feed, to fix or delete.
+func (s *Server) failing(w http.ResponseWriter, r *http.Request) {
+	groups, _, err := s.failingByFeed(r)
+	if err != nil {
 		s.Fail(w, err)
 		return
 	}
-	now := time.Now()
-	var page feedsPage
-	byID := map[int64]store.Feed{}
-	for _, f := range feeds {
-		page.Feeds = append(page.Feeds, feedRowOf(f, now))
-		byID[f.ID] = f
-	}
-	for _, src := range sources {
-		if f := byID[src.FeedID]; src.LastError != "" {
-			page.Failing = append(page.Failing, failingRow{sourceRowOf(src, site.Location(f.Timezone)), f.Name, site.FeedPath(f)})
-		}
-	}
-	s.render(w, r, "feeds", site.Page{Title: "Feeds", Nav: "feeds", Data: page})
+	s.render(w, r, "failing", site.Page{Title: "Failing sources", Nav: "feeds", Data: groups,
+		Trail: trail([]site.Link{feedsCrumb}, "Failing sources")})
 }
 
 type sourceRow struct {
@@ -235,7 +273,7 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data.Sections = sectionViews(outline)
-	s.render(w, r, "feed", site.Page{Title: f.Name, Nav: "feeds", Data: data, Back: &site.Link{URL: "/feeds", Label: "Feeds"}})
+	s.render(w, r, "feed", site.Page{Title: f.Name, Nav: "feeds", Data: data, Trail: trail([]site.Link{feedsCrumb}, f.Name)})
 }
 
 // ---- feed actions ----

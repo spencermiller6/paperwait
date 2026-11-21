@@ -214,6 +214,9 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 	set.MaxPerSection = n
 	set.SkipEmpty = r.FormValue("skip_empty") != ""
 	set.EmailTo = emailTo
+	if b := r.FormValue("breadcrumbs"); b == site.CrumbsFull || b == site.CrumbsBack {
+		set.Breadcrumbs = b
+	}
 	if err := s.Store.SaveSettings(r.Context(), set); err != nil {
 		s.Fail(w, err)
 		return

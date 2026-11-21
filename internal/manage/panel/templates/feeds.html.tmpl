@@ -4,25 +4,7 @@
     <a class="button" href="/feeds/new">New feed</a>
   </div>
 {{- if .Failing}}
-  <h2 id="failing">Failing sources</h2>
-  <p class="hint">Sources whose last fetch failed. Some recover on their own; fix the address or delete the rest.</p>
-  <ul class="rows">
-{{- range .Failing}}
-    <li class="row">
-      <div class="grow">
-        <div>{{.Name}} <span class="meta">· in <a href="{{.FeedPath}}#source-{{.ID}}">{{.Feed}}</a></span></div>
-        <div class="url">{{.URL}}</div>
-        <div class="meta"><span class="fail">Failed{{if .LastFetch}} {{.LastFetch}}{{end}}: {{.Error}}</span></div>
-      </div>
-      <a class="button small secondary" href="{{.FeedPath}}/sources/{{.ID}}">Edit</a>
-      <form method="post" action="{{.FeedPath}}/sources/{{.ID}}/delete" onsubmit="return confirm({{printf "Delete %s from %s?" .Name .Feed}})">
-        <input type="hidden" name="back" value="feeds">
-        <button class="small danger">Delete</button>
-      </form>
-    </li>
-{{- end}}
-  </ul>
-  <h2>All feeds</h2>
+  <p class="hint"><a class="fail" href="/feeds/failing">{{.Failing}} {{if eq .Failing 1}}source is{{else}}sources are{{end}} failing →</a></p>
 {{- end}}
 {{- if .Feeds}}
   <ul class="rows">
@@ -34,6 +16,9 @@
           {{- .Describe}}{{if .Next}} · next {{.Next}}{{end}} · {{.Sources}} {{if eq .Sources 1}}source{{else}}sources{{end -}}
         </div>
       </a>
+      {{- if .Failing}}
+      <a class="fail" href="/feeds/failing#feed-{{.ID}}">{{.Failing}} failing</a>
+      {{- end}}
       <a class="button small secondary" href="/feeds/{{.ID}}/settings">Settings</a>
     </li>
 {{- end}}

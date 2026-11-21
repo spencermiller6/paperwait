@@ -16,6 +16,7 @@ import (
 
 	"myfeed/internal/builder"
 	"myfeed/internal/builder/schedule"
+	"myfeed/internal/reader/site"
 	"myfeed/internal/reader/theme"
 	"myfeed/internal/store"
 )
@@ -47,6 +48,7 @@ type Settings struct {
 	SkipEmpty     *bool  `json:"skipEmpty,omitempty"`     // older and newer links skip empty editions
 	Theme         string `json:"theme,omitempty"`         // "auto", a built-in theme or one of Themes, by its slug
 	CustomCSS     string `json:"customCss,omitempty"`
+	Breadcrumbs   string `json:"breadcrumbs,omitempty"` // "full" or "back"
 }
 
 // A Theme is an imported Base16 colour scheme, with its colours base00 to
@@ -96,7 +98,8 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 	if err != nil {
 		return cfg, err
 	}
-	cfg.Settings = Settings{MaxPerSection: set.MaxPerSection, SkipEmpty: &set.SkipEmpty, Theme: set.Theme, CustomCSS: set.CustomCSS}
+	cfg.Settings = Settings{MaxPerSection: set.MaxPerSection, SkipEmpty: &set.SkipEmpty, Theme: set.Theme, CustomCSS: set.CustomCSS,
+		Breadcrumbs: set.Breadcrumbs}
 	themes, err := st.ListThemes(ctx)
 	if err != nil {
 		return cfg, err
@@ -213,6 +216,9 @@ func (cfg *Config) check() []string {
 	limit("settings", "maxPerSection", cfg.Settings.MaxPerSection)
 	if err := theme.CheckCSS(cfg.Settings.CustomCSS); err != nil {
 		fail("settings: %v", err)
+	}
+	if b := cfg.Settings.Breadcrumbs; b != "" && b != site.CrumbsFull && b != site.CrumbsBack {
+		fail("settings: breadcrumbs should be %q or %q, not %q", site.CrumbsFull, site.CrumbsBack, b)
 	}
 	for i := range cfg.Themes {
 		t := &cfg.Themes[i]
@@ -383,6 +389,9 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 	}
 	if cfg.Settings.CustomCSS != "" {
 		set.CustomCSS = cfg.Settings.CustomCSS
+	}
+	if cfg.Settings.Breadcrumbs != "" {
+		set.Breadcrumbs = cfg.Settings.Breadcrumbs
 	}
 	if err := st.SaveSettings(ctx, set); err != nil {
 		return res, err

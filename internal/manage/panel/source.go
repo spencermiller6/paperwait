@@ -170,7 +170,7 @@ func (s *Server) renderSourceForm(w http.ResponseWriter, r *http.Request, f stor
 		w.WriteHeader(http.StatusUnprocessableEntity)
 	}
 	s.render(w, r, "source", site.Page{Title: title, Nav: "feeds", Error: problem, Data: form,
-		Back: &site.Link{URL: site.FeedPath(f), Label: f.Name}})
+		Trail: trail(feedTrail(f), title)})
 }
 
 func sourcePath(f store.Feed, id int64) string {
@@ -337,8 +337,8 @@ func (s *Server) deleteSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	back := site.FeedPath(f)
-	if r.FormValue("back") == "feeds" {
-		back = "/feeds"
+	if r.FormValue("back") == "failing" {
+		back = "/feeds/failing"
 	}
 	msg := fmt.Sprintf("Deleted %s.", src.DisplayName())
 	if leftover != "" {

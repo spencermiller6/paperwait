@@ -22,8 +22,11 @@
         font: 12px var(--font-ui); text-transform: uppercase; letter-spacing: 2px; }
   nav a { color: var(--muted); text-decoration: none; }
   nav a.current, nav a:hover { color: var(--ink); }
-  a.back { display: inline-block; margin-bottom: 8px; font: 13px var(--font-ui); color: var(--muted); text-decoration: none; }
-  a.back:hover { color: var(--ink); }
+  .crumbs, nav.crumbs { display: block; margin-bottom: 8px; font: 13px var(--font-ui); text-transform: none; letter-spacing: 0;
+                       color: var(--muted); overflow-wrap: anywhere; }
+  .crumbs a { color: var(--muted); text-decoration: none; }
+  .crumbs a:hover { color: var(--ink); }
+  .crumbs .sep { margin: 0 6px; }
   .masthead { text-align: center; border-bottom: 4px double var(--ink); padding-bottom: 12px; margin-bottom: 24px; }
   .masthead h1 { margin: 0; font-size: 38px; font-weight: normal; letter-spacing: 1px; overflow-wrap: anywhere; }
   .masthead p { margin: 4px 0 0; color: var(--text-3); font-size: 14px; }
@@ -200,9 +203,14 @@
     <a href="/feeds" {{if eq .Nav "feeds"}}class="current"{{end}}>Feeds</a>
     <a href="/settings" {{if eq .Nav "settings"}}class="current"{{end}}>Settings</a>
   </nav>
-{{- with .Back}}
-  <a class="back" href="{{.URL}}" rel="up">← {{.Label}}</a>
-{{- end}}
+{{- with .Above}}
+  <nav class="crumbs" aria-label="Breadcrumbs">
+    {{- range .}}<a href="{{.URL}}">{{.Label}}</a><span class="sep" aria-hidden="true">›</span>{{end -}}
+    <span aria-current="page">{{$.Here}}</span>
+  </nav>
+{{- else}}{{with .Up}}
+  <div class="crumbs"><a href="{{.URL}}" rel="up">← {{.Label}}</a></div>
+{{- end}}{{end}}
 {{- if .Notice}}
   <p class="notice">{{.Notice}}</p>
 {{- end}}

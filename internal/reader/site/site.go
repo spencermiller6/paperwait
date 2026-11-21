@@ -50,13 +50,15 @@ type Site struct {
 type Page struct {
 	Title  string
 	Nav    string // which nav link is current
-	Back   *Link  // the page this one is under, linked above it; nil for none
+	Trail  []Link // the pages above this one, outermost first, then this one (its URL unused)
 	Notice string
 	Error  string
 	Data   any
 
 	ThemeCSS  template.CSS // the chosen theme's colours
 	CustomCSS template.CSS // the user's own CSS, after everything else
+
+	crumbs string // the Breadcrumbs setting
 }
 
 // A Link is a page to link to and what to call it.
@@ -64,6 +66,32 @@ type Link struct {
 	URL   string
 	Label string
 }
+
+// How much of a page's trail shows above it (store.Settings.Breadcrumbs).
+const (
+	CrumbsFull = "full" // every page above it, and its own name
+	CrumbsBack = "back" // a back link to the page it's under
+)
+
+// Up is the page this one is under, for a back link; nil if there's none.
+func (p Page) Up() *Link {
+	if len(p.Trail) < 2 {
+		return nil
+	}
+	return &p.Trail[len(p.Trail)-2]
+}
+
+// Above is the trail's pages above this one, to show in full before Here;
+// none if the setting is CrumbsBack or nothing is above it.
+func (p Page) Above() []Link {
+	if p.crumbs == CrumbsBack || len(p.Trail) < 2 {
+		return nil
+	}
+	return p.Trail[:len(p.Trail)-1]
+}
+
+// Here is what the trail calls this page.
+func (p Page) Here() string { return p.Trail[len(p.Trail)-1].Label }
 
 // Render writes the page t, drawn in the shared layout.
 func (s *Site) Render(w http.ResponseWriter, r *http.Request, t *template.Template, p Page) {
@@ -78,6 +106,7 @@ func (s *Site) Render(w http.ResponseWriter, r *http.Request, t *template.Templa
 		return
 	}
 	p.ThemeCSS = template.CSS(theme.CSS(set.Theme, themes))
+	p.crumbs = set.Breadcrumbs
 	p.CustomCSS = template.CSS(SafeCSS(set.CustomCSS))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := t.ExecuteTemplate(w, "layout", p); err != nil {

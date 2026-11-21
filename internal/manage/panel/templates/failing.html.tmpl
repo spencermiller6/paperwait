@@ -1,0 +1,28 @@
+{{define "content"}}
+  <div class="masthead"><h1>Failing sources</h1></div>
+{{- if .}}
+  <p class="hint">Sources whose last fetch failed. Some recover on their own; fix the address or delete the rest.</p>
+{{- range .}}
+  <h2 id="feed-{{.ID}}"><a href="{{.Path}}">{{.Name}}</a></h2>
+  <ul class="rows">
+{{- $feed := .}}
+{{- range .Sources}}
+    <li class="row">
+      <div class="grow">
+        <div>{{.Name}}{{if .Author}} <span class="meta">· {{.Author}}</span>{{end}}</div>
+        <div class="url">{{.URL}}</div>
+        <div class="meta"><span class="fail">Failed{{if .LastFetch}} {{.LastFetch}}{{end}}: {{.Error}}</span></div>
+      </div>
+      <a class="button small secondary" href="{{$feed.Path}}/sources/{{.ID}}">Edit</a>
+      <form method="post" action="{{$feed.Path}}/sources/{{.ID}}/delete" onsubmit="return confirm({{printf "Delete %s from %s?" .Name $feed.Name}})">
+        <input type="hidden" name="back" value="failing">
+        <button class="small danger">Delete</button>
+      </form>
+    </li>
+{{- end}}
+  </ul>
+{{- end}}
+{{- else}}
+  <p class="muted" style="text-align:center">No sources are failing.</p>
+{{- end}}
+{{end}}

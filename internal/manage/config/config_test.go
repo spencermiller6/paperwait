@@ -187,6 +187,18 @@ func TestSettingsOnly(t *testing.T) {
 	if set, _ := fresh.GetSettings(ctx); !set.SkipEmpty {
 		t.Error("leaving skipEmpty out should keep it")
 	}
+	back, err := Read(strings.NewReader(`{"version": 1, "settings": {"breadcrumbs": "back"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	Import(ctx, fresh, back)
+	if set, _ := fresh.GetSettings(ctx); set.Breadcrumbs != "back" {
+		t.Errorf("breadcrumbs: %q", set.Breadcrumbs)
+	}
+	if _, err := Read(strings.NewReader(`{"version": 1, "settings": {"breadcrumbs": "sideways"}}`)); err == nil ||
+		!strings.Contains(err.Error(), "breadcrumbs") {
+		t.Errorf("a bad breadcrumbs setting: %v", err)
+	}
 	if feeds, _ := fresh.ListFeeds(ctx); len(feeds) != 0 {
 		t.Errorf("feeds %+v", feeds)
 	}
