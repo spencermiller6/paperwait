@@ -80,6 +80,61 @@ func (p *Builder) DeleteEmailSource(ctx context.Context, url string) error {
 	return p.email().Delete(ctx, url)
 }
 
+// RemoveSource removes the feed's source at url. An email source's address
+// is deleted too, unless a copy of the source in another feed still reads
+// it. If deleting it fails, the source is still removed, and leftover is the
+// page where the address can be deleted by hand.
+func (p *Builder) RemoveSource(ctx context.Context, feedID int64, url string) (leftover string, err error) {
+	if err := p.Store.RemoveSource(ctx, feedID, url); err != nil {
+		return "", err
+	}
+	if left := p.releaseAddresses(ctx, []string{url}); len(left) > 0 {
+		return left[0], nil
+	}
+	return "", nil
+}
+
+// DeleteFeed deletes the feed and its sources (see store.Store.DeleteFeed),
+// and the addresses of its email sources as RemoveSource does. leftovers are
+// the pages where any it couldn't delete can be deleted by hand.
+func (p *Builder) DeleteFeed(ctx context.Context, feedID int64) (leftovers []string, err error) {
+	sources, err := p.Store.ListSources(ctx, feedID)
+	if err != nil {
+		return nil, err
+	}
+	if err := p.Store.DeleteFeed(ctx, feedID); err != nil {
+		return nil, err
+	}
+	var urls []string
+	for _, src := range sources {
+		urls = append(urls, src.URL)
+	}
+	return p.releaseAddresses(ctx, urls), nil
+}
+
+// releaseAddresses deletes the addresses of the email sources at urls,
+// which have just been removed, that no other source still reads. It
+// returns the pages where those it couldn't delete can be deleted by hand.
+func (p *Builder) releaseAddresses(ctx context.Context, urls []string) (leftovers []string) {
+	for _, url := range urls {
+		if p.EmailAddress(url) == "" {
+			continue
+		}
+		copies, err := p.Store.SourcesAt(ctx, url)
+		if err == nil && len(copies) > 0 {
+			continue
+		}
+		if err == nil {
+			err = p.DeleteEmailSource(ctx, url)
+		}
+		if err != nil {
+			p.Log.Warn("deleting email source", "url", url, "err", err)
+			leftovers = append(leftovers, p.EmailSettingsURL(url))
+		}
+	}
+	return leftovers
+}
+
 // EmailAddress is the address of the email source at url, or "" if url isn't
 // an email source.
 func (p *Builder) EmailAddress(url string) string { return p.email().Address(url) }

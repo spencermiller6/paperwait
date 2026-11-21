@@ -89,8 +89,10 @@ MYFEED_KTN=https://kill-the-newsletter.com   # or your own server
 The source is that feed, so it fetches like any other. Kill the Newsletter keeps
 about 512 KB of mail for each address, and nothing older than 30 days, so a
 source that gets a lot of large mail on a weekly schedule can lose some before
-it's fetched. On a server, `MYFEED_KTN` goes in `/etc/myfeed/ktn.env` (see
-below).
+it's fetched. The source's feed URL holds its address, and anyone with it can
+read the mail or delete the address, so keep OPML and backup files with email
+sources in them to yourself. On a server, `MYFEED_KTN` goes in
+`/etc/myfeed/ktn.env` (see below).
 
 ## Running on a server
 `deploy/deploy.sh [user@]host` builds myfeed for linux/amd64, installs it as
@@ -120,7 +122,9 @@ The service starts on boot and restarts if it crashes. On the server:
   leaves 8080 free for a local build
 
 A local build has its own database, so it can run alongside the server. Without
-the `MYFEED_SMTP_` settings it never sends email. To try changes on your real
+the `MYFEED_SMTP_` settings it never sends email. Leave `MYFEED_KTN` unset too
+when it has the server's feeds: deleting an email source or feed there would
+delete the address the server still reads. To try changes on your real
 feeds, copy the server's setup in (a backup leaves out delivery and the email
 address, so feeds come in web only):
 

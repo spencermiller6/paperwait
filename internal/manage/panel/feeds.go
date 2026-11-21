@@ -245,11 +245,22 @@ func (s *Server) deleteFeed(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.Store.DeleteFeed(r.Context(), f.ID); err != nil {
+	leftovers, err := s.Builder.DeleteFeed(r.Context(), f.ID)
+	if err != nil {
 		s.Fail(w, err)
 		return
 	}
-	site.Redirect(w, r, "/feeds", fmt.Sprintf("Deleted %s.", f.Name))
+	msg := fmt.Sprintf("Deleted %s.", f.Name)
+	switch len(leftovers) {
+	case 0:
+	case 1:
+		msg = fmt.Sprintf("Deleted %s, but the address of an email source in it may still take mail: delete it at %s.",
+			f.Name, leftovers[0])
+	default:
+		msg = fmt.Sprintf("Deleted %s, but the addresses of %d email sources in it may still take mail: delete them at %s.",
+			f.Name, len(leftovers), strings.Join(leftovers, ", "))
+	}
+	site.Redirect(w, r, "/feeds", msg)
 }
 
 // ---- sources ----

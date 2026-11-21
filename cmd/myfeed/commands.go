@@ -128,7 +128,11 @@ func (a *app) feedCmd(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		return a.st.DeleteFeed(ctx, f.ID)
+		leftovers, err := a.pipeline().DeleteFeed(ctx, f.ID)
+		for _, page := range leftovers {
+			fmt.Printf("an email source's address may still take mail: delete it at %s\n", page)
+		}
+		return err
 	}
 	return fmt.Errorf("unknown feed command %q", sub)
 }
@@ -166,7 +170,11 @@ func (a *app) sourceCmd(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		return a.st.RemoveSource(ctx, f.ID, args[1])
+		leftover, err := a.pipeline().RemoveSource(ctx, f.ID, args[1])
+		if leftover != "" {
+			fmt.Printf("its address may still take mail: delete it at %s\n", leftover)
+		}
+		return err
 
 	case "list":
 		if err := needArgs(args, 1, "source list FEED"); err != nil {

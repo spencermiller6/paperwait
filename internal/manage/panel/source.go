@@ -328,7 +328,8 @@ func (s *Server) deleteSource(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.Store.RemoveSource(r.Context(), f.ID, src.URL); err != nil && !errors.Is(err, store.ErrNotFound) {
+	leftover, err := s.Builder.RemoveSource(r.Context(), f.ID, src.URL)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		s.Fail(w, err)
 		return
 	}
@@ -337,18 +338,8 @@ func (s *Server) deleteSource(w http.ResponseWriter, r *http.Request) {
 		back = "/feeds"
 	}
 	msg := fmt.Sprintf("Deleted %s.", src.DisplayName())
-	if s.isEmail(src) {
-		// Its address stops taking mail, unless a copy in another feed still
-		// reads it.
-		copies, err := s.Store.SourcesAt(r.Context(), src.URL)
-		if err == nil && len(copies) == 0 {
-			err = s.Builder.DeleteEmailSource(r.Context(), src.URL)
-		}
-		if err != nil {
-			s.Log.Warn("deleting email source", "url", src.URL, "err", err)
-			msg = fmt.Sprintf("Deleted %s, but its address may still take mail: delete it at %s.",
-				src.DisplayName(), s.Builder.EmailSettingsURL(src.URL))
-		}
+	if leftover != "" {
+		msg = fmt.Sprintf("Deleted %s, but its address may still take mail: delete it at %s.", src.DisplayName(), leftover)
 	}
 	site.Redirect(w, r, back, msg)
 }
