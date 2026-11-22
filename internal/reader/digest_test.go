@@ -78,6 +78,17 @@ func TestBuildAndRender(t *testing.T) {
 	if !strings.Contains(msg.Text, "WIRE") || !strings.Contains(msg.Subject, "Morning <Post>") {
 		t.Errorf("unexpected text/subject: %q / %q", msg.Text, msg.Subject)
 	}
+	// The email is a whole page with its own styles, and no footer; the
+	// content alone is for showing inside another page.
+	if !strings.HasPrefix(msg.HTML, "<!doctype html>") || !strings.Contains(msg.HTML, "<style>") ||
+		strings.Contains(msg.HTML, "10 stories") || strings.Contains(msg.Text, "10 stories") {
+		t.Errorf("email:\n%s\n%s", msg.HTML, msg.Text)
+	}
+	content, err := d.Content()
+	if err != nil || strings.Contains(string(content), "<html") || strings.Contains(string(content), "<style") ||
+		!strings.Contains(string(content), `<div class="masthead">`) || !strings.Contains(msg.HTML, string(content)) {
+		t.Errorf("content: %v\n%s", err, content)
+	}
 }
 
 func TestBuildEmpty(t *testing.T) {
@@ -317,11 +328,8 @@ func TestBuildFilters(t *testing.T) {
 	if want := "Tube:video,Fan:short 1,Fan:short 2"; strings.Join(got, ",") != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
-	if d.Hidden != 2 || d.Count() != 3 {
-		t.Errorf("hidden %d, items %d", d.Hidden, d.Count())
-	}
-	if msg, _ := d.Render(); !strings.Contains(msg.Text, "3 stories · 2 hidden by filters") || !strings.Contains(msg.HTML, "2 hidden by filters") {
-		t.Errorf("footer should count hidden stories:\n%s", msg.Text)
+	if d.Count() != 3 {
+		t.Errorf("items %d, want 3", d.Count())
 	}
 }
 

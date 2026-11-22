@@ -257,6 +257,13 @@ func TestEditions(t *testing.T) {
 		strings.Contains(r.body, `rel="next"`) || !strings.Contains(r.body, `href="`+path+`/editions"`) {
 		t.Errorf("latest edition: code=%d %s", r.code, r.body)
 	}
+	// It's drawn in the site's own page, with the nav, and a trail up to the
+	// feed's editions that leaves the date to the masthead.
+	if !strings.Contains(r.body, `href="/settings"`) || strings.Count(r.body, "<html") != 1 ||
+		!strings.Contains(r.body, `<a href="/">Editions</a><span class="sep" aria-hidden="true">›</span><a href="`+path+`/editions">Morning &lt;Post&gt;</a>`+"\n") ||
+		strings.Contains(r.body, `aria-current="page"`) {
+		t.Errorf("latest edition's page: %s", r.body)
+	}
 	if r := get(t, h, at(1)); !strings.Contains(r.body, "Nothing came in for this edition.") {
 		t.Errorf("empty edition: %s", r.body)
 	}
@@ -267,7 +274,8 @@ func TestEditions(t *testing.T) {
 		t.Errorf("the edition should show the new section: %s", r.body)
 	}
 	// Its headings open that section's or source's stories in the block, with
-	// links to the same either side and back to the whole edition.
+	// links to the same either side, and its date in the trail back to the
+	// whole edition.
 	wire := "/sources/" + itoa(srcs[0].ID)
 	if r := get(t, h, at(0)); !strings.Contains(r.body, `href="`+at(0)+wire+`">Wire</a>`) ||
 		!strings.Contains(r.body, `href="`+at(0)+"/sections/"+itoa(news.ID)+`">News</a>`) {
@@ -275,7 +283,8 @@ func TestEditions(t *testing.T) {
 	}
 	if r := get(t, h, at(0)+"/sections/"+itoa(news.ID)); r.code != 200 || !strings.Contains(r.body, "latest story") ||
 		!strings.Contains(r.body, ">News</h2>") || !strings.Contains(r.body, `href="`+at(0)+wire+`"`) ||
-		!strings.Contains(r.body, `href="`+at(0)+`" rel="up"`) || !strings.Contains(r.body, "<title>Morning &lt;Post&gt; — News — ") {
+		!strings.Contains(r.body, `<span class="sep" aria-hidden="true">›</span><a href="`+at(0)+`">`) ||
+		!strings.Contains(r.body, "<title>Morning &lt;Post&gt; — News — ") {
 		t.Errorf("a section's edition: code=%d %s", r.code, r.body)
 	}
 	if r := get(t, h, at(1)+wire); r.code != 200 || !strings.Contains(r.body, "Nothing came in from Wire for this edition.") ||
@@ -1404,8 +1413,8 @@ func TestFilters(t *testing.T) {
 	})
 	st.UpsertItems(ctx, srcs[1].ID, []store.NewItem{{GUID: "1", Title: "A short", Link: "https://www.youtube.com/shorts/d", PublishedAt: now}})
 	r = get(t, h, get(t, h, path+"/latest").location)
-	if !strings.Contains(r.body, "NFL Top 100: #1") || strings.Contains(r.body, "#2") ||
-		strings.Contains(r.body, "Game highlights") || !strings.Contains(r.body, "A short") || !strings.Contains(r.body, "2 hidden by filters") {
+	if !strings.Contains(r.body, "NFL Top 100: #1") || strings.Contains(r.body, "NFL Top 100: #2") ||
+		strings.Contains(r.body, "Game highlights") || !strings.Contains(r.body, "A short") {
 		t.Errorf("latest edition: %s", r.body)
 	}
 

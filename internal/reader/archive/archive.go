@@ -4,7 +4,6 @@
 package archive
 
 import (
-	"bytes"
 	"embed"
 	"errors"
 	"html/template"
@@ -34,6 +33,7 @@ var templates embed.FS
 var (
 	editionsPage = site.Parse("editions", templates, "templates/editions.html.tmpl")
 	savedPage    = site.Parse("saved", templates, "templates/saved.html.tmpl")
+	editionPage  = site.Parse("edition", templates, "templates/edition.html.tmpl")
 )
 
 // A Server serves the reader's pages.
@@ -183,41 +183,6 @@ func (s *Server) latest(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, EditionPath(f, last), http.StatusSeeOther)
 }
 
-// editionNav goes above an edition, to step through its feed's editions.
-// Above one section's or source's, Up goes back to the whole edition.
-var editionNav = template.Must(template.New("nav").Parse(`<nav style="max-width:640px;margin:0 auto 12px;display:flex;gap:12px;
-align-items:baseline;font:13px/1.4 Helvetica,Arial,sans-serif;color:#555">
-<span style="flex:1">{{with .Older}}<a href="{{.URL}}" rel="prev" style="color:inherit">← {{.Label}}</a>{{end}}</span>
-{{with .Up}}<a href="{{.}}" rel="up" style="color:inherit">Whole edition</a>{{else}}<a href="{{.All}}" style="color:inherit">All {{.Feed}} editions</a>{{end}}
-<span style="flex:1;text-align:right">{{with .Newer}}<a href="{{.URL}}" rel="next" style="color:inherit">{{.Label}} →</a>{{end}}</span>
-</nav>
-<script>
-// Saving a story doesn't leave the page. Without JavaScript the form posts,
-// and comes back to the story.
-document.addEventListener("submit", e => {
-  const form = e.target.closest("form.save");
-  if (!form) return;
-  e.preventDefault();
-  const on = form.elements.saved.value === "1";
-  fetch(form.action, { method: "POST", body: new URLSearchParams(new FormData(form)), redirect: "manual" })
-    .then(res => {
-      if (res.type !== "opaqueredirect" && !res.ok) throw res;
-      form.elements.saved.value = on ? "0" : "1";
-      const b = form.querySelector("button");
-      b.textContent = on ? "Saved" : "Save";
-      b.setAttribute("aria-pressed", on);
-    })
-    .catch(() => form.submit());
-});
-</script>
-`))
-
-// An editionStep is the edition before or after one, in editionNav.
-type editionStep struct {
-	URL   string
-	Label string // "Tue Oct 20, 06:00"
-}
-
 // edition renders a feed's edition of one of its blocks, or with kind
 // "sections" or "sources" of one section or source in it, with links to the
 // same either side: the blocks next to it, or with SkipEmpty set the nearest
@@ -290,21 +255,25 @@ func (s *Server) serveEdition(w http.ResponseWriter, r *http.Request, kind strin
 	d.Saving(saved, func(id int64) string {
 		return "/stories/" + strconv.FormatInt(id, 10) + "/save?" + url.Values{"back": {r.URL.Path}}.Encode()
 	})
-	out, err := d.Render()
+	content, err := d.Content()
 	if err != nil {
 		s.Fail(w, err)
 		return
 	}
-	nav := struct {
-		Feed, All, Up string
-		Older, Newer  *editionStep
-	}{Feed: f.Name, All: site.FeedPath(f) + "/editions"}
+	data := editionData{Content: content}
+	step := func(at time.Time) *site.Link {
+		return &site.Link{URL: pathAt(at), Label: at.In(site.Location(f.Timezone)).Format("Mon Jan 2, 15:04")}
+	}
+	// The trail goes up to the feed's editions; one section's or source's
+	// goes on to the whole edition, by its date.
+	trail := []site.Link{{URL: "/", Label: "Editions"}, {URL: site.FeedPath(f) + "/editions", Label: f.Name}}
 	if kind != "" {
-		nav.Up = EditionPath(f, end)
+		trail = append(trail, *step(end))
+		trail[len(trail)-1].URL = EditionPath(f, end)
+	} else {
+		data.All = &site.Link{URL: site.FeedPath(f) + "/editions", Label: "All " + f.Name + " editions"}
 	}
-	step := func(at time.Time) *editionStep {
-		return &editionStep{URL: pathAt(at), Label: at.In(site.Location(f.Timezone)).Format("Mon Jan 2, 15:04")}
-	}
+	trail = append(trail, site.Link{}) // the masthead names this page
 	prev, next := schedule.Prev(f.Schedule, f.Timezone, end), schedule.Next(f.Schedule, f.Timezone, end)
 	settings, err := s.Store(r).GetSettings(r.Context())
 	if err != nil {
@@ -321,28 +290,21 @@ func (s *Server) serveEdition(w http.ResponseWriter, r *http.Request, kind strin
 		}
 	}
 	if !prev.IsZero() && !prev.Before(first) {
-		nav.Older = step(prev)
+		data.Older = step(prev)
 	}
 	if !next.IsZero() && !next.After(last) {
-		nav.Newer = step(next)
+		data.Newer = step(next)
 	}
-	var buf bytes.Buffer
-	if err := editionNav.Execute(&buf, nav); err != nil {
-		s.Fail(w, err)
-		return
-	}
-	// Just inside <body>, or first if there's none.
-	body := []byte(out.HTML)
-	at := 0
-	if i := bytes.Index(body, []byte("<body")); i >= 0 {
-		if j := bytes.IndexByte(body[i:], '>'); j >= 0 {
-			at = i + j + 1
-		}
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write(body[:at])
-	w.Write(buf.Bytes())
-	w.Write(body[at:])
+	s.Render(w, r, editionPage, site.Page{Title: d.Subject(), Nav: "editions", Trail: trail, Data: data})
+}
+
+// editionData is what the "edition" template needs: the edition's content,
+// with links to the editions either side and, for a whole edition, to all
+// of the feed's.
+type editionData struct {
+	Content      template.HTML
+	Older, Newer *site.Link
+	All          *site.Link
 }
 
 // savedView is one saved story on the Saved page.

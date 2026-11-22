@@ -1,0 +1,63 @@
+{{define "content"}}
+<style>
+  /* The edition's content is the email's (reader's edition.html.tmpl), here
+     in the site's theme instead of the email's fixed colours. */
+  .steps { display: flex; gap: 12px; align-items: baseline; margin: 0 0 16px; font: 13px/1.4 var(--font-ui); color: var(--muted); }
+  .steps a { color: var(--muted); text-decoration: none; }
+  .steps a:hover { color: var(--ink); }
+  .steps .older { flex: 1; }
+  .steps .newer { flex: 1; text-align: right; }
+  .edition .masthead { margin-bottom: 8px; }
+  .edition .dateline { text-align: center; font: 13px var(--font-ui); text-transform: uppercase; letter-spacing: 2px;
+                       color: var(--text-3); border-bottom: 1px solid var(--ink); padding: 6px 0; margin-bottom: 24px; }
+  .edition .section { margin: 40px 0 0; padding: 0; border: 0; font-weight: normal; line-height: 1.2;
+                      text-transform: none; letter-spacing: normal; color: var(--ink); }
+  .edition .section.l1 { font-size: 28px; padding-bottom: 6px; border-bottom: 2px solid var(--ink); }
+  .edition .section.l2 { font-size: 22px; margin-top: 32px; padding-bottom: 4px; border-bottom: 1px solid var(--ink); }
+  .edition .section.l3 { font-size: 18px; margin-top: 28px; font-style: italic; }
+  .edition .source { font-size: 13px; font-weight: normal; text-transform: uppercase; letter-spacing: 2px; margin: 32px 0 12px;
+                     padding-bottom: 4px; border-bottom: 1px solid var(--faint); color: var(--text-2); }
+  .edition .section + .source { margin-top: 16px; }
+  .edition .section a, .edition .source a { color: inherit; text-decoration: none; }
+  .edition .section a:hover, .edition .source a:hover { text-decoration: underline; }
+  .edition .story { margin: 0 0 20px; }
+  .edition .headline { margin: 0 0 2px; font-size: 19px; font-weight: normal; line-height: 1.3; }
+  .edition .headline a { color: var(--ink); text-decoration: none; }
+  .edition .headline a:hover { text-decoration: underline; }
+  .edition .meta { margin: 0 0 4px; }
+  .edition .save { display: inline; }
+  .edition .save button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+  .edition .save button[aria-pressed=true] { color: var(--ink); text-decoration: none; }
+  .edition .summary { margin: 0; font-size: 15px; color: var(--text-2); }
+  .edition .nothing { margin: 40px 0; text-align: center; font-style: italic; color: var(--muted); }
+</style>
+  <nav class="steps" aria-label="Editions">
+    <span class="older">{{with .Older}}<a href="{{.URL}}" rel="prev">← {{.Label}}</a>{{end}}</span>
+    {{- with .All}}<a href="{{.URL}}">{{.Label}}</a>{{end}}
+    <span class="newer">{{with .Newer}}<a href="{{.URL}}" rel="next">{{.Label}} →</a>{{end}}</span>
+  </nav>
+  <div class="edition">
+{{.Content}}
+  </div>
+<script>
+// Saving a story doesn't leave the page. Without JavaScript the form posts,
+// and comes back to the story. This listens before the form's own listeners,
+// and stops them, so the layout doesn't mark the form busy.
+document.addEventListener("submit", e => {
+  const form = e.target.closest("form.save");
+  if (!form) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const on = form.elements.saved.value === "1";
+  fetch(form.action, { method: "POST", body: new URLSearchParams(new FormData(form)), redirect: "manual" })
+    .then(res => {
+      if (res.type !== "opaqueredirect" && !res.ok) throw res;
+      form.elements.saved.value = on ? "0" : "1";
+      const b = form.querySelector("button");
+      b.textContent = on ? "Saved" : "Save";
+      b.setAttribute("aria-pressed", on);
+    })
+    .catch(() => form.submit());
+}, true);
+</script>
+{{end}}

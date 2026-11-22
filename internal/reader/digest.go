@@ -24,7 +24,7 @@ import (
 var templates embed.FS
 
 var (
-	htmlTmpl = htmltemplate.Must(htmltemplate.ParseFS(templates, "templates/digest.html.tmpl"))
+	htmlTmpl = htmltemplate.Must(htmltemplate.ParseFS(templates, "templates/digest.html.tmpl", "templates/edition.html.tmpl"))
 	textTmpl = texttemplate.Must(texttemplate.New("digest.txt.tmpl").
 			Funcs(texttemplate.FuncMap{"upper": strings.ToUpper, "repeat": strings.Repeat}).
 			ParseFS(templates, "templates/digest.txt.tmpl"))
@@ -73,7 +73,6 @@ type Digest struct {
 	Date      string
 	Period    store.Period // when the stories in it were published
 	Body      Section
-	Hidden    int // stories left out by filters
 	itemCount int
 }
 
@@ -114,7 +113,6 @@ func build(ctx context.Context, st *store.Store, feed store.Feed, blockEnd time.
 		Feed:   feed,
 		Date:   blockEnd.In(loc).Format("Monday, 2 January 2006"),
 		Period: period,
-		Hidden: in.hidden,
 	}
 	if part == (Part{}) {
 		d.Body = d.section(in.outline, 0, in.bySource, in.settings.MaxPerSection, loc)
@@ -187,7 +185,6 @@ type stories struct {
 	outline  *store.Outline
 	settings store.Settings
 	bySource map[int64][]store.Item // each source's, newest first
-	hidden   int                    // stories the filters left out
 }
 
 func load(ctx context.Context, st *store.Store, feed store.Feed, period store.Period) (*stories, error) {
@@ -233,8 +230,6 @@ func load(ctx context.Context, st *store.Store, feed store.Feed, period store.Pe
 		for _, it := range in.bySource[src.ID] {
 			if passes(active, it) {
 				kept = append(kept, it)
-			} else {
-				in.hidden++
 			}
 		}
 		in.bySource[src.ID] = kept
@@ -389,24 +384,38 @@ type Rendered struct {
 	Text    string
 }
 
-// Render renders the digest.
-func (d *Digest) Render() (Rendered, error) {
-	view := struct {
-		Feed    string
-		Part    string
-		Subject string
-		Date    string
-		Count   int
-		Hidden  int
-		Body    Section
-	}{d.Feed.Name, d.Part, d.Subject(), d.Date, d.itemCount, d.Hidden, d.Body}
+// view is what the digest's templates receive.
+type view struct {
+	Feed    string
+	Part    string
+	Subject string
+	Date    string
+	Count   int
+	Body    Section
+}
 
+func (d *Digest) view() view {
+	return view{d.Feed.Name, d.Part, d.Subject(), d.Date, d.itemCount, d.Body}
+}
+
+// Render renders the digest as a whole page, for email.
+func (d *Digest) Render() (Rendered, error) {
 	var htmlBuf, textBuf bytes.Buffer
-	if err := htmlTmpl.Execute(&htmlBuf, view); err != nil {
+	if err := htmlTmpl.Execute(&htmlBuf, d.view()); err != nil {
 		return Rendered{}, fmt.Errorf("render html: %w", err)
 	}
-	if err := textTmpl.Execute(&textBuf, view); err != nil {
+	if err := textTmpl.Execute(&textBuf, d.view()); err != nil {
 		return Rendered{}, fmt.Errorf("render text: %w", err)
 	}
 	return Rendered{Subject: d.Subject(), HTML: htmlBuf.String(), Text: textBuf.String()}, nil
+}
+
+// Content renders just the edition's content, without the page or styles
+// the email wraps it in, to show inside another page.
+func (d *Digest) Content() (htmltemplate.HTML, error) {
+	var buf bytes.Buffer
+	if err := htmlTmpl.ExecuteTemplate(&buf, "edition", d.view()); err != nil {
+		return "", fmt.Errorf("render html: %w", err)
+	}
+	return htmltemplate.HTML(buf.String()), nil
 }

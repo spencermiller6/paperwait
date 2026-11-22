@@ -208,8 +208,8 @@
 {{- end}}
 {{- with .Above}}
   <nav class="crumbs" aria-label="Breadcrumbs">
-    {{- range .}}<a href="{{.URL}}">{{.Label}}</a><span class="sep" aria-hidden="true">›</span>{{end -}}
-    <span aria-current="page">{{$.Here}}</span>
+    {{- range $i, $l := .}}{{if $i}}<span class="sep" aria-hidden="true">›</span>{{end}}<a href="{{$l.URL}}">{{$l.Label}}</a>{{end -}}
+    {{with $.Here}}<span class="sep" aria-hidden="true">›</span><span aria-current="page">{{.}}</span>{{end}}
   </nav>
 {{- else}}{{with .Up}}
   <div class="crumbs"><a href="{{.URL}}" rel="up">← {{.Label}}</a></div>

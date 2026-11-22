@@ -82,7 +82,7 @@ type Page struct {
 	Title  string
 	Nav    string // which nav link is current
 	Bare   bool   // leaves out the nav, for the login page
-	Trail  []Link // the pages above this one, outermost first, then this one (its URL unused)
+	Trail  []Link // the pages above this one, outermost first, then this one (its URL unused; an empty Label leaves it out)
 	Notice string
 	Error  string
 	Data   any
