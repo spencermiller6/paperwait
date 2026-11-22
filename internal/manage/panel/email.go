@@ -41,8 +41,10 @@ func (s *Server) newEmailPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	section, _ := strconv.ParseInt(r.URL.Query().Get("section"), 10, 64)
-	s.renderEmailForm(w, r, f, nil, emailForm{SectionID: section}, "")
+	// The add page names it after the page it was given.
+	q := r.URL.Query()
+	section, _ := strconv.ParseInt(q.Get("section"), 10, 64)
+	s.renderEmailForm(w, r, f, nil, emailForm{SectionID: section, Title: q.Get("title")}, "")
 }
 
 func (s *Server) emailPage(w http.ResponseWriter, r *http.Request, f store.Feed, src store.Source) {

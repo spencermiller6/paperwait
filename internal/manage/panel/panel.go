@@ -21,7 +21,7 @@ var templates embed.FS
 var pages = map[string]*template.Template{}
 
 func init() {
-	for _, name := range []string{"feeds", "failing", "feed", "feedform", "source", "email", "settings", "filter", "filterlist"} {
+	for _, name := range []string{"feeds", "failing", "feed", "feedform", "source", "email", "settings", "filter", "filterlist", "add"} {
 		pages[name] = site.Parse(name, templates, "templates/schedule.html.tmpl", "templates/filters.html.tmpl",
 			"templates/transfer.html.tmpl", "templates/"+name+".html.tmpl")
 	}
@@ -56,6 +56,8 @@ func (s *Server) Register(mux *http.ServeMux) {
 		mux.HandleFunc("POST "+base+"/{fid}/delete", s.deleteFilter)
 	}
 
+	mux.HandleFunc("GET /add", s.addPage)
+	mux.HandleFunc("GET /add/to", s.addTo)
 	mux.HandleFunc("GET /feeds", s.feeds)
 	mux.HandleFunc("GET /feeds/new", s.newFeedPage)
 	mux.HandleFunc("GET /feeds/failing", s.failing)

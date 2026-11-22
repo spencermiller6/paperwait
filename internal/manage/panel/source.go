@@ -108,9 +108,11 @@ func (s *Server) newSourcePage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	// "+ Source" in a section on the feed page picks that section.
-	section, _ := strconv.ParseInt(r.URL.Query().Get("section"), 10, 64)
-	s.renderSourceForm(w, r, f, nil, sourceForm{SectionID: section}, "")
+	// "+ Source" in a section on the feed page picks that section, and the
+	// add page passes on the address it was given.
+	q := r.URL.Query()
+	section, _ := strconv.ParseInt(q.Get("section"), 10, 64)
+	s.renderSourceForm(w, r, f, nil, sourceForm{SectionID: section, URL: q.Get("url")}, "")
 }
 
 func (s *Server) sourcePage(w http.ResponseWriter, r *http.Request) {

@@ -63,7 +63,11 @@ into nested sections by dragging (every source is in a section; a new feed start
 with General), and copies or moves ticked sources to another
 feed. Each source has its own page for its name, feed URL, website, section and
 stories per edition, and a feed's settings page holds its schedule and OPML
-import and export (`myfeed export FEED` does the same from the CLI). Until a password
+import and export (`myfeed export FEED` does the same from the CLI). To add a source
+from elsewhere, such as a bookmarklet or a phone's share menu, open
+`/add?url=…&title=…`: it asks which feed and section, then opens that feed's
+form with the address filled in, or makes an email source named after the
+title. Until a password
 is set with `myfeed passwd` it has no login, which is fine on a laptop; once one
 is, every page asks for it, and Log out is on the settings page. Setting a new
 password signs out every browser.
