@@ -30,7 +30,7 @@ func (s *Server) sectionFromPath(w http.ResponseWriter, r *http.Request) (store.
 		http.NotFound(w, r)
 		return f, store.Section{}, false
 	}
-	sec, err := s.Store.GetSection(r.Context(), f.ID, id)
+	sec, err := s.Store(r).GetSection(r.Context(), f.ID, id)
 	if errors.Is(err, store.ErrNotFound) {
 		http.NotFound(w, r)
 		return f, store.Section{}, false
@@ -80,7 +80,7 @@ func (s *Server) createSection(w http.ResponseWriter, r *http.Request) {
 		site.RedirectErr(w, r, site.FeedPath(f)+"#sections", problem)
 		return
 	}
-	sec, err := s.Store.CreateSection(r.Context(), f.ID, parentID, name)
+	sec, err := s.Store(r).CreateSection(r.Context(), f.ID, parentID, name)
 	if msg := sectionErr(err, name); msg != "" {
 		site.RedirectErr(w, r, site.FeedPath(f)+"#sections", msg)
 		return
@@ -101,7 +101,7 @@ func (s *Server) updateSection(w http.ResponseWriter, r *http.Request) {
 		site.RedirectErr(w, r, sectionAnchor(f, sec.ID), problem)
 		return
 	}
-	err := s.Store.UpdateSection(r.Context(), f.ID, sec.ID, parentID, name)
+	err := s.Store(r).UpdateSection(r.Context(), f.ID, sec.ID, parentID, name)
 	if msg := sectionErr(err, name); msg != "" {
 		site.RedirectErr(w, r, sectionAnchor(f, sec.ID), msg)
 		return
@@ -117,7 +117,7 @@ func (s *Server) moveSection(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.Store.MoveSection(r.Context(), f.ID, sec.ID, r.FormValue("dir") == "up"); err != nil {
+	if err := s.Store(r).MoveSection(r.Context(), f.ID, sec.ID, r.FormValue("dir") == "up"); err != nil {
 		s.Fail(w, err)
 		return
 	}
@@ -129,7 +129,7 @@ func (s *Server) deleteSection(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	err := s.Store.DeleteSection(r.Context(), f.ID, sec.ID)
+	err := s.Store(r).DeleteSection(r.Context(), f.ID, sec.ID)
 	if errors.Is(err, store.ErrLastSection) {
 		site.RedirectErr(w, r, sectionAnchor(f, sec.ID), fmt.Sprintf("%s is the feed's only section. Move its sources "+
 			"into another section first.", sec.Name))

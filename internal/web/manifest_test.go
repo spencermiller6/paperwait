@@ -13,8 +13,7 @@ import (
 
 func TestManifestWithoutLogin(t *testing.T) {
 	s, _ := newServer(t)
-	setPassword(t, s, "pw")
-	h := s.Handler()
+	h := s.handler // signed out
 
 	r := get(t, h, "/manifest.webmanifest")
 	if r.code != http.StatusOK {

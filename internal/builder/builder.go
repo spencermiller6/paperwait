@@ -143,15 +143,15 @@ func (p *Builder) EmailAddress(url string) string { return p.email().Address(url
 // by hand, if myfeed couldn't.
 func (p *Builder) EmailSettingsURL(url string) string { return p.email().SettingsURL(url) }
 
-// FetchAdded fetches the sources that weren't among before, ones just
-// added by an import, so their stories and any problems with them show
-// straight away.
-func (p *Builder) FetchAdded(ctx context.Context, before []store.Source) (RefreshStats, error) {
+// FetchAdded fetches the sources of st (an account's part of the store)
+// that weren't among before, ones just added by an import, so their stories
+// and any problems with them show straight away.
+func (p *Builder) FetchAdded(ctx context.Context, st *store.Store, before []store.Source) (RefreshStats, error) {
 	known := map[int64]bool{}
 	for _, src := range before {
 		known[src.ID] = true
 	}
-	all, err := p.Store.ListAllSources(ctx)
+	all, err := st.ListAllSources(ctx)
 	if err != nil {
 		return RefreshStats{}, err
 	}

@@ -39,13 +39,13 @@ func (s *Server) addPage(w http.ResponseWriter, r *http.Request) {
 	if form.URL == "" {
 		form.URL = firstLink.FindString(q.Get("text"))
 	}
-	feeds, err := s.Store.ListFeeds(r.Context())
+	feeds, err := s.Store(r).ListFeeds(r.Context())
 	if err != nil {
 		s.Fail(w, err)
 		return
 	}
 	for _, f := range feeds {
-		sections, err := s.Store.ListSections(r.Context(), f.ID)
+		sections, err := s.Store(r).ListSections(r.Context(), f.ID)
 		if err != nil {
 			s.Fail(w, err)
 			return

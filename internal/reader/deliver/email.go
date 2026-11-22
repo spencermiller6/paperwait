@@ -31,10 +31,10 @@ type SMTP struct {
 	From     string // the sender's address; Username unless set
 }
 
-// EmailMode emails editions through SMTP to the address in the settings.
+// EmailMode emails editions through SMTP to the address in the settings of
+// the account whose feed it is.
 type EmailMode struct {
-	SMTP  SMTP
-	Store *store.Store
+	SMTP SMTP
 }
 
 // smtpTimeout bounds sending one edition.
@@ -53,8 +53,8 @@ func Recipient(raw string) (string, error) {
 	return addr.Address, nil
 }
 
-func (e *EmailMode) Send(ctx context.Context, edition reader.Rendered) error {
-	set, err := e.Store.GetSettings(ctx)
+func (e *EmailMode) Send(ctx context.Context, st *store.Store, edition reader.Rendered) error {
+	set, err := st.GetSettings(ctx)
 	if err != nil {
 		return err
 	}

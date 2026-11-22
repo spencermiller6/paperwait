@@ -15,7 +15,7 @@ import (
 
 func TestBuildAndRender(t *testing.T) {
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
+	st, err := openAccount(ctx, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestBuildAndRender(t *testing.T) {
 
 func TestBuildEmpty(t *testing.T) {
 	ctx := context.Background()
-	st, _ := store.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
+	st, _ := openAccount(ctx, filepath.Join(t.TempDir(), "test.db"))
 	defer st.Close()
 	feed, _ := st.CreateFeed(ctx, "F", "", "UTC")
 	d, err := Build(ctx, st, feed, time.Now())
@@ -98,7 +98,7 @@ func TestBuildEmpty(t *testing.T) {
 
 func TestBuildNestsSections(t *testing.T) {
 	ctx := context.Background()
-	st, _ := store.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
+	st, _ := openAccount(ctx, filepath.Join(t.TempDir(), "test.db"))
 	defer st.Close()
 	feed, _ := st.CreateFeed(ctx, "F", "", "UTC")
 	tech, _ := st.CreateSection(ctx, feed.ID, 0, "Tech")
@@ -152,7 +152,7 @@ func TestBuildNestsSections(t *testing.T) {
 
 func TestSectionCapsCountSeparately(t *testing.T) {
 	ctx := context.Background()
-	st, _ := store.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
+	st, _ := openAccount(ctx, filepath.Join(t.TempDir(), "test.db"))
 	defer st.Close()
 	st.SaveSettings(ctx, store.Settings{MaxPerSection: 2})
 	feed, _ := st.CreateFeed(ctx, "F", "", "UTC")
@@ -184,7 +184,7 @@ func TestSectionCapsCountSeparately(t *testing.T) {
 
 func TestBuildPart(t *testing.T) {
 	ctx := context.Background()
-	st, _ := store.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
+	st, _ := openAccount(ctx, filepath.Join(t.TempDir(), "test.db"))
 	defer st.Close()
 	st.SaveSettings(ctx, store.Settings{MaxPerSection: 1})
 	feed, _ := st.CreateFeed(ctx, "F", "", "UTC")
@@ -229,7 +229,7 @@ func TestBuildPart(t *testing.T) {
 
 func TestNearest(t *testing.T) {
 	ctx := context.Background()
-	st, _ := store.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
+	st, _ := openAccount(ctx, filepath.Join(t.TempDir(), "test.db"))
 	defer st.Close()
 	feed, _ := st.CreateFeed(ctx, "F", "0 6 * * *", "UTC")
 	other, _ := st.CreateSection(ctx, feed.ID, 0, "Other")
@@ -282,7 +282,7 @@ func TestNearest(t *testing.T) {
 
 func TestBuildFilters(t *testing.T) {
 	ctx := context.Background()
-	st, _ := store.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
+	st, _ := openAccount(ctx, filepath.Join(t.TempDir(), "test.db"))
 	defer st.Close()
 	feed, _ := st.CreateFeed(ctx, "F", "", "UTC")
 	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://tube", Title: "Tube", MaxPerSource: 2})
@@ -341,7 +341,7 @@ func TestBlocks(t *testing.T) {
 
 func TestCopiedSourceBacklog(t *testing.T) {
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
+	st, err := openAccount(ctx, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

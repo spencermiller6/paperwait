@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // A migration is SQL to run, optionally followed by Go code for changes SQL
@@ -340,7 +341,137 @@ CREATE TABLE sessions (
 	token_hash TEXT PRIMARY KEY,
 	created_at INTEGER NOT NULL
 );
-`}}
+`}, {rebuild: true, sql: `
+-- Accounts, each logging in by its email, ignoring case. One without a
+-- password can't log in until it's given one.
+CREATE TABLE users (
+	id            INTEGER PRIMARY KEY,
+	email         TEXT NOT NULL,
+	password_hash TEXT NOT NULL DEFAULT '',
+	created_at    INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX users_email ON users (email COLLATE NOCASE);
+`, code: accountsOwnEverything}}
+
+// accountsOwnEverything gives everything an account: feeds (and with them
+// their sources, sections and stories), filters, saved stories, settings,
+// themes and sessions. If a password was set or there are feeds or saved
+// stories, it all goes to a new account called "owner", with the password,
+// and the browsers signed in with it stay signed in. Otherwise nothing is
+// kept, so a new database starts with no accounts and nothing in it.
+func accountsOwnEverything(ctx context.Context, tx *sql.Tx) error {
+	var hash string
+	var used bool
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE((SELECT value FROM settings WHERE key = 'password_hash'), ''),
+		EXISTS (SELECT 1 FROM feeds) OR EXISTS (SELECT 1 FROM saved)`).Scan(&hash, &used); err != nil {
+		return err
+	}
+	var owner int64
+	if hash != "" || used {
+		res, err := tx.ExecContext(ctx, `INSERT INTO users (email, password_hash, created_at) VALUES ('owner', ?, ?)`,
+			hash, time.Now().Unix())
+		if err != nil {
+			return err
+		}
+		if owner, err = res.LastInsertId(); err != nil {
+			return err
+		}
+	} else if _, err := tx.ExecContext(ctx, `DELETE FROM filter_choices; DELETE FROM filters; DELETE FROM saved; DELETE FROM settings;
+		DELETE FROM themes; DELETE FROM sessions;`); err != nil {
+		return err
+	}
+	// owner is a number, so it's written into the SQL.
+	_, err := tx.ExecContext(ctx, fmt.Sprintf(`
+DELETE FROM settings WHERE key = 'password_hash';
+
+CREATE TABLE feeds_new (
+	id            INTEGER PRIMARY KEY,
+	user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	name          TEXT NOT NULL,
+	schedule      TEXT NOT NULL DEFAULT '',
+	timezone      TEXT NOT NULL DEFAULT 'UTC',
+	created_at    INTEGER NOT NULL,
+	sort_sources  TEXT NOT NULL DEFAULT '',
+	sort_sections TEXT NOT NULL DEFAULT '',
+	UNIQUE (user_id, name)
+);
+INSERT INTO feeds_new (id, user_id, name, schedule, timezone, created_at, sort_sources, sort_sections)
+SELECT id, %[1]d, name, schedule, timezone, created_at, sort_sources, sort_sections FROM feeds;
+DROP TABLE feeds;
+ALTER TABLE feeds_new RENAME TO feeds;
+
+CREATE TABLE filters_new (
+	id         INTEGER PRIMARY KEY,
+	user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	name       TEXT NOT NULL,
+	action     TEXT NOT NULL,
+	field      TEXT NOT NULL,
+	match      TEXT NOT NULL,
+	pattern    TEXT NOT NULL,
+	enabled    INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL
+);
+INSERT INTO filters_new SELECT id, %[1]d, name, action, field, match, pattern, enabled, created_at FROM filters;
+DROP TABLE filters;
+ALTER TABLE filters_new RENAME TO filters;
+-- An account's filters have distinct names, ignoring case.
+CREATE UNIQUE INDEX filters_name ON filters (user_id, name COLLATE NOCASE);
+
+CREATE TABLE saved_new (
+	id           INTEGER PRIMARY KEY,
+	user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	source_url   TEXT NOT NULL,
+	guid         TEXT NOT NULL,
+	feed_name    TEXT NOT NULL,
+	source_name  TEXT NOT NULL,
+	timezone     TEXT NOT NULL,
+	title        TEXT NOT NULL,
+	link         TEXT NOT NULL,
+	summary      TEXT NOT NULL,
+	author       TEXT NOT NULL,
+	published_at INTEGER NOT NULL,
+	saved_at     INTEGER NOT NULL,
+	UNIQUE (user_id, source_url, guid)
+);
+INSERT INTO saved_new SELECT id, %[1]d, source_url, guid, feed_name, source_name, timezone, title, link, summary,
+	author, published_at, saved_at FROM saved;
+DROP TABLE saved;
+ALTER TABLE saved_new RENAME TO saved;
+
+CREATE TABLE settings_new (
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	key     TEXT NOT NULL,
+	value   TEXT NOT NULL,
+	PRIMARY KEY (user_id, key)
+);
+INSERT INTO settings_new SELECT %[1]d, key, value FROM settings;
+DROP TABLE settings;
+ALTER TABLE settings_new RENAME TO settings;
+
+CREATE TABLE themes_new (
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	slug    TEXT NOT NULL,
+	name    TEXT NOT NULL,
+	author  TEXT NOT NULL DEFAULT '',
+	variant TEXT NOT NULL DEFAULT '',
+	palette TEXT NOT NULL,
+	PRIMARY KEY (user_id, slug)
+);
+INSERT INTO themes_new SELECT %[1]d, slug, name, author, variant, palette FROM themes;
+DROP TABLE themes;
+ALTER TABLE themes_new RENAME TO themes;
+
+CREATE TABLE sessions_new (
+	token_hash TEXT PRIMARY KEY,
+	user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	created_at INTEGER NOT NULL
+);
+INSERT INTO sessions_new SELECT token_hash, %[1]d, created_at FROM sessions;
+DROP TABLE sessions;
+ALTER TABLE sessions_new RENAME TO sessions;
+`, owner))
+	return err
+}
 
 // everySourceInASection gives every feed a section, and puts the sources at
 // the top of a feed in its General section, made if it's missing.

@@ -68,11 +68,11 @@ func (s *Server) scopeChoices(r *http.Request, sc filterScope) (own, above store
 	if sc.Feed.ID == 0 {
 		return nil, nil, "", nil
 	}
-	feed, err := s.Store.FeedChoices(r.Context(), sc.Feed.ID)
+	feed, err := s.Store(r).FeedChoices(r.Context(), sc.Feed.ID)
 	if err != nil || sc.Source.ID == 0 {
 		return feed, nil, "", err
 	}
-	bySource, err := s.Store.SourceChoices(r.Context(), sc.Feed.ID)
+	bySource, err := s.Store(r).SourceChoices(r.Context(), sc.Feed.ID)
 	return bySource[sc.Source.ID], feed, sc.Feed.Name, err
 }
 
@@ -90,14 +90,14 @@ func (s *Server) filtersPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	filters, err := s.Store.ListFilters(r.Context())
+	filters, err := s.Store(r).ListFilters(r.Context())
 	if err != nil {
 		s.Fail(w, err)
 		return
 	}
 	list := filterList{Scope: scope}
 	if scope.Feed.ID == 0 {
-		uses, err := s.Store.FilterUses(r.Context())
+		uses, err := s.Store(r).FilterUses(r.Context())
 		if err != nil {
 			s.Fail(w, err)
 			return
@@ -123,7 +123,7 @@ func (s *Server) saveFilterChoices(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	filters, err := s.Store.ListFilters(r.Context())
+	filters, err := s.Store(r).ListFilters(r.Context())
 	if err != nil {
 		s.Fail(w, err)
 		return
@@ -132,9 +132,9 @@ func (s *Server) saveFilterChoices(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		c := readChoices(r, filters, own)
 		if scope.Source.ID != 0 {
-			err = s.Store.SetSourceChoices(r.Context(), scope.Source.ID, c)
+			err = s.Store(r).SetSourceChoices(r.Context(), scope.Source.ID, c)
 		} else {
-			err = s.Store.SetFeedChoices(r.Context(), scope.Feed.ID, c)
+			err = s.Store(r).SetFeedChoices(r.Context(), scope.Feed.ID, c)
 		}
 	}
 	if err != nil {
@@ -167,7 +167,7 @@ func (s *Server) filterFromPath(w http.ResponseWriter, r *http.Request) (store.F
 		http.NotFound(w, r)
 		return store.Filter{}, false
 	}
-	filters, err := s.Store.ListFilters(r.Context())
+	filters, err := s.Store(r).ListFilters(r.Context())
 	if err != nil {
 		s.Fail(w, err)
 		return store.Filter{}, false
@@ -204,7 +204,7 @@ func (s *Server) renderFilterForm(w http.ResponseWriter, r *http.Request, scope 
 	if !form.New {
 		form.Post += "/" + strconv.FormatInt(f.ID, 10)
 		title = f.Name
-		uses, err := s.Store.FilterUses(r.Context())
+		uses, err := s.Store(r).FilterUses(r.Context())
 		if err != nil {
 			s.Fail(w, err)
 			return
@@ -246,7 +246,7 @@ func (s *Server) saveFilter(w http.ResponseWriter, r *http.Request) {
 	f.Pattern = strings.TrimSpace(r.FormValue("pattern"))
 	f.Enabled = r.FormValue("enabled") == "on"
 	here := f.ID == 0 && scope.Feed.ID != 0 && r.FormValue("here") == "on"
-	saved, err := s.Store.SaveFilter(r.Context(), f)
+	saved, err := s.Store(r).SaveFilter(r.Context(), f)
 	switch {
 	case errors.Is(err, store.ErrExists):
 		s.renderFilterForm(w, r, scope, f, here, fmt.Sprintf("There's already a filter called %q. Filter names are shared by every feed and source.", f.Name))
@@ -255,9 +255,9 @@ func (s *Server) saveFilter(w http.ResponseWriter, r *http.Request) {
 		s.renderFilterForm(w, r, scope, f, here, capitalize(f.Check().Error())+".")
 		return
 	case err == nil && here && scope.Source.ID != 0:
-		err = s.Store.SetSourceChoice(r.Context(), scope.Source.ID, saved.ID, true)
+		err = s.Store(r).SetSourceChoice(r.Context(), scope.Source.ID, saved.ID, true)
 	case err == nil && here:
-		err = s.Store.SetFeedChoice(r.Context(), scope.Feed.ID, saved.ID, true)
+		err = s.Store(r).SetFeedChoice(r.Context(), scope.Feed.ID, saved.ID, true)
 	}
 	if err != nil {
 		s.Fail(w, err)
@@ -279,7 +279,7 @@ func (s *Server) deleteFilter(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.Store.DeleteFilter(r.Context(), f.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
+	if err := s.Store(r).DeleteFilter(r.Context(), f.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
 		s.Fail(w, err)
 		return
 	}

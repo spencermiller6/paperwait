@@ -24,8 +24,8 @@ func (s Source) SectionName() string { return strings.Join(s.SectionPath, " / ")
 
 // SetFeedSort sets how the feed keeps its sources and its sections ordered.
 func (s *Store) SetFeedSort(ctx context.Context, id int64, sources, sections SortOrder) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE feeds SET sort_sources = ?, sort_sections = ? WHERE id = ?`,
-		sources, sections, id)
+	_, err := s.db.ExecContext(ctx, `UPDATE feeds SET sort_sources = ?, sort_sections = ? WHERE id = ? AND user_id = ?`,
+		sources, sections, id, s.user)
 	return err
 }
 

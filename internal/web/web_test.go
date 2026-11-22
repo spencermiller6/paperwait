@@ -25,16 +25,54 @@ import (
 	"myfeed/internal/builder/schedule"
 	"myfeed/internal/manage/opml"
 	"myfeed/internal/store"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
-// testServer is the whole web UI, with the builder behind it.
+// testServer is the whole web UI, with the builder behind it, and an
+// account signed in to it.
 type testServer struct {
 	handler http.Handler
 	Builder *builder.Builder
-	st      *store.Store
+	st      *store.Store // the signed-in account's part of the store
+	session string       // its session cookie
 }
 
-func (s *testServer) Handler() http.Handler { return s.handler }
+// testPassword is the password of the account a testServer is signed in to.
+const testPassword = "pw"
+
+// Handler is the web UI as the signed-in account sees it: requests without
+// a session cookie get the account's.
+func (s *testServer) Handler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, err := r.Cookie("myfeed_session"); err != nil {
+			r.AddCookie(&http.Cookie{Name: "myfeed_session", Value: s.session})
+		}
+		s.handler.ServeHTTP(w, r)
+	})
+}
+
+// setPassword gives the account a password, hashed quickly for tests.
+func setPassword(t *testing.T, st *store.Store, account int64, pw string) {
+	t.Helper()
+	hash, err := bcrypt.GenerateFromPassword([]byte(pw), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetPassword(context.Background(), account, hash, ""); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// logIn signs in to the web UI h, returning the session cookie.
+func logIn(t *testing.T, h http.Handler, email, pw string) string {
+	t.Helper()
+	r, session := as(t, h, "POST", "/login", "", url.Values{"email": {email}, "password": {pw}})
+	if session == "" {
+		t.Fatalf("logging in as %s: got %d to %q, no session", email, r.code, r.location)
+	}
+	return session
+}
 
 // sourceByURL finds the feed's source with url.
 func (s *testServer) sourceByURL(_ *http.Request, f store.Feed, url string) (store.Source, error) {
@@ -57,7 +95,7 @@ func newServer(t *testing.T) (*testServer, *store.Store) {
 // connection to it for tests to change what the store doesn't let them.
 func newServerAt(t *testing.T, path string) (*testServer, *store.Store, *sql.DB) {
 	t.Helper()
-	st, err := store.Open(context.Background(), path)
+	st, err := openAccount(context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +107,10 @@ func newServerAt(t *testing.T, path string) (*testServer, *store.Store, *sql.DB)
 	t.Cleanup(func() { db.Close() })
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	p := &builder.Builder{Store: st, Fetcher: fetch.New(), Log: log}
-	return &testServer{handler: Handler(st, p, log), Builder: p, st: st}, st, db
+	s := &testServer{handler: Handler(st, p, log), Builder: p, st: st}
+	setPassword(t, st, st.Account(), testPassword)
+	s.session = logIn(t, s.handler, "me@example.com", testPassword)
+	return s, st, db
 }
 
 // rssServer serves a one-item RSS feed at /<name>.xml whose item is titled "<name> story".

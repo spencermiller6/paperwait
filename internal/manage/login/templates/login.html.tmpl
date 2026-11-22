@@ -2,8 +2,10 @@
   <div class="masthead"><h1>{{name}}</h1></div>
   <form method="post" action="/login">
     <input type="hidden" name="next" value="{{.Next}}">
+    <label for="email">Email</label>
+    <input type="text" inputmode="email" autocapitalize="none" spellcheck="false" id="email" name="email" value="{{.Email}}" autocomplete="username" required {{if not .Email}}autofocus{{end}}>
     <label for="password">Password</label>
-    <input type="password" id="password" name="password" autocomplete="current-password" required autofocus>
+    <input type="password" id="password" name="password" autocomplete="current-password" required {{if .Email}}autofocus{{end}}>
     <div class="formactions"><button data-busy="Logging in…">Log in</button></div>
   </form>
 {{end}}

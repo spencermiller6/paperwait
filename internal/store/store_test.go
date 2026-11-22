@@ -19,7 +19,17 @@ func newStore(t *testing.T) *Store {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	return st
+	acc, err := st.AddAccount(context.Background(), "me@example.com", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	as := st.As(acc.ID)
+	// Tests were written when every database started with this filter.
+	if _, err := as.SaveFilter(context.Background(), Filter{Name: "Hide YouTube Shorts", Action: Hide, Field: FieldLink,
+		Match: MatchContains, Pattern: "youtube.com/shorts/"}); err != nil {
+		t.Fatal(err)
+	}
+	return as
 }
 
 func TestFeedLifecycle(t *testing.T) {
@@ -614,7 +624,7 @@ func TestFilters(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
 
-	// The Shorts filter ships, switched off.
+	// newStore's Shorts filter, switched off.
 	filters, err := st.ListFilters(ctx)
 	if err != nil || len(filters) != 1 {
 		t.Fatalf("filters %+v %v", filters, err)

@@ -2,7 +2,6 @@ package panel
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"fmt"
 	"html/template"
@@ -47,7 +46,7 @@ type themeChoice struct {
 }
 
 func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
-	set, themes, err := s.Appearance(r.Context())
+	set, themes, err := s.Appearance(r)
 	if err != nil {
 		s.Fail(w, err)
 		return
@@ -71,12 +70,12 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	for i := range choices {
 		choices[i].Checked = choices[i].Slug == set.Theme
 	}
-	filters, err := s.Store.ListFilters(r.Context())
+	filters, err := s.Store(r).ListFilters(r.Context())
 	if err != nil {
 		s.Fail(w, err)
 		return
 	}
-	password, err := s.Store.PasswordHash(r.Context())
+	account, err := s.Accounts().GetAccount(r.Context(), site.AccountOf(r.Context()))
 	if err != nil {
 		s.Fail(w, err)
 		return
@@ -86,23 +85,24 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		Themes     []themeChoice
 		PreviewCSS template.CSS
 		Filters    filtersPanel
-		Password   bool // whether a password is set, so there's a login to log out of
-	}{set, choices, template.CSS(theme.PreviewCSS(themes)), settingsFilters(filters), password != nil}
+		Account    string // the email the account logs in with
+	}{set, choices, template.CSS(theme.PreviewCSS(themes)), settingsFilters(filters), account.Email}
 	s.render(w, r, "settings", site.Page{Title: "Settings", Nav: "settings", Data: data})
 }
 
 // updateSettings changes some settings and saves them all.
-func (s *Server) updateSettings(ctx context.Context, change func(*store.Settings)) error {
-	set, err := s.Store.GetSettings(ctx)
+func (s *Server) updateSettings(r *http.Request, change func(*store.Settings)) error {
+	st, ctx := s.Store(r), r.Context()
+	set, err := st.GetSettings(ctx)
 	if err != nil {
 		return err
 	}
 	change(&set)
-	return s.Store.SaveSettings(ctx, set)
+	return st.SaveSettings(ctx, set)
 }
 
 func (s *Server) chooseTheme(w http.ResponseWriter, r *http.Request) {
-	_, themes, err := s.Appearance(r.Context())
+	_, themes, err := s.Appearance(r)
 	if err != nil {
 		s.Fail(w, err)
 		return
@@ -113,7 +113,7 @@ func (s *Server) chooseTheme(w http.ResponseWriter, r *http.Request) {
 		site.RedirectErr(w, r, "/settings#appearance", "That theme no longer exists.")
 		return
 	}
-	if err := s.updateSettings(r.Context(), func(set *store.Settings) { set.Theme = slug }); err != nil {
+	if err := s.updateSettings(r, func(set *store.Settings) { set.Theme = slug }); err != nil {
 		s.Fail(w, err)
 		return
 	}
@@ -143,10 +143,10 @@ func (s *Server) importTheme(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	slug := theme.SlugFor(scheme.Name)
-	err = s.Store.SaveTheme(r.Context(), store.Theme{Slug: slug, Name: scheme.Name, Author: scheme.Author,
+	err = s.Store(r).SaveTheme(r.Context(), store.Theme{Slug: slug, Name: scheme.Name, Author: scheme.Author,
 		Variant: scheme.Variant, Palette: scheme.Palette})
 	if err == nil {
-		err = s.updateSettings(r.Context(), func(set *store.Settings) { set.Theme = slug })
+		err = s.updateSettings(r, func(set *store.Settings) { set.Theme = slug })
 	}
 	if err != nil {
 		s.Fail(w, err)
@@ -156,7 +156,7 @@ func (s *Server) importTheme(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deleteTheme(w http.ResponseWriter, r *http.Request) {
-	err := s.Store.DeleteTheme(r.Context(), r.PathValue("slug"))
+	err := s.Store(r).DeleteTheme(r.Context(), r.PathValue("slug"))
 	if errors.Is(err, store.ErrNotFound) {
 		site.RedirectErr(w, r, "/settings#appearance", "That theme was already deleted.")
 		return
@@ -190,7 +190,7 @@ func (s *Server) saveCustomCSS(w http.ResponseWriter, r *http.Request) {
 		site.RedirectErr(w, r, "/settings#css", capitalize(err.Error())+".")
 		return
 	}
-	if err := s.updateSettings(r.Context(), func(set *store.Settings) { set.CustomCSS = css }); err != nil {
+	if err := s.updateSettings(r, func(set *store.Settings) { set.CustomCSS = css }); err != nil {
 		s.Fail(w, err)
 		return
 	}
@@ -207,7 +207,7 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 		site.RedirectErr(w, r, "/settings", capitalize(err.Error())+".")
 		return
 	}
-	set, err := s.Store.GetSettings(r.Context())
+	set, err := s.Store(r).GetSettings(r.Context())
 	if err != nil {
 		s.Fail(w, err)
 		return
@@ -223,7 +223,7 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 	if b := r.FormValue("breadcrumbs"); b == site.CrumbsFull || b == site.CrumbsBack {
 		set.Breadcrumbs = b
 	}
-	if err := s.Store.SaveSettings(r.Context(), set); err != nil {
+	if err := s.Store(r).SaveSettings(r.Context(), set); err != nil {
 		s.Fail(w, err)
 		return
 	}
@@ -234,7 +234,7 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 // exportConfig downloads the whole setup, or with ?part=settings, only the
 // settings, themes, filters and fields.
 func (s *Server) exportConfig(w http.ResponseWriter, r *http.Request) {
-	cfg, err := config.Export(r.Context(), s.Store)
+	cfg, err := config.Export(r.Context(), s.Store(r))
 	if err != nil {
 		s.Fail(w, err)
 		return
@@ -271,12 +271,12 @@ func (s *Server) importConfig(w http.ResponseWriter, r *http.Request) {
 		site.RedirectErr(w, r, "/settings#config", "Nothing was imported. "+capitalize(err.Error())+".")
 		return
 	}
-	before, err := s.Store.ListAllSources(r.Context())
+	before, err := s.Store(r).ListAllSources(r.Context())
 	if err != nil {
 		s.Fail(w, err)
 		return
 	}
-	res, err := config.Import(r.Context(), s.Store, cfg)
+	res, err := config.Import(r.Context(), s.Store(r), cfg)
 	if err != nil {
 		s.Fail(w, err)
 		return

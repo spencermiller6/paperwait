@@ -183,15 +183,17 @@ func (s *Store) ListSources(ctx context.Context, feedID int64) ([]Source, error)
 	return s.querySources(ctx, `WHERE feed_id = ?`, feedID)
 }
 
-// SourcesAt returns the sources, in any feed, with the URL.
+// SourcesAt returns the sources, in any of the feeds this store may see,
+// with the URL.
 func (s *Store) SourcesAt(ctx context.Context, url string) ([]Source, error) {
 	all, err := s.ListAllSources(ctx)
 	return slices.DeleteFunc(all, func(src Source) bool { return src.URL != url }), err
 }
 
-// ListAllSources returns every source across all feeds.
+// ListAllSources returns every source across the account's feeds, or from
+// the whole store every account's.
 func (s *Store) ListAllSources(ctx context.Context) ([]Source, error) {
-	return s.querySources(ctx, ``)
+	return s.querySources(ctx, `WHERE feed_id IN (SELECT id FROM feeds f WHERE `+owned+`)`, s.ownedArgs()...)
 }
 
 func (s *Store) querySources(ctx context.Context, where string, args ...any) ([]Source, error) {

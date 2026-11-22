@@ -17,7 +17,7 @@ import (
 // Handler serves the whole web UI.
 func Handler(st *store.Store, b *builder.Builder, log *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
-	frame := site.Site{Store: st, Log: log}
+	frame := site.New(st, log)
 	(&archive.Server{Site: frame, Builder: b}).Register(mux)
 	(&panel.Server{Site: frame, Builder: b}).Register(mux)
 	gate := &login.Server{Site: frame}

@@ -145,10 +145,10 @@ func Active(filters []Filter, feed, source Choices) []Filter {
 	return out
 }
 
-// ListFilters returns every filter, by name.
+// ListFilters returns the account's filters, by name.
 func (s *Store) ListFilters(ctx context.Context) ([]Filter, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, name, action, field, match, pattern, enabled
-		FROM filters ORDER BY name COLLATE NOCASE`)
+		FROM filters WHERE user_id = ? ORDER BY name COLLATE NOCASE`, s.user)
 	if err != nil {
 		return nil, err
 	}
@@ -171,19 +171,22 @@ func (s *Store) SaveFilter(ctx context.Context, f Filter) (Filter, error) {
 	if err := f.Check(); err != nil {
 		return f, err
 	}
+	if err := s.own(); err != nil {
+		return f, err
+	}
 	var err error
 	if f.ID == 0 {
 		var res sql.Result
-		res, err = s.db.ExecContext(ctx, `INSERT INTO filters (name, action, field, match, pattern, enabled, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			f.Name, f.Action, f.Field, f.Match, f.Pattern, f.Enabled, time.Now().Unix())
+		res, err = s.db.ExecContext(ctx, `INSERT INTO filters (user_id, name, action, field, match, pattern, enabled, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			s.user, f.Name, f.Action, f.Field, f.Match, f.Pattern, f.Enabled, time.Now().Unix())
 		if err == nil {
 			f.ID, err = res.LastInsertId()
 		}
 	} else {
 		var res sql.Result
 		res, err = s.db.ExecContext(ctx, `UPDATE filters SET name = ?, action = ?, field = ?, match = ?, pattern = ?, enabled = ?
-			WHERE id = ?`, f.Name, f.Action, f.Field, f.Match, f.Pattern, f.Enabled, f.ID)
+			WHERE id = ? AND user_id = ?`, f.Name, f.Action, f.Field, f.Match, f.Pattern, f.Enabled, f.ID, s.user)
 		if err == nil {
 			if n, _ := res.RowsAffected(); n == 0 {
 				return f, fmt.Errorf("filter %d: %w", f.ID, ErrNotFound)
@@ -199,7 +202,7 @@ func (s *Store) SaveFilter(ctx context.Context, f Filter) (Filter, error) {
 // DeleteFilter removes a filter, along with every feed's and source's choice
 // about it. Deleting a feed or source only deletes its choices.
 func (s *Store) DeleteFilter(ctx context.Context, id int64) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM filters WHERE id = ?`, id)
+	res, err := s.db.ExecContext(ctx, `DELETE FROM filters WHERE id = ? AND user_id = ?`, id, s.user)
 	if err != nil {
 		return err
 	}
@@ -257,7 +260,7 @@ type Use struct {
 	On         bool
 }
 
-// FilterUses returns every feed's and source's own choice, by filter ID, a
+// FilterUses returns every one of the account's feeds' and sources' own choice, by filter ID, a
 // feed's before its sources' and in the order they're listed.
 func (s *Store) FilterUses(ctx context.Context) (map[int64][]Use, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT c.filter_id, f.id, f.name, COALESCE(s.id, 0),
@@ -265,7 +268,8 @@ func (s *Store) FilterUses(ctx context.Context) (map[int64][]Use, error) {
 		FROM filter_choices c
 		LEFT JOIN sources s ON s.id = c.source_id
 		JOIN feeds f ON f.id = COALESCE(c.feed_id, s.feed_id)
-		ORDER BY f.name COLLATE NOCASE, c.source_id IS NOT NULL, s.position, s.id`)
+		WHERE f.user_id = ?
+		ORDER BY f.name COLLATE NOCASE, c.source_id IS NOT NULL, s.position, s.id`, s.user)
 	if err != nil {
 		return nil, err
 	}
@@ -304,6 +308,9 @@ func (s *Store) setChoice(ctx context.Context, column string, owner, filter int6
 		return err
 	}
 	defer tx.Rollback()
+	if err := s.checkChoices(ctx, tx, column, owner, Choices{filter: on}); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM filter_choices WHERE filter_id = ? AND `+column+` = ?`, filter, owner); err != nil {
 		return err
 	}
@@ -335,6 +342,9 @@ func (s *Store) setChoices(ctx context.Context, column string, owner int64, c Ch
 		return err
 	}
 	defer tx.Rollback()
+	if err := s.checkChoices(ctx, tx, column, owner, c); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM filter_choices WHERE `+column+` = ?`, owner); err != nil {
 		return err
 	}
@@ -348,4 +358,29 @@ func (s *Store) setChoices(ctx context.Context, column string, owner int64, c Ch
 		}
 	}
 	return tx.Commit()
+}
+
+// checkChoices returns ErrNotFound unless the feed or source (column is
+// "feed_id" or "source_id") and every filter in c are the account's.
+func (s *Store) checkChoices(ctx context.Context, q querier, column string, owner int64, c Choices) error {
+	feed := `SELECT f.id FROM feeds f WHERE f.id = ? AND f.user_id = ?`
+	if column == "source_id" {
+		feed = `SELECT f.id FROM sources s JOIN feeds f ON f.id = s.feed_id WHERE s.id = ? AND f.user_id = ?`
+	}
+	var id int64
+	err := q.QueryRowContext(ctx, feed, owner, s.user).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("%s %d: %w", strings.TrimSuffix(column, "_id"), owner, ErrNotFound)
+	} else if err != nil {
+		return err
+	}
+	for filter := range c {
+		err := q.QueryRowContext(ctx, `SELECT id FROM filters WHERE id = ? AND user_id = ?`, filter, s.user).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("filter %d: %w", filter, ErrNotFound)
+		} else if err != nil {
+			return err
+		}
+	}
+	return nil
 }

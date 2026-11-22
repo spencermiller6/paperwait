@@ -20,20 +20,52 @@ import (
 	"myfeed/internal/store"
 )
 
-// sent records what's sent through it.
+// sent records what's sent through it, and the accounts it's sent for.
 type sent struct {
 	editions []reader.Rendered
+	accounts []int64
 	err      error
 }
 
-func (s *sent) Send(_ context.Context, ed reader.Rendered) error {
+func (s *sent) Send(_ context.Context, st *store.Store, ed reader.Rendered) error {
 	s.editions = append(s.editions, ed)
+	s.accounts = append(s.accounts, st.Account())
 	return s.err
+}
+
+// TestBlockIsTheAccounts checks that a feed's edition is made and sent with
+// its own account's settings, whichever store the Deliverer has.
+func TestBlockIsTheAccounts(t *testing.T) {
+	ctx := context.Background()
+	mine, err := openAccount(ctx, filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mine.Close()
+	acc, _ := mine.AddAccount(ctx, "other@example.com", nil)
+	other := mine.As(acc.ID)
+	mode := &sent{}
+	d := &Deliverer{Store: mine, Modes: map[string]Mode{Email: mode}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+
+	end := time.Date(2026, 10, 22, 6, 0, 0, 0, time.UTC)
+	feed, _ := other.CreateFeed(ctx, "Theirs", "0 6 * * *", "UTC")
+	other.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://a/feed"})
+	srcs, _ := other.ListSources(ctx, feed.ID)
+	other.UpsertItems(ctx, srcs[0].ID, []store.NewItem{{GUID: "a", Title: "Story", PublishedAt: end.Add(-time.Hour)},
+		{GUID: "b", Title: "Hidden", PublishedAt: end.Add(-time.Hour)}})
+	other.SaveFilter(ctx, store.Filter{Name: "Hide", Action: store.Hide, Field: store.FieldTitle,
+		Match: store.MatchContains, Pattern: "hidden", Enabled: true})
+	SetMode(ctx, other, feed.ID, Email)
+
+	d.Block(ctx, feed, end)
+	if len(mode.editions) != 1 || mode.accounts[0] != acc.ID || strings.Contains(mode.editions[0].Text, "Hidden") {
+		t.Fatalf("sent for accounts %v: %+v", mode.accounts, mode.editions)
+	}
 }
 
 func TestBlock(t *testing.T) {
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
+	st, err := openAccount(ctx, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +189,7 @@ func TestRecipient(t *testing.T) {
 // so no login.
 func TestEmailSend(t *testing.T) {
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
+	st, err := openAccount(ctx, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,13 +234,13 @@ func TestEmailSend(t *testing.T) {
 	}()
 
 	host, port, _ := net.SplitHostPort(ln.Addr().String())
-	e := &EmailMode{Store: st, SMTP: SMTP{Host: host, Port: port, From: "me@example.com"}}
+	e := &EmailMode{SMTP: SMTP{Host: host, Port: port, From: "me@example.com"}}
 	ed := reader.Rendered{Subject: "Morning", HTML: "<p>hi</p>", Text: "hi"}
-	if err := e.Send(ctx, ed); err == nil {
+	if err := e.Send(ctx, st, ed); err == nil {
 		t.Error("sent with no address to send to")
 	}
 	st.SaveSettings(ctx, store.Settings{EmailTo: "you@example.org"})
-	if err := e.Send(ctx, ed); err != nil {
+	if err := e.Send(ctx, st, ed); err != nil {
 		t.Fatal(err)
 	}
 	lines := strings.Join(<-got, "\n")

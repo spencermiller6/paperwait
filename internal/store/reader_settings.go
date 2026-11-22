@@ -7,7 +7,7 @@ import (
 	"strconv"
 )
 
-// Settings apply to every feed.
+// Settings are an account's, and apply to every one of its feeds.
 type Settings struct {
 	MaxPerSection int    // the newest stories each section shows per edition; zero for every story
 	SkipEmpty     bool   // older and newer links skip editions with nothing in them
@@ -20,10 +20,10 @@ type Settings struct {
 // DefaultSettings are used for any setting that hasn't been saved.
 var DefaultSettings = Settings{Theme: "auto", Breadcrumbs: "full"}
 
-// GetSettings returns the saved settings, with defaults for the rest.
+// GetSettings returns the account's saved settings, with defaults for the rest.
 func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
 	out := DefaultSettings
-	rows, err := s.db.QueryContext(ctx, `SELECT key, value FROM settings`)
+	rows, err := s.db.QueryContext(ctx, `SELECT key, value FROM settings WHERE user_id = ?`, s.user)
 	if err != nil {
 		return out, err
 	}
@@ -60,6 +60,9 @@ func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
 // SaveSettings stores every setting. To change one, get them all, change it
 // and save them all.
 func (s *Store) SaveSettings(ctx context.Context, set Settings) error {
+	if err := s.own(); err != nil {
+		return err
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -73,8 +76,8 @@ func (s *Store) SaveSettings(ctx context.Context, set Settings) error {
 		"email_to":        set.EmailTo,
 		"breadcrumbs":     set.Breadcrumbs,
 	} {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES (?, ?)
-			ON CONFLICT (key) DO UPDATE SET value = excluded.value`, key, value); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO settings (user_id, key, value) VALUES (?, ?, ?)
+			ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value`, s.user, key, value); err != nil {
 			return err
 		}
 	}
@@ -93,9 +96,10 @@ type Theme struct {
 	Palette map[string]string
 }
 
-// ListThemes returns the imported themes, by name.
+// ListThemes returns the account's imported themes, by name.
 func (s *Store) ListThemes(ctx context.Context) ([]Theme, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT slug, name, author, variant, palette FROM themes ORDER BY name COLLATE NOCASE`)
+	rows, err := s.db.QueryContext(ctx, `SELECT slug, name, author, variant, palette FROM themes WHERE user_id = ?
+		ORDER BY name COLLATE NOCASE`, s.user)
 	if err != nil {
 		return nil, err
 	}
@@ -117,27 +121,30 @@ func (s *Store) ListThemes(ctx context.Context) ([]Theme, error) {
 
 // SaveTheme adds an imported theme, or replaces the one with the same slug.
 func (s *Store) SaveTheme(ctx context.Context, t Theme) error {
+	if err := s.own(); err != nil {
+		return err
+	}
 	palette, err := json.Marshal(t.Palette)
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO themes (slug, name, author, variant, palette) VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT (slug) DO UPDATE SET name = excluded.name, author = excluded.author,
+	_, err = s.db.ExecContext(ctx, `INSERT INTO themes (user_id, slug, name, author, variant, palette) VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT (user_id, slug) DO UPDATE SET name = excluded.name, author = excluded.author,
 			variant = excluded.variant, palette = excluded.palette`,
-		t.Slug, t.Name, t.Author, t.Variant, string(palette))
+		s.user, t.Slug, t.Name, t.Author, t.Variant, string(palette))
 	return err
 }
 
 // DeleteTheme removes an imported theme. If it was the chosen one, the UI
 // goes back to following the system.
 func (s *Store) DeleteTheme(ctx context.Context, slug string) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM themes WHERE slug = ?`, slug)
+	res, err := s.db.ExecContext(ctx, `DELETE FROM themes WHERE slug = ? AND user_id = ?`, slug, s.user)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return fmt.Errorf("theme %q: %w", slug, ErrNotFound)
 	}
-	_, err = s.db.ExecContext(ctx, `DELETE FROM settings WHERE key = 'theme' AND value = ?`, slug)
+	_, err = s.db.ExecContext(ctx, `DELETE FROM settings WHERE key = 'theme' AND value = ? AND user_id = ?`, slug, s.user)
 	return err
 }

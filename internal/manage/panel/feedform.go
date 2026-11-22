@@ -130,13 +130,13 @@ func (s *Server) feedSettingsPage(w http.ResponseWriter, r *http.Request) {
 // alongside it so nothing has to be re-entered.
 func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing *store.Feed, problem string) {
 	form := feedForm{Action: "/feeds", Cancel: "/feeds"}
-	settings, err := s.Store.GetSettings(r.Context())
+	settings, err := s.Store(r).GetSettings(r.Context())
 	if err != nil {
 		s.Fail(w, err)
 		return
 	}
 	form.Settings = settings
-	filters, err := s.Store.ListFilters(r.Context())
+	filters, err := s.Store(r).ListFilters(r.Context())
 	if err != nil {
 		s.Fail(w, err)
 		return
@@ -145,7 +145,7 @@ func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing
 	var saved store.Choices
 	if existing != nil {
 		feed = *existing
-		if saved, err = s.Store.FeedChoices(r.Context(), feed.ID); err != nil {
+		if saved, err = s.Store(r).FeedChoices(r.Context(), feed.ID); err != nil {
 			s.Fail(w, err)
 			return
 		}
@@ -154,7 +154,7 @@ func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing
 	sortSources, sortSections := feed.SortSources, feed.SortSections
 	delivery := deliver.Web
 	if existing != nil {
-		if delivery, err = deliver.ModeOf(r.Context(), s.Store, feed.ID); err != nil {
+		if delivery, err = deliver.ModeOf(r.Context(), s.Store(r), feed.ID); err != nil {
 			s.Fail(w, err)
 			return
 		}
@@ -256,10 +256,10 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 
 	var f store.Feed
 	if existing == nil {
-		f, err = s.Store.CreateFeed(r.Context(), name, cron, tz)
+		f, err = s.Store(r).CreateFeed(r.Context(), name, cron, tz)
 	} else {
 		f = *existing
-		err = s.Store.UpdateFeed(r.Context(), f.ID, name, cron, tz)
+		err = s.Store(r).UpdateFeed(r.Context(), f.ID, name, cron, tz)
 	}
 	if errors.Is(err, store.ErrExists) {
 		problem(fmt.Sprintf("There's already a feed called %q.", name))
@@ -268,25 +268,25 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 		s.Fail(w, err)
 		return
 	}
-	if err := s.Store.SetFeedSort(r.Context(), f.ID, sortSources, sortSections); err != nil {
+	if err := s.Store(r).SetFeedSort(r.Context(), f.ID, sortSources, sortSections); err != nil {
 		s.Fail(w, err)
 		return
 	}
-	if err := deliver.SetMode(r.Context(), s.Store, f.ID, delivery); err != nil {
+	if err := deliver.SetMode(r.Context(), s.Store(r), f.ID, delivery); err != nil {
 		s.Fail(w, err)
 		return
 	}
-	filters, err := s.Store.ListFilters(r.Context())
+	filters, err := s.Store(r).ListFilters(r.Context())
 	if err != nil {
 		s.Fail(w, err)
 		return
 	}
-	saved, err := s.Store.FeedChoices(r.Context(), f.ID)
+	saved, err := s.Store(r).FeedChoices(r.Context(), f.ID)
 	if err != nil {
 		s.Fail(w, err)
 		return
 	}
-	if err := s.Store.SetFeedChoices(r.Context(), f.ID, readChoices(r, filters, saved)); err != nil {
+	if err := s.Store(r).SetFeedChoices(r.Context(), f.ID, readChoices(r, filters, saved)); err != nil {
 		s.Fail(w, err)
 		return
 	}
@@ -296,12 +296,12 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 		notice = fmt.Sprintf("Created %s.", name)
 	}
 	if root != nil {
-		before, err := s.Store.ListAllSources(r.Context())
+		before, err := s.Store(r).ListAllSources(r.Context())
 		if err != nil {
 			s.Fail(w, err)
 			return
 		}
-		added, err := opml.Import(r.Context(), s.Store, f, *root)
+		added, err := opml.Import(r.Context(), s.Store(r), f, *root)
 		if err != nil {
 			s.Fail(w, err)
 			return

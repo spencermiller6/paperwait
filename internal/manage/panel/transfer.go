@@ -22,7 +22,7 @@ type feedOption struct {
 
 // otherFeeds lists every feed but f.
 func (s *Server) otherFeeds(r *http.Request, f store.Feed) ([]feedOption, error) {
-	feeds, err := s.Store.ListFeeds(r.Context())
+	feeds, err := s.Store(r).ListFeeds(r.Context())
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +75,7 @@ func (s *Server) transferSources(w http.ResponseWriter, r *http.Request) {
 			site.RedirectErr(w, r, back, "Give the new feed a name.")
 			return
 		}
-		to, err = s.Store.DuplicateFeed(r.Context(), f, name)
+		to, err = s.Store(r).DuplicateFeed(r.Context(), f, name)
 		if errors.Is(err, store.ErrExists) {
 			site.RedirectErr(w, r, back, fmt.Sprintf("There's already a feed called %s.", name))
 			return
@@ -87,7 +87,7 @@ func (s *Server) transferSources(w http.ResponseWriter, r *http.Request) {
 			site.RedirectErr(w, r, back, fmt.Sprintf("Choose a feed to %s them to.", verb))
 			return
 		}
-		to, err = s.Store.GetFeedByID(r.Context(), id)
+		to, err = s.Store(r).GetFeedByID(r.Context(), id)
 	}
 	if errors.Is(err, store.ErrNotFound) {
 		site.RedirectErr(w, r, back, "That feed is gone; reload the page.")
@@ -97,9 +97,9 @@ func (s *Server) transferSources(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	transfer := s.Store.CopySources
+	transfer := s.Store(r).CopySources
 	if move {
-		transfer = s.Store.MoveSources
+		transfer = s.Store(r).MoveSources
 	}
 	res, err := transfer(r.Context(), f.ID, to.ID, ids)
 	if errors.Is(err, store.ErrNotFound) {

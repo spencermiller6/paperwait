@@ -47,9 +47,34 @@ func Parse(name string, fsys fs.FS, files ...string) *template.Template {
 
 // A Site renders pages in the shared frame.
 type Site struct {
-	Store *store.Store
+	store *store.Store // the whole store; pages only see an account's part of it
 	Log   *slog.Logger
 }
+
+// New is a Site over the whole store st, giving each request the part of it
+// that belongs to the account it's signed in to (see WithAccount).
+func New(st *store.Store, log *slog.Logger) Site { return Site{store: st, Log: log} }
+
+type accountKey struct{}
+
+// WithAccount marks a request's context as signed in to the account.
+func WithAccount(ctx context.Context, account int64) context.Context {
+	return context.WithValue(ctx, accountKey{}, account)
+}
+
+// AccountOf is the account a request's context is signed in to, or zero.
+func AccountOf(ctx context.Context) int64 {
+	id, _ := ctx.Value(accountKey{}).(int64)
+	return id
+}
+
+// Store is the part of the store that belongs to the account r is signed in
+// to; with none, it has nothing in it.
+func (s *Site) Store(r *http.Request) *store.Store { return s.store.As(AccountOf(r.Context())) }
+
+// Accounts is the whole store, for what works across accounts: logging in,
+// and the accounts themselves.
+func (s *Site) Accounts() *store.Store { return s.store }
 
 // Page is what every template receives. Notice and Error come from the
 // query string so they survive the redirect after a form post.
@@ -107,7 +132,7 @@ func (s *Site) Render(w http.ResponseWriter, r *http.Request, t *template.Templa
 	if p.Error == "" {
 		p.Error = q.Get("err")
 	}
-	set, themes, err := s.Appearance(r.Context())
+	set, themes, err := s.Appearance(r)
 	if err != nil {
 		s.Fail(w, err)
 		return
@@ -121,13 +146,15 @@ func (s *Site) Render(w http.ResponseWriter, r *http.Request, t *template.Templa
 	}
 }
 
-// Appearance returns the settings along with the imported themes, ready to use.
-func (s *Site) Appearance(ctx context.Context) (store.Settings, []theme.Theme, error) {
-	set, err := s.Store.GetSettings(ctx)
+// Appearance returns the account's settings along with its imported themes,
+// ready to use.
+func (s *Site) Appearance(r *http.Request) (store.Settings, []theme.Theme, error) {
+	st, ctx := s.Store(r), r.Context()
+	set, err := st.GetSettings(ctx)
 	if err != nil {
 		return set, nil, err
 	}
-	stored, err := s.Store.ListThemes(ctx)
+	stored, err := st.ListThemes(ctx)
 	if err != nil {
 		return set, nil, err
 	}
@@ -150,15 +177,15 @@ func (s *Site) Fail(w http.ResponseWriter, err error) {
 // FeedPath is the address of a feed's page.
 func FeedPath(f store.Feed) string { return "/feeds/" + strconv.FormatInt(f.ID, 10) }
 
-// FeedFromPath loads the feed named by the {id} path segment, writing a 404
-// and returning false if there isn't one.
+// FeedFromPath loads the account's feed named by the {id} path segment,
+// writing a 404 and returning false if it has none.
 func (s *Site) FeedFromPath(w http.ResponseWriter, r *http.Request) (store.Feed, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		http.NotFound(w, r)
 		return store.Feed{}, false
 	}
-	f, err := s.Store.GetFeedByID(r.Context(), id)
+	f, err := s.Store(r).GetFeedByID(r.Context(), id)
 	if errors.Is(err, store.ErrNotFound) {
 		http.NotFound(w, r)
 		return store.Feed{}, false

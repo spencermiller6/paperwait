@@ -1,5 +1,5 @@
 {{define "content"}}
-  <div class="masthead"><h1>Settings</h1><p>These apply across {{name}}.</p></div>
+  <div class="masthead"><h1>Settings</h1><p>These apply across your feeds.</p></div>
   <style>{{.PreviewCSS}}</style>
 
   <h2 id="appearance">Appearance</h2>
@@ -103,13 +103,29 @@
       URL, so a renamed section is added as a new one. Nothing is deleted, and if the file has an error, nothing
       changes.</p>
   </form>
-{{- if .Password}}
 
-  <h2 id="login">Login</h2>
+  <h2 id="account">Account</h2>
+  <p class="hint">You log in as <strong>{{.Account}}</strong>. Your feeds, settings and saved stories are your own.</p>
+  <form method="post" action="/settings/account/email">
+    <label for="account-email">Email</label>
+    <input type="email" id="account-email" name="email" value="{{.Account}}" autocomplete="username" required>
+    <label for="email-current">Current password</label>
+    <input type="password" id="email-current" name="current_password" autocomplete="current-password" required>
+    <div class="submit"><button data-busy="Changing…">Change email</button></div>
+  </form>
+  <form method="post" action="/settings/account/password">
+    <input type="text" name="username" value="{{.Account}}" autocomplete="username" hidden>
+    <label for="password-current">Current password</label>
+    <input type="password" id="password-current" name="current_password" autocomplete="current-password" required>
+    <label for="new-password">New password</label>
+    <input type="password" id="new-password" name="new_password" autocomplete="new-password" required maxlength="72">
+    <label for="new-password-again">New password again</label>
+    <input type="password" id="new-password-again" name="again" autocomplete="new-password" required maxlength="72">
+    <p class="hint">Changing the password signs out your other browsers.</p>
+    <div class="submit"><button data-busy="Changing…">Change password</button></div>
+  </form>
   <form method="post" action="/logout">
-    <p class="hint">Logging out signs out this browser only. Changing the password with <code>myfeed passwd</code>
-      signs out every browser.</p>
+    <p class="hint">Logging out signs out this browser only.</p>
     <div class="submit"><button class="secondary">Log out</button></div>
   </form>
-{{- end}}
 {{end}}

@@ -23,15 +23,16 @@ type SavedStory struct {
 }
 
 // SaveStory saves a copy of the stored story itemID, unless it's saved
-// already. It returns ErrNotFound if there's no such story.
+// already. It returns ErrNotFound if there's no such story in the
+// account's feeds.
 func (s *Store) SaveStory(ctx context.Context, itemID int64) error {
 	res, err := s.db.ExecContext(ctx, `
-		INSERT INTO saved (source_url, guid, feed_name, source_name, timezone, title, link, summary, author, published_at, saved_at)
-		SELECT s.url, i.guid, f.name, COALESCE(NULLIF(s.title, ''), NULLIF(s.feed_title, ''), s.url), f.timezone,
+		INSERT INTO saved (user_id, source_url, guid, feed_name, source_name, timezone, title, link, summary, author, published_at, saved_at)
+		SELECT f.user_id, s.url, i.guid, f.name, COALESCE(NULLIF(s.title, ''), NULLIF(s.feed_title, ''), s.url), f.timezone,
 		       i.title, i.link, i.summary, i.author, i.published_at, ?
 		FROM items i JOIN sources s ON s.id = i.source_id JOIN feeds f ON f.id = s.feed_id
-		WHERE i.id = ?
-		ON CONFLICT (source_url, guid) DO NOTHING`, time.Now().Unix(), itemID)
+		WHERE i.id = ? AND f.user_id = ?
+		ON CONFLICT (user_id, source_url, guid) DO NOTHING`, time.Now().Unix(), itemID, s.user)
 	if err != nil {
 		return err
 	}
@@ -39,7 +40,8 @@ func (s *Store) SaveStory(ctx context.Context, itemID int64) error {
 		return nil
 	}
 	var exists bool
-	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM items WHERE id = ?)`, itemID).Scan(&exists); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM items i JOIN sources s ON s.id = i.source_id
+		JOIN feeds f ON f.id = s.feed_id WHERE i.id = ? AND f.user_id = ?)`, itemID, s.user).Scan(&exists); err != nil {
 		return err
 	}
 	if !exists {
@@ -50,22 +52,22 @@ func (s *Store) SaveStory(ctx context.Context, itemID int64) error {
 
 // UnsaveStory removes the saved copy of the stored story itemID, if there is one.
 func (s *Store) UnsaveStory(ctx context.Context, itemID int64) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM saved WHERE (source_url, guid) IN
-		(SELECT s.url, i.guid FROM items i JOIN sources s ON s.id = i.source_id WHERE i.id = ?)`, itemID)
+	_, err := s.db.ExecContext(ctx, `DELETE FROM saved WHERE user_id = ? AND (source_url, guid) IN
+		(SELECT s.url, i.guid FROM items i JOIN sources s ON s.id = i.source_id WHERE i.id = ?)`, s.user, itemID)
 	return err
 }
 
 // RemoveSaved removes a saved story by its own ID.
 func (s *Store) RemoveSaved(ctx context.Context, id int64) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM saved WHERE id = ?`, id)
+	_, err := s.db.ExecContext(ctx, `DELETE FROM saved WHERE id = ? AND user_id = ?`, id, s.user)
 	return err
 }
 
-// ListSaved returns the saved stories, the most recently saved first.
+// ListSaved returns the account's saved stories, the most recently saved first.
 func (s *Store) ListSaved(ctx context.Context) ([]SavedStory, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, feed_name, source_name, timezone, title, link, summary, author, published_at, saved_at
-		FROM saved ORDER BY saved_at DESC, id DESC`)
+		FROM saved WHERE user_id = ? ORDER BY saved_at DESC, id DESC`, s.user)
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +91,8 @@ func (s *Store) SavedItems(ctx context.Context, feedID int64) (map[int64]bool, e
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT i.id FROM saved v
 		JOIN sources s ON s.url = v.source_url AND s.feed_id = ?
-		JOIN items i ON i.source_id = s.id AND i.guid = v.guid`, feedID)
+		JOIN items i ON i.source_id = s.id AND i.guid = v.guid
+		WHERE v.user_id = ?`, feedID, s.user)
 	if err != nil {
 		return nil, err
 	}

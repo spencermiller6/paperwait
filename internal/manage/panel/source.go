@@ -89,7 +89,7 @@ func (s *Server) sourceFromPathIn(w http.ResponseWriter, r *http.Request, f stor
 		http.NotFound(w, r)
 		return store.Source{}, false
 	}
-	sources, err := s.Store.ListSources(r.Context(), f.ID)
+	sources, err := s.Store(r).ListSources(r.Context(), f.ID)
 	if err != nil {
 		s.Fail(w, err)
 		return store.Source{}, false
@@ -131,12 +131,12 @@ func (s *Server) sourcePage(w http.ResponseWriter, r *http.Request) {
 // renderSourceForm shows the form for a new source (src == nil) or an
 // existing one, with entered values and, after a rejected save, the problem.
 func (s *Server) renderSourceForm(w http.ResponseWriter, r *http.Request, f store.Feed, src *store.Source, form sourceForm, problem string) {
-	sections, err := s.Store.ListSections(r.Context(), f.ID)
+	sections, err := s.Store(r).ListSections(r.Context(), f.ID)
 	if err != nil {
 		s.Fail(w, err)
 		return
 	}
-	settings, err := s.Store.GetSettings(r.Context())
+	settings, err := s.Store(r).GetSettings(r.Context())
 	if err != nil {
 		s.Fail(w, err)
 		return
@@ -214,7 +214,7 @@ func (s *Server) createSource(w http.ResponseWriter, r *http.Request) {
 		s.renderSourceForm(w, r, f, nil, form, problem)
 		return
 	}
-	added, err := s.Store.AddSource(r.Context(), f.ID, fields)
+	added, err := s.Store(r).AddSource(r.Context(), f.ID, fields)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		s.renderSourceForm(w, r, f, nil, form, "That section no longer exists. Pick another one.")
@@ -301,7 +301,7 @@ func (s *Server) updateSource(w http.ResponseWriter, r *http.Request) {
 		s.renderSourceForm(w, r, f, &src, form, problem)
 		return
 	}
-	unfetched, err := s.Store.EditSources(r.Context(), f.ID, []store.SourceEdit{{ID: src.ID, SourceFields: fields}})
+	unfetched, err := s.Store(r).EditSources(r.Context(), f.ID, []store.SourceEdit{{ID: src.ID, SourceFields: fields}})
 	switch {
 	case errors.Is(err, store.ErrExists):
 		s.renderSourceForm(w, r, f, &src, form, "Another source in this feed already has that feed URL.")
@@ -355,15 +355,15 @@ func (s *Server) isEmail(src store.Source) bool { return s.Builder.EmailAddress(
 // sourceChoices returns the filters, the feed's filter choices and the
 // source's own (none for a source not added yet).
 func (s *Server) sourceChoices(r *http.Request, f store.Feed, src *store.Source) ([]store.Filter, store.Choices, store.Choices, error) {
-	filters, err := s.Store.ListFilters(r.Context())
+	filters, err := s.Store(r).ListFilters(r.Context())
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	feedChoices, err := s.Store.FeedChoices(r.Context(), f.ID)
+	feedChoices, err := s.Store(r).FeedChoices(r.Context(), f.ID)
 	if err != nil || src == nil {
 		return filters, feedChoices, nil, err
 	}
-	bySource, err := s.Store.SourceChoices(r.Context(), f.ID)
+	bySource, err := s.Store(r).SourceChoices(r.Context(), f.ID)
 	return filters, feedChoices, bySource[src.ID], err
 }
 
@@ -373,11 +373,11 @@ func (s *Server) saveSourceChoices(r *http.Request, f store.Feed, src store.Sour
 	if err != nil {
 		return err
 	}
-	return s.Store.SetSourceChoices(r.Context(), src.ID, readChoices(r, filters, saved))
+	return s.Store(r).SetSourceChoices(r.Context(), src.ID, readChoices(r, filters, saved))
 }
 
 func (s *Server) sourceByURL(r *http.Request, f store.Feed, url string) (store.Source, error) {
-	sources, err := s.Store.ListSources(r.Context(), f.ID)
+	sources, err := s.Store(r).ListSources(r.Context(), f.ID)
 	if err != nil {
 		return store.Source{}, err
 	}
@@ -424,12 +424,12 @@ func (s *Server) downloadOPML(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	sources, err := s.Store.ListSources(r.Context(), f.ID)
+	sources, err := s.Store(r).ListSources(r.Context(), f.ID)
 	if err != nil {
 		s.Fail(w, err)
 		return
 	}
-	sections, err := s.Store.ListSections(r.Context(), f.ID)
+	sections, err := s.Store(r).ListSections(r.Context(), f.ID)
 	if err != nil {
 		s.Fail(w, err)
 		return

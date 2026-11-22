@@ -101,7 +101,7 @@ type archivePage struct {
 
 // editions lists every feed's latest edition, the newest first.
 func (s *Server) editions(w http.ResponseWriter, r *http.Request) {
-	feeds, err := s.Store.ListFeeds(r.Context())
+	feeds, err := s.Store(r).ListFeeds(r.Context())
 	if err != nil {
 		s.Fail(w, err)
 		return
@@ -259,7 +259,7 @@ func (s *Server) serveEdition(w http.ResponseWriter, r *http.Request, kind strin
 		http.NotFound(w, r)
 		return
 	}
-	d, err := reader.BuildPart(r.Context(), s.Store, f, end, part)
+	d, err := reader.BuildPart(r.Context(), s.Store(r), f, end, part)
 	if errors.Is(err, store.ErrNotFound) {
 		http.NotFound(w, r)
 		return
@@ -282,7 +282,7 @@ func (s *Server) serveEdition(w http.ResponseWriter, r *http.Request, kind strin
 		}
 	}
 	d.Link(linkTo("sections", part.SectionID), linkTo("sources", part.SourceID))
-	saved, err := s.Store.SavedItems(r.Context(), f.ID)
+	saved, err := s.Store(r).SavedItems(r.Context(), f.ID)
 	if err != nil {
 		s.Fail(w, err)
 		return
@@ -306,14 +306,14 @@ func (s *Server) serveEdition(w http.ResponseWriter, r *http.Request, kind strin
 		return &editionStep{URL: pathAt(at), Label: at.In(site.Location(f.Timezone)).Format("Mon Jan 2, 15:04")}
 	}
 	prev, next := schedule.Prev(f.Schedule, f.Timezone, end), schedule.Next(f.Schedule, f.Timezone, end)
-	settings, err := s.Store.GetSettings(r.Context())
+	settings, err := s.Store(r).GetSettings(r.Context())
 	if err != nil {
 		s.Fail(w, err)
 		return
 	}
 	if settings.SkipEmpty {
-		if prev, err = reader.Nearest(r.Context(), s.Store, f, end, part, true); err == nil {
-			next, err = reader.Nearest(r.Context(), s.Store, f, end, part, false)
+		if prev, err = reader.Nearest(r.Context(), s.Store(r), f, end, part, true); err == nil {
+			next, err = reader.Nearest(r.Context(), s.Store(r), f, end, part, false)
 		}
 		if err != nil {
 			s.Fail(w, err)
@@ -356,7 +356,7 @@ type savedView struct {
 
 // saved lists the saved stories, the most recently saved first.
 func (s *Server) saved(w http.ResponseWriter, r *http.Request) {
-	stories, err := s.Store.ListSaved(r.Context())
+	stories, err := s.Store(r).ListSaved(r.Context())
 	if err != nil {
 		s.Fail(w, err)
 		return
@@ -381,7 +381,7 @@ func (s *Server) removeSaved(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if err := s.Store.RemoveSaved(r.Context(), id); err != nil {
+	if err := s.Store(r).RemoveSaved(r.Context(), id); err != nil {
 		s.Fail(w, err)
 		return
 	}
@@ -397,9 +397,9 @@ func (s *Server) saveStory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.FormValue("saved") == "0" {
-		err = s.Store.UnsaveStory(r.Context(), id)
+		err = s.Store(r).UnsaveStory(r.Context(), id)
 	} else {
-		err = s.Store.SaveStory(r.Context(), id)
+		err = s.Store(r).SaveStory(r.Context(), id)
 	}
 	if errors.Is(err, store.ErrNotFound) {
 		http.NotFound(w, r)

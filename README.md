@@ -6,11 +6,18 @@ its runs.
 
 ```sh
 go build -o bin/myfeed ./cmd/myfeed
-bin/myfeed feed add Morning -schedule "0 6 * * *" -tz America/Los_Angeles
-bin/myfeed import Morning subscriptions.opml     # or: source add Morning URL
+bin/myfeed user add you@example.com              # asks for a password
+bin/myfeed -user you@example.com feed add Morning -schedule "0 6 * * *" -tz America/Los_Angeles
+bin/myfeed -user you@example.com import Morning subscriptions.opml   # or: source add Morning URL
 bin/myfeed run                                   # long-running scheduler + web UI
-bin/myfeed latest Morning -open                  # open the latest edition
+bin/myfeed -user you@example.com latest Morning -open   # open the latest edition
 ```
+
+Everything belongs to an account: its feeds, sources, filters, saved stories,
+themes and settings are its own, and nothing is shared between accounts. The CLI
+adds and removes accounts (`user add`, `user list`, `user passwd`, `user rm`);
+there's no signing up on the web. Commands about feeds work on one account's,
+named with `-user EMAIL`.
 
 `run` fetches each feed's sources as each block of its schedule ends, and serves
 a web UI at http://localhost:8080 (change it with `-addr`, or turn it off with
@@ -25,7 +32,7 @@ even after its source or feed is removed.
 
 A feed can also be delivered by email: set it to Email on its settings page (or
 `myfeed feed set NAME -deliver email`), and each edition is sent, as its block
-ends, to the address under Settings. Editions with nothing in them aren't sent,
+ends, to the address under its account's Settings. Editions with nothing in them aren't sent,
 and each is sent once. Sending goes through your SMTP server, which `run` reads
 from the environment:
 
@@ -68,10 +75,12 @@ from elsewhere, such as a bookmarklet or a phone's share menu, open
 `/add?url=…&title=…`: it asks which feed and section, then opens that feed's
 form with the address filled in, or makes an email source named after the
 title. On Android, installing myfeed from Chrome (Add to home screen) puts it in
-the share menu, which opens that page with the shared link. Until a password
-is set with `myfeed passwd` it has no login, which is fine on a laptop; once one
-is, every page asks for it, and Log out is on the settings page. Setting a new
-password signs out every browser.
+the share menu, which opens that page with the shared link. Every page needs
+logging in with an account's email and password. Settings › Account changes
+them (either needs the current password) and logs out. A new password signs
+out the account's other browsers; `myfeed user passwd EMAIL` sets one from the
+CLI and signs out all of them. An account without a password, such as the
+`owner` account an upgrade makes (below), can't log in until it's given one.
 
 Run `bin/myfeed help` for all commands. Data is in `~/.local/share/myfeed`.
 
@@ -108,6 +117,11 @@ script asks for its password once. Run it again to deploy each new version:
 database changes are applied when myfeed starts, and a restart never resends an
 edition that was already emailed.
 
+Upgrading from before accounts puts everything there was into one account
+called `owner`, with the password that was set, if any, and browsers stay
+logged in. Change its email under Settings › Account, or give it a password
+first with `myfeed user passwd owner`.
+
 The service starts on boot and restarts if it crashes. On the server:
 - data is in `/var/lib/myfeed/myfeed.db`; run the CLI against it with
   `sudo -u myfeed myfeed -db /var/lib/myfeed/myfeed.db COMMAND`
@@ -135,8 +149,8 @@ feeds, copy the server's setup in (a backup leaves out delivery and the email
 address, so feeds come in web only):
 
 ```sh
-ssh host 'sudo -u myfeed myfeed -db /var/lib/myfeed/myfeed.db config export' > backup.json
-go run ./cmd/myfeed config import backup.json   # or -db /tmp/test.db to keep it apart
+ssh host 'sudo -u myfeed myfeed -db /var/lib/myfeed/myfeed.db -user you@example.com config export' > backup.json
+go run ./cmd/myfeed -user you@example.com config import backup.json   # or -db /tmp/test.db to keep it apart
 go test ./...                                   # before deploying
 ```
 

@@ -54,12 +54,12 @@ func (s *Server) emailPage(w http.ResponseWriter, r *http.Request, f store.Feed,
 // renderEmailForm shows the form for a new email source (src == nil) or an
 // existing one, with entered values and, after a rejected save, the problem.
 func (s *Server) renderEmailForm(w http.ResponseWriter, r *http.Request, f store.Feed, src *store.Source, form emailForm, problem string) {
-	sections, err := s.Store.ListSections(r.Context(), f.ID)
+	sections, err := s.Store(r).ListSections(r.Context(), f.ID)
 	if err != nil {
 		s.Fail(w, err)
 		return
 	}
-	settings, err := s.Store.GetSettings(r.Context())
+	settings, err := s.Store(r).GetSettings(r.Context())
 	if err != nil {
 		s.Fail(w, err)
 		return
@@ -132,7 +132,7 @@ func (s *Server) createEmailSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fields.URL = url
-	_, err = s.Store.AddSource(r.Context(), f.ID, fields)
+	_, err = s.Store(r).AddSource(r.Context(), f.ID, fields)
 	if err != nil {
 		// Don't leave behind an address nothing reads.
 		s.Builder.DeleteEmailSource(r.Context(), url)
@@ -163,7 +163,7 @@ func (s *Server) updateEmailSource(w http.ResponseWriter, r *http.Request, f sto
 		return
 	}
 	fields.URL = src.URL
-	_, err := s.Store.EditSources(r.Context(), f.ID, []store.SourceEdit{{ID: src.ID, SourceFields: fields}})
+	_, err := s.Store(r).EditSources(r.Context(), f.ID, []store.SourceEdit{{ID: src.ID, SourceFields: fields}})
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		s.renderEmailForm(w, r, f, &src, form, "That section no longer exists. Pick another one.")

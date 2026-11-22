@@ -91,11 +91,11 @@ type failingGroup struct {
 // failingByFeed returns the failing sources grouped by feed, in feed order,
 // leaving out feeds with none, and every feed.
 func (s *Server) failingByFeed(r *http.Request) ([]failingGroup, []store.Feed, error) {
-	feeds, err := s.Store.ListFeeds(r.Context())
+	feeds, err := s.Store(r).ListFeeds(r.Context())
 	if err != nil {
 		return nil, nil, err
 	}
-	sources, err := s.Store.ListAllSources(r.Context())
+	sources, err := s.Store(r).ListAllSources(r.Context())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -191,17 +191,17 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	sources, err := s.Store.ListSources(r.Context(), f.ID)
+	sources, err := s.Store(r).ListSources(r.Context(), f.ID)
 	if err != nil {
 		s.Fail(w, err)
 		return
 	}
-	sections, err := s.Store.ListSections(r.Context(), f.ID)
+	sections, err := s.Store(r).ListSections(r.Context(), f.ID)
 	if err != nil {
 		s.Fail(w, err)
 		return
 	}
-	settings, err := s.Store.GetSettings(r.Context())
+	settings, err := s.Store(r).GetSettings(r.Context())
 	if err != nil {
 		s.Fail(w, err)
 		return
@@ -323,7 +323,7 @@ func (s *Server) moveSource(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	err := s.Store.MoveSource(r.Context(), f.ID, ids[0], ids[1], ids[2])
+	err := s.Store(r).MoveSource(r.Context(), f.ID, ids[0], ids[1], ids[2])
 	if errors.Is(err, store.ErrNotFound) {
 		// Changed in another tab; the page reloads to show what's there now.
 		http.Error(w, "The feed changed; reload the page.", http.StatusConflict)
@@ -356,7 +356,7 @@ func uploadedOPML(r *http.Request) (*opml.Document, error) {
 // fetchAdded fetches the sources an import added, those not among before.
 // The import has worked by then, so a problem is only logged.
 func (s *Server) fetchAdded(r *http.Request, before []store.Source) {
-	if _, err := s.Builder.FetchAdded(r.Context(), before); err != nil {
+	if _, err := s.Builder.FetchAdded(r.Context(), s.Store(r), before); err != nil {
 		s.Log.Error("fetch imported sources", "err", err)
 	}
 }

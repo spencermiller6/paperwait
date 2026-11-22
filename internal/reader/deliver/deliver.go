@@ -30,9 +30,10 @@ type Choice struct {
 // Choices are every mode, in the order they're offered.
 var Choices = []Choice{{Web, "Web only"}, {Email, "Email"}}
 
-// A Mode sends editions somewhere.
+// A Mode sends editions somewhere. st is the part of the store belonging
+// to the account whose feed the edition is of, for its settings.
 type Mode interface {
-	Send(ctx context.Context, edition reader.Rendered) error
+	Send(ctx context.Context, st *store.Store, edition reader.Rendered) error
 }
 
 // Valid reports whether mode is one of Choices.
@@ -77,7 +78,9 @@ func (d *Deliverer) Block(ctx context.Context, feed store.Feed, blockEnd time.Ti
 }
 
 func (d *Deliverer) block(ctx context.Context, feed store.Feed, blockEnd time.Time) error {
-	name, err := ModeOf(ctx, d.Store, feed.ID)
+	// The edition is the feed's account's: its settings and filters.
+	st := d.Store.As(feed.UserID)
+	name, err := ModeOf(ctx, st, feed.ID)
 	if err != nil || name == Web {
 		return err
 	}
@@ -85,18 +88,18 @@ func (d *Deliverer) block(ctx context.Context, feed store.Feed, blockEnd time.Ti
 	if !ok {
 		return fmt.Errorf("%s isn't set up", name)
 	}
-	digest, err := reader.Build(ctx, d.Store, feed, blockEnd)
+	digest, err := reader.Build(ctx, st, feed, blockEnd)
 	if err != nil || digest.Count() == 0 {
 		return err
 	}
-	if first, err := d.Store.MarkDelivered(ctx, feed.ID, blockEnd); err != nil || !first {
+	if first, err := st.MarkDelivered(ctx, feed.ID, blockEnd); err != nil || !first {
 		return err
 	}
 	edition, err := digest.Render()
 	if err != nil {
 		return err
 	}
-	if err := mode.Send(ctx, edition); err != nil {
+	if err := mode.Send(ctx, st, edition); err != nil {
 		return err
 	}
 	d.Log.Info("delivered", "feed", feed.Name, "mode", name, "block", blockEnd.Format(time.RFC1123), "stories", digest.Count())
