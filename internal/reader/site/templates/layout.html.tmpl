@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.Title}} · myfeed</title>
+<title>{{.Title}} · {{name}}</title>
+<link rel="manifest" href="/manifest.webmanifest">
 <style>{{.ThemeCSS}}</style>
 <style>
   /* Colours come from the theme, as variables set on :root before this
@@ -416,6 +417,22 @@
   // Choosing a theme on the settings page previews it straight away.
   for (const radio of document.querySelectorAll("input[name=theme]")) {
     radio.addEventListener("change", () => (document.documentElement.dataset.preview = radio.value));
+  }
+  // Copy buttons (data-copy) put their text on the clipboard. Where the
+  // browser doesn't allow that, such as over plain HTTP, they stay hidden.
+  if (navigator.clipboard) {
+    for (const b of document.querySelectorAll("button[data-copy]")) {
+      b.hidden = false;
+      b.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(b.dataset.copy);
+          b.textContent = "Copied";
+        } catch {
+          b.textContent = "Couldn't copy";
+        }
+        setTimeout(() => (b.textContent = "Copy"), 2000);
+      });
+    }
   }
   // Coming back with the browser's back button can restore a disabled page.
   addEventListener("pageshow", e => {

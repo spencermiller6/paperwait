@@ -239,9 +239,9 @@ func (s *Server) exportConfig(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
-	name := "myfeed"
+	name := site.Name
 	if r.URL.Query().Get("part") == "settings" {
-		cfg, name = cfg.SettingsOnly(), "myfeed-settings"
+		cfg, name = cfg.SettingsOnly(), site.Name+"-settings"
 	}
 	var buf bytes.Buffer
 	if err := config.Write(&buf, cfg); err != nil {

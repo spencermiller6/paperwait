@@ -1,5 +1,5 @@
 {{define "content"}}
-  <div class="masthead"><h1>Settings</h1><p>These apply across myfeed.</p></div>
+  <div class="masthead"><h1>Settings</h1><p>These apply across {{name}}.</p></div>
   <style>{{.PreviewCSS}}</style>
 
   <h2 id="appearance">Appearance</h2>
@@ -87,7 +87,7 @@
 
   <h2 id="config">Backup and restore</h2>
   <p class="hint">Everything is your settings, imported themes and filters, plus every feed with its
-    schedule, sections and sources, as one JSON file. Settings only leaves out the feeds, to share how myfeed looks
+    schedule, sections and sources, as one JSON file. Settings only leaves out the feeds, to share how {{name}} looks
     and works without your subscriptions. Fetched stories and past editions are never included.</p>
 
   <form method="post" action="/settings/import" enctype="multipart/form-data">

@@ -4,7 +4,7 @@
     <p>In <a href="{{.FeedPath}}">{{.Feed.Name}}</a></p>
   </div>
 {{- if and .New (not .Makes)}}
-  <p class="error">myfeed isn't set up to make email sources yet: see Email sources in the README.</p>
+  <p class="error">{{name}} isn't set up to make email sources yet: see Email sources in the README.</p>
 {{- end}}
 
   <form method="post" action="{{.Action}}">
@@ -45,7 +45,8 @@
 
 {{- if .Address}}
   <h2 id="address">Address</h2>
-  <p><code>{{.Address}}</code></p>
+  <div class="inline"><code>{{.Address}}</code>
+    <button type="button" class="small secondary" data-copy="{{.Address}}" hidden>Copy</button></div>
   <p class="hint">Subscribe to newsletters and alerts with this address, or forward mail to it. Keep it to
     yourself: anything sent to it shows up here. Mail arrives with the rest of each edition, and every email
     opens in full, so a link that confirms a subscription works from there.</p>

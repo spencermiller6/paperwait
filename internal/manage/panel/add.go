@@ -18,8 +18,8 @@ import (
 
 // addForm is what the "add" template needs.
 type addForm struct {
-	URL   string
-	Title string // the shared page's, to name an email source
+	URL    string
+	Title  string     // the shared page's, to name an email source
 	Places []addPlace // every feed's sections
 }
 

@@ -24,5 +24,5 @@ func Handler(st *store.Store, b *builder.Builder, log *slog.Logger) http.Handler
 	gate.Register(mux)
 	// Reject form posts made from other sites, which a browser would
 	// otherwise send along with the session cookie for this one.
-	return http.NewCrossOriginProtection().Handler(gate.Gate(mux))
+	return http.NewCrossOriginProtection().Handler(public(gate.Gate(mux)))
 }

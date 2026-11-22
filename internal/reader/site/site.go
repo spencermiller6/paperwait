@@ -25,8 +25,14 @@ import (
 //go:embed templates/*
 var templates embed.FS
 
+// Name is what the web UI calls myfeed, in page titles, headings and the
+// installed app. Commands, settings and files keep the name myfeed.
+const Name = "myfeed"
+
 // funcs are available in every template.
 var funcs = template.FuncMap{
+	// name is Name.
+	"name": func() string { return Name },
 	// list bundles values to pass to a nested template, such as a feed's
 	// path along with one of its sections.
 	"list": func(vals ...any) []any { return vals },

@@ -67,7 +67,8 @@ import and export (`myfeed export FEED` does the same from the CLI). To add a so
 from elsewhere, such as a bookmarklet or a phone's share menu, open
 `/add?url=…&title=…`: it asks which feed and section, then opens that feed's
 form with the address filled in, or makes an email source named after the
-title. Until a password
+title. On Android, installing myfeed from Chrome (Add to home screen) puts it in
+the share menu, which opens that page with the shared link. Until a password
 is set with `myfeed passwd` it has no login, which is fine on a laptop; once one
 is, every page asks for it, and Log out is on the settings page. Setting a new
 password signs out every browser.
