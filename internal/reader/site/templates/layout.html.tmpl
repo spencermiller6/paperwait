@@ -462,7 +462,10 @@
       });
 
       // Otherwise the section being read is the last one whose heading has
-      // reached the top of the window. It's in bold, and each list scrolls to put it at its top, as far as
+      // passed a line at the top of the window. Over the last screenful of
+      // scrolling the line moves down to the bottom of the window, so
+      // sections too near the end to reach the top still take their turns.
+      // It's in bold, and each list scrolls to put it at its top, as far as
       // the list scrolls.
       const reveal = list => {
         const here = list.querySelector("a.here");
@@ -474,8 +477,12 @@
         if (!sectioned) return;
         // Just past where a jump puts a heading: its scroll margin, which depends on the screen.
         const margin = parseFloat(getComputedStyle(marked.find(el => el !== aimed)).scrollMarginTop) || 0;
+        const top = margin + 8;
+        const span = Math.min(innerHeight, document.documentElement.scrollHeight - innerHeight);
+        const left = document.documentElement.scrollHeight - innerHeight - scrollY;
+        const line = span > 0 && left < span ? top + (innerHeight - top) * (1 - left / span) : top;
         let i = chosen;
-        if (i < 0) marked.forEach((el, n) => { if (el.getBoundingClientRect().top <= margin + 8) i = n; });
+        if (i < 0) marked.forEach((el, n) => { if (el.getBoundingClientRect().top <= line) i = n; });
         if (i === current) return;
         current = i;
         for (const box of secs) {
