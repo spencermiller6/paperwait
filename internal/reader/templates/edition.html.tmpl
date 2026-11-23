@@ -16,11 +16,11 @@
 {{- end}}
 {{- define "section"}}
 {{- if eq .Level 1}}
-  <h2 class="section l1">{{if .Link}}<a href="{{.Link}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h2>
+  <h2 class="section l1" id="section-{{.ID}}" data-toc="{{.Level}}">{{if .Link}}<a href="{{.Link}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h2>
 {{- else if eq .Level 2}}
-  <h3 class="section l2">{{if .Link}}<a href="{{.Link}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h3>
+  <h3 class="section l2" id="section-{{.ID}}" data-toc="{{.Level}}">{{if .Link}}<a href="{{.Link}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h3>
 {{- else if gt .Level 2}}
-  <h4 class="section l3">{{if .Link}}<a href="{{.Link}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h4>
+  <h4 class="section l3" id="section-{{.ID}}" data-toc="{{.Level}}">{{if .Link}}<a href="{{.Link}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h4>
 {{- end}}
 {{- range .Sources}}
   <h5 class="source">{{if .Link}}<a href="{{.Link}}">{{.Source}}</a>{{else}}{{.Source}}{{end}}</h5>

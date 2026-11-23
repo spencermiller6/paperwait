@@ -13,11 +13,12 @@ type Settings struct {
 	SkipEmpty     bool   // older and newer links skip editions with nothing in them
 	Theme         string // the web UI's theme: a built-in or imported one's slug, or "auto"
 	CustomCSS     string // added after the theme, to restyle anything
+	Motion        string // whether the web UI moves, such as its top bar sliding away: "auto", "on" or "off"
 	EmailTo       string // where feeds delivered by email are sent
 }
 
 // DefaultSettings are used for any setting that hasn't been saved.
-var DefaultSettings = Settings{Theme: "auto"}
+var DefaultSettings = Settings{Theme: "auto", Motion: "auto"}
 
 // GetSettings returns the account's saved settings, with defaults for the rest.
 func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
@@ -45,6 +46,10 @@ func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
 			}
 		case "custom_css":
 			out.CustomCSS = value
+		case "motion":
+			if value != "" {
+				out.Motion = value
+			}
 		case "email_to":
 			out.EmailTo = value
 		}
@@ -68,6 +73,7 @@ func (s *Store) SaveSettings(ctx context.Context, set Settings) error {
 		"skip_empty":      map[bool]string{true: "1", false: "0"}[set.SkipEmpty],
 		"theme":           set.Theme,
 		"custom_css":      set.CustomCSS,
+		"motion":          set.Motion,
 		"email_to":        set.EmailTo,
 	} {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO settings (user_id, key, value) VALUES (?, ?, ?)

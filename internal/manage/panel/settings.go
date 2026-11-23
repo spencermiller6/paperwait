@@ -86,7 +86,8 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		PreviewCSS template.CSS
 		Filters    filtersPanel
 		Account    string // the email the account logs in with
-	}{set, choices, template.CSS(theme.PreviewCSS(themes)), settingsFilters(filters), account.Email}
+		Motions    []site.Choice
+	}{set, choices, template.CSS(theme.PreviewCSS(themes)), settingsFilters(filters), account.Email, site.Motions}
 	s.render(w, r, "settings", site.Page{Title: "Settings", Nav: "settings", Data: data})
 }
 
@@ -122,6 +123,21 @@ func (s *Server) chooseTheme(w http.ResponseWriter, r *http.Request) {
 		name = t.Name
 	}
 	site.Redirect(w, r, "/settings#appearance", fmt.Sprintf("Theme set to %s.", name))
+}
+
+// chooseMotion sets whether the UI moves, such as the top bar sliding away.
+func (s *Server) chooseMotion(w http.ResponseWriter, r *http.Request) {
+	motion := r.FormValue("motion")
+	name, ok := site.MotionName(motion)
+	if !ok {
+		site.RedirectErr(w, r, "/settings#motion", "Choose Automatic, On or Off.")
+		return
+	}
+	if err := s.updateSettings(r, func(set *store.Settings) { set.Motion = motion }); err != nil {
+		s.Fail(w, err)
+		return
+	}
+	site.Redirect(w, r, "/settings#motion", fmt.Sprintf("Motion set to %s.", name))
 }
 
 // importTheme adds a Base16 or Base24 scheme file as a theme and switches to

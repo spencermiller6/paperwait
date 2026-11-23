@@ -85,7 +85,7 @@
 {{- $path := index . 0}}
 {{- with index . 1}}
 {{- $sec := printf "%s/sections/%d" $path .ID}}
-  <section class="fsec" id="section-{{.ID}}">
+  <section class="fsec" id="section-{{.ID}}" data-toc data-label="{{.Name}}">
     <div class="sechead">
       <h3 class="grow">{{.Name}} <span class="meta count">· {{.Count}} {{if eq .Count 1}}source{{else}}sources{{end}}</span></h3>
       <a class="button small secondary" href="{{$path}}/sources/new?section={{.ID}}" title="Add a source to {{.Name}}">+ Source</a>

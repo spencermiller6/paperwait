@@ -1,5 +1,5 @@
 {{define "layout"}}<!doctype html>
-<html lang="en">
+<html lang="en" data-motion="{{.Motion}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -19,10 +19,43 @@
          font-family: var(--font-body); line-height: 1.5; }
   .paper { max-width: 720px; margin: 0 auto; background: var(--paper); padding: 24px 36px 32px;
            border: 1px solid var(--rule-2); }
-  nav { display: flex; gap: 20px; justify-content: center; margin-bottom: 16px;
-        font: 12px var(--font-ui); text-transform: uppercase; letter-spacing: 2px; }
-  nav a { color: var(--muted); text-decoration: none; }
-  nav a.current, nav a:hover { color: var(--ink); }
+  /* The top bar: the site's links, and a ☰ opening the Sections sidebar on
+     pages with sections. With JavaScript it stays at the top of the window;
+     with motion, it slides away while scrolling down and back while
+     scrolling up. */
+  header.bar { position: relative; margin: -12px -36px 8px; padding: 12px 36px 10px; background: var(--paper); }
+  header.bar.pinned { position: sticky; top: 0; z-index: 3; }
+  header.bar.scrolled { box-shadow: 0 2px 8px var(--shadow); }
+  header.bar.away { transform: translateY(-110%); }
+  .moving header.bar { transition: transform .2s ease; }
+  nav.site { display: flex; flex-wrap: wrap; gap: 4px 20px; justify-content: center;
+             font: 12px var(--font-ui); text-transform: uppercase; letter-spacing: 2px; }
+  nav.site a { color: var(--muted); text-decoration: none; }
+  nav.site a.current, nav.site a:hover { color: var(--ink); }
+  button.open-sections { position: absolute; left: 6px; top: 50%; transform: translateY(-50%);
+                         padding: 6px 8px; background: none; border: 0; color: var(--muted); font: 18px/1 var(--font-ui); }
+  button.open-sections:hover { color: var(--ink); }
+  button.open-sections:focus-visible, dialog.sections button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  /* The Sections sidebar, from the left. */
+  dialog.sections { margin: 0; padding: 0; width: min(300px, 85vw); height: 100dvh; max-height: none; max-width: none;
+                    border: 0; border-right: 1px solid var(--rule-2); background: var(--paper); color: var(--ink);
+                    box-shadow: 2px 0 12px var(--shadow); overflow-y: auto; overscroll-behavior: contain; }
+  dialog.sections::backdrop { background: rgb(0 0 0 / 35%); }
+  .moving dialog.sections[open] { animation: slide-in .2s ease; }
+  @keyframes slide-in { from { transform: translateX(-100%); } }
+  html:has(dialog.sections[open]) { overflow: hidden; }
+  dialog.sections .head { display: flex; align-items: center; justify-content: space-between; padding: 12px 8px 8px 20px;
+                          border-bottom: 1px solid var(--rule); font: 12px var(--font-ui); text-transform: uppercase;
+                          letter-spacing: 2px; color: var(--muted); }
+  dialog.sections .head button { padding: 8px 10px; background: none; border: 0; color: var(--muted); font: 18px/1 var(--font-ui); }
+  dialog.sections .head button:hover { color: var(--ink); }
+  dialog.sections nav { padding: 6px 0 16px; }
+  dialog.sections nav a { display: block; padding: 9px 20px; font: 15px/1.3 var(--font-ui); color: var(--ink); text-decoration: none; }
+  dialog.sections nav a:hover { background: var(--tint); }
+  dialog.sections nav a.l2 { padding-left: 36px; font-size: 14px; }
+  dialog.sections nav a.l3 { padding-left: 52px; font-size: 14px; color: var(--text-2); }
+  /* What the sidebar and links within a page jump to isn't left under the bar. */
+  [id] { scroll-margin-top: 56px; }
   /* A page's parent: the page listing what it shows, named above its heading. */
   .kicker { margin: 0 0 4px; text-align: center; font-size: 15px; font-style: italic; overflow-wrap: anywhere; }
   .kicker a { color: var(--text-3); text-decoration: none; }
@@ -48,7 +81,7 @@
   .title { font-size: 19px; }
   .meta { font: 12px var(--font-ui); color: var(--muted); }
   .url { font: 12px var(--font-ui); color: var(--muted); overflow-wrap: anywhere; }
-  .fail { color: var(--danger); }
+  .fail { color: var(--danger); overflow-wrap: anywhere; }
   a.rowlink { color: inherit; text-decoration: none; }
   a.rowlink:hover .title { text-decoration: underline; }
   /* A ⋯ menu: more that can be done with a row. */
@@ -77,7 +110,7 @@
 
   form { margin: 0; }
   label { display: block; font: 13px var(--font-ui); color: var(--text-2); margin: 12px 0 4px; }
-  input[type=text], input[type=url], input[type=number], input[type=password] { box-sizing: border-box; width: 100%; padding: 7px 9px; font: 15px var(--font-ui);
+  input[type=text], input[type=url], input[type=number], input[type=password], input[type=email] { box-sizing: border-box; width: 100%; padding: 7px 9px; font: 15px var(--font-ui);
           border: 1px solid var(--field-border); background: var(--field); color: var(--ink); border-radius: 0; }
   input.short { width: 120px; }
   /* A form's default button, for Enter, when the first one shown does something else. */
@@ -213,6 +246,25 @@
     .fields { grid-template-columns: 1fr; }
     .schedule:has(.timed:checked) .when { grid-template-columns: 1fr; }
     .row { flex-wrap: wrap; }
+    header.bar { margin: -8px -16px 8px; padding: 10px 16px 6px; }
+    /* The page fills a phone's width, leaving room for the ☰ beside the links. */
+    body { padding: 0; }
+    .paper { border: 0; }
+    nav.site { gap: 4px 8px; font-size: 11px; letter-spacing: .5px; }
+    button.open-sections { left: 2px; padding: 6px; }
+    /* Phones zoom in on a field with text under 16px when it's tapped. */
+    input[type=text], input[type=url], input[type=number], input[type=password], input[type=email],
+    input[type=time], select, textarea, details.menu .items form.newfolder input { font-size: 16px; }
+  }
+  @media (max-width: 359px) {
+    header.bar:has(.open-sections:not([hidden])) nav.site { padding: 0 20px; }
+  }
+  /* On touch screens, bigger targets for the small controls. */
+  @media (pointer: coarse) {
+    details.menu > summary { padding: 10px 10px; margin: -10px 0; }
+    details.menu .items a, details.menu .items form.folders button { padding: 12px 14px; }
+    .handle { padding: 12px 8px; }
+    button.small, a.button.small, summary.button.small, label.button.small { padding: 8px 12px; }
   }
 </style>
 {{- if .CustomCSS}}
@@ -222,13 +274,20 @@
 <body>
 <div class="paper">
 {{- if not .Bare}}
-  <nav>
+  <header class="bar">
+  <nav class="site">
     <a href="/" {{if eq .Nav "editions"}}class="current"{{end}}>Editions</a>
     <a href="/saved" {{if eq .Nav "saved"}}class="current"{{end}}>Saved</a>
     <a href="/feeds" {{if eq .Nav "feeds"}}class="current"{{end}}>Feeds</a>
     <a href="/settings/filters" {{if eq .Nav "filters"}}class="current"{{end}}>Filters</a>
     <a href="/settings" {{if eq .Nav "settings"}}class="current"{{end}}>Settings</a>
   </nav>
+  <button type="button" class="open-sections" aria-label="Sections" aria-haspopup="dialog" hidden>☰</button>
+  </header>
+  <dialog class="sections" aria-label="Sections">
+    <div class="head">Sections <button type="button" aria-label="Close" autofocus>✕</button></div>
+    <nav></nav>
+  </dialog>
 {{- end}}
 {{- if .Notice}}
   <p class="notice">{{.Notice}}</p>
@@ -245,6 +304,55 @@
 {{- end}}
 </div>
 <script>
+  // The top bar stays at the top of the window. With motion (the account's
+  // setting, or on Automatic, unless the device reduces motion) it's out of
+  // the way while scrolling down and back on scrolling up.
+  const bar = document.querySelector("header.bar");
+  if (bar) {
+    const setting = document.documentElement.dataset.motion;
+    const moving = setting === "on" || (setting !== "off" && !matchMedia("(prefers-reduced-motion: reduce)").matches);
+    document.documentElement.classList.toggle("moving", moving);
+    bar.classList.add("pinned");
+    let last = scrollY;
+    addEventListener("scroll", () => {
+      const y = scrollY;
+      bar.classList.toggle("scrolled", y > bar.offsetHeight);
+      if (!moving || Math.abs(y - last) < 8) return;
+      bar.classList.toggle("away", y > last && y > bar.offsetHeight);
+      last = y;
+    }, { passive: true });
+
+    // Pages mark their sections with data-toc (a level, or nested in another
+    // marked section) and, if their text isn't the name, data-label; the ☰
+    // opens a sidebar listing them, closed by a section, ✕, Esc or a tap
+    // beside it.
+    const marked = [...document.querySelectorAll("[data-toc][id]")];
+    const open = bar.querySelector("button.open-sections");
+    const sidebar = document.querySelector("dialog.sections");
+    if (marked.length > 1) {
+      const list = sidebar.querySelector("nav");
+      for (const el of marked) {
+        let level = parseInt(el.dataset.toc, 10), p;
+        if (!level) for (level = 1, p = el.parentElement.closest("[data-toc]"); p; p = p.parentElement.closest("[data-toc]")) level++;
+        const a = document.createElement("a");
+        a.href = "#" + el.id;
+        a.className = "l" + Math.min(level, 3);
+        a.textContent = el.dataset.label || el.textContent.trim();
+        list.append(a);
+      }
+      open.hidden = false;
+      open.addEventListener("click", () => sidebar.showModal());
+      sidebar.querySelector(".head button").addEventListener("click", () => sidebar.close());
+      sidebar.addEventListener("click", e => {
+        // The sidebar is at the window's left edge, so a tap past its width is on the backdrop.
+        if (e.target === sidebar && e.clientX > sidebar.offsetWidth) sidebar.close();
+        else if (e.target.closest("a")) {
+          sidebar.close();
+          if (moving) bar.classList.add("away");
+        }
+      });
+    }
+  }
   // Fetching and publishing can take a while; show that something is happening.
   for (const form of document.querySelectorAll("form:not([target])")) {
     form.addEventListener("submit", e => {

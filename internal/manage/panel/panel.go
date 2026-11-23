@@ -43,6 +43,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /settings/themes", s.importTheme)
 	mux.HandleFunc("POST /settings/themes/{slug}/delete", s.deleteTheme)
 	mux.HandleFunc("POST /settings/css", s.saveCustomCSS)
+	mux.HandleFunc("POST /settings/motion", s.chooseMotion)
 	// Every filter, and a feed's or source's choices about them.
 	for _, base := range []string{"/settings/filters", "/feeds/{id}/filters", "/feeds/{id}/sources/{sid}/filters"} {
 		mux.HandleFunc("GET "+base, s.filtersPage)

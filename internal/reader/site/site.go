@@ -90,6 +90,28 @@ type Page struct {
 
 	ThemeCSS  template.CSS // the chosen theme's colours
 	CustomCSS template.CSS // the user's own CSS, after everything else
+	Motion    string       // the account's motion setting, one of Motions
+}
+
+// Motions are the choices for whether the UI moves, such as the top bar
+// sliding away while scrolling down. Automatic moves unless the device is
+// set to reduce motion. Without motion the top bar stays put.
+var Motions = []Choice{{"auto", "Automatic"}, {"on", "On"}, {"off", "Off"}}
+
+// A Choice is one of a setting's values, and what to call it.
+type Choice struct {
+	Value string
+	Name  string
+}
+
+// MotionName returns what to call a motion setting, and whether it's one of Motions.
+func MotionName(v string) (string, bool) {
+	for _, m := range Motions {
+		if m.Value == v {
+			return m.Name, true
+		}
+	}
+	return "", false
 }
 
 // A Link is a page to link to and what to call it.
@@ -113,6 +135,7 @@ func (s *Site) Render(w http.ResponseWriter, r *http.Request, t *template.Templa
 	}
 	p.ThemeCSS = template.CSS(theme.CSS(set.Theme, themes))
 	p.CustomCSS = template.CSS(SafeCSS(set.CustomCSS))
+	p.Motion = set.Motion
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := t.ExecuteTemplate(w, "layout", p); err != nil {
 		s.Log.Error("render", "page", t.Name(), "err", err)

@@ -1180,7 +1180,7 @@ func TestConfigFile(t *testing.T) {
 	// except for CSS, which Import loads into the box. Every settings form is
 	// applied with an Apply button.
 	for _, want := range []string{
-		`<h2 id="config">Backup and restore</h2>`,
+		`<h2 id="config" data-toc>Backup and restore</h2>`,
 		`<label for="config-file">Configuration file (.json)</label>`,
 		`id="config-file" name="config" accept=".json,application/json" required
              data-picker="Import">`,
@@ -1205,8 +1205,8 @@ func TestConfigFile(t *testing.T) {
 	if page := get(t, h, "/feeds/new").body; !strings.Contains(page, `will be imported when you create the feed.`) {
 		t.Error("a new feed's OPML import happens when it's created")
 	}
-	if n := strings.Count(settingsPage, `<button data-apply data-busy="Applying…">Apply</button>`); n != 5 {
-		t.Errorf("settings page has %d Apply buttons, want 5 (theme, theme file, CSS, editions, configuration)", n)
+	if n := strings.Count(settingsPage, `<button data-apply data-busy="Applying…">Apply</button>`); n != 6 {
+		t.Errorf("settings page has %d Apply buttons, want 6 (theme, theme file, CSS, motion, editions, configuration)", n)
 	}
 	// No picker uses its old wording.
 	for _, path := range []string{"/settings", feedPath + "/settings", "/feeds/new"} {
@@ -1293,6 +1293,23 @@ func TestThemes(t *testing.T) {
 	}
 	if r := post(t, h, "/settings/theme", url.Values{"theme": {"nope"}}); message(r) != "That theme no longer exists." {
 		t.Errorf("unknown theme: %q", message(r))
+	}
+
+	// Motion is Automatic until chosen, and every page is told which.
+	if page := get(t, h, "/").body; !strings.Contains(page, `<html lang="en" data-motion="auto">`) {
+		t.Error("motion should start Automatic")
+	}
+	if r := post(t, h, "/settings/motion", url.Values{"motion": {"off"}}); message(r) != "Motion set to Off." {
+		t.Errorf("motion: %q", message(r))
+	}
+	if page := get(t, h, "/feeds").body; !strings.Contains(page, `<html lang="en" data-motion="off">`) {
+		t.Error("pages should know motion is off")
+	}
+	if page := get(t, h, "/settings").body; !strings.Contains(page, `value="off" checked`) {
+		t.Error("settings should show motion off")
+	}
+	if r := post(t, h, "/settings/motion", url.Values{"motion": {"fast"}}); message(r) != "Choose Automatic, On or Off." {
+		t.Errorf("unknown motion: %q", message(r))
 	}
 
 	// Import a Base16 scheme: it's added and chosen.
@@ -1388,7 +1405,7 @@ func TestFilters(t *testing.T) {
 		`· off by default · not on anywhere`, `Hides stories whose link contains &#34;youtube.com/shorts/&#34;`,
 		`href="/settings/filters/`+shorts+`">Edit</a>`, `href="/settings/filters/new">+ Add filter</a>`)
 	// Settings shows only the filters on by default, and links to the list.
-	contains("settings page", get(t, h, "/settings").body, `<h2 id="filters">Filters</h2>`, "No filters are on by default.",
+	contains("settings page", get(t, h, "/settings").body, `<h2 id="filters" data-toc>Filters</h2>`, "No filters are on by default.",
 		`href="/settings/filters">Manage filters</a>`)
 
 	// Switch it on for everything.

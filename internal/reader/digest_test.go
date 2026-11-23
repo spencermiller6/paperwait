@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -156,7 +157,8 @@ func TestBuildNestsSections(t *testing.T) {
 	if !strings.Contains(msg.Text, "# Tech\n\n## Go\n\n== GO BLOG ==") {
 		t.Errorf("text should nest headings:\n%s", msg.Text)
 	}
-	if !strings.Contains(msg.HTML, `<h2 class="section l1">Tech</h2>`) || !strings.Contains(msg.HTML, `<h3 class="section l2">Go</h3>`) {
+	if !regexp.MustCompile(`<h2 class="section l1" id="section-\d+" data-toc="1">Tech</h2>`).MatchString(msg.HTML) ||
+		!regexp.MustCompile(`<h3 class="section l2" id="section-\d+" data-toc="2">Go</h3>`).MatchString(msg.HTML) {
 		t.Errorf("html should nest headings:\n%s", msg.HTML)
 	}
 }

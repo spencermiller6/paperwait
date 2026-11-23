@@ -23,7 +23,7 @@
 {{- if .}}
 {{- range .}}
 {{- if .Folder}}
-  <div class="folderhead" id="folder-{{.ID}}">
+  <div class="folderhead" id="folder-{{.ID}}" data-toc data-label="{{.Folder}}">
     <h2>{{.Folder}}</h2>
     <details class="menu">
       <summary aria-label="Change folder {{.Folder}}">⋯</summary>

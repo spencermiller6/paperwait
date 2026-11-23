@@ -2,7 +2,7 @@
   <div class="masthead"><h1>Settings</h1><p>These apply across your feeds.</p></div>
   <style>{{.PreviewCSS}}</style>
 
-  <h2 id="appearance">Appearance</h2>
+  <h2 id="appearance" data-toc>Appearance</h2>
   <form method="post" action="/settings/theme">
     <fieldset class="picklist">
       <legend>Theme</legend>
@@ -51,8 +51,25 @@
       Import replaces the box with a .css file. CSS can load things from other websites, so only add CSS you trust.</p>
   </form>
 
+  <form method="post" action="/settings/motion" id="motion">
+    <fieldset class="picklist">
+      <legend>Motion</legend>
+      <div class="inline">
+        <div class="segmented">
+{{- $motion := .Motion}}
+{{- range .Motions}}
+          <label><input type="radio" name="motion" value="{{.Value}}" {{if eq .Value $motion}}checked{{end}}><span>{{.Name}}</span></label>
+{{- end}}
+        </div>
+        <button data-apply data-busy="Applying…">Apply</button>
+      </div>
+    </fieldset>
+    <p class="hint">With motion on, the bar at the top slides away while you scroll down and comes back when you
+      scroll up. Off keeps it in place. Automatic is on unless your device is set to reduce motion.</p>
+  </form>
+
   <form method="post" action="/settings">
-    <h2>Editions</h2>
+    <h2 id="editions" data-toc>Editions</h2>
     <label for="max_per_section">Stories per section</label>
     <input type="number" id="max_per_section" name="max_per_section" value="{{if .MaxPerSection}}{{.MaxPerSection}}{{end}}" min="1" max="100" class="short"
            placeholder="Every story">
@@ -62,7 +79,7 @@
     <p class="hint">Older and newer links go past editions, sections and sources with nothing in them, looking up
       to a year away.</p>
 
-    <h2 id="email">Email</h2>
+    <h2 id="email" data-toc>Email</h2>
     <label for="email_to">Email editions to</label>
     <input type="email" id="email_to" name="email_to" value="{{.EmailTo}}" placeholder="you@example.com">
     <p class="hint">Feeds delivered by email send each edition here as its block ends. Sending also needs the
@@ -70,12 +87,12 @@
     <div class="formactions"><button data-apply data-busy="Applying…">Apply</button></div>
   </form>
 
-  <h2 id="filters">Filters</h2>
+  <h2 id="filters" data-toc>Filters</h2>
   <p class="hint">Filters hide stories from editions, or show only some. Ones on by default apply everywhere, and
     any feed or source can turn a filter on or off for itself.</p>
 {{template "filters-panel" .Filters}}
 
-  <h2 id="config">Backup and restore</h2>
+  <h2 id="config" data-toc>Backup and restore</h2>
   <p class="hint">Everything is your settings, imported themes and filters, plus every feed with its
     schedule, sections and sources, as one JSON file. Settings only leaves out the feeds, to share how {{name}} looks
     and works without your subscriptions. Fetched stories and past editions are never included.</p>
@@ -94,7 +111,7 @@
       changes.</p>
   </form>
 
-  <h2 id="account">Account</h2>
+  <h2 id="account" data-toc>Account</h2>
   <p class="hint">You log in as <strong>{{.Account}}</strong>. Your feeds, settings and saved stories are your own.</p>
   <form method="post" action="/settings/account/email">
     <label for="account-email">Email</label>
