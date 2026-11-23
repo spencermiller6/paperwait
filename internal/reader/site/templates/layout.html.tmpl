@@ -265,9 +265,12 @@
     .fields { grid-template-columns: 1fr; }
     .schedule:has(.timed:checked) .when { grid-template-columns: 1fr; }
     .row { flex-wrap: wrap; }
-    header.bar { margin: -8px -16px 8px; padding: 10px 16px 6px; }
-    /* The page fills a phone's width, leaving room for the ☰ beside the links. */
-    body { padding: 0; }
+    /* The bar meets the top of the screen, so Safari takes it for the page's
+       top bar and doesn't blur the top of the page over it. */
+    header.bar { margin: -20px -16px 8px; padding: 22px 16px 6px; }
+    /* The page fills a phone's width, leaving room for the ☰ beside the links,
+       with nothing of another colour below a short page. */
+    body { padding: 0; background: var(--paper); }
     .paper { border: 0; }
     nav.site { gap: 4px 8px; font-size: 11px; letter-spacing: .5px; }
     button.open-sections { left: 2px; padding: 6px; }
@@ -280,6 +283,12 @@
   }
   /* On touch screens, bigger targets for the small controls. */
   @media (pointer: coarse) {
+    nav.site { row-gap: 0; }
+    nav.site a { display: inline-block; padding: 12px 0; }
+    header.bar { padding-top: 0; padding-bottom: 0; }
+    @media (max-width: 520px) { header.bar { padding-top: 10px; } }
+    button.open-sections { padding: 12px 8px; }
+    [id] { scroll-margin-top: 72px; }
     details.menu > summary { padding: 10px 10px; margin: -10px 0; }
     details.menu .items a, details.menu .items form.folders button { padding: 12px 14px; }
     .handle { padding: 12px 8px; }
@@ -411,7 +420,9 @@
       const track = () => {
         queued = false;
         const bottom = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
-        const line = bottom ? innerHeight : 60;
+        // Just past where a jump puts a heading: its scroll margin, which depends on the screen.
+        const margin = parseFloat(getComputedStyle(marked.find(el => el !== aimed)).scrollMarginTop) || 0;
+        const line = bottom ? innerHeight : margin + 8;
         let i = -1;
         marked.forEach((el, n) => { if (el.getBoundingClientRect().top <= line) i = n; });
         if (i === current) return;
