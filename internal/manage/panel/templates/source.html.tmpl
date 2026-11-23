@@ -1,9 +1,10 @@
 {{define "content"}}
   <div class="masthead">
     <h1>{{if .New}}Add a source{{else}}{{.Name}}{{end}}</h1>
-    <p>In <a href="{{.FeedPath}}">{{.Feed.Name}}</a>
-{{- if not .New}} · {{if .Failed}}<span class="fail">last fetch failed{{if .LastFetch}} {{.LastFetch}}{{end}}</span>
-{{- else if .LastFetch}}fetched {{.LastFetch}}{{else}}not fetched yet{{end}}{{end}}</p>
+{{- if not .New}}
+    <p>{{if .Failed}}<span class="fail">Last fetch failed{{if .LastFetch}} {{.LastFetch}}{{end}}</span>
+{{- else if .LastFetch}}Fetched {{.LastFetch}}{{else}}Not fetched yet{{end}}</p>
+{{- end}}
   </div>
 {{- if .Failed}}
   <p class="error">{{.Failed}}</p>

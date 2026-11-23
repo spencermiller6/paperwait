@@ -187,18 +187,6 @@ func TestSettingsOnly(t *testing.T) {
 	if set, _ := fresh.GetSettings(ctx); !set.SkipEmpty {
 		t.Error("leaving skipEmpty out should keep it")
 	}
-	back, err := Read(strings.NewReader(`{"version": 1, "settings": {"breadcrumbs": "back"}}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	Import(ctx, fresh, back)
-	if set, _ := fresh.GetSettings(ctx); set.Breadcrumbs != "back" {
-		t.Errorf("breadcrumbs: %q", set.Breadcrumbs)
-	}
-	if _, err := Read(strings.NewReader(`{"version": 1, "settings": {"breadcrumbs": "sideways"}}`)); err == nil ||
-		!strings.Contains(err.Error(), "breadcrumbs") {
-		t.Errorf("a bad breadcrumbs setting: %v", err)
-	}
 	if feeds, _ := fresh.ListFeeds(ctx); len(feeds) != 0 {
 		t.Errorf("feeds %+v", feeds)
 	}
@@ -207,7 +195,6 @@ func TestSettingsOnly(t *testing.T) {
 func TestReadRejects(t *testing.T) {
 	for _, tt := range []struct{ file, want string }{
 		{`nope`, "the file isn't valid: invalid character"},
-		{`{"version": 1, "feeds": [], "maxPerSouce": 3}`, `the file isn't valid: unknown field "maxPerSouce"`},
 		{`{"version": 2, "feeds": []}`, "version 2 isn't supported"},
 		{`{"version": 1, "feeds": []} {}`, "more than one JSON value"},
 		{`{"version": 1, "settings": {"maxPerSection": 500}, "feeds": [
@@ -391,5 +378,26 @@ func TestImportWithoutSchedule(t *testing.T) {
 	}
 	if f, err := st.GetFeed(ctx, "Old"); err != nil || f.Schedule != "0 6 * * *" || f.Timezone != "Europe/Paris" {
 		t.Errorf("imported feed = %+v, err=%v", f, err)
+	}
+}
+
+func TestReadIgnoresUnknownFields(t *testing.T) {
+	// A field it doesn't know, such as a setting since removed, is ignored
+	// and named in the warning; the rest is read.
+	cfg, err := Read(strings.NewReader(`{"version": 1, "settings": {"breadcrumbs": "back", "maxPerSection": 4},
+		"feeds": [{"name": "A", "sources": [{"url": "http://a", "maxPerSouce": 3}]}]}`))
+	if err != nil || cfg.Settings.MaxPerSection != 4 || len(cfg.Feeds) != 1 || cfg.Feeds[0].Sources[0].URL != "http://a" {
+		t.Fatalf("read: %v %+v", err, cfg)
+	}
+	if w := cfg.Warning(); !strings.Contains(w, `such as "breadcrumbs"`) {
+		t.Errorf("warning: %q", w)
+	}
+	// Other problems are still reported.
+	if _, err := Read(strings.NewReader(`{"version": 1, "oops": 1, "settings": {"maxPerSection": 500}}`)); err == nil ||
+		!strings.Contains(err.Error(), "maxPerSection should be") {
+		t.Errorf("a bad value alongside an unknown field: %v", err)
+	}
+	if cfg, _ := Read(strings.NewReader(`{"version": 1}`)); cfg.Warning() != "" {
+		t.Errorf("warning with nothing unknown: %q", cfg.Warning())
 	}
 }

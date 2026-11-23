@@ -1,8 +1,14 @@
 {{/* An edition's content, shared by the email (digest.html.tmpl, which
      styles it) and the web edition page (styled by the site's theme). */}}
 {{- define "edition"}}
-  <div class="masthead"><h1>{{.Feed}}</h1></div>
-  <div class="dateline">{{.Date}}</div>
+  <div class="masthead"><h1>{{if .FeedLink}}<a href="{{.FeedLink}}" rel="up">{{.Feed}}</a>{{else}}{{.Feed}}{{end}}</h1></div>
+  <div class="dateline">{{if .DateLink}}<a href="{{.DateLink}}" rel="up">{{.Date}}</a>{{else}}{{.Date}}{{end}}</div>
+{{- if or .Older .Newer}}
+  <nav class="steps" aria-label="Editions">
+    <span class="older">{{with .Older}}<a href="{{.URL}}" rel="prev">← {{.Label}}</a>{{end}}</span>
+    <span class="newer">{{with .Newer}}<a href="{{.URL}}" rel="next">{{.Label}} →</a>{{end}}</span>
+  </nav>
+{{- end}}
 {{- if not .Count}}
   <p class="nothing">Nothing came in{{with .Part}} from {{.}}{{end}} for this edition.</p>
 {{- end}}

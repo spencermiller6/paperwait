@@ -2,12 +2,14 @@
 <style>
   /* The edition's content is the email's (reader's edition.html.tmpl), here
      in the site's theme instead of the email's fixed colours. */
-  .steps { display: flex; gap: 12px; align-items: baseline; margin: 0 0 16px; font: 13px/1.4 var(--font-ui); color: var(--muted); }
+  .steps { display: flex; gap: 12px; align-items: baseline; margin: -12px 0 24px; font: 13px/1.4 var(--font-ui); color: var(--muted); }
   .steps a { color: var(--muted); text-decoration: none; }
   .steps a:hover { color: var(--ink); }
   .steps .older { flex: 1; }
   .steps .newer { flex: 1; text-align: right; }
   .edition .masthead { margin-bottom: 8px; }
+  .edition .masthead a, .edition .dateline a { color: inherit; text-decoration: none; }
+  .edition .masthead a:hover, .edition .dateline a:hover { text-decoration: underline; }
   .edition .dateline { text-align: center; font: 13px var(--font-ui); text-transform: uppercase; letter-spacing: 2px;
                        color: var(--text-3); border-bottom: 1px solid var(--ink); padding: 6px 0; margin-bottom: 24px; }
   .edition .section { margin: 40px 0 0; padding: 0; border: 0; font-weight: normal; line-height: 1.2;
@@ -31,13 +33,8 @@
   .edition .summary { margin: 0; font-size: 15px; color: var(--text-2); }
   .edition .nothing { margin: 40px 0; text-align: center; font-style: italic; color: var(--muted); }
 </style>
-  <nav class="steps" aria-label="Editions">
-    <span class="older">{{with .Older}}<a href="{{.URL}}" rel="prev">← {{.Label}}</a>{{end}}</span>
-    {{- with .All}}<a href="{{.URL}}">{{.Label}}</a>{{end}}
-    <span class="newer">{{with .Newer}}<a href="{{.URL}}" rel="next">{{.Label}} →</a>{{end}}</span>
-  </nav>
   <div class="edition">
-{{.Content}}
+{{.}}
   </div>
 <script>
 // Saving a story doesn't leave the page. Without JavaScript the form posts,

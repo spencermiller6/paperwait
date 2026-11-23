@@ -55,8 +55,7 @@ func (s *Server) addPage(w http.ResponseWriter, r *http.Request) {
 				Value: strconv.FormatInt(f.ID, 10) + ":" + strconv.FormatInt(o.ID, 10), Label: f.Name + " / " + o.Label})
 		}
 	}
-	s.render(w, r, "add", site.Page{Title: "Add a source", Nav: "feeds", Data: form,
-		Trail: trail([]site.Link{feedsCrumb}, "Add a source")})
+	s.render(w, r, "add", site.Page{Title: "Add a source", Nav: "feeds", Data: form})
 }
 
 // addTo opens the chosen feed's form for a new source, or for a new email

@@ -92,7 +92,7 @@ func (s *Server) renderEmailForm(w http.ResponseWriter, r *http.Request, f store
 		w.WriteHeader(http.StatusUnprocessableEntity)
 	}
 	s.render(w, r, "email", site.Page{Title: title, Nav: "feeds", Error: problem, Data: form,
-		Trail: trail(feedTrail(f), title)})
+		Parent: feedParent(f)})
 }
 
 // readEmailForm reads the posted fields, returning them as entered (to show

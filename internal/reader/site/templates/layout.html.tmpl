@@ -23,11 +23,10 @@
         font: 12px var(--font-ui); text-transform: uppercase; letter-spacing: 2px; }
   nav a { color: var(--muted); text-decoration: none; }
   nav a.current, nav a:hover { color: var(--ink); }
-  .crumbs, nav.crumbs { display: block; margin-bottom: 8px; font: 13px var(--font-ui); text-transform: none; letter-spacing: 0;
-                       color: var(--muted); overflow-wrap: anywhere; }
-  .crumbs a { color: var(--muted); text-decoration: none; }
-  .crumbs a:hover { color: var(--ink); }
-  .crumbs .sep { margin: 0 6px; }
+  /* A page's parent: the page listing what it shows, named above its heading. */
+  .kicker { margin: 0 0 4px; text-align: center; font-size: 15px; font-style: italic; overflow-wrap: anywhere; }
+  .kicker a { color: var(--text-3); text-decoration: none; }
+  .kicker a:hover { color: var(--ink); text-decoration: underline; }
   .masthead { text-align: center; border-bottom: 4px double var(--ink); padding-bottom: 12px; margin-bottom: 24px; }
   .masthead h1 { margin: 0; font-size: 38px; font-weight: normal; letter-spacing: 1px; overflow-wrap: anywhere; }
   .masthead p { margin: 4px 0 0; color: var(--text-3); font-size: 14px; }
@@ -37,9 +36,10 @@
   .muted, .hint { color: var(--muted); }
   .hint { font: 12px/1.5 var(--font-ui); margin: 4px 0 0; }
   code { font-size: 13px; background: var(--tint); padding: 1px 4px; }
-  .notice, .error { font: 14px var(--font-ui); padding: 10px 12px; margin: 0 0 20px; }
+  .notice, .error, .warning { font: 14px var(--font-ui); padding: 10px 12px; margin: 0 0 20px; }
   .notice { background: var(--ok-bg); border-left: 3px solid var(--ok); }
   .error { background: var(--danger-bg); border-left: 3px solid var(--danger); }
+  .warning { margin: 24px 0 0; background: var(--tint); border-left: 3px solid var(--danger); }
 
   ul.rows { list-style: none; margin: 0; padding: 0; }
   ul.rows > li { border-bottom: 1px solid var(--rule); padding: 12px 0; }
@@ -51,6 +51,16 @@
   .fail { color: var(--danger); }
   a.rowlink { color: inherit; text-decoration: none; }
   a.rowlink:hover .title { text-decoration: underline; }
+  /* A ⋯ menu: more that can be done with a row. */
+  details.menu { position: relative; }
+  details.menu > summary { list-style: none; cursor: pointer; padding: 0 6px; font: 18px/1 var(--font-ui); color: var(--muted); }
+  details.menu > summary::-webkit-details-marker { display: none; }
+  details.menu > summary:hover, details.menu[open] > summary { color: var(--ink); }
+  details.menu > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  details.menu .items { position: absolute; right: 0; top: 100%; z-index: 2; margin-top: 4px; background: var(--paper);
+                        border: 1px solid var(--rule-2); box-shadow: 0 2px 10px var(--shadow); }
+  details.menu .items a { display: block; padding: 8px 12px; font: 14px var(--font-ui); color: var(--ink); text-decoration: none; white-space: nowrap; }
+  details.menu .items a:hover { background: var(--tint); }
 
   form { margin: 0; }
   label { display: block; font: 13px var(--font-ui); color: var(--text-2); margin: 12px 0 4px; }
@@ -203,24 +213,23 @@
     <a href="/" {{if eq .Nav "editions"}}class="current"{{end}}>Editions</a>
     <a href="/saved" {{if eq .Nav "saved"}}class="current"{{end}}>Saved</a>
     <a href="/feeds" {{if eq .Nav "feeds"}}class="current"{{end}}>Feeds</a>
+    <a href="/settings/filters" {{if eq .Nav "filters"}}class="current"{{end}}>Filters</a>
     <a href="/settings" {{if eq .Nav "settings"}}class="current"{{end}}>Settings</a>
   </nav>
 {{- end}}
-{{- with .Above}}
-  <nav class="crumbs" aria-label="Breadcrumbs">
-    {{- range $i, $l := .}}{{if $i}}<span class="sep" aria-hidden="true">›</span>{{end}}<a href="{{$l.URL}}">{{$l.Label}}</a>{{end -}}
-    {{with $.Here}}<span class="sep" aria-hidden="true">›</span><span aria-current="page">{{.}}</span>{{end}}
-  </nav>
-{{- else}}{{with .Up}}
-  <div class="crumbs"><a href="{{.URL}}" rel="up">← {{.Label}}</a></div>
-{{- end}}{{end}}
 {{- if .Notice}}
   <p class="notice">{{.Notice}}</p>
 {{- end}}
 {{- if .Error}}
   <p class="error">{{.Error}}</p>
 {{- end}}
+{{- with .Parent}}
+  <p class="kicker"><a href="{{.URL}}" rel="up">{{.Label}}</a></p>
+{{- end}}
 {{template "content" .Data}}
+{{- if .Warning}}
+  <p class="warning">{{.Warning}}</p>
+{{- end}}
 </div>
 <script>
   // Fetching and publishing can take a while; show that something is happening.
@@ -434,6 +443,12 @@
       });
     }
   }
+  // A ⋯ menu closes when something else is clicked.
+  document.addEventListener("click", e => {
+    for (const menu of document.querySelectorAll("details.menu[open]")) {
+      if (!menu.contains(e.target)) menu.open = false;
+    }
+  });
   // Coming back with the browser's back button can restore a disabled page.
   addEventListener("pageshow", e => {
     if (e.persisted) location.reload();

@@ -6,6 +6,7 @@
 package config
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -33,6 +34,17 @@ type Config struct {
 	Themes   []Theme  `json:"themes,omitempty"`
 	Filters  []Filter `json:"filters,omitempty"` // every filter, available to every feed and source
 	Feeds    []Feed   `json:"feeds,omitempty"`   // left out of a settings-only file
+
+	unknown string // the first field Read didn't recognize, if any
+}
+
+// Warning says what Read ignored in the file, if anything.
+func (cfg Config) Warning() string {
+	if cfg.unknown == "" {
+		return ""
+	}
+	return fmt.Sprintf("This file has fields %s doesn't recognize, such as %s. They were ignored; everything else was imported.",
+		site.Name, cfg.unknown)
 }
 
 // SettingsOnly is cfg without its feeds: the settings, themes and filters,
@@ -48,7 +60,6 @@ type Settings struct {
 	SkipEmpty     *bool  `json:"skipEmpty,omitempty"`     // older and newer links skip empty editions
 	Theme         string `json:"theme,omitempty"`         // "auto", a built-in theme or one of Themes, by its slug
 	CustomCSS     string `json:"customCss,omitempty"`
-	Breadcrumbs   string `json:"breadcrumbs,omitempty"` // "full" or "back"
 }
 
 // A Theme is an imported Base16 colour scheme, with its colours base00 to
@@ -98,8 +109,7 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 	if err != nil {
 		return cfg, err
 	}
-	cfg.Settings = Settings{MaxPerSection: set.MaxPerSection, SkipEmpty: &set.SkipEmpty, Theme: set.Theme, CustomCSS: set.CustomCSS,
-		Breadcrumbs: set.Breadcrumbs}
+	cfg.Settings = Settings{MaxPerSection: set.MaxPerSection, SkipEmpty: &set.SkipEmpty, Theme: set.Theme, CustomCSS: set.CustomCSS}
 	themes, err := st.ListThemes(ctx)
 	if err != nil {
 		return cfg, err
@@ -182,17 +192,25 @@ func Write(w io.Writer, cfg Config) error {
 	return enc.Encode(cfg)
 }
 
-// Read parses and checks a file. A misspelled field is an error rather than
-// being silently ignored. All problems are reported together.
+// Read parses and checks a file. Fields it doesn't recognize, such as
+// settings since removed, are ignored, and Warning names the first. All
+// other problems are reported together.
 func Read(r io.Reader) (Config, error) {
-	var cfg Config
-	dec := json.NewDecoder(r)
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&cfg); err != nil {
-		return cfg, fmt.Errorf("the file isn't valid: %s", strings.TrimPrefix(err.Error(), "json: "))
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return Config{}, err
 	}
-	if dec.More() {
-		return cfg, errors.New("the file isn't valid: it has more than one JSON value")
+	var cfg Config
+	err = decode(data, &cfg, true)
+	if field, ok := strings.CutPrefix(fmt.Sprint(err), "json: unknown field "); ok {
+		cfg = Config{unknown: field}
+		err = decode(data, &cfg, false)
+	}
+	if err != nil {
+		return cfg, err
+	}
+	if cfg.Version != Version {
+		return cfg, fmt.Errorf("configuration version %d isn't supported (expected %d)", cfg.Version, Version)
 	}
 	if cfg.Version != Version {
 		return cfg, fmt.Errorf("configuration version %d isn't supported (expected %d)", cfg.Version, Version)
@@ -201,6 +219,25 @@ func Read(r io.Reader) (Config, error) {
 		return cfg, errors.New(strings.Join(problems, "; "))
 	}
 	return cfg, nil
+}
+
+// decode reads data, a single JSON value, into cfg; strict makes an unknown
+// field an error.
+func decode(data []byte, cfg *Config, strict bool) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	if strict {
+		dec.DisallowUnknownFields()
+	}
+	if err := dec.Decode(cfg); err != nil {
+		if !strict || !strings.HasPrefix(err.Error(), "json: unknown field ") {
+			err = fmt.Errorf("the file isn't valid: %s", strings.TrimPrefix(err.Error(), "json: "))
+		}
+		return err
+	}
+	if dec.More() {
+		return errors.New("the file isn't valid: it has more than one JSON value")
+	}
+	return nil
 }
 
 // check normalises the config (trimming names, defaulting time zones) and
@@ -216,9 +253,6 @@ func (cfg *Config) check() []string {
 	limit("settings", "maxPerSection", cfg.Settings.MaxPerSection)
 	if err := theme.CheckCSS(cfg.Settings.CustomCSS); err != nil {
 		fail("settings: %v", err)
-	}
-	if b := cfg.Settings.Breadcrumbs; b != "" && b != site.CrumbsFull && b != site.CrumbsBack {
-		fail("settings: breadcrumbs should be %q or %q, not %q", site.CrumbsFull, site.CrumbsBack, b)
 	}
 	for i := range cfg.Themes {
 		t := &cfg.Themes[i]
@@ -389,9 +423,6 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 	}
 	if cfg.Settings.CustomCSS != "" {
 		set.CustomCSS = cfg.Settings.CustomCSS
-	}
-	if cfg.Settings.Breadcrumbs != "" {
-		set.Breadcrumbs = cfg.Settings.Breadcrumbs
 	}
 	if err := st.SaveSettings(ctx, set); err != nil {
 		return res, err

@@ -84,18 +84,20 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /feeds/{id}/sections/{sid}/delete", s.deleteSection)
 }
 
-// feedsCrumb heads the trail of every page under Feeds.
-var feedsCrumb = site.Link{URL: "/feeds", Label: "Feeds"}
+// A page's parent is the page that lists what it shows, by what owns what
+// rather than how it was reached: a feed is listed on Feeds, a source on its
+// feed, a filter on Filters, and a feed's or source's filter choices on it.
+// Forms for something new have the parent it will have; pages that aren't
+// one thing (Failing sources, Add a source) have none.
 
-// feedTrail is the trail down to a feed's page.
-func feedTrail(f store.Feed) []site.Link {
-	return []site.Link{feedsCrumb, {URL: site.FeedPath(f), Label: f.Name}}
-}
+// feedsParent is a feed's parent.
+var feedsParent = &site.Link{URL: "/feeds", Label: "Feeds"}
 
-// trail is a page's trail: the pages above it, then its own name.
-func trail(above []site.Link, here string) []site.Link {
-	return append(above[:len(above):len(above)], site.Link{Label: here})
-}
+// filtersParent is a filter's parent.
+var filtersParent = &site.Link{URL: "/settings/filters", Label: "Filters"}
+
+// feedParent is the parent of what's in feed f.
+func feedParent(f store.Feed) *site.Link { return &site.Link{URL: site.FeedPath(f), Label: f.Name} }
 
 // render writes the named page in the shared frame.
 func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p site.Page) {

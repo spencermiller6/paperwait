@@ -79,18 +79,17 @@ func (s *Site) Accounts() *store.Store { return s.store }
 // Page is what every template receives. Notice and Error come from the
 // query string so they survive the redirect after a form post.
 type Page struct {
-	Title  string
-	Nav    string // which nav link is current
-	Bare   bool   // leaves out the nav, for the login page
-	Trail  []Link // the pages above this one, outermost first, then this one (its URL unused; an empty Label leaves it out)
-	Notice string
-	Error  string
-	Data   any
+	Title   string
+	Nav     string // which nav link is current
+	Bare    bool   // leaves out the nav, for the login page
+	Parent  *Link  // the page listing what this one shows, named above its heading
+	Notice  string
+	Error   string
+	Warning string // shown at the bottom of the page
+	Data    any
 
 	ThemeCSS  template.CSS // the chosen theme's colours
 	CustomCSS template.CSS // the user's own CSS, after everything else
-
-	crumbs string // the Breadcrumbs setting
 }
 
 // A Link is a page to link to and what to call it.
@@ -99,36 +98,11 @@ type Link struct {
 	Label string
 }
 
-// How much of a page's trail shows above it (store.Settings.Breadcrumbs).
-const (
-	CrumbsFull = "full" // every page above it, and its own name
-	CrumbsBack = "back" // a back link to the page it's under
-)
-
-// Up is the page this one is under, for a back link; nil if there's none.
-func (p Page) Up() *Link {
-	if len(p.Trail) < 2 {
-		return nil
-	}
-	return &p.Trail[len(p.Trail)-2]
-}
-
-// Above is the trail's pages above this one, to show in full before Here;
-// none if the setting is CrumbsBack or nothing is above it.
-func (p Page) Above() []Link {
-	if p.crumbs == CrumbsBack || len(p.Trail) < 2 {
-		return nil
-	}
-	return p.Trail[:len(p.Trail)-1]
-}
-
-// Here is what the trail calls this page.
-func (p Page) Here() string { return p.Trail[len(p.Trail)-1].Label }
-
 // Render writes the page t, drawn in the shared layout.
 func (s *Site) Render(w http.ResponseWriter, r *http.Request, t *template.Template, p Page) {
 	q := r.URL.Query()
 	p.Notice = q.Get("msg")
+	p.Warning = q.Get("warn")
 	if p.Error == "" {
 		p.Error = q.Get("err")
 	}
@@ -138,7 +112,6 @@ func (s *Site) Render(w http.ResponseWriter, r *http.Request, t *template.Templa
 		return
 	}
 	p.ThemeCSS = template.CSS(theme.CSS(set.Theme, themes))
-	p.crumbs = set.Breadcrumbs
 	p.CustomCSS = template.CSS(SafeCSS(set.CustomCSS))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := t.ExecuteTemplate(w, "layout", p); err != nil {
@@ -198,23 +171,35 @@ func (s *Site) FeedFromPath(w http.ResponseWriter, r *http.Request) (store.Feed,
 
 // Redirect sends the browser to path after a form post, with a message to show there.
 func Redirect(w http.ResponseWriter, r *http.Request, path, notice string) {
-	redirectWith(w, r, path, "msg", notice)
+	redirectWith(w, r, path, url.Values{"msg": {notice}})
+}
+
+// RedirectWarn is Redirect with a warning as well, shown at the bottom of
+// the page.
+func RedirectWarn(w http.ResponseWriter, r *http.Request, path, notice, warning string) {
+	redirectWith(w, r, path, url.Values{"msg": {notice}, "warn": {warning}})
 }
 
 // RedirectErr is Redirect for a problem the user can fix, such as a bad schedule.
 func RedirectErr(w http.ResponseWriter, r *http.Request, path, problem string) {
-	redirectWith(w, r, path, "err", problem)
+	redirectWith(w, r, path, url.Values{"err": {problem}})
 }
 
-// A query or "#fragment" on path is kept along with the message.
-func redirectWith(w http.ResponseWriter, r *http.Request, path, key, text string) {
-	if text != "" {
+// A query or "#fragment" on path is kept along with the messages; empty
+// ones are left out.
+func redirectWith(w http.ResponseWriter, r *http.Request, path string, messages url.Values) {
+	for key, v := range messages {
+		if v[0] == "" {
+			delete(messages, key)
+		}
+	}
+	if len(messages) > 0 {
 		before, fragment, found := strings.Cut(path, "#")
 		sep := "?"
 		if strings.Contains(before, "?") {
 			sep = "&"
 		}
-		path = before + sep + url.Values{key: {text}}.Encode()
+		path = before + sep + messages.Encode()
 		if found {
 			path += "#" + fragment
 		}

@@ -125,8 +125,7 @@ func (s *Server) failing(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
-	s.render(w, r, "failing", site.Page{Title: "Failing sources", Nav: "feeds", Data: groups,
-		Trail: trail([]site.Link{feedsCrumb}, "Failing sources")})
+	s.render(w, r, "failing", site.Page{Title: "Failing sources", Nav: "feeds", Data: groups})
 }
 
 type sourceRow struct {
@@ -273,7 +272,7 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data.Sections = sectionViews(outline)
-	s.render(w, r, "feed", site.Page{Title: f.Name, Nav: "feeds", Data: data, Trail: trail([]site.Link{feedsCrumb}, f.Name)})
+	s.render(w, r, "feed", site.Page{Title: f.Name, Nav: "feeds", Data: data, Parent: feedsParent})
 }
 
 // ---- feed actions ----

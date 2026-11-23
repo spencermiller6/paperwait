@@ -6,7 +6,6 @@ package archive
 import (
 	"embed"
 	"errors"
-	"html/template"
 	"net/http"
 	"net/url"
 	"slices"
@@ -80,6 +79,7 @@ type editionView struct {
 	Feed string
 	Date string // "Friday, 16 October 2026"
 	Time string // "06:00"
+	All  string // the feed's editions, in its menu on the list of every feed's latest
 	at   time.Time
 }
 
@@ -113,7 +113,9 @@ func (s *Server) editions(w http.ResponseWriter, r *http.Request) {
 			s.Fail(w, err)
 			return
 		} else if ok {
-			data.Feeds = append(data.Feeds, editionViewOf(f, last))
+			v := editionViewOf(f, last)
+			v.All = site.FeedPath(f) + "/editions"
+			data.Feeds = append(data.Feeds, v)
 		}
 	}
 	slices.SortStableFunc(data.Feeds, func(a, b editionView) int { return b.at.Compare(a.at) })
@@ -148,8 +150,7 @@ func (s *Server) feedEditions(w http.ResponseWriter, r *http.Request) {
 		}
 		data.Editions = append(data.Editions, editionViewOf(f, end))
 	}
-	s.Render(w, r, editionsPage, site.Page{Title: f.Name + " editions", Nav: "editions", Data: data,
-		Trail: []site.Link{{URL: "/", Label: "Editions"}, {Label: f.Name}}})
+	s.Render(w, r, editionsPage, site.Page{Title: f.Name + " editions", Nav: "editions", Data: data})
 }
 
 // feedHeader heads a feed's editions.
@@ -255,25 +256,9 @@ func (s *Server) serveEdition(w http.ResponseWriter, r *http.Request, kind strin
 	d.Saving(saved, func(id int64) string {
 		return "/stories/" + strconv.FormatInt(id, 10) + "/save?" + url.Values{"back": {r.URL.Path}}.Encode()
 	})
-	content, err := d.Content()
-	if err != nil {
-		s.Fail(w, err)
-		return
+	step := func(at time.Time) *reader.Step {
+		return &reader.Step{URL: pathAt(at), Label: at.In(site.Location(f.Timezone)).Format("Mon Jan 2, 15:04")}
 	}
-	data := editionData{Content: content}
-	step := func(at time.Time) *site.Link {
-		return &site.Link{URL: pathAt(at), Label: at.In(site.Location(f.Timezone)).Format("Mon Jan 2, 15:04")}
-	}
-	// The trail goes up to the feed's editions; one section's or source's
-	// goes on to the whole edition, by its date.
-	trail := []site.Link{{URL: "/", Label: "Editions"}, {URL: site.FeedPath(f) + "/editions", Label: f.Name}}
-	if kind != "" {
-		trail = append(trail, *step(end))
-		trail[len(trail)-1].URL = EditionPath(f, end)
-	} else {
-		data.All = &site.Link{URL: site.FeedPath(f) + "/editions", Label: "All " + f.Name + " editions"}
-	}
-	trail = append(trail, site.Link{}) // the masthead names this page
 	prev, next := schedule.Prev(f.Schedule, f.Timezone, end), schedule.Next(f.Schedule, f.Timezone, end)
 	settings, err := s.Store(r).GetSettings(r.Context())
 	if err != nil {
@@ -289,22 +274,26 @@ func (s *Server) serveEdition(w http.ResponseWriter, r *http.Request, kind strin
 			return
 		}
 	}
+	var older, newer *reader.Step
 	if !prev.IsZero() && !prev.Before(first) {
-		data.Older = step(prev)
+		older = step(prev)
 	}
 	if !next.IsZero() && !next.After(last) {
-		data.Newer = step(next)
+		newer = step(next)
 	}
-	s.Render(w, r, editionPage, site.Page{Title: d.Subject(), Nav: "editions", Trail: trail, Data: data})
-}
-
-// editionData is what the "edition" template needs: the edition's content,
-// with links to the editions either side and, for a whole edition, to all
-// of the feed's.
-type editionData struct {
-	Content      template.HTML
-	Older, Newer *site.Link
-	All          *site.Link
+	// Its parents are in the masthead: the feed's name goes to its editions,
+	// and on one section's or source's, the date to the whole edition.
+	whole := ""
+	if kind != "" {
+		whole = EditionPath(f, end)
+	}
+	d.Around(site.FeedPath(f)+"/editions", whole, older, newer)
+	content, err := d.Content()
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	s.Render(w, r, editionPage, site.Page{Title: d.Subject(), Nav: "editions", Data: content})
 }
 
 // savedView is one saved story on the Saved page.

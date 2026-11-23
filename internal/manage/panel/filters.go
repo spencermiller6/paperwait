@@ -32,7 +32,7 @@ type filterScope struct {
 	Owner  string       // the page it belongs to, at its filters
 	Where  string       // "Settings", or the feed's or source's name
 	Nav    string       // which nav link is current
-	Above  []site.Link  // the trail down to Owner
+	Parent *site.Link   // the list's parent: the feed or source, or none for Filters
 }
 
 // Title names the scope's list.
@@ -47,19 +47,18 @@ func (sc filterScope) Title() string {
 // writing a 404 and returning false if that feed or source doesn't exist.
 func (s *Server) scopeFromPath(w http.ResponseWriter, r *http.Request) (filterScope, bool) {
 	if r.PathValue("id") == "" {
-		return filterScope{Base: "/settings/filters", Owner: "/settings#filters", Where: "Settings", Nav: "settings",
-			Above: []site.Link{{URL: "/settings#filters", Label: "Settings"}}}, true
+		return filterScope{Base: "/settings/filters", Owner: "/settings#filters", Where: "Settings", Nav: "filters"}, true
 	}
 	if r.PathValue("sid") == "" {
 		f, ok := s.FeedFromPath(w, r)
 		owner := site.FeedPath(f) + "/settings#filters"
 		return filterScope{Feed: f, Base: site.FeedPath(f) + "/filters", Owner: owner, Where: f.Name, Nav: "feeds",
-			Above: append(feedTrail(f), site.Link{URL: owner, Label: "Settings"})}, ok
+			Parent: feedParent(f)}, ok
 	}
 	f, src, ok := s.sourceFromPath(w, r)
 	owner := sourcePath(f, src.ID) + "#filters"
 	return filterScope{Feed: f, Source: src, Base: sourcePath(f, src.ID) + "/filters", Owner: owner,
-		Where: src.DisplayName(), Nav: "feeds", Above: append(feedTrail(f), site.Link{URL: owner, Label: src.DisplayName()})}, ok
+		Where: src.DisplayName(), Nav: "feeds", Parent: &site.Link{URL: sourcePath(f, src.ID), Label: src.DisplayName()}}, ok
 }
 
 // scopeChoices are the scope's own choices and those of the level above
@@ -113,8 +112,7 @@ func (s *Server) filtersPage(w http.ResponseWriter, r *http.Request) {
 			list.Choices = append(list.Choices, choiceOf(f, own, above, from))
 		}
 	}
-	s.render(w, r, "filterlist", site.Page{Title: scope.Title(), Nav: scope.Nav, Data: list,
-		Trail: trail(scope.Above, "Filters")})
+	s.render(w, r, "filterlist", site.Page{Title: scope.Title(), Nav: scope.Nav, Data: list, Parent: scope.Parent})
 }
 
 // saveFilterChoices saves a feed's or source's choices from its list.
@@ -225,7 +223,7 @@ func (s *Server) renderFilterForm(w http.ResponseWriter, r *http.Request, scope 
 		w.WriteHeader(http.StatusUnprocessableEntity)
 	}
 	s.render(w, r, "filter", site.Page{Title: title, Nav: scope.Nav, Error: problem, Data: form,
-		Trail: trail(append(scope.Above, site.Link{URL: scope.Base, Label: "Filters"}), title)})
+		Parent: filtersParent})
 }
 
 // saveFilter adds a filter (no {fid}) or changes one from the posted form.

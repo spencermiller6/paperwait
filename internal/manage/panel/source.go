@@ -172,7 +172,7 @@ func (s *Server) renderSourceForm(w http.ResponseWriter, r *http.Request, f stor
 		w.WriteHeader(http.StatusUnprocessableEntity)
 	}
 	s.render(w, r, "source", site.Page{Title: title, Nav: "feeds", Error: problem, Data: form,
-		Trail: trail(feedTrail(f), title)})
+		Parent: feedParent(f)})
 }
 
 func sourcePath(f store.Feed, id int64) string {

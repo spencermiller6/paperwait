@@ -52,16 +52,6 @@
   </form>
 
   <form method="post" action="/settings">
-    <h2 id="navigation">Navigation</h2>
-    <fieldset class="picklist">
-      <legend>Breadcrumbs</legend>
-      <label class="pick"><input type="radio" name="breadcrumbs" value="full" {{if ne .Breadcrumbs "back"}}checked{{end}}>
-        <span class="grow"><span class="name">Full path</span> <span class="meta">Feeds › Morning › Source › Filters</span></span></label>
-      <label class="pick"><input type="radio" name="breadcrumbs" value="back" {{if eq .Breadcrumbs "back"}}checked{{end}}>
-        <span class="grow"><span class="name">Back link only</span> <span class="meta">← Source</span></span></label>
-    </fieldset>
-    <p class="hint">Shown at the top of pages that sit under another one.</p>
-
     <h2>Editions</h2>
     <label for="max_per_section">Stories per section</label>
     <input type="number" id="max_per_section" name="max_per_section" value="{{if .MaxPerSection}}{{.MaxPerSection}}{{end}}" min="1" max="100" class="short"

@@ -14,11 +14,10 @@ type Settings struct {
 	Theme         string // the web UI's theme: a built-in or imported one's slug, or "auto"
 	CustomCSS     string // added after the theme, to restyle anything
 	EmailTo       string // where feeds delivered by email are sent
-	Breadcrumbs   string // "full" shows a page's whole path above it, "back" only the page it's under
 }
 
 // DefaultSettings are used for any setting that hasn't been saved.
-var DefaultSettings = Settings{Theme: "auto", Breadcrumbs: "full"}
+var DefaultSettings = Settings{Theme: "auto"}
 
 // GetSettings returns the account's saved settings, with defaults for the rest.
 func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
@@ -48,10 +47,6 @@ func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
 			out.CustomCSS = value
 		case "email_to":
 			out.EmailTo = value
-		case "breadcrumbs":
-			if value != "" {
-				out.Breadcrumbs = value
-			}
 		}
 	}
 	return out, rows.Err()
@@ -74,7 +69,6 @@ func (s *Store) SaveSettings(ctx context.Context, set Settings) error {
 		"theme":           set.Theme,
 		"custom_css":      set.CustomCSS,
 		"email_to":        set.EmailTo,
-		"breadcrumbs":     set.Breadcrumbs,
 	} {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO settings (user_id, key, value) VALUES (?, ?, ?)
 			ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value`, s.user, key, value); err != nil {

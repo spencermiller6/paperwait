@@ -385,6 +385,9 @@ func (a *app) configCmd(ctx context.Context, args []string) error {
 			return err
 		}
 		fmt.Printf("imported: %s\n", res)
+		if warning := cfg.Warning(); warning != "" {
+			fmt.Fprintln(os.Stderr, "warning: "+warning)
+		}
 		return nil
 	}
 	return errors.New("usage: myfeed config export [-settings] [FILE.json] | config import FILE.json")

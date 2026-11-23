@@ -34,11 +34,17 @@
 {{- else if .Feeds}}
   <ul class="rows">
 {{- range .Feeds}}
-    <li><a class="rowlink row" href="{{.URL}}">
-      <span class="title">{{.Feed}}</span>
-      <span class="grow muted">Latest {{.Date}}</span>
-      <span class="meta">{{.Time}}</span>
-    </a></li>
+    <li class="row">
+      <a class="rowlink row grow" href="{{.URL}}">
+        <span class="title">{{.Feed}}</span>
+        <span class="grow muted">Latest {{.Date}}</span>
+        <span class="meta">{{.Time}}</span>
+      </a>
+      <details class="menu">
+        <summary aria-label="More for {{.Feed}}">⋯</summary>
+        <div class="items"><a href="{{.All}}">All editions</a></div>
+      </details>
+    </li>
 {{- end}}
   </ul>
 {{- else}}

@@ -74,6 +74,24 @@ type Digest struct {
 	Period    store.Period // when the stories in it were published
 	Body      Section
 	itemCount int
+
+	// On the web: where the masthead links, and the editions either side.
+	feedLink, dateLink string
+	older, newer       *Step
+}
+
+// A Step is a link to the edition before or after one.
+type Step struct {
+	URL   string
+	Label string // "Tue Oct 20, 06:00"
+}
+
+// Around sets, for the web, where the masthead links: feed for the feed's
+// name, and date for the date line ("" for none, as in email). Older and
+// newer are the editions either side, nil if there's none; they show under
+// the date line.
+func (d *Digest) Around(feed, date string, older, newer *Step) {
+	d.feedLink, d.dateLink, d.older, d.newer = feed, date, older, newer
 }
 
 // Count is how many stories the edition has.
@@ -392,10 +410,13 @@ type view struct {
 	Date    string
 	Count   int
 	Body    Section
+
+	FeedLink, DateLink string
+	Older, Newer       *Step
 }
 
 func (d *Digest) view() view {
-	return view{d.Feed.Name, d.Part, d.Subject(), d.Date, d.itemCount, d.Body}
+	return view{d.Feed.Name, d.Part, d.Subject(), d.Date, d.itemCount, d.Body, d.feedLink, d.dateLink, d.older, d.newer}
 }
 
 // Render renders the digest as a whole page, for email.
