@@ -374,6 +374,21 @@ ALTER TABLE saved ADD COLUMN folder_id INTEGER REFERENCES folders(id) ON DELETE 
 UPDATE saved SET folder_id = (SELECT f.id FROM folders f WHERE f.user_id = saved.user_id AND f.name = saved.folder COLLATE NOCASE)
 WHERE folder != '';
 ALTER TABLE saved DROP COLUMN folder;
+`}, {sql: `
+-- Every account has a default folder, which can't be deleted: Unsorted
+-- until it's renamed, or the account's folder called that already. Saved
+-- stories in it keep no folder_id. Folders are kept in an order of the
+-- account's choosing, starting with the default and the rest A–Z.
+ALTER TABLE folders ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE folders ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+UPDATE folders SET is_default = 1 WHERE name = 'Unsorted' COLLATE NOCASE;
+INSERT INTO folders (user_id, name, created_at, is_default)
+SELECT id, 'Unsorted', created_at, 1 FROM users WHERE id NOT IN (SELECT user_id FROM folders WHERE is_default);
+UPDATE saved SET folder_id = NULL WHERE folder_id IN (SELECT id FROM folders WHERE is_default);
+UPDATE folders SET position = 1 + (SELECT COUNT(*) FROM folders o WHERE o.user_id = folders.user_id AND NOT o.is_default
+	AND (o.name < folders.name COLLATE NOCASE OR (o.name = folders.name COLLATE NOCASE AND o.id < folders.id)))
+WHERE NOT is_default;
+CREATE UNIQUE INDEX folders_default ON folders (user_id) WHERE is_default;
 `}}
 
 // accountsOwnEverything gives everything an account: feeds (and with them

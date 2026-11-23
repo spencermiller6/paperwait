@@ -242,11 +242,53 @@ func TestMigrationMakesFolders(t *testing.T) {
 	}
 	defer root.Close()
 	st := root.As(1)
-	if names, _ := st.FolderNames(ctx); !slices.Equal(names, []string{"Tech"}) {
+	if names, _ := st.FolderNames(ctx); !slices.Equal(names, []string{"Unsorted", "Tech"}) {
 		t.Errorf("folders = %q", names)
 	}
 	saved, _ := st.ListSaved(ctx)
-	if len(saved) != 3 || saved[0].Folder != "" || saved[1].Folder != "Tech" || saved[2].Folder != "Tech" {
+	if len(saved) != 3 || saved[0].Folder != "Unsorted" || saved[1].Folder != "Tech" || saved[2].Folder != "Tech" {
 		t.Errorf("saved = %+v", saved)
+	}
+}
+
+// Every account gets a default folder: a new Unsorted first, or its own
+// folder called that, with the rest after it A–Z.
+func TestMigrationAddsDefaultFolder(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "old.db")
+	db, err := sql.Open("sqlite", path+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	migrateTo(t, db, slices.IndexFunc(migrations, func(m migration) bool { return strings.Contains(m.sql, "is_default") }))
+	for _, q := range []string{
+		`INSERT INTO users (email, created_at) VALUES ('a@example.com', 0), ('b@example.com', 0)`,
+		`INSERT INTO folders (user_id, name, created_at) VALUES (1, 'zebra', 0), (1, 'Apple', 0), (2, 'Tech', 0), (2, 'unsorted', 0)`,
+		`INSERT INTO saved (user_id, source_url, guid, source_name, timezone, title, link, summary, author, published_at, saved_at, folder_id)
+			VALUES (2, '', 'x', 'S', 'UTC', 'In it', '', '', '', 0, 1, 4), (2, '', 'y', 'S', 'UTC', 'In none', '', '', '', 0, 2, NULL)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	db.Close()
+	root, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	a, b := root.As(1), root.As(2)
+	if folders, _ := a.ListFolders(ctx); len(folders) != 3 || folders[0].Name != "Unsorted" || !folders[0].Default ||
+		folders[1].Name != "Apple" || folders[2].Name != "zebra" {
+		t.Errorf("a's folders = %+v", folders)
+	}
+	if folders, _ := b.ListFolders(ctx); len(folders) != 2 || folders[0].Name != "unsorted" || !folders[0].Default {
+		t.Errorf("b's folders = %+v", folders)
+	}
+	if saved, _ := b.ListSaved(ctx); len(saved) != 2 || saved[0].Folder != "unsorted" || saved[1].Folder != "unsorted" {
+		t.Errorf("b's saved = %+v", saved)
+	}
+	if err := b.DeleteFolder(ctx, 4); !errors.Is(err, ErrNotFound) {
+		t.Errorf("deleting the default folder: %v", err)
 	}
 }

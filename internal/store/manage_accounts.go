@@ -36,13 +36,24 @@ func scanAccount(sc interface{ Scan(...any) error }) (Account, error) {
 // AddAccount adds an account with the email and password hash. Another
 // account with the email, ignoring case, fails with ErrExists.
 func (s *Store) AddAccount(ctx context.Context, email string, hash []byte) (Account, error) {
-	res, err := s.db.ExecContext(ctx, `INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, ?)`,
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Account{}, err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, ?)`,
 		email, string(hash), time.Now().Unix())
 	if err != nil {
 		return Account{}, accountErr(err, email)
 	}
 	id, err := res.LastInsertId()
 	if err != nil {
+		return Account{}, err
+	}
+	if err := addDefaultFolder(ctx, tx, id); err != nil {
+		return Account{}, err
+	}
+	if err := tx.Commit(); err != nil {
 		return Account{}, err
 	}
 	return s.GetAccount(ctx, id)

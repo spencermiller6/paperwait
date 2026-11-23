@@ -7,7 +7,7 @@
 
     <h2>Read it later</h2>
     <label for="folder">Folder</label>
-    <input type="text" id="folder" name="folder" value="{{.Folder}}" list="folders" placeholder="None">
+    <input type="text" id="folder" name="folder" value="{{.Folder}}" list="folders" placeholder="{{.Default}}">
 {{- if .Folders}}
     <datalist id="folders">
 {{- range .Folders}}
@@ -15,7 +15,7 @@
 {{- end}}
     </datalist>
 {{- end}}
-    <p class="hint">Saves this page to Saved{{if .Title}} as {{.Title}}{{end}}. Leave the folder empty for none, or name a new one.</p>
+    <p class="hint">Saves this page to Saved{{if .Title}} as {{.Title}}{{end}}. Leave the folder empty for {{.Default}}, or name a new one.</p>
     <div class="formactions">
       <button formmethod="post" formaction="/add/save">Save for later</button>
     </div>

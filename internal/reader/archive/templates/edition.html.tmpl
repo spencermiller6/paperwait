@@ -53,7 +53,9 @@ const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 const mark = (menu, folder) => {
   for (const b of menu.querySelectorAll("form.folders button[name=folder]")) b.setAttribute("aria-pressed", same(b.value, folder));
 };
-// addFolder puts a new folder in every menu that hasn't got it, A–Z, after None.
+// A story just saved is in the default folder, marked in the blank menu.
+const unsorted = blankMenu.content.querySelector("button[name=folder][aria-pressed=true]").value;
+// addFolder puts a new folder at the end of every menu that hasn't got it.
 const addFolder = name => {
   const lists = [...document.querySelectorAll("form.folders"), ...blankMenu.content.querySelectorAll("form.folders")];
   for (const list of lists.filter(l => l.querySelector("button[name=folder]"))) {
@@ -62,7 +64,7 @@ const addFolder = name => {
     const b = document.createElement("button");
     b.name = "folder";
     b.value = b.textContent = name;
-    list.insertBefore(b, buttons.slice(1).find(o => o.value.toLowerCase() > name.toLowerCase()) || null);
+    buttons[buttons.length - 1].after(b);
   }
 };
 document.addEventListener("submit", e => {
@@ -84,7 +86,7 @@ document.addEventListener("submit", e => {
         }
         save.hidden = true;
         menu.hidden = false;
-        mark(menu, "");
+        mark(menu, unsorted);
         return;
       }
       menu.open = false;

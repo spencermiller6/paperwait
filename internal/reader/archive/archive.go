@@ -55,6 +55,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /saved/folders", s.newFolder)
 	mux.HandleFunc("POST /saved/folders/{id}/rename", s.renameFolder)
 	mux.HandleFunc("POST /saved/folders/{id}/delete", s.deleteFolder)
+	mux.HandleFunc("POST /saved/folders/{id}/move", s.moveFolder)
 	mux.HandleFunc("POST /saved/{id}/remove", s.removeSaved)
 	mux.HandleFunc("POST /stories/{id}/save", s.saveStory)
 }
@@ -258,12 +259,13 @@ func (s *Server) serveEdition(w http.ResponseWriter, r *http.Request, kind strin
 		s.Fail(w, err)
 		return
 	}
-	folders, err := s.Store(r).FolderNames(r.Context())
+	folders, err := s.Store(r).ListFolders(r.Context())
 	if err != nil {
 		s.Fail(w, err)
 		return
 	}
-	d.Saving(saved, folders, func(id int64) string {
+	names, unsorted := folderNames(folders)
+	d.Saving(saved, names, func(id int64) string {
 		return "/stories/" + strconv.FormatInt(id, 10) + "/save?" + url.Values{"back": {r.URL.Path}}.Encode()
 	})
 	step := func(at time.Time) *reader.Step {
@@ -303,8 +305,9 @@ func (s *Server) serveEdition(w http.ResponseWriter, r *http.Request, kind strin
 		s.Fail(w, err)
 		return
 	}
-	// The menu a story gets once it's saved, for the page's script to copy.
-	menu, err := reader.FolderMenu{Folders: folders, Unsave: true}.HTML()
+	// The menu a story gets once it's saved, in the default folder, for the
+	// page's script to copy.
+	menu, err := reader.FolderMenu{Current: unsorted, Folders: names, Unsave: true}.HTML()
 	if err != nil {
 		s.Fail(w, err)
 		return
@@ -313,13 +316,27 @@ func (s *Server) serveEdition(w http.ResponseWriter, r *http.Request, kind strin
 		Data: struct{ Content, Menu template.HTML }{content, menu}})
 }
 
-// savedGroup is the stories in one folder, or none, the most recently
-// saved first. The Saved page has those in none first, then each folder
-// A–Z, even with nothing in it.
+// folderNames returns the folders' names in order, and the default's.
+func folderNames(folders []store.Folder) (names []string, unsorted string) {
+	for _, f := range folders {
+		names = append(names, f.Name)
+		if f.Default {
+			unsorted = f.Name
+		}
+	}
+	return names, unsorted
+}
+
+// savedGroup is the stories in one folder, the most recently saved first.
+// The Saved page has each folder in order, even with nothing in it. With
+// only the default folder, it has no heading, as if there were no folders.
 type savedGroup struct {
-	Folder  string // "" for none
-	ID      int64  // the folder's
-	Stories []savedView
+	Folder      string
+	ID          int64 // the folder's
+	Default     bool  // can't be deleted
+	Headed      bool
+	First, Last bool // in the order, so can't move up or down
+	Stories     []savedView
 }
 
 // savedView is one saved story on the Saved page.
@@ -345,13 +362,13 @@ func (s *Server) saved(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
-	groups := []savedGroup{{}}
-	names := []string{}
-	byFolder := map[string]int{"": 0}
-	for _, f := range folders {
-		byFolder[f.Name] = len(groups)
-		groups = append(groups, savedGroup{Folder: f.Name, ID: f.ID})
-		names = append(names, f.Name)
+	names, _ := folderNames(folders)
+	groups := make([]savedGroup, len(folders))
+	byFolder := map[string]int{}
+	for i, f := range folders {
+		byFolder[f.Name] = i
+		groups[i] = savedGroup{Folder: f.Name, ID: f.ID, Default: f.Default, Headed: len(folders) > 1,
+			First: i == 0, Last: i == len(folders)-1}
 	}
 	for _, st := range stories {
 		meta := st.SourceName
@@ -369,9 +386,6 @@ func (s *Server) saved(w http.ResponseWriter, r *http.Request) {
 		g := &groups[byFolder[st.Folder]]
 		g.Stories = append(g.Stories, savedView{ID: st.ID, Title: st.Title, Link: st.Link,
 			Summary: reader.Excerpt(st.Summary), Meta: meta, Menu: menu, Remove: "/saved/" + id + "/remove"})
-	}
-	if len(groups[0].Stories) == 0 {
-		groups = groups[1:]
 	}
 	s.Render(w, r, savedPage, site.Page{Title: "Saved", Nav: "saved", Data: groups})
 }
@@ -418,21 +432,43 @@ func (s *Server) renameFolder(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, back, http.StatusSeeOther)
 }
 
-// deleteFolder deletes a folder, putting its stories in none.
+// deleteFolder deletes a folder, putting its stories in the default one.
 func (s *Server) deleteFolder(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
-	if err := s.Store(r).DeleteFolder(r.Context(), id); err != nil {
+	err = s.Store(r).DeleteFolder(r.Context(), id)
+	if errors.Is(err, store.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	} else if err != nil {
 		s.Fail(w, err)
 		return
 	}
 	http.Redirect(w, r, "/saved", http.StatusSeeOther)
 }
 
-// fileSaved moves a story on the Saved page to another folder, or to none.
+// moveFolder moves a folder up or down the Saved page.
+func (s *Server) moveFolder(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	err = s.Store(r).MoveFolder(r.Context(), id, r.FormValue("dir") == "up")
+	if errors.Is(err, store.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	} else if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	http.Redirect(w, r, "/saved#folder-"+strconv.FormatInt(id, 10), http.StatusSeeOther)
+}
+
+// fileSaved moves a story on the Saved page to another folder.
 func (s *Server) fileSaved(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
@@ -465,7 +501,7 @@ func (s *Server) removeSaved(w http.ResponseWriter, r *http.Request) {
 }
 
 // saveStory saves a story from an edition, or with saved=0 unsaves it, then
-// goes back to it in the page ?back= names. Given a folder ("" for none),
+// goes back to it in the page ?back= names. Given a folder ("" for the default),
 // it's saved in that folder, or moved there if it's saved already.
 func (s *Server) saveStory(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)

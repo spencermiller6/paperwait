@@ -20,9 +20,8 @@
       <button class="secondary">New folder</button>
     </form>
   </div>
-{{- if .}}
 {{- range .}}
-{{- if .Folder}}
+{{- if .Headed}}
   <div class="folderhead" id="folder-{{.ID}}" data-toc data-label="{{.Folder}}">
     <h2>{{.Folder}}</h2>
     <details class="menu">
@@ -32,9 +31,21 @@
           <input type="text" name="name" value="{{.Folder}}" aria-label="Folder name" required>
           <button>Rename</button>
         </form>
+{{- if not (and .First .Last)}}
+        <form class="folders" method="post" action="/saved/folders/{{.ID}}/move">
+{{- if not .First}}
+          <button name="dir" value="up">Move up</button>
+{{- end}}
+{{- if not .Last}}
+          <button name="dir" value="down">Move down</button>
+{{- end}}
+        </form>
+{{- end}}
+{{- if not .Default}}
         <form class="folders" method="post" action="/saved/folders/{{.ID}}/delete">
           <button class="red">Delete folder</button>
         </form>
+{{- end}}
       </div>
     </details>
   </div>
@@ -58,11 +69,10 @@
     </li>
 {{- end}}
   </ul>
-{{- else}}
+{{- else if .Headed}}
   <p class="muted">Nothing here yet.</p>
-{{- end}}
-{{- end}}
 {{- else}}
   <p class="muted" style="text-align:center">Nothing saved yet. Save a story from an edition, or a link here, to keep it here.</p>
+{{- end}}
 {{- end}}
 {{end}}

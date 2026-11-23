@@ -403,7 +403,7 @@ func TestSavedStories(t *testing.T) {
 		t.Errorf("file: code=%d location=%q", r.code, r.location)
 	}
 	if r := get(t, h, edition); !isSaved(r.body) || !strings.Contains(r.body, `value="Reading" aria-pressed="true">Reading</button>`) ||
-		!strings.Contains(r.body, `value="" aria-pressed="false">None</button>`) {
+		!strings.Contains(r.body, `value="Unsorted" aria-pressed="false">Unsorted</button>`) || strings.Contains(r.body, ">None</button>") {
 		t.Errorf("the edition should show its folder: %s", r.body)
 	}
 	if r := get(t, h, "/saved"); !strings.Contains(r.body, "<h2>Reading</h2>") {
@@ -411,14 +411,14 @@ func TestSavedStories(t *testing.T) {
 	}
 	post(t, h, save, url.Values{"saved": {"1"}})        // saving again keeps its folder
 	post(t, h, save, url.Values{"folder": {"reading"}}) // which is named ignoring case
-	if folders, _ := st.FolderNames(ctx); !slices.Equal(folders, []string{"Reading"}) {
+	if folders, _ := st.FolderNames(ctx); !slices.Equal(folders, []string{"Unsorted", "Reading"}) {
 		t.Errorf("folders = %q", folders)
 	}
 	if saved, _ := st.ListSaved(ctx); len(saved) != 1 || saved[0].Folder != "Reading" {
 		t.Errorf("saved = %+v", saved)
 	}
 	post(t, h, save, url.Values{"folder": {""}})
-	if folders, _ := st.FolderNames(ctx); !slices.Equal(folders, []string{"Reading"}) {
+	if folders, _ := st.FolderNames(ctx); !slices.Equal(folders, []string{"Unsorted", "Reading"}) {
 		t.Errorf("an emptied folder should stay: %q", folders)
 	}
 	if r := get(t, h, "/saved"); !strings.Contains(r.body, "<h2>Reading</h2>") || !strings.Contains(r.body, "Nothing here yet.") {
@@ -445,9 +445,9 @@ func TestSavedStories(t *testing.T) {
 		!strings.Contains(r.body, `action="/saved/`+sid+`/folder"`) {
 		t.Errorf("moved story: %s", r.body)
 	}
-	post(t, h, "/saved/"+sid+"/folder", url.Values{"folder": {""}})
-	if saved, _ := st.ListSaved(ctx); saved[0].Folder != "" {
-		t.Errorf("story moved to no folder: %+v", saved)
+	post(t, h, "/saved/"+sid+"/folder", url.Values{"folder": {"unsorted"}})
+	if saved, _ := st.ListSaved(ctx); saved[0].Folder != "Unsorted" {
+		t.Errorf("story moved to the default folder: %+v", saved)
 	}
 
 	// Making, renaming and deleting folders on the Saved page.
@@ -457,11 +457,12 @@ func TestSavedStories(t *testing.T) {
 	if r := post(t, h, "/saved/folders", url.Values{"name": {"  "}}); !strings.Contains(r.location, "err=") {
 		t.Errorf("unnamed folder: location=%q", r.location)
 	}
+	// New folders go last.
 	folders, _ := st.ListFolders(ctx)
-	if len(folders) != 3 || folders[0].Name != "Empty one" || folders[1].Name != "Later" || folders[2].Name != "Reading" {
+	if names, _ := st.FolderNames(ctx); !slices.Equal(names, []string{"Unsorted", "Reading", "Later", "Empty one"}) || !folders[0].Default {
 		t.Fatalf("folders = %+v", folders)
 	}
-	later := itoa(folders[1].ID)
+	later, unsorted := itoa(folders[2].ID), itoa(folders[0].ID)
 	post(t, h, "/saved/"+sid+"/folder", url.Values{"folder": {"Later"}})
 	if r := post(t, h, "/saved/folders/"+later+"/rename", url.Values{"name": {"READING"}}); !strings.Contains(r.location, "err=") {
 		t.Errorf("renaming to another folder's name: location=%q", r.location)
@@ -478,11 +479,33 @@ func TestSavedStories(t *testing.T) {
 	if r := post(t, h, "/saved/folders/"+later+"/delete", nil); r.location != "/saved" {
 		t.Errorf("delete folder: code=%d location=%q", r.code, r.location)
 	}
-	if saved, _ := st.ListSaved(ctx); len(saved) != 1 || saved[0].Folder != "" {
-		t.Errorf("a deleted folder's stories should go in none: %+v", saved)
+	if saved, _ := st.ListSaved(ctx); len(saved) != 1 || saved[0].Folder != "Unsorted" {
+		t.Errorf("a deleted folder's stories should go in the default: %+v", saved)
 	}
-	if names, _ := st.FolderNames(ctx); !slices.Equal(names, []string{"Empty one", "Reading"}) {
+	if names, _ := st.FolderNames(ctx); !slices.Equal(names, []string{"Unsorted", "Reading", "Empty one"}) {
 		t.Errorf("folders after delete = %q", names)
+	}
+	// The default folder can be renamed and moved, but not deleted.
+	if r := post(t, h, "/saved/folders/"+unsorted+"/delete", nil); r.code != 404 {
+		t.Errorf("deleting the default folder: code=%d", r.code)
+	}
+	if r := get(t, h, "/saved"); strings.Count(r.body, "Delete folder") != 2 || !strings.Contains(r.body, "<h2>Unsorted</h2>") {
+		t.Errorf("every folder but the default should offer Delete: %s", r.body)
+	}
+	post(t, h, "/saved/folders/"+unsorted+"/rename", url.Values{"name": {"Inbox"}})
+	if r := post(t, h, "/saved/folders/"+unsorted+"/move", url.Values{"dir": {"down"}}); r.location != "/saved#folder-"+unsorted {
+		t.Errorf("move folder: code=%d location=%q", r.code, r.location)
+	}
+	post(t, h, "/saved/folders/"+unsorted+"/move", url.Values{"dir": {"down"}})
+	post(t, h, "/saved/folders/"+unsorted+"/move", url.Values{"dir": {"down"}}) // already last
+	if names, _ := st.FolderNames(ctx); !slices.Equal(names, []string{"Reading", "Empty one", "Inbox"}) {
+		t.Errorf("folders after moving = %q", names)
+	}
+	if saved, _ := st.ListSaved(ctx); saved[0].Folder != "Inbox" {
+		t.Errorf("the renamed default should keep its stories: %+v", saved)
+	}
+	if r := post(t, h, "/saved/folders/999/move", url.Values{"dir": {"up"}}); r.code != 404 {
+		t.Errorf("moving a missing folder: code=%d", r.code)
 	}
 	if r := post(t, h, "/saved/999/folder", url.Values{"folder": {"x"}}); r.code != 404 {
 		t.Errorf("moving a missing story: code=%d", r.code)

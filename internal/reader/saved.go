@@ -10,8 +10,8 @@ import (
 // Action, with the folder it's in marked.
 type FolderMenu struct {
 	Action  string
-	Current string   // "" for none
-	Folders []string // every folder
+	Current string   // the folder it's in
+	Folders []string // every folder, in order
 	Unsave  bool     // whether it offers to unsave the story too
 }
 

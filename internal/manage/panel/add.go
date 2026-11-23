@@ -25,6 +25,7 @@ type addForm struct {
 	Title   string     // the shared page's, to save it or name an email source
 	Folder  string     // to save it in
 	Folders []string   // every folder there is
+	Default string     // the folder it goes in if none is named
 	Places  []addPlace // every feed's sections
 }
 
@@ -48,10 +49,17 @@ func (s *Server) addPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) renderAdd(w http.ResponseWriter, r *http.Request, form addForm, problem string) {
-	var err error
-	if form.Folders, err = s.Store(r).FolderNames(r.Context()); err != nil {
+	folders, err := s.Store(r).ListFolders(r.Context())
+	if err != nil {
 		s.Fail(w, err)
 		return
+	}
+	form.Folders = nil
+	for _, f := range folders {
+		form.Folders = append(form.Folders, f.Name)
+		if f.Default {
+			form.Default = f.Name
+		}
 	}
 	feeds, err := s.Store(r).ListFeeds(r.Context())
 	if err != nil {
