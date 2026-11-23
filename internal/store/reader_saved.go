@@ -2,24 +2,34 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 )
 
 // A SavedStory is a story saved for later: a copy of it, kept after its
-// source or feed is removed. It's known by its source's URL and its guid, so
-// it's saved in every feed with a copy of the source.
+// source or feed is removed. One saved from a feed is known by its source's
+// URL and its guid, so it's saved in every feed with a copy of the source.
+// One saved from a link has no source URL, and is known by its link.
 type SavedStory struct {
 	ID          int64
-	FeedName    string
 	SourceName  string
-	Timezone    string // its feed's
+	Timezone    string // its feed's, or for a link the account's first feed's
 	Title       string
 	Link        string
 	Summary     string
 	Author      string
-	PublishedAt time.Time
+	PublishedAt time.Time // for a link, when it was saved
 	SavedAt     time.Time
+	Folder      string // its folder's name, "" for none
+}
+
+// A Folder holds saved stories. It's kept with nothing in it until it's
+// deleted, and its name is the account's only one like it, ignoring case.
+type Folder struct {
+	ID   int64
+	Name string
 }
 
 // SaveStory saves a copy of the stored story itemID, unless it's saved
@@ -27,8 +37,8 @@ type SavedStory struct {
 // account's feeds.
 func (s *Store) SaveStory(ctx context.Context, itemID int64) error {
 	res, err := s.db.ExecContext(ctx, `
-		INSERT INTO saved (user_id, source_url, guid, feed_name, source_name, timezone, title, link, summary, author, published_at, saved_at)
-		SELECT f.user_id, s.url, i.guid, f.name, COALESCE(NULLIF(s.title, ''), NULLIF(s.feed_title, ''), s.url), f.timezone,
+		INSERT INTO saved (user_id, source_url, guid, source_name, timezone, title, link, summary, author, published_at, saved_at)
+		SELECT f.user_id, s.url, i.guid, COALESCE(NULLIF(s.title, ''), NULLIF(s.feed_title, ''), s.url), f.timezone,
 		       i.title, i.link, i.summary, i.author, i.published_at, ?
 		FROM items i JOIN sources s ON s.id = i.source_id JOIN feeds f ON f.id = s.feed_id
 		WHERE i.id = ? AND f.user_id = ?
@@ -50,10 +60,156 @@ func (s *Store) SaveStory(ctx context.Context, itemID int64) error {
 	return nil
 }
 
+// A SavedLink is a page to save that didn't come from a feed.
+type SavedLink struct {
+	Link    string
+	Title   string
+	Site    string // shown as its source
+	Summary string
+	Folder  string // its name, "" for none
+}
+
+// SaveLink saves a page, unless its link is saved already, returning the
+// saved story's ID either way.
+// A folder named that doesn't exist yet is made, even if the link is
+// saved already.
+func (s *Store) SaveLink(ctx context.Context, l SavedLink) (int64, error) {
+	folder, err := s.folderID(ctx, l.Folder)
+	if err != nil {
+		return 0, err
+	}
+	now := time.Now().Unix()
+	if _, err := s.db.ExecContext(ctx, `
+		INSERT INTO saved (user_id, source_url, guid, source_name, timezone, title, link, summary, author, published_at, saved_at, folder_id)
+		VALUES (?, '', ?, ?, COALESCE((SELECT timezone FROM feeds WHERE user_id = ? ORDER BY id LIMIT 1), 'UTC'),
+		        ?, ?, ?, '', ?, ?, ?)
+		ON CONFLICT (user_id, source_url, guid) DO NOTHING`,
+		s.user, l.Link, l.Site, s.user, l.Title, l.Link, l.Summary, now, now, folder); err != nil {
+		return 0, err
+	}
+	var id int64
+	err = s.db.QueryRowContext(ctx, `SELECT id FROM saved WHERE user_id = ? AND source_url = '' AND guid = ?`,
+		s.user, l.Link).Scan(&id)
+	return id, err
+}
+
 // UnsaveStory removes the saved copy of the stored story itemID, if there is one.
 func (s *Store) UnsaveStory(ctx context.Context, itemID int64) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM saved WHERE user_id = ? AND (source_url, guid) IN
 		(SELECT s.url, i.guid FROM items i JOIN sources s ON s.id = i.source_id WHERE i.id = ?)`, s.user, itemID)
+	return err
+}
+
+// FileStory puts the saved copy of the stored story itemID in the folder
+// named ("" for none), making the folder if there isn't one called that. It
+// returns ErrNotFound if the story isn't saved.
+func (s *Store) FileStory(ctx context.Context, itemID int64, folder string) error {
+	id, err := s.folderID(ctx, folder)
+	if err != nil {
+		return err
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE saved SET folder_id = ? WHERE user_id = ? AND (source_url, guid) IN
+		(SELECT s.url, i.guid FROM items i JOIN sources s ON s.id = i.source_id WHERE i.id = ?)`, id, s.user, itemID)
+	return affected(res, err, fmt.Sprintf("saved story %d", itemID))
+}
+
+// FileSaved puts a saved story, by its own ID, in the folder named ("" for
+// none), making the folder if there isn't one called that. It returns
+// ErrNotFound if there's no such saved story.
+func (s *Store) FileSaved(ctx context.Context, id int64, folder string) error {
+	var exists bool
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM saved WHERE id = ? AND user_id = ?)`,
+		id, s.user).Scan(&exists); err != nil {
+		return err
+	} else if !exists {
+		return fmt.Errorf("saved story %d: %w", id, ErrNotFound)
+	}
+	folderID, err := s.folderID(ctx, folder)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `UPDATE saved SET folder_id = ? WHERE id = ? AND user_id = ?`, folderID, id, s.user)
+	return err
+}
+
+// affected turns an update that changed no rows into ErrNotFound for what.
+func affected(res sql.Result, err error, what string) error {
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n == 0 {
+		return fmt.Errorf("%s: %w", what, ErrNotFound)
+	}
+	return nil
+}
+
+// folderID returns the ID of the folder named, ignoring case, making it if
+// there isn't one, or nil for "".
+func (s *Store) folderID(ctx context.Context, name string) (any, error) {
+	if name == "" {
+		return nil, nil
+	}
+	f, err := s.MakeFolder(ctx, name)
+	return f.ID, err
+}
+
+// MakeFolder makes a folder, or returns the one with that name already,
+// ignoring case.
+func (s *Store) MakeFolder(ctx context.Context, name string) (Folder, error) {
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO folders (user_id, name, created_at) VALUES (?, ?, ?)
+		ON CONFLICT DO NOTHING`, s.user, name, time.Now().Unix()); err != nil {
+		return Folder{}, err
+	}
+	f := Folder{}
+	err := s.db.QueryRowContext(ctx, `SELECT id, name FROM folders WHERE user_id = ? AND name = ? COLLATE NOCASE`,
+		s.user, name).Scan(&f.ID, &f.Name)
+	return f, err
+}
+
+// ListFolders returns the account's folders, A–Z ignoring case.
+func (s *Store) ListFolders(ctx context.Context) ([]Folder, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name FROM folders WHERE user_id = ?
+		ORDER BY name COLLATE NOCASE, name`, s.user)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Folder
+	for rows.Next() {
+		var f Folder
+		if err := rows.Scan(&f.ID, &f.Name); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+// FolderNames returns the names of the account's folders, A–Z ignoring case.
+func (s *Store) FolderNames(ctx context.Context) ([]string, error) {
+	folders, err := s.ListFolders(ctx)
+	names := make([]string, len(folders))
+	for i, f := range folders {
+		names[i] = f.Name
+	}
+	return names, err
+}
+
+// RenameFolder renames a folder. It returns ErrExists if another folder has
+// the name, ignoring case, and ErrNotFound if there's no such folder.
+func (s *Store) RenameFolder(ctx context.Context, id int64, name string) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE folders SET name = ? WHERE id = ? AND user_id = ?`, name, id, s.user)
+	if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed") {
+		return fmt.Errorf("folder %q: %w", name, ErrExists)
+	}
+	return affected(res, err, fmt.Sprintf("folder %d", id))
+}
+
+// DeleteFolder deletes a folder, putting its stories in none.
+func (s *Store) DeleteFolder(ctx context.Context, id int64) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM folders WHERE id = ? AND user_id = ?`, id, s.user)
 	return err
 }
 
@@ -66,8 +222,10 @@ func (s *Store) RemoveSaved(ctx context.Context, id int64) error {
 // ListSaved returns the account's saved stories, the most recently saved first.
 func (s *Store) ListSaved(ctx context.Context) ([]SavedStory, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, feed_name, source_name, timezone, title, link, summary, author, published_at, saved_at
-		FROM saved WHERE user_id = ? ORDER BY saved_at DESC, id DESC`, s.user)
+		SELECT v.id, v.source_name, v.timezone, v.title, v.link, v.summary, v.author, v.published_at, v.saved_at,
+		       COALESCE(f.name, '')
+		FROM saved v LEFT JOIN folders f ON f.id = v.folder_id
+		WHERE v.user_id = ? ORDER BY v.saved_at DESC, v.id DESC`, s.user)
 	if err != nil {
 		return nil, err
 	}
@@ -76,8 +234,8 @@ func (s *Store) ListSaved(ctx context.Context) ([]SavedStory, error) {
 	for rows.Next() {
 		var st SavedStory
 		var pub, saved int64
-		if err := rows.Scan(&st.ID, &st.FeedName, &st.SourceName, &st.Timezone, &st.Title,
-			&st.Link, &st.Summary, &st.Author, &pub, &saved); err != nil {
+		if err := rows.Scan(&st.ID, &st.SourceName, &st.Timezone, &st.Title,
+			&st.Link, &st.Summary, &st.Author, &pub, &saved, &st.Folder); err != nil {
 			return nil, err
 		}
 		st.PublishedAt, st.SavedAt = time.Unix(pub, 0), time.Unix(saved, 0)
@@ -86,24 +244,27 @@ func (s *Store) ListSaved(ctx context.Context) ([]SavedStory, error) {
 	return out, rows.Err()
 }
 
-// SavedItems returns which of the feed's stored stories are saved, by ID.
-func (s *Store) SavedItems(ctx context.Context, feedID int64) (map[int64]bool, error) {
+// SavedItems returns which of the feed's stored stories are saved, by ID,
+// with the name of the folder each is in.
+func (s *Store) SavedItems(ctx context.Context, feedID int64) (map[int64]string, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT i.id FROM saved v
+		SELECT i.id, COALESCE(f.name, '') FROM saved v
 		JOIN sources s ON s.url = v.source_url AND s.feed_id = ?
 		JOIN items i ON i.source_id = s.id AND i.guid = v.guid
+		LEFT JOIN folders f ON f.id = v.folder_id
 		WHERE v.user_id = ?`, feedID, s.user)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := map[int64]bool{}
+	out := map[int64]string{}
 	for rows.Next() {
 		var id int64
-		if err := rows.Scan(&id); err != nil {
+		var folder string
+		if err := rows.Scan(&id, &folder); err != nil {
 			return nil, err
 		}
-		out[id] = true
+		out[id] = folder
 	}
 	return out, rows.Err()
 }

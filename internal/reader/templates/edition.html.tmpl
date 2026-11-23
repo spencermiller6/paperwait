@@ -28,9 +28,13 @@
   <div class="story" id="story-{{.ID}}">
     <h6 class="headline">{{if .Link}}<a href="{{.Link}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</h6>
 {{- if .Save}}
-    <div class="meta">{{.Meta}} · <form class="save" method="post" action="{{.Save}}">
-      <input type="hidden" name="saved" value="{{if .Saved}}0{{else}}1{{end}}">
-      <button aria-pressed="{{.Saved}}">{{if .Saved}}Saved{{else}}Save{{end}}</button></form></div>
+    <div class="meta">{{.Meta}} · <span class="saving">
+      <form class="save" method="post" action="{{.Save}}"{{if .Saved}} hidden{{end}}>
+        <input type="hidden" name="saved" value="1"><button>Save</button></form>
+{{- if .Saved}}
+      <details class="menu saved"><summary>Saved ▾</summary><div class="items">{{template "folders" .Menu}}</div></details>
+{{- end}}
+    </span></div>
 {{- else}}
     <p class="meta">{{.Meta}}</p>
 {{- end}}

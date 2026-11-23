@@ -346,20 +346,23 @@ func TestSavedStories(t *testing.T) {
 	edition := "/feeds/" + itoa(f.ID) + "/editions/" + last.UTC().Format("2006-01-02T15:04Z")
 	save := "/stories/" + id + "/save?" + url.Values{"back": {edition}}.Encode()
 
-	// Each story in an edition has a Save button, which comes back to it.
-	if r := get(t, h, edition); !strings.Contains(r.body, `action="`+html.EscapeString(save)+`"`) ||
-		!strings.Contains(r.body, `aria-pressed="false">Save</button>`) {
+	// Each story in an edition has a Save button, which comes back to it,
+	// and once it's saved the button is hidden for its folder menu.
+	saveForm := `<form class="save" method="post" action="` + html.EscapeString(save) + `"`
+	isSaved := func(body string) bool { return strings.Contains(body, saveForm+" hidden>") }
+	if r := get(t, h, edition); !strings.Contains(r.body, saveForm+">") || isSaved(r.body) {
 		t.Errorf("the edition should have a Save button: %s", r.body)
 	}
 	if r := post(t, h, save, url.Values{"saved": {"1"}}); r.location != edition+"#story-"+id {
 		t.Errorf("save: code=%d location=%q", r.code, r.location)
 	}
 	post(t, h, save, url.Values{"saved": {"1"}}) // saving again changes nothing
-	if r := get(t, h, edition); !strings.Contains(r.body, `aria-pressed="true">Saved</button>`) {
+	if r := get(t, h, edition); !isSaved(r.body) || !strings.Contains(r.body, `<summary>Saved ▾</summary><div class="items">`+"\n"+
+		`<form class="folders" method="post" action="`+html.EscapeString(save)+`">`) {
 		t.Errorf("the edition should show it's saved: %s", r.body)
 	}
 	r := get(t, h, "/saved")
-	if strings.Count(r.body, "keeper") != 1 || !strings.Contains(r.body, "Wire · Morning · Ann · ") {
+	if strings.Count(r.body, ">keeper</a>") != 1 || !strings.Contains(r.body, "Wire · Ann · ") {
 		t.Errorf("saved page: %s", r.body)
 	}
 	// Unsaving from the edition, and saving again.
@@ -380,19 +383,47 @@ func TestSavedStories(t *testing.T) {
 	}
 	copyID := itoa(copied[0].ID)
 	otherEdition := "/feeds/" + itoa(other.ID) + "/editions/" + schedule.Prev(other.Schedule, other.Timezone, time.Now().Add(time.Second)).UTC().Format("2006-01-02T15:04Z")
-	if r := get(t, h, otherEdition); !strings.Contains(r.body, `aria-pressed="true">Saved</button>`) {
+	if r := get(t, h, otherEdition); !strings.Contains(r.body, `" hidden>`) {
 		t.Errorf("the copy should show it's saved: %s", r.body)
 	}
 	post(t, h, "/stories/"+copyID+"/save", url.Values{"saved": {"1"}})
-	if r := get(t, h, "/saved"); strings.Count(r.body, "keeper") != 1 {
+	if r := get(t, h, "/saved"); strings.Count(r.body, ">keeper</a>") != 1 {
 		t.Errorf("saving the copy should keep one: %s", r.body)
 	}
 	// Unsaving the copy unsaves it everywhere.
 	post(t, h, "/stories/"+copyID+"/save", url.Values{"saved": {"0"}})
-	if r := get(t, h, edition); !strings.Contains(r.body, `aria-pressed="false">Save</button>`) {
+	if r := get(t, h, edition); isSaved(r.body) {
 		t.Errorf("unsaving the copy should unsave the original: %s", r.body)
 	}
 	post(t, h, save, url.Values{"saved": {"1"}})
+
+	// Filing it in a folder from the edition, which can save it too.
+	post(t, h, save, url.Values{"saved": {"0"}})
+	if r := post(t, h, save, url.Values{"folder": {" Reading "}}); r.location != edition+"#story-"+id {
+		t.Errorf("file: code=%d location=%q", r.code, r.location)
+	}
+	if r := get(t, h, edition); !isSaved(r.body) || !strings.Contains(r.body, `value="Reading" aria-pressed="true">Reading</button>`) ||
+		!strings.Contains(r.body, `value="" aria-pressed="false">None</button>`) {
+		t.Errorf("the edition should show its folder: %s", r.body)
+	}
+	if r := get(t, h, "/saved"); !strings.Contains(r.body, "<h2>Reading</h2>") {
+		t.Errorf("the saved page should show its folder: %s", r.body)
+	}
+	post(t, h, save, url.Values{"saved": {"1"}})        // saving again keeps its folder
+	post(t, h, save, url.Values{"folder": {"reading"}}) // which is named ignoring case
+	if folders, _ := st.FolderNames(ctx); !slices.Equal(folders, []string{"Reading"}) {
+		t.Errorf("folders = %q", folders)
+	}
+	if saved, _ := st.ListSaved(ctx); len(saved) != 1 || saved[0].Folder != "Reading" {
+		t.Errorf("saved = %+v", saved)
+	}
+	post(t, h, save, url.Values{"folder": {""}})
+	if folders, _ := st.FolderNames(ctx); !slices.Equal(folders, []string{"Reading"}) {
+		t.Errorf("an emptied folder should stay: %q", folders)
+	}
+	if r := get(t, h, "/saved"); !strings.Contains(r.body, "<h2>Reading</h2>") || !strings.Contains(r.body, "Nothing here yet.") {
+		t.Errorf("the saved page should show the empty folder: %s", r.body)
+	}
 	post(t, h, "/feeds/"+itoa(other.ID)+"/delete", nil)
 
 	// A saved story outlives its feed.
@@ -405,11 +436,62 @@ func TestSavedStories(t *testing.T) {
 	if len(saved) != 1 {
 		t.Fatalf("saved = %+v", saved)
 	}
+	// Moving it to a folder from the Saved page, and out again.
+	sid := itoa(saved[0].ID)
+	if r := post(t, h, "/saved/"+sid+"/folder", url.Values{"folder": {"Later"}}); r.location != "/saved#saved-"+sid {
+		t.Errorf("move: code=%d location=%q", r.code, r.location)
+	}
+	if r := get(t, h, "/saved"); !strings.Contains(r.body, "<h2>Later</h2>") ||
+		!strings.Contains(r.body, `action="/saved/`+sid+`/folder"`) {
+		t.Errorf("moved story: %s", r.body)
+	}
+	post(t, h, "/saved/"+sid+"/folder", url.Values{"folder": {""}})
+	if saved, _ := st.ListSaved(ctx); saved[0].Folder != "" {
+		t.Errorf("story moved to no folder: %+v", saved)
+	}
+
+	// Making, renaming and deleting folders on the Saved page.
+	if r := post(t, h, "/saved/folders", url.Values{"name": {" Empty one "}}); !strings.HasPrefix(r.location, "/saved#folder-") {
+		t.Errorf("new folder: code=%d location=%q", r.code, r.location)
+	}
+	if r := post(t, h, "/saved/folders", url.Values{"name": {"  "}}); !strings.Contains(r.location, "err=") {
+		t.Errorf("unnamed folder: location=%q", r.location)
+	}
+	folders, _ := st.ListFolders(ctx)
+	if len(folders) != 3 || folders[0].Name != "Empty one" || folders[1].Name != "Later" || folders[2].Name != "Reading" {
+		t.Fatalf("folders = %+v", folders)
+	}
+	later := itoa(folders[1].ID)
+	post(t, h, "/saved/"+sid+"/folder", url.Values{"folder": {"Later"}})
+	if r := post(t, h, "/saved/folders/"+later+"/rename", url.Values{"name": {"READING"}}); !strings.Contains(r.location, "err=") {
+		t.Errorf("renaming to another folder's name: location=%q", r.location)
+	}
+	if r := post(t, h, "/saved/folders/"+later+"/rename", url.Values{"name": {"Archive"}}); r.location != "/saved#folder-"+later {
+		t.Errorf("rename: code=%d location=%q", r.code, r.location)
+	}
+	if saved, _ := st.ListSaved(ctx); saved[0].Folder != "Archive" {
+		t.Errorf("a renamed folder's stories should go with it: %+v", saved)
+	}
+	if r := post(t, h, "/saved/folders/999/rename", url.Values{"name": {"x"}}); r.code != 404 {
+		t.Errorf("renaming a missing folder: code=%d", r.code)
+	}
+	if r := post(t, h, "/saved/folders/"+later+"/delete", nil); r.location != "/saved" {
+		t.Errorf("delete folder: code=%d location=%q", r.code, r.location)
+	}
+	if saved, _ := st.ListSaved(ctx); len(saved) != 1 || saved[0].Folder != "" {
+		t.Errorf("a deleted folder's stories should go in none: %+v", saved)
+	}
+	if names, _ := st.FolderNames(ctx); !slices.Equal(names, []string{"Empty one", "Reading"}) {
+		t.Errorf("folders after delete = %q", names)
+	}
+	if r := post(t, h, "/saved/999/folder", url.Values{"folder": {"x"}}); r.code != 404 {
+		t.Errorf("moving a missing story: code=%d", r.code)
+	}
 	if r := post(t, h, "/saved/"+itoa(saved[0].ID)+"/remove", nil); r.location != "/saved" {
 		t.Errorf("remove: code=%d location=%q", r.code, r.location)
 	}
-	if r := get(t, h, "/saved"); !strings.Contains(r.body, "Nothing saved yet") {
-		t.Errorf("removed story still listed: %s", r.body)
+	if r := get(t, h, "/saved"); strings.Contains(r.body, ">keeper</a>") || !strings.Contains(r.body, "<h2>Reading</h2>") {
+		t.Errorf("removed story still listed, or its folders gone: %s", r.body)
 	}
 
 	if r := post(t, h, "/stories/999/save", url.Values{"saved": {"1"}}); r.code != 404 {

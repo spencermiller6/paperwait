@@ -1,0 +1,21 @@
+{{/* A saved story's folder menu: the folders to file it in, one to make,
+     and for a story in an edition, Unsave. Each posts its choice as
+     "folder", or Unsave as saved=0, to the story's address. */}}
+{{- define "folders"}}
+<form class="folders" method="post" action="{{.Action}}">
+  <p class="label">Folder</p>
+  <button name="folder" value="" aria-pressed="{{eq .Current ""}}">None</button>
+{{- range .Folders}}
+  <button name="folder" value="{{.}}" aria-pressed="{{eq . $.Current}}">{{.}}</button>
+{{- end}}
+</form>
+<form class="newfolder" method="post" action="{{.Action}}">
+  <input type="text" name="folder" placeholder="New folder" aria-label="New folder" required>
+  <button>Add</button>
+</form>
+{{- if .Unsave}}
+<form class="folders" method="post" action="{{.Action}}">
+  <button class="red" name="saved" value="0">Unsave</button>
+</form>
+{{- end}}
+{{- end}}

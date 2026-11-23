@@ -1,9 +1,48 @@
 {{define "content"}}
+<style>
+  /* Coming back to a story scrolls to it, without marking it as the feed page does. */
+  li.row:target { background: none; box-shadow: none; }
+  .savebar { display: grid; gap: 8px; margin-bottom: 16px; }
+  .inline input[type=text] { flex: 1; min-width: 0; }
+  .savebar button { min-width: 96px; }
+  /* A folder's heading, with its menu at the end of its rule. */
+  .folderhead { display: flex; align-items: baseline; gap: 6px; margin: 32px 0 12px; border-bottom: 1px solid var(--faint); }
+  .folderhead h2 { flex: 1; margin: 0; border: 0; }
+</style>
   <div class="masthead"><h1>Saved</h1></div>
+  <div class="savebar">
+    <form class="inline" method="post" action="/add/save">
+      <input type="url" name="url" placeholder="https://…" aria-label="Link to save" required>
+      <button class="secondary">Save link</button>
+    </form>
+    <form class="inline" method="post" action="/saved/folders">
+      <input type="text" name="name" placeholder="Folder name" aria-label="New folder" required>
+      <button class="secondary">New folder</button>
+    </form>
+  </div>
 {{- if .}}
-  <ul class="rows">
 {{- range .}}
-    <li class="row">
+{{- if .Folder}}
+  <div class="folderhead" id="folder-{{.ID}}">
+    <h2>{{.Folder}}</h2>
+    <details class="menu">
+      <summary aria-label="Change folder {{.Folder}}">⋯</summary>
+      <div class="items">
+        <form class="newfolder" method="post" action="/saved/folders/{{.ID}}/rename">
+          <input type="text" name="name" value="{{.Folder}}" aria-label="Folder name" required>
+          <button>Rename</button>
+        </form>
+        <form class="folders" method="post" action="/saved/folders/{{.ID}}/delete">
+          <button class="red">Delete folder</button>
+        </form>
+      </div>
+    </details>
+  </div>
+{{- end}}
+{{- if .Stories}}
+  <ul class="rows">
+{{- range .Stories}}
+    <li class="row" id="saved-{{.ID}}">
       <div class="grow">
         <div class="title">{{if .Link}}<a class="rowlink" href="{{.Link}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</div>
         <div class="meta">{{.Meta}}</div>
@@ -12,10 +51,18 @@
 {{- end}}
       </div>
       <form method="post" action="{{.Remove}}"><button class="small secondary">Remove</button></form>
+      <details class="menu">
+        <summary aria-label="Move {{.Title}}">⋯</summary>
+        <div class="items">{{.Menu}}</div>
+      </details>
     </li>
 {{- end}}
   </ul>
 {{- else}}
-  <p class="muted" style="text-align:center">Nothing saved yet. Save a story from an edition to keep it here.</p>
+  <p class="muted">Nothing here yet.</p>
+{{- end}}
+{{- end}}
+{{- else}}
+  <p class="muted" style="text-align:center">Nothing saved yet. Save a story from an edition, or a link here, to keep it here.</p>
 {{- end}}
 {{end}}

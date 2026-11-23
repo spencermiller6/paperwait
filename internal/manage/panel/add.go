@@ -1,6 +1,7 @@
 package panel
 
 import (
+	"cmp"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -8,19 +9,23 @@ import (
 	"strings"
 
 	"myfeed/internal/reader/site"
+	"myfeed/internal/store"
 )
 
 // The add page (/add?url=…&title=…) takes a link from anywhere, such as a
 // phone's share menu, a bookmarklet or the browser extension, which don't
-// know the feeds. It asks which feed and section the source goes in, then
-// opens that feed's add-source form with the link filled in, or its email
-// source form named after the page.
+// know the feeds. It saves the page for later, in a folder if one is given,
+// or asks which feed and section the link goes in as a source, then opens
+// that feed's add-source form with the link filled in, or its email source
+// form named after the page.
 
 // addForm is what the "add" template needs.
 type addForm struct {
-	URL    string
-	Title  string     // the shared page's, to name an email source
-	Places []addPlace // every feed's sections
+	URL     string
+	Title   string     // the shared page's, to save it or name an email source
+	Folder  string     // to save it in
+	Folders []string   // every folder there is
+	Places  []addPlace // every feed's sections
 }
 
 // addPlace is one section to offer, its value naming its feed and itself.
@@ -39,6 +44,15 @@ func (s *Server) addPage(w http.ResponseWriter, r *http.Request) {
 	if form.URL == "" {
 		form.URL = firstLink.FindString(q.Get("text"))
 	}
+	s.renderAdd(w, r, form, "")
+}
+
+func (s *Server) renderAdd(w http.ResponseWriter, r *http.Request, form addForm, problem string) {
+	var err error
+	if form.Folders, err = s.Store(r).FolderNames(r.Context()); err != nil {
+		s.Fail(w, err)
+		return
+	}
 	feeds, err := s.Store(r).ListFeeds(r.Context())
 	if err != nil {
 		s.Fail(w, err)
@@ -55,7 +69,31 @@ func (s *Server) addPage(w http.ResponseWriter, r *http.Request) {
 				Value: strconv.FormatInt(f.ID, 10) + ":" + strconv.FormatInt(o.ID, 10), Label: f.Name + " / " + o.Label})
 		}
 	}
-	s.render(w, r, "add", site.Page{Title: "Add a source", Nav: "feeds", Data: form})
+	s.render(w, r, "add", site.Page{Title: "Add a link", Nav: "feeds", Error: problem, Data: form})
+}
+
+// saveLink saves the page at a link for later, with what the page says about
+// itself, and goes to it on the Saved page. The title it was shared with is
+// used before the page's own; a page that can't be read is still saved, by
+// that title or its link, from its site's domain. A link saved already stays
+// as it is.
+func (s *Server) saveLink(w http.ResponseWriter, r *http.Request) {
+	form := addForm{URL: strings.TrimSpace(r.FormValue("url")), Title: strings.TrimSpace(r.FormValue("title")),
+		Folder: strings.TrimSpace(r.FormValue("folder"))}
+	u, err := url.Parse(form.URL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		s.renderAdd(w, r, form, "Give the address of a web page, starting with http:// or https://.")
+		return
+	}
+	page, _ := s.Builder.Describe(r.Context(), form.URL)
+	l := store.SavedLink{Link: form.URL, Title: cmp.Or(form.Title, page.Title, form.URL),
+		Site: cmp.Or(page.Site, strings.TrimPrefix(u.Hostname(), "www.")), Summary: page.Description, Folder: form.Folder}
+	id, err := s.Store(r).SaveLink(r.Context(), l)
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	http.Redirect(w, r, "/saved#saved-"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 }
 
 // addTo opens the chosen feed's form for a new source, or for a new email

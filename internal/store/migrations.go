@@ -351,7 +351,30 @@ CREATE TABLE users (
 	created_at    INTEGER NOT NULL
 );
 CREATE UNIQUE INDEX users_email ON users (email COLLATE NOCASE);
-`, code: accountsOwnEverything}}
+`, code: accountsOwnEverything}, {sql: `
+-- Saved stories go in folders, named by the account, or in none (''). A
+-- saved story isn't shown with its feed any more, and can be saved from a
+-- link instead of a feed.
+ALTER TABLE saved ADD COLUMN folder TEXT NOT NULL DEFAULT '';
+ALTER TABLE saved DROP COLUMN feed_name;
+`}, {sql: `
+-- Folders are kept even with nothing in them, until they're deleted, and
+-- their names are distinct ignoring case. Deleting one puts its stories in
+-- none.
+CREATE TABLE folders (
+	id         INTEGER PRIMARY KEY,
+	user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	name       TEXT NOT NULL,
+	created_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX folders_name ON folders (user_id, name COLLATE NOCASE);
+INSERT INTO folders (user_id, name, created_at)
+SELECT user_id, MIN(folder), MIN(saved_at) FROM saved WHERE folder != '' GROUP BY user_id, folder COLLATE NOCASE;
+ALTER TABLE saved ADD COLUMN folder_id INTEGER REFERENCES folders(id) ON DELETE SET NULL;
+UPDATE saved SET folder_id = (SELECT f.id FROM folders f WHERE f.user_id = saved.user_id AND f.name = saved.folder COLLATE NOCASE)
+WHERE folder != '';
+ALTER TABLE saved DROP COLUMN folder;
+`}}
 
 // accountsOwnEverything gives everything an account: feeds (and with them
 // their sources, sections and stories), filters, saved stories, settings,

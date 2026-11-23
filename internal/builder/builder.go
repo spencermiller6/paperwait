@@ -59,6 +59,13 @@ func (p *Builder) Discover(ctx context.Context, link string) ([]discover.Feed, e
 	return f.Find(ctx, link)
 }
 
+// Describe reads what the page at link says about itself, to save it as a
+// story (see discover.Finder.Describe).
+func (p *Builder) Describe(ctx context.Context, link string) (discover.Page, error) {
+	f := &discover.Finder{Client: p.Fetcher.Client, UserAgent: p.Fetcher.UserAgent}
+	return f.Describe(ctx, link)
+}
+
 // An email source is a feed Kill the Newsletter makes, with its own email
 // address: the mail sent there becomes its stories. It's fetched like any
 // other source.

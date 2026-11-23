@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -19,7 +21,7 @@ func oldDatabase(t *testing.T, setup ...string) string {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	migrateTo(t, db, len(migrations)-1)
+	migrateTo(t, db, slices.IndexFunc(migrations, func(m migration) bool { return strings.Contains(m.sql, "CREATE TABLE users") }))
 	for _, q := range setup {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatalf("%s: %v", q, err)
@@ -209,5 +211,42 @@ func TestAccounts(t *testing.T) {
 	}
 	if got, _ := root.SessionAccount(ctx, "one"); got != 0 {
 		t.Error("a's session outlived it")
+	}
+}
+
+// Folders named on saved stories become folders of their own, one for names
+// that differ only in case.
+func TestMigrationMakesFolders(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "old.db")
+	db, err := sql.Open("sqlite", path+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	migrateTo(t, db, slices.IndexFunc(migrations, func(m migration) bool { return strings.Contains(m.sql, "CREATE TABLE folders") }))
+	for _, q := range []string{
+		`INSERT INTO users (email, created_at) VALUES ('a@example.com', 0)`,
+		`INSERT INTO saved (user_id, source_url, guid, source_name, timezone, title, link, summary, author, published_at, saved_at, folder)
+			VALUES (1, '', 'x', 'S', 'UTC', 'One', '', '', '', 0, 1, 'Tech'),
+			       (1, '', 'y', 'S', 'UTC', 'Two', '', '', '', 0, 2, 'tech'),
+			       (1, '', 'z', 'S', 'UTC', 'Three', '', '', '', 0, 3, '')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	db.Close()
+	root, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	st := root.As(1)
+	if names, _ := st.FolderNames(ctx); !slices.Equal(names, []string{"Tech"}) {
+		t.Errorf("folders = %q", names)
+	}
+	saved, _ := st.ListSaved(ctx)
+	if len(saved) != 3 || saved[0].Folder != "" || saved[1].Folder != "Tech" || saved[2].Folder != "Tech" {
+		t.Errorf("saved = %+v", saved)
 	}
 }

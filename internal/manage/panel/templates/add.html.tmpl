@@ -1,10 +1,27 @@
 {{define "content"}}
-  <div class="masthead"><h1>Add a source</h1></div>
-{{- if .Places}}
+  <div class="masthead"><h1>Add a link</h1></div>
   <form method="get" action="/add/to">
     <input type="hidden" name="title" value="{{.Title}}">
-    <label for="url">Website or feed URL</label>
+    <label for="url">Web page or feed URL</label>
     <input type="url" id="url" name="url" value="{{.URL}}" placeholder="https://example.com" {{if not .URL}}autofocus{{end}}>
+
+    <h2>Read it later</h2>
+    <label for="folder">Folder</label>
+    <input type="text" id="folder" name="folder" value="{{.Folder}}" list="folders" placeholder="None">
+{{- if .Folders}}
+    <datalist id="folders">
+{{- range .Folders}}
+      <option value="{{.}}">
+{{- end}}
+    </datalist>
+{{- end}}
+    <p class="hint">Saves this page to Saved{{if .Title}} as {{.Title}}{{end}}. Leave the folder empty for none, or name a new one.</p>
+    <div class="formactions">
+      <button formmethod="post" formaction="/add/save">Save for later</button>
+    </div>
+
+    <h2>Follow it</h2>
+{{- if .Places}}
     <label for="place">Add it to</label>
     <select id="place" name="place">
 {{- range .Places}}
@@ -12,13 +29,13 @@
 {{- end}}
     </select>
     <div class="formactions">
-      <button name="as" value="feed">Add source</button>
+      <button class="secondary" name="as" value="feed">Add source</button>
       <button class="secondary" name="as" value="email">Make email source</button>
     </div>
     <p class="hint">Add source goes on to the feed's form with this address, to find its feed. Make email source gives
       the feed an email address to subscribe to newsletters with{{if .Title}}, named {{.Title}}{{end}}.</p>
-  </form>
 {{- else}}
-  <p class="muted" style="text-align:center">Sources go in a feed. <a href="/feeds/new">Make a feed</a> first.</p>
+    <p class="muted">Sources go in a feed. <a href="/feeds/new">Make a feed</a> first.</p>
 {{- end}}
+  </form>
 {{end}}

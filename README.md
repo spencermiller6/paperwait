@@ -28,7 +28,13 @@ when you read it, so changes to sections, order or filters show in every
 edition straight away. A feed's editions go back to the block of its oldest
 stored story, and each links to the one before and after it. Each story in an
 edition can be saved for later, to the Saved page, which keeps a copy of it
-even after its source or feed is removed.
+even after its source or feed is removed. Once saved, its Saved ▾ menu files it
+in a folder or unsaves it. Any other web page can be saved too, from the Saved
+page or `/add` (below), with the title, site name and description the page
+gives. The Saved page lists stories in no folder first, then each folder,
+including empty ones. It makes new folders, and each folder's ⋯ menu renames
+it or deletes it, which moves its stories to no folder. Folder names are
+matched ignoring case.
 
 A feed can also be delivered by email: set it to Email on its settings page (or
 `myfeed feed set NAME -deliver email`), and each edition is sent, as its block
@@ -70,11 +76,11 @@ into nested sections by dragging (every source is in a section; a new feed start
 with General), and copies or moves ticked sources to another
 feed. Each source has its own page for its name, feed URL, website, section and
 stories per edition, and a feed's settings page holds its schedule and OPML
-import and export (`myfeed export FEED` does the same from the CLI). To add a source
-from elsewhere, such as a bookmarklet or a phone's share menu, open
-`/add?url=…&title=…`: it asks which feed and section, then opens that feed's
-form with the address filled in, or makes an email source named after the
-title. On Android, installing myfeed from Chrome (Add to home screen) puts it in
+import and export (`myfeed export FEED` does the same from the CLI). To save a link or
+add it as a source from elsewhere, such as a bookmarklet or a phone's share
+menu, open `/add?url=…&title=…`: it saves the page for later, in a folder if
+you name one, or asks which feed and section, then opens that feed's form with
+the address filled in, or makes an email source named after the title. On Android, installing myfeed from Chrome (Add to home screen) puts it in
 the share menu, which opens that page with the shared link. Every page needs
 logging in with an account's email and password. Settings › Account changes
 them (either needs the current password) and logs out. A new password signs

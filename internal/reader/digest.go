@@ -24,7 +24,8 @@ import (
 var templates embed.FS
 
 var (
-	htmlTmpl = htmltemplate.Must(htmltemplate.ParseFS(templates, "templates/digest.html.tmpl", "templates/edition.html.tmpl"))
+	htmlTmpl = htmltemplate.Must(htmltemplate.ParseFS(templates, "templates/digest.html.tmpl", "templates/edition.html.tmpl",
+		"templates/folders.html.tmpl"))
 	textTmpl = texttemplate.Must(texttemplate.New("digest.txt.tmpl").
 			Funcs(texttemplate.FuncMap{"upper": strings.ToUpper, "repeat": strings.Repeat}).
 			ParseFS(templates, "templates/digest.txt.tmpl"))
@@ -44,6 +45,13 @@ type Entry struct {
 	Meta    string // "Author · Sep 19, 08:15"
 	Save    string // where its Save button posts to, if it has one
 	Saved   bool
+	Folder  string   // the one it's saved in, if it's saved
+	Folders []string // every folder, to file it in
+}
+
+// Menu is the story's folder menu, for once it's saved.
+func (e Entry) Menu() FolderMenu {
+	return FolderMenu{Action: e.Save, Current: e.Folder, Folders: e.Folders, Unsave: true}
 }
 
 // SourceGroup holds the entries of one source.
@@ -297,16 +305,18 @@ func (d *Digest) Link(section, source func(id int64) string) {
 	walk(&d.Body)
 }
 
-// Saving gives each story a button to save it for later, or unsave it:
-// action gives the address it posts to for a story's ID, and saved says
-// which stories are saved already.
-func (d *Digest) Saving(saved map[int64]bool, action func(id int64) string) {
+// Saving gives each story a button to save it for later, and once it's
+// saved a menu to file it in a folder or unsave it: action gives the
+// address they post to for a story's ID, saved says which stories are
+// saved already and in which folder, and folders are every folder.
+func (d *Digest) Saving(saved map[int64]string, folders []string, action func(id int64) string) {
 	var walk func(s *Section)
 	walk = func(s *Section) {
 		for i := range s.Sources {
 			for j := range s.Sources[i].Entries {
 				e := &s.Sources[i].Entries[j]
-				e.Save, e.Saved = action(e.ID), saved[e.ID]
+				e.Save, e.Folders = action(e.ID), folders
+				e.Folder, e.Saved = saved[e.ID]
 			}
 		}
 		for i := range s.Sections {

@@ -58,6 +58,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /add", s.addPage)
 	mux.HandleFunc("GET /add/to", s.addTo)
+	mux.HandleFunc("POST /add/save", s.saveLink)
 	mux.HandleFunc("GET /feeds", s.feeds)
 	mux.HandleFunc("GET /feeds/new", s.newFeedPage)
 	mux.HandleFunc("GET /feeds/failing", s.failing)
