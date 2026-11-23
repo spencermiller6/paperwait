@@ -6,6 +6,7 @@ package deliver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -78,28 +79,77 @@ func (d *Deliverer) Block(ctx context.Context, feed store.Feed, blockEnd time.Ti
 }
 
 func (d *Deliverer) block(ctx context.Context, feed store.Feed, blockEnd time.Time) error {
+	digest, mode, name, err := d.prepare(ctx, feed, blockEnd)
+	if err != nil || mode == nil || digest.Count() == 0 {
+		return err
+	}
+	st := d.Store.As(feed.UserID)
+	if first, err := st.MarkDelivered(ctx, feed.ID, blockEnd); err != nil || !first {
+		return err
+	}
+	return d.send(ctx, feed, blockEnd, digest, mode, name)
+}
+
+// ErrNotSent is Send's error for a feed whose editions aren't sent, or not
+// by a mode that's set up.
+var ErrNotSent = errors.New("this feed's editions aren't sent anywhere")
+
+// ErrEmpty is Send's error for an edition with no stories.
+var ErrEmpty = errors.New("there's nothing in this edition to send")
+
+// Sends reports whether the feed's editions are sent by a mode that's set
+// up to send.
+func (d *Deliverer) Sends(ctx context.Context, feed store.Feed) (bool, error) {
+	if d == nil {
+		return false, nil
+	}
+	name, err := ModeOf(ctx, d.Store.As(feed.UserID), feed.ID)
+	_, ok := d.Modes[name]
+	return ok, err
+}
+
+// Send sends the feed's edition for the block ending at blockEnd now, by
+// its mode, whether or not it was sent already.
+func (d *Deliverer) Send(ctx context.Context, feed store.Feed, blockEnd time.Time) error {
+	if d == nil {
+		return ErrNotSent
+	}
+	digest, mode, name, err := d.prepare(ctx, feed, blockEnd)
+	if err != nil {
+		return err
+	}
+	if mode == nil {
+		return ErrNotSent
+	}
+	if digest.Count() == 0 {
+		return ErrEmpty
+	}
+	return d.send(ctx, feed, blockEnd, digest, mode, name)
+}
+
+// prepare builds the feed's edition for the block ending at blockEnd, with
+// the mode it's sent by and its name; no mode if it's only read on the web.
+func (d *Deliverer) prepare(ctx context.Context, feed store.Feed, blockEnd time.Time) (*reader.Digest, Mode, string, error) {
 	// The edition is the feed's account's: its settings and filters.
 	st := d.Store.As(feed.UserID)
 	name, err := ModeOf(ctx, st, feed.ID)
 	if err != nil || name == Web {
-		return err
+		return nil, nil, name, err
 	}
 	mode, ok := d.Modes[name]
 	if !ok {
-		return fmt.Errorf("%s isn't set up", name)
+		return nil, nil, name, fmt.Errorf("%s isn't set up", name)
 	}
 	digest, err := reader.Build(ctx, st, feed, blockEnd)
-	if err != nil || digest.Count() == 0 {
-		return err
-	}
-	if first, err := st.MarkDelivered(ctx, feed.ID, blockEnd); err != nil || !first {
-		return err
-	}
+	return digest, mode, name, err
+}
+
+func (d *Deliverer) send(ctx context.Context, feed store.Feed, blockEnd time.Time, digest *reader.Digest, mode Mode, name string) error {
 	edition, err := digest.Render()
 	if err != nil {
 		return err
 	}
-	if err := mode.Send(ctx, st, edition); err != nil {
+	if err := mode.Send(ctx, d.Store.As(feed.UserID), edition); err != nil {
 		return err
 	}
 	d.Log.Info("delivered", "feed", feed.Name, "mode", name, "block", blockEnd.Format(time.RFC1123), "stories", digest.Count())

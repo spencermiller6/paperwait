@@ -17,6 +17,7 @@ import (
 	"paperwait/internal/builder"
 	"paperwait/internal/builder/schedule"
 	"paperwait/internal/reader"
+	"paperwait/internal/reader/deliver"
 	"paperwait/internal/reader/site"
 	"paperwait/internal/store"
 )
@@ -40,12 +41,14 @@ var (
 type Server struct {
 	site.Site
 	Builder *builder.Builder
+	Deliver *deliver.Deliverer // for sending a feed's latest edition again; nil sends nothing
 }
 
 // Register adds the reader's pages to mux.
 func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /{$}", s.editions)
 	mux.HandleFunc("GET /feeds/{id}/latest", s.latest)
+	mux.HandleFunc("POST /feeds/{id}/latest/send", s.sendLatest)
 	mux.HandleFunc("GET /feeds/{id}/editions", s.feedEditions)
 	mux.HandleFunc("GET /feeds/{id}/editions/{block}", s.edition(""))
 	mux.HandleFunc("GET /feeds/{id}/editions/{block}/sections/{part}", s.edition("sections"))
@@ -86,6 +89,7 @@ type editionView struct {
 	Date string // "Friday, 16 October 2026"
 	Time string // "06:00"
 	All  string // the feed's editions, in its menu on the list of every feed's latest
+	Send string // where its menu posts to send it by the feed's mode, if it's sent
 	at   time.Time
 }
 
@@ -121,6 +125,12 @@ func (s *Server) editions(w http.ResponseWriter, r *http.Request) {
 		} else if ok {
 			v := editionViewOf(f, last)
 			v.All = site.FeedPath(f) + "/editions"
+			if sends, err := s.Deliver.Sends(r.Context(), f); err != nil {
+				s.Fail(w, err)
+				return
+			} else if sends {
+				v.Send = site.FeedPath(f) + "/latest/send"
+			}
 			data.Feeds = append(data.Feeds, v)
 		}
 	}
@@ -188,6 +198,41 @@ func (s *Server) latest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, EditionPath(f, last), http.StatusSeeOther)
+}
+
+// sendLatest sends the feed's latest edition by its mode now, whether or
+// not it was sent already.
+func (s *Server) sendLatest(w http.ResponseWriter, r *http.Request) {
+	f, ok := s.FeedFromPath(w, r)
+	if !ok {
+		return
+	}
+	_, last, ok, err := s.Builder.Blocks(r.Context(), f, time.Now())
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	if !ok {
+		site.RedirectErr(w, r, "/", f.Name+" has no editions yet.")
+		return
+	}
+	if sends, err := s.Deliver.Sends(r.Context(), f); err != nil {
+		s.Fail(w, err)
+		return
+	} else if !sends {
+		site.RedirectErr(w, r, "/", f.Name+"'s editions aren't sent by email.")
+		return
+	}
+	err = s.Deliver.Send(r.Context(), f, last)
+	if errors.Is(err, deliver.ErrEmpty) {
+		site.RedirectErr(w, r, "/", f.Name+"'s latest edition has nothing in it to send.")
+		return
+	} else if err != nil {
+		s.Log.Error("sending the latest edition failed", "feed", f.Name, "err", err)
+		site.RedirectErr(w, r, "/", "Couldn't send "+f.Name+"'s latest edition: "+err.Error())
+		return
+	}
+	site.Redirect(w, r, "/", "Sent "+f.Name+"'s latest edition.")
 }
 
 // edition renders a feed's edition of one of its blocks, or with kind

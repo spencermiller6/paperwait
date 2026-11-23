@@ -42,7 +42,12 @@
       </a>
       <details class="menu">
         <summary aria-label="More for {{.Feed}}">⋯</summary>
-        <div class="items"><a href="{{.All}}">All editions</a></div>
+        <div class="items">
+          <a href="{{.All}}">All editions</a>
+{{- if .Send}}
+          <form class="folders" method="post" action="{{.Send}}"><button>Email latest edition</button></form>
+{{- end}}
+        </div>
       </details>
     </li>
 {{- end}}

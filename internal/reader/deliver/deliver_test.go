@@ -135,6 +135,54 @@ func TestBlock(t *testing.T) {
 	}
 }
 
+// TestSend checks that an edition is sent when asked, even again, but only
+// by a mode that's set up and with something in it.
+func TestSend(t *testing.T) {
+	ctx := context.Background()
+	st, err := openAccount(ctx, filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	mode := &sent{}
+	d := &Deliverer{Store: st, Modes: map[string]Mode{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+
+	day := func(d int) time.Time { return time.Date(2026, 10, d, 6, 0, 0, 0, time.UTC) }
+	feed, _ := st.CreateFeed(ctx, "Daily", "0 6 * * *", "UTC")
+	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://a/feed", Title: "Wire"})
+	srcs, _ := st.ListSources(ctx, feed.ID)
+	st.UpsertItems(ctx, srcs[0].ID, []store.NewItem{{GUID: "a", Title: "Story", PublishedAt: day(22).Add(-time.Hour)}})
+
+	// A feed read on the web only isn't sent, nor one by a mode that isn't set up.
+	for _, m := range []string{Web, Email} {
+		SetMode(ctx, st, feed.ID, m)
+		if ok, err := d.Sends(ctx, feed); ok || err != nil {
+			t.Errorf("%s: sends %v, %v", m, ok, err)
+		}
+		if err := d.Send(ctx, feed, day(22)); err == nil {
+			t.Errorf("%s: sent", m)
+		}
+	}
+	d.Modes[Email] = mode
+	if ok, err := d.Sends(ctx, feed); !ok || err != nil {
+		t.Fatalf("sends %v, %v", ok, err)
+	}
+	// It's sent again after the scheduled send.
+	d.Block(ctx, feed, day(22))
+	if err := d.Send(ctx, feed, day(22)); err != nil {
+		t.Fatal(err)
+	}
+	if len(mode.editions) != 2 || !strings.Contains(mode.editions[1].Text, "Story") {
+		t.Fatalf("sent %+v", mode.editions)
+	}
+	if err := d.Send(ctx, feed, day(21)); !errors.Is(err, ErrEmpty) {
+		t.Errorf("empty block: %v", err)
+	}
+	if ok, _ := (*Deliverer)(nil).Sends(ctx, feed); ok {
+		t.Error("no deliverer sends")
+	}
+}
+
 func TestMessage(t *testing.T) {
 	ed := reader.Rendered{Subject: "Morning — Sunday", HTML: "<p>" + strings.Repeat("long ", 300) + "</p>", Text: "Morning\n= plain"}
 	raw, err := message("me@example.com", "you@example.org", ed, time.Date(2026, 10, 25, 6, 0, 0, 0, time.UTC))

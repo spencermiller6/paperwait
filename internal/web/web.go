@@ -10,15 +10,16 @@ import (
 	"paperwait/internal/manage/login"
 	"paperwait/internal/manage/panel"
 	"paperwait/internal/reader/archive"
+	"paperwait/internal/reader/deliver"
 	"paperwait/internal/reader/site"
 	"paperwait/internal/store"
 )
 
-// Handler serves the whole web UI.
-func Handler(st *store.Store, b *builder.Builder, log *slog.Logger) http.Handler {
+// Handler serves the whole web UI. d sends editions when asked to.
+func Handler(st *store.Store, b *builder.Builder, d *deliver.Deliverer, log *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
 	frame := site.New(st, log)
-	(&archive.Server{Site: frame, Builder: b}).Register(mux)
+	(&archive.Server{Site: frame, Builder: b, Deliver: d}).Register(mux)
 	(&panel.Server{Site: frame, Builder: b}).Register(mux)
 	gate := &login.Server{Site: frame}
 	gate.Register(mux)

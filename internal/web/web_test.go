@@ -107,7 +107,7 @@ func newServerAt(t *testing.T, path string) (*testServer, *store.Store, *sql.DB)
 	t.Cleanup(func() { db.Close() })
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	p := &builder.Builder{Store: st, Fetcher: fetch.New(), Log: log}
-	s := &testServer{handler: Handler(st, p, log), Builder: p, st: st}
+	s := &testServer{handler: Handler(st, p, nil, log), Builder: p, st: st}
 	setPassword(t, st, st.Account(), testPassword)
 	s.session = logIn(t, s.handler, "me@example.com", testPassword)
 	return s, st, db

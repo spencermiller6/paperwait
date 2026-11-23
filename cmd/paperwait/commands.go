@@ -454,7 +454,7 @@ func (a *app) runCmd(ctx context.Context, args []string) error {
 	a.log.Info("scheduler started", "time", time.Now().Format(time.RFC1123))
 	go func() { errc <- s.Run(ctx) }()
 	if *addr != "" {
-		h := web.Handler(a.root, p, a.log)
+		h := web.Handler(a.root, p, d, a.log)
 		go func() { errc <- site.Serve(ctx, *addr, h, a.log) }()
 		running++
 	}
