@@ -18,8 +18,8 @@ import (
 	"strings"
 	"time"
 
-	"myfeed/internal/reader"
-	"myfeed/internal/store"
+	"paperwait/internal/reader"
+	"paperwait/internal/store"
 )
 
 // SMTP is the mail server editions are sent through.

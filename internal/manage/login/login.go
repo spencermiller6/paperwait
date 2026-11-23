@@ -1,6 +1,6 @@
 // Package login keeps the web UI behind accounts: every page needs a
 // browser signed in to one, by its email and password, and shows only that
-// account's feeds and settings. Accounts are made with `myfeed user add`.
+// account's feeds and settings. Accounts are made with `paperwait user add`.
 // Signing in gives the browser a session that lasts until it logs out, or
 // until the account's password is changed, which signs out its other
 // browsers.
@@ -20,9 +20,9 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"myfeed/internal/reader/deliver"
-	"myfeed/internal/reader/site"
-	"myfeed/internal/store"
+	"paperwait/internal/reader/deliver"
+	"paperwait/internal/reader/site"
+	"paperwait/internal/store"
 )
 
 //go:embed templates/*
@@ -31,7 +31,7 @@ var templates embed.FS
 var page = site.Parse("login", templates, "templates/login.html.tmpl")
 
 // cookie is the session cookie's name.
-const cookie = "myfeed_session"
+const cookie = "paperwait_session"
 
 // cookieAge is as long as browsers keep a cookie (Chrome's limit).
 const cookieAge = 400 * 24 * time.Hour

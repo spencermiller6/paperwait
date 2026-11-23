@@ -15,8 +15,8 @@ import (
 
 	"github.com/mmcdole/gofeed"
 
-	"myfeed/internal/store"
-	"myfeed/internal/textutil"
+	"paperwait/internal/store"
+	"paperwait/internal/textutil"
 )
 
 const (
@@ -33,7 +33,7 @@ type Fetcher struct {
 func New() *Fetcher {
 	return &Fetcher{
 		Client:    &http.Client{Timeout: 30 * time.Second},
-		UserAgent: "myfeed/0.1",
+		UserAgent: "paperwait/0.1",
 		Workers:   8,
 	}
 }

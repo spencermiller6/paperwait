@@ -20,11 +20,11 @@ import (
 	"testing"
 	"time"
 
-	"myfeed/internal/builder"
-	"myfeed/internal/builder/fetch"
-	"myfeed/internal/builder/schedule"
-	"myfeed/internal/manage/opml"
-	"myfeed/internal/store"
+	"paperwait/internal/builder"
+	"paperwait/internal/builder/fetch"
+	"paperwait/internal/builder/schedule"
+	"paperwait/internal/manage/opml"
+	"paperwait/internal/store"
 
 	"golang.org/x/crypto/bcrypt"
 )
@@ -45,8 +45,8 @@ const testPassword = "pw"
 // a session cookie get the account's.
 func (s *testServer) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := r.Cookie("myfeed_session"); err != nil {
-			r.AddCookie(&http.Cookie{Name: "myfeed_session", Value: s.session})
+		if _, err := r.Cookie("paperwait_session"); err != nil {
+			r.AddCookie(&http.Cookie{Name: "paperwait_session", Value: s.session})
 		}
 		s.handler.ServeHTTP(w, r)
 	})
@@ -1090,7 +1090,7 @@ func postConfig(t *testing.T, h http.Handler, body string) response {
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
 	if body != "" {
-		fw, _ := mw.CreateFormFile("config", "myfeed.json")
+		fw, _ := mw.CreateFormFile("config", "paperwait.json")
 		io.WriteString(fw, body)
 	}
 	mw.Close()
@@ -1108,7 +1108,7 @@ func TestConfigFile(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/settings/export", nil))
-	if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Disposition"), `attachment; filename="myfeed-`) ||
+	if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Disposition"), `attachment; filename="paperwait-`) ||
 		!strings.Contains(rec.Body.String(), `"url": "http://a/feed"`) {
 		t.Fatalf("export: %d %v\n%s", rec.Code, rec.Header(), rec.Body)
 	}
@@ -1118,7 +1118,7 @@ func TestConfigFile(t *testing.T) {
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/settings/export?part=settings", nil))
 	settingsOnly := rec.Body.String()
-	if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Disposition"), `attachment; filename="myfeed-settings-`) ||
+	if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Disposition"), `attachment; filename="paperwait-settings-`) ||
 		!strings.Contains(settingsOnly, `"settings"`) || !strings.Contains(settingsOnly, `"name": "Hide YouTube Shorts"`) ||
 		strings.Contains(settingsOnly, `"feeds"`) || strings.Contains(settingsOnly, "http://a/feed") {
 		t.Errorf("settings-only export: %d %v\n%s", rec.Code, rec.Header(), settingsOnly)
@@ -1134,7 +1134,7 @@ func TestConfigFile(t *testing.T) {
 	if set, _ := st.GetSettings(ctx); !strings.HasPrefix(message(r), "Imported:") || set.MaxPerSection != 4 {
 		t.Errorf("import with an unknown field: %q", message(r))
 	}
-	if page := get(t, h, r.location).body; !strings.Contains(page, `<p class="warning">This file has fields myfeed doesn&#39;t recognize, such as &#34;breadcrumbs&#34;.`) ||
+	if page := get(t, h, r.location).body; !strings.Contains(page, `<p class="warning">This file has fields paperwait doesn&#39;t recognize, such as &#34;breadcrumbs&#34;.`) ||
 		strings.Index(page, `class="warning"`) < strings.Index(page, `id="config"`) {
 		t.Errorf("the warning should show at the bottom: %s", page)
 	}
@@ -1327,7 +1327,7 @@ func TestThemes(t *testing.T) {
 	}
 
 	// Import a Base16 scheme: it's added and chosen.
-	if r := postUpload(t, h, "/settings/themes", nil, "scheme", "x.yaml", "base00: 123"); !strings.HasPrefix(message(r), "That isn't a theme myfeed can use: the scheme has no name") {
+	if r := postUpload(t, h, "/settings/themes", nil, "scheme", "x.yaml", "base00: 123"); !strings.HasPrefix(message(r), "That isn't a theme paperwait can use: the scheme has no name") {
 		t.Errorf("bad scheme: %q", message(r))
 	}
 	if r := postUpload(t, h, "/settings/themes", nil, "scheme", "night-owl.yaml", testScheme); message(r) != "Imported Night Owl and switched to it." {
@@ -1442,7 +1442,7 @@ func TestFilters(t *testing.T) {
 		{url.Values{"name": {""}, "action": {"hide"}, "field": {"link"}, "match": {"contains"}, "pattern": {"x"}}, "A filter needs a name."},
 		{url.Values{"name": {"x"}, "action": {"hide"}, "field": {"link"}, "match": {"contains"}, "pattern": {" "}}, "A filter needs some text to look for."},
 		{url.Values{"name": {"hide youtube shorts"}, "action": {"hide"}, "field": {"link"}, "match": {"contains"}, "pattern": {"x"}}, `There's already a filter called "hide youtube shorts". Filter names are shared`},
-		{url.Values{"name": {"x"}, "action": {"hide"}, "field": {"summary"}, "match": {"regex"}, "pattern": {"(sponsor"}}, `"(sponsor" isn't a regular expression myfeed understands (missing closing )`},
+		{url.Values{"name": {"x"}, "action": {"hide"}, "field": {"summary"}, "match": {"regex"}, "pattern": {"(sponsor"}}, `"(sponsor" isn't a regular expression paperwait understands (missing closing )`},
 	} {
 		if r := post(t, h, "/settings/filters", tt.form); r.code != http.StatusUnprocessableEntity || !strings.HasPrefix(formError(r), tt.want) {
 			t.Errorf("%v: %d %q, want %q", tt.form, r.code, formError(r), tt.want)
@@ -1453,7 +1453,7 @@ func TestFilters(t *testing.T) {
 	// and links to its own list of filters, for the rest.
 	contains("feed settings", get(t, h, path+"/settings").body, `name="filter_`+shorts+`" value="inherit" checked`,
 		"Default (on)", "on by default, from Settings", `href="`+path+`/filters">Manage filters</a>`)
-	contains("feed's filters", get(t, h, path+"/filters").body, `<h1>Filters</h1>`, `<a href="`+path+`" rel="up">NFL</a>`, `<title>Filters for NFL · myfeed</title>`,
+	contains("feed's filters", get(t, h, path+"/filters").body, `<h1>Filters</h1>`, `<a href="`+path+`" rel="up">NFL</a>`, `<title>Filters for NFL · paperwait</title>`,
 		`action="`+path+`/filters/choices"`, `name="filter_`+shorts+`" value="inherit" checked`, "Default (on)", "on by default, from Settings",
 		`href="`+path+`/filters/new">+ Add filter</a>`)
 	if r := post(t, h, path+"/filters/choices", url.Values{"filter_" + shorts: {"off"}}); r.location != path+"/filters?msg=Saved+the+filters+for+NFL." {

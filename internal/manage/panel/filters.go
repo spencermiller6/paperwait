@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"myfeed/internal/reader/site"
-	"myfeed/internal/store"
+	"paperwait/internal/reader/site"
+	"paperwait/internal/store"
 )
 
 // Every filter is available everywhere: it's on or off by default, and each

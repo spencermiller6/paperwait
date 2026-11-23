@@ -1,6 +1,6 @@
-// Package config exports a whole myfeed setup (settings, imported themes,
+// Package config exports a whole paperwait setup (settings, imported themes,
 // feeds, their sections and sources) as JSON, and imports it again, for backups, moving
-// between machines or keeping it in git. What myfeed learns by itself, such
+// between machines or keeping it in git. What paperwait learns by itself, such
 // as fetched stories and editions, isn't included, except each source's own
 // title, which keeps the file readable.
 package config
@@ -15,11 +15,11 @@ import (
 	"net/url"
 	"strings"
 
-	"myfeed/internal/builder"
-	"myfeed/internal/builder/schedule"
-	"myfeed/internal/reader/site"
-	"myfeed/internal/reader/theme"
-	"myfeed/internal/store"
+	"paperwait/internal/builder"
+	"paperwait/internal/builder/schedule"
+	"paperwait/internal/reader/site"
+	"paperwait/internal/reader/theme"
+	"paperwait/internal/store"
 )
 
 // Version is written to every file, so the format can change later.
@@ -48,7 +48,7 @@ func (cfg Config) Warning() string {
 }
 
 // SettingsOnly is cfg without its feeds: the settings, themes and filters,
-// to share how myfeed looks and works without the subscriptions.
+// to share how paperwait looks and works without the subscriptions.
 func (cfg Config) SettingsOnly() Config {
 	cfg.Feeds = nil
 	return cfg

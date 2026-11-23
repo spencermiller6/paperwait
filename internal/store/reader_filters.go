@@ -64,7 +64,7 @@ func (f Filter) Check() error {
 		return errors.New("a filter needs some text to look for")
 	case f.Match == MatchRegex:
 		if _, err := compile(f.Pattern); err != nil {
-			return fmt.Errorf("%q isn't a regular expression myfeed understands (%s)", f.Pattern,
+			return fmt.Errorf("%q isn't a regular expression paperwait understands (%s)", f.Pattern,
 				strings.TrimPrefix(err.Error(), "error parsing regexp: "))
 		}
 	}

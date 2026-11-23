@@ -1,4 +1,4 @@
-// Package store keeps myfeed's data in one SQLite database. Each side owns
+// Package store keeps paperwait's data in one SQLite database. Each side owns
 // its own tables, and its queries are in files named for it: builder_*.go
 // for feeds, sources and the stories fetched into them; reader_*.go for how
 // feeds are laid out and read (sections, filters, settings and

@@ -1,4 +1,4 @@
-// Package site is the frame every page of myfeed's web UI shares: its
+// Package site is the frame every page of paperwait's web UI shares: its
 // layout, the chosen theme and custom CSS, and the helpers pages use to
 // render, redirect and fail. The reader's pages and management's are both
 // drawn in it.
@@ -18,16 +18,16 @@ import (
 	"strings"
 	"time"
 
-	"myfeed/internal/reader/theme"
-	"myfeed/internal/store"
+	"paperwait/internal/reader/theme"
+	"paperwait/internal/store"
 )
 
 //go:embed templates/*
 var templates embed.FS
 
-// Name is what the web UI calls myfeed, in page titles, headings and the
-// installed app. Commands, settings and files keep the name myfeed.
-const Name = "myfeed"
+// Name is the program's name as the web UI shows it, in page titles,
+// headings and the installed app.
+const Name = "paperwait"
 
 // funcs are available in every template.
 var funcs = template.FuncMap{

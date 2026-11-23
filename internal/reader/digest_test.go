@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"myfeed/internal/builder"
-	"myfeed/internal/store"
+	"paperwait/internal/builder"
+	"paperwait/internal/store"
 )
 
 func TestBuildAndRender(t *testing.T) {

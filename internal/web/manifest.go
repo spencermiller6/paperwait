@@ -6,11 +6,11 @@ import (
 	"io/fs"
 	"net/http"
 
-	"myfeed/internal/reader/site"
-	"myfeed/internal/reader/theme"
+	"paperwait/internal/reader/site"
+	"paperwait/internal/reader/theme"
 )
 
-// The web app manifest lets a phone install myfeed like an app, and puts it
+// The web app manifest lets a phone install paperwait like an app, and puts it
 // in the share menu: sharing a page opens /add with its link. Browsers
 // fetch the manifest and icons without the session cookie, so they're
 // served without a login; they hold nothing private.

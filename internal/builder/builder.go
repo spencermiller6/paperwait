@@ -1,4 +1,4 @@
-// Package builder is the half of myfeed that aggregates: it fetches feeds'
+// Package builder is the half of paperwait that aggregates: it fetches feeds'
 // sources and stores their stories, and knows the blocks of their schedules,
 // fetching each feed as one ends. It knows nothing of how stories are read.
 package builder
@@ -8,10 +8,10 @@ import (
 	"log/slog"
 	"time"
 
-	"myfeed/internal/builder/discover"
-	"myfeed/internal/builder/fetch"
-	"myfeed/internal/builder/ktn"
-	"myfeed/internal/store"
+	"paperwait/internal/builder/discover"
+	"paperwait/internal/builder/fetch"
+	"paperwait/internal/builder/ktn"
+	"paperwait/internal/store"
 )
 
 // A Builder fetches feeds' sources into the store.
@@ -73,7 +73,7 @@ func (p *Builder) email() *ktn.Client {
 	return &ktn.Client{Base: p.KTN, HTTP: p.Fetcher.Client, UserAgent: p.Fetcher.UserAgent}
 }
 
-// MakesEmailSources reports whether myfeed is set up to make email sources.
+// MakesEmailSources reports whether paperwait is set up to make email sources.
 func (p *Builder) MakesEmailSources() bool { return p.KTN != "" }
 
 // NewEmailSource makes an email source called name, returning its URL.
@@ -147,7 +147,7 @@ func (p *Builder) releaseAddresses(ctx context.Context, urls []string) (leftover
 func (p *Builder) EmailAddress(url string) string { return p.email().Address(url) }
 
 // EmailSettingsURL is the page where the email source at url can be deleted
-// by hand, if myfeed couldn't.
+// by hand, if paperwait couldn't.
 func (p *Builder) EmailSettingsURL(url string) string { return p.email().SettingsURL(url) }
 
 // FetchAdded fetches the sources of st (an account's part of the store)

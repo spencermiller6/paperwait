@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"myfeed/internal/store"
+	"paperwait/internal/store"
 )
 
 // A Filter is a rule for which stories make it into editions. Every filter

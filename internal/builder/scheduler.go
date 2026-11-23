@@ -9,8 +9,8 @@ import (
 
 	"github.com/robfig/cron/v3"
 
-	"myfeed/internal/builder/schedule"
-	"myfeed/internal/store"
+	"paperwait/internal/builder/schedule"
+	"paperwait/internal/store"
 )
 
 // Validate checks a schedule and timezone. Every feed has a schedule, and
@@ -49,7 +49,7 @@ type Scheduler struct {
 }
 
 // Run blocks until ctx is cancelled. When a block of a feed's schedule
-// ends, or as soon as myfeed is running again after missing it, the feed's
+// ends, or as soon as paperwait is running again after missing it, the feed's
 // sources are fetched, so the block's stories are stored for reading, and
 // the block is announced.
 // Feeds are re-read every tick, so changes made through the CLI take effect

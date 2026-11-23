@@ -3,8 +3,8 @@ package builder
 import (
 	"time"
 
-	"myfeed/internal/builder/schedule"
-	"myfeed/internal/store"
+	"paperwait/internal/builder/schedule"
+	"paperwait/internal/store"
 )
 
 // A scheduled feed's editions each cover one block of its schedule: the

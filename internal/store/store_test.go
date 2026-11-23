@@ -540,7 +540,7 @@ func TestSortOutline(t *testing.T) {
 	}
 }
 
-// migrateTo applies the first n migrations, as an older myfeed would have,
+// migrateTo applies the first n migrations, as an older paperwait would have,
 // carrying on from those already applied.
 func migrateTo(t *testing.T, db *sql.DB, n int) {
 	t.Helper()
@@ -672,7 +672,7 @@ func TestFilters(t *testing.T) {
 		t.Errorf("describe: %s", got)
 	}
 	if err := (Filter{Name: "x", Action: Hide, Field: FieldSummary, Match: MatchRegex, Pattern: "(a"}).Check(); err == nil ||
-		!strings.HasPrefix(err.Error(), `"(a" isn't a regular expression myfeed understands (missing closing )`) {
+		!strings.HasPrefix(err.Error(), `"(a" isn't a regular expression paperwait understands (missing closing )`) {
 		t.Errorf("bad regex: %v", err)
 	}
 

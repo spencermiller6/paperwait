@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"myfeed/internal/store"
+	"paperwait/internal/store"
 )
 
 // as makes a request with the session cookie, if there is one, returning
@@ -22,13 +22,13 @@ func as(t *testing.T, h http.Handler, method, path, session string, form url.Val
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
 	if session != "" {
-		req.AddCookie(&http.Cookie{Name: "myfeed_session", Value: session})
+		req.AddCookie(&http.Cookie{Name: "paperwait_session", Value: session})
 	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	var set string
 	for _, c := range rec.Result().Cookies() {
-		if c.Name == "myfeed_session" {
+		if c.Name == "paperwait_session" {
 			set = c.Value
 		}
 	}

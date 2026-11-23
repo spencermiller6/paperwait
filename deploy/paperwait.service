@@ -1,0 +1,34 @@
+[Unit]
+Description=paperwait scheduled RSS digests
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=paperwait
+Group=paperwait
+# Data (database + digests) lands in /var/lib/paperwait via XDG_DATA_HOME.
+StateDirectory=paperwait
+Environment=XDG_DATA_HOME=/var/lib
+# SMTP settings for emailing editions (PAPERWAIT_SMTP_HOST=… and so on, see
+# `paperwait help`), if any. Keep it readable by root only: chmod 600.
+EnvironmentFile=-/etc/paperwait/smtp.env
+# PAPERWAIT_RSSHUB=http://localhost:1200, if an RSSHub server runs alongside.
+EnvironmentFile=-/etc/paperwait/rsshub.env
+# PAPERWAIT_KTN=https://kill-the-newsletter.com, to make email sources there.
+EnvironmentFile=-/etc/paperwait/ktn.env
+ExecStart=/usr/local/bin/paperwait run
+Restart=on-failure
+RestartSec=10
+
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

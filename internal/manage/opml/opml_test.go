@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"myfeed/internal/store"
+	"paperwait/internal/store"
 )
 
 func TestParseNestedAndCase(t *testing.T) {
@@ -61,14 +61,14 @@ func TestWriteRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := buf.String()
-	for _, want := range []string{`<?xml version="1.0" encoding="UTF-8"?>`, `<opml version="2.0" xmlns:myfeed="` + Namespace + `">`,
+	for _, want := range []string{`<?xml version="1.0" encoding="UTF-8"?>`, `<opml version="2.0" xmlns:paperwait="` + Namespace + `">`,
 		`<title>My &lt;feed&gt;</title>`, `xmlUrl="http://a/feed?x=1&amp;y=2"`, `type="rss"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output should contain %q:\n%s", want, out)
 		}
 	}
 	// Settings that aren't set aren't written.
-	if strings.Contains(out, "myfeed:maxPerSource") {
+	if strings.Contains(out, "paperwait:maxPerSource") {
 		t.Errorf("unset settings were written:\n%s", out)
 	}
 
@@ -154,8 +154,8 @@ func TestSettingsRoundTrip(t *testing.T) {
 	}
 	out := buf.String()
 	// The namespace is declared once, and each setting uses its prefix.
-	for _, want := range []string{`<opml version="2.0" xmlns:myfeed="` + Namespace + `">`,
-		`xmlUrl="http://a/feed" myfeed:maxPerSource="2"`,
+	for _, want := range []string{`<opml version="2.0" xmlns:paperwait="` + Namespace + `">`,
+		`xmlUrl="http://a/feed" paperwait:maxPerSource="2"`,
 		`xmlUrl="http://b/feed">`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output should contain %q:\n%s", want, out)

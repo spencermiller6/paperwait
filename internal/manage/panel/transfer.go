@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"myfeed/internal/reader/site"
-	"myfeed/internal/store"
+	"paperwait/internal/reader/site"
+	"paperwait/internal/store"
 )
 
 // newFeed is the target that makes a new feed, set up like this one.

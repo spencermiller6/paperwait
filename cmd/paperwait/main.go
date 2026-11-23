@@ -1,4 +1,4 @@
-// Command myfeed curates RSS feeds into scheduled newspaper-style digests.
+// Command paperwait curates RSS feeds into scheduled newspaper-style digests.
 package main
 
 import (
@@ -13,14 +13,14 @@ import (
 	"syscall"
 	_ "time/tzdata" // every zone the UI offers works even without system tzdata
 
-	"myfeed/internal/builder"
-	"myfeed/internal/builder/fetch"
-	"myfeed/internal/store"
+	"paperwait/internal/builder"
+	"paperwait/internal/builder/fetch"
+	"paperwait/internal/store"
 )
 
-const usageText = `myfeed - curated RSS digests on a schedule
+const usageText = `paperwait - curated RSS digests on a schedule
 
-Usage: myfeed [-db PATH] [-user EMAIL] COMMAND [ARGS]
+Usage: paperwait [-db PATH] [-user EMAIL] COMMAND [ARGS]
 
 Accounts:
   user add EMAIL                                add an account, asking for its password
@@ -31,7 +31,7 @@ Accounts:
                                                 after typing its email again
 
 Every command below works on one account's feeds and settings, so it needs
--user EMAIL, such as "myfeed -user you@example.com feed list".
+-user EMAIL, such as "paperwait -user you@example.com feed list".
 
 Feeds:
   feed add NAME [-schedule CRON] [-tz ZONE]     schedule defaults to "0 6 * * *" (daily at 06:00)
@@ -64,12 +64,12 @@ Running:
 
 Schedules are standard 5-field cron expressions, evaluated in the feed's timezone.
 Email goes to the address under each account's Settings in the web UI, through the SMTP server in
-$MYFEED_SMTP_HOST, $MYFEED_SMTP_PORT (587), $MYFEED_SMTP_USER, $MYFEED_SMTP_PASS and
-$MYFEED_SMTP_FROM (the user, unless set).
-Find feed also asks the RSSHub server at $MYFEED_RSSHUB, if set, for feeds of sites without good ones.
-Email sources are made at the Kill the Newsletter server at $MYFEED_KTN, if set,
+$PAPERWAIT_SMTP_HOST, $PAPERWAIT_SMTP_PORT (587), $PAPERWAIT_SMTP_USER, $PAPERWAIT_SMTP_PASS and
+$PAPERWAIT_SMTP_FROM (the user, unless set).
+Find feed also asks the RSSHub server at $PAPERWAIT_RSSHUB, if set, for feeds of sites without good ones.
+Email sources are made at the Kill the Newsletter server at $PAPERWAIT_KTN, if set,
 such as https://kill-the-newsletter.com.
-Data lives in $XDG_DATA_HOME/myfeed (override the database with -db or $MYFEED_DB).
+Data lives in $XDG_DATA_HOME/paperwait (override the database with -db or $PAPERWAIT_DB).
 `
 
 func usage() { fmt.Fprint(os.Stderr, usageText) }
@@ -88,9 +88,9 @@ func main() {
 }
 
 func run(args []string) error {
-	fs := flag.NewFlagSet("myfeed", flag.ContinueOnError)
+	fs := flag.NewFlagSet("paperwait", flag.ContinueOnError)
 	fs.Usage = usage
-	dbPath := fs.String("db", envOr("MYFEED_DB", filepath.Join(dataDir(), "myfeed.db")), "path to the SQLite database")
+	dbPath := fs.String("db", envOr("PAPERWAIT_DB", filepath.Join(dataDir(), "paperwait.db")), "path to the SQLite database")
 	user := fs.String("user", "", "the email of the account to work on")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -123,11 +123,11 @@ func run(args []string) error {
 		}
 	case "feed", "source", "import", "export", "config", "latest":
 		if *user == "" {
-			return fmt.Errorf("%s works on one account's feeds: say which with -user EMAIL (see myfeed user list)", cmd)
+			return fmt.Errorf("%s works on one account's feeds: say which with -user EMAIL (see paperwait user list)", cmd)
 		}
 		account, _, err := st.FindAccount(ctx, *user)
 		if errors.Is(err, store.ErrNotFound) {
-			return fmt.Errorf("there's no account %q (see myfeed user list)", *user)
+			return fmt.Errorf("there's no account %q (see paperwait user list)", *user)
 		} else if err != nil {
 			return err
 		}
@@ -157,8 +157,8 @@ func run(args []string) error {
 }
 
 func (a *app) pipeline() *builder.Builder {
-	return &builder.Builder{Store: a.root, Fetcher: fetch.New(), Log: a.log, RSSHub: os.Getenv("MYFEED_RSSHUB"),
-		KTN: os.Getenv("MYFEED_KTN")}
+	return &builder.Builder{Store: a.root, Fetcher: fetch.New(), Log: a.log, RSSHub: os.Getenv("PAPERWAIT_RSSHUB"),
+		KTN: os.Getenv("PAPERWAIT_KTN")}
 }
 
 func dataDir() string {
@@ -167,7 +167,7 @@ func dataDir() string {
 		home, _ := os.UserHomeDir()
 		base = filepath.Join(home, ".local", "share")
 	}
-	return filepath.Join(base, "myfeed")
+	return filepath.Join(base, "paperwait")
 }
 
 func envOr(key, fallback string) string {

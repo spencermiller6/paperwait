@@ -10,12 +10,12 @@ import (
 	"strings"
 	"time"
 
-	"myfeed/internal/builder"
-	"myfeed/internal/builder/schedule"
-	"myfeed/internal/manage/opml"
-	"myfeed/internal/reader/deliver"
-	"myfeed/internal/reader/site"
-	"myfeed/internal/store"
+	"paperwait/internal/builder"
+	"paperwait/internal/builder/schedule"
+	"paperwait/internal/manage/opml"
+	"paperwait/internal/reader/deliver"
+	"paperwait/internal/reader/site"
+	"paperwait/internal/store"
 )
 
 // The feed settings form creates a feed (/feeds/new) or changes one

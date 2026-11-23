@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"myfeed/internal/textutil"
+	"paperwait/internal/textutil"
 )
 
 // Colors are the UI's colour variables, each a "#rrggbb" value.

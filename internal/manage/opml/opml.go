@@ -1,8 +1,8 @@
 // Package opml reads and writes feed subscription lists in OPML.
 //
-// Settings OPML has no place for are written in myfeed's own namespace,
+// Settings OPML has no place for are written in paperwait's own namespace,
 // which other readers ignore: a source's stories per edition as a
-// myfeed:maxPerSource attribute on its outline. Anything else unrecognised,
+// paperwait:maxPerSource attribute on its outline. Anything else unrecognised,
 // such as the stories per source older files have in the head, is ignored.
 package opml
 
@@ -17,11 +17,11 @@ import (
 
 	"golang.org/x/net/html/charset"
 
-	"myfeed/internal/store"
+	"paperwait/internal/store"
 )
 
-// Namespace is the XML namespace of myfeed's own elements and attributes.
-const Namespace = "https://spencermiller.net/ns/myfeed"
+// Namespace is the XML namespace of paperwait's own elements and attributes.
+const Namespace = "https://spencermiller.net/ns/paperwait"
 
 // A Document is a whole OPML file.
 type Document struct {
@@ -76,7 +76,7 @@ func (o outline) attr(name string) string {
 	return ""
 }
 
-// ownAttr returns one of myfeed's own attributes.
+// ownAttr returns one of paperwait's own attributes.
 func (o outline) ownAttr(name string) string {
 	for _, a := range o.Attrs {
 		if a.Name.Space == Namespace && a.Name.Local == name {
@@ -139,16 +139,16 @@ type outOutline struct {
 	Type     string        `xml:"type,attr,omitempty"`
 	XMLURL   string        `xml:"xmlUrl,attr,omitempty"`
 	HTMLURL  string        `xml:"htmlUrl,attr,omitempty"`
-	Max      int           `xml:"myfeed:maxPerSource,attr,omitempty"`
+	Max      int           `xml:"paperwait:maxPerSource,attr,omitempty"`
 	Children []*outOutline `xml:"outline"`
 }
 
-// The myfeed prefix is declared once on <opml> and written literally, as
+// The paperwait prefix is declared once on <opml> and written literally, as
 // encoding/xml would otherwise declare the namespace on every element.
 type outDocument struct {
 	XMLName xml.Name `xml:"opml"`
 	Version string   `xml:"version,attr"`
-	NS      string   `xml:"xmlns:myfeed,attr"`
+	NS      string   `xml:"xmlns:paperwait,attr"`
 	Head    struct {
 		Title       string `xml:"title"`
 		DateCreated string `xml:"dateCreated"`

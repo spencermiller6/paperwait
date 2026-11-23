@@ -11,15 +11,15 @@ import (
 
 	"golang.org/x/term"
 
-	"myfeed/internal/manage/login"
-	"myfeed/internal/store"
+	"paperwait/internal/manage/login"
+	"paperwait/internal/store"
 )
 
 // ---- user ----
 
 func (a *app) userCmd(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: myfeed user add|list|passwd|rm ...")
+		return errors.New("usage: paperwait user add|list|passwd|rm ...")
 	}
 	sub, args := args[0], args[1:]
 	switch sub {
@@ -133,7 +133,7 @@ func (a *app) userCmd(ctx context.Context, args []string) error {
 func (a *app) account(ctx context.Context, email string) (store.Account, error) {
 	acc, _, err := a.root.FindAccount(ctx, email)
 	if errors.Is(err, store.ErrNotFound) {
-		return acc, fmt.Errorf("there's no account %q (see myfeed user list)", email)
+		return acc, fmt.Errorf("there's no account %q (see paperwait user list)", email)
 	}
 	return acc, err
 }

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"myfeed/internal/builder/fetch"
-	"myfeed/internal/store"
+	"paperwait/internal/builder/fetch"
+	"paperwait/internal/store"
 )
 
 func TestFetchAsBlocksEnd(t *testing.T) {

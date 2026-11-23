@@ -9,9 +9,9 @@ import (
 	"html/template"
 	"net/http"
 
-	"myfeed/internal/builder"
-	"myfeed/internal/reader/site"
-	"myfeed/internal/store"
+	"paperwait/internal/builder"
+	"paperwait/internal/reader/site"
+	"paperwait/internal/store"
 )
 
 //go:embed templates/*

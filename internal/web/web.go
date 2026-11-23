@@ -1,4 +1,4 @@
-// Package web puts myfeed's web UI together: the reader's pages and
+// Package web puts paperwait's web UI together: the reader's pages and
 // management's, in one site.
 package web
 
@@ -6,12 +6,12 @@ import (
 	"log/slog"
 	"net/http"
 
-	"myfeed/internal/builder"
-	"myfeed/internal/manage/login"
-	"myfeed/internal/manage/panel"
-	"myfeed/internal/reader/archive"
-	"myfeed/internal/reader/site"
-	"myfeed/internal/store"
+	"paperwait/internal/builder"
+	"paperwait/internal/manage/login"
+	"paperwait/internal/manage/panel"
+	"paperwait/internal/reader/archive"
+	"paperwait/internal/reader/site"
+	"paperwait/internal/store"
 )
 
 // Handler serves the whole web UI.

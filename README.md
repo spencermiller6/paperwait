@@ -1,16 +1,16 @@
-# myfeed
+# paperwait
 
 Curated RSS digests on a schedule: group sources into named feeds (newspapers),
 give each a cron schedule, and read an edition for every stretch between two of
 its runs.
 
 ```sh
-go build -o bin/myfeed ./cmd/myfeed
-bin/myfeed user add you@example.com              # asks for a password
-bin/myfeed -user you@example.com feed add Morning -schedule "0 6 * * *" -tz America/Los_Angeles
-bin/myfeed -user you@example.com import Morning subscriptions.opml   # or: source add Morning URL
-bin/myfeed run                                   # long-running scheduler + web UI
-bin/myfeed -user you@example.com latest Morning -open   # open the latest edition
+go build -o bin/paperwait ./cmd/paperwait
+bin/paperwait user add you@example.com              # asks for a password
+bin/paperwait -user you@example.com feed add Morning -schedule "0 6 * * *" -tz America/Los_Angeles
+bin/paperwait -user you@example.com import Morning subscriptions.opml   # or: source add Morning URL
+bin/paperwait run                                   # long-running scheduler + web UI
+bin/paperwait -user you@example.com latest Morning -open   # open the latest edition
 ```
 
 Everything belongs to an account: its feeds, sources, filters, saved stories,
@@ -37,38 +37,38 @@ it or deletes it, which moves its stories to no folder. Folder names are
 matched ignoring case.
 
 A feed can also be delivered by email: set it to Email on its settings page (or
-`myfeed feed set NAME -deliver email`), and each edition is sent, as its block
+`paperwait feed set NAME -deliver email`), and each edition is sent, as its block
 ends, to the address under its account's Settings. Editions with nothing in them aren't sent,
 and each is sent once. Sending goes through your SMTP server, which `run` reads
 from the environment:
 
 ```sh
-MYFEED_SMTP_HOST=smtp.example.com   # email is off without it
-MYFEED_SMTP_PORT=587                # the default; STARTTLS is used when offered
-MYFEED_SMTP_USER=you@example.com
-MYFEED_SMTP_PASS=…
-MYFEED_SMTP_FROM=you@example.com    # defaults to the user
+PAPERWAIT_SMTP_HOST=smtp.example.com   # email is off without it
+PAPERWAIT_SMTP_PORT=587                # the default; STARTTLS is used when offered
+PAPERWAIT_SMTP_USER=you@example.com
+PAPERWAIT_SMTP_PASS=…
+PAPERWAIT_SMTP_FROM=you@example.com    # defaults to the user
 ```
 
-On a server, `deploy/myfeed.service` reads these from `/etc/myfeed/smtp.env`
+On a server, `deploy/paperwait.service` reads these from `/etc/paperwait/smtp.env`
 (see below). A block is recorded as sent before it's sent, so a failed send
 isn't tried again; to retry it, set the feed to `web` and back to `email`, then
 restart.
 
 Sites without good feeds of their own, such as YouTube channels (whose own
 feeds often fail for hours), can be read through [RSSHub](https://docs.rsshub.app),
-which makes feeds for them. Run an RSSHub server and point myfeed at it:
+which makes feeds for them. Run an RSSHub server and point paperwait at it:
 
 ```sh
-MYFEED_RSSHUB=http://localhost:1200   # Find feed only asks RSSHub with it
+PAPERWAIT_RSSHUB=http://localhost:1200   # Find feed only asks RSSHub with it
 ```
 
 Then Find feed asks RSSHub first: paste a link such as
 `https://www.youtube.com/@name` and it finds RSSHub's feed for it, falling back
 to the site's own feed if RSSHub has none or can't make it just now. The source
 keeps RSSHub's full address, so it fetches like any other feed, and anything a
-site needs, such as a login, is set up in RSSHub rather than myfeed. On a server,
-`MYFEED_RSSHUB` goes in `/etc/myfeed/rsshub.env` (see below).
+site needs, such as a login, is set up in RSSHub rather than paperwait. On a server,
+`PAPERWAIT_RSSHUB` goes in `/etc/paperwait/rsshub.env` (see below).
 
 The web UI also creates and deletes feeds, sets schedules, adds, removes and
 imports sources (which are fetched as they're added), arranges a feed's sources
@@ -76,19 +76,19 @@ into nested sections by dragging (every source is in a section; a new feed start
 with General), and copies or moves ticked sources to another
 feed. Each source has its own page for its name, feed URL, website, section and
 stories per edition, and a feed's settings page holds its schedule and OPML
-import and export (`myfeed export FEED` does the same from the CLI). To save a link or
+import and export (`paperwait export FEED` does the same from the CLI). To save a link or
 add it as a source from elsewhere, such as a bookmarklet or a phone's share
 menu, open `/add?url=…&title=…`: it saves the page for later, in a folder if
 you name one, or asks which feed and section, then opens that feed's form with
-the address filled in, or makes an email source named after the title. On Android, installing myfeed from Chrome (Add to home screen) puts it in
+the address filled in, or makes an email source named after the title. On Android, installing paperwait from Chrome (Add to home screen) puts it in
 the share menu, which opens that page with the shared link. Every page needs
 logging in with an account's email and password. Settings › Account changes
 them (either needs the current password) and logs out. A new password signs
-out the account's other browsers; `myfeed user passwd EMAIL` sets one from the
+out the account's other browsers; `paperwait user passwd EMAIL` sets one from the
 CLI and signs out all of them. An account without a password, such as the
 `owner` account an upgrade makes (below), can't log in until it's given one.
 
-Run `bin/myfeed help` for all commands. Data is in `~/.local/share/myfeed`.
+Run `bin/paperwait help` for all commands. Data is in `~/.local/share/paperwait`.
 
 ## Email sources
 A source can also be an email address: newsletters and alerts, which would
@@ -100,11 +100,11 @@ link confirming a subscription works from the edition it arrives in. Deleting
 the source unsubscribes from everything sent to it: its address stops taking
 mail, unless a copy of the source in another feed still has it.
 
-myfeed makes these with [Kill the Newsletter](https://kill-the-newsletter.com),
-which turns the mail sent to an address into a feed. Point myfeed at it:
+paperwait makes these with [Kill the Newsletter](https://kill-the-newsletter.com),
+which turns the mail sent to an address into a feed. Point paperwait at it:
 
 ```sh
-MYFEED_KTN=https://kill-the-newsletter.com   # or your own server
+PAPERWAIT_KTN=https://kill-the-newsletter.com   # or your own server
 ```
 
 The source is that feed, so it fetches like any other. Kill the Newsletter keeps
@@ -112,56 +112,56 @@ about 512 KB of mail for each address, and nothing older than 30 days, so a
 source that gets a lot of large mail on a weekly schedule can lose some before
 it's fetched. The source's feed URL holds its address, and anyone with it can
 read the mail or delete the address, so keep OPML and backup files with email
-sources in them to yourself. On a server, `MYFEED_KTN` goes in
-`/etc/myfeed/ktn.env` (see below).
+sources in them to yourself. On a server, `PAPERWAIT_KTN` goes in
+`/etc/paperwait/ktn.env` (see below).
 
 ## Running on a server
-`deploy/deploy.sh [user@]host` builds myfeed for linux/amd64, installs it as
-`/usr/local/bin/myfeed` with a systemd service (`deploy/myfeed.service`) that
-runs as its own `myfeed` user, and restarts it. The remote user needs sudo; the
+`deploy/deploy.sh [user@]host` builds paperwait for linux/amd64, installs it as
+`/usr/local/bin/paperwait` with a systemd service (`deploy/paperwait.service`) that
+runs as its own `paperwait` user, and restarts it. The remote user needs sudo; the
 script asks for its password once. Run it again to deploy each new version:
-database changes are applied when myfeed starts, and a restart never resends an
+database changes are applied when paperwait starts, and a restart never resends an
 edition that was already emailed.
 
 Upgrading from before accounts puts everything there was into one account
 called `owner`, with the password that was set, if any, and browsers stay
 logged in. Change its email under Settings › Account, or give it a password
-first with `myfeed user passwd owner`.
+first with `paperwait user passwd owner`.
 
 The service starts on boot and restarts if it crashes. On the server:
-- data is in `/var/lib/myfeed/myfeed.db`; run the CLI against it with
-  `sudo -u myfeed myfeed -db /var/lib/myfeed/myfeed.db COMMAND`
-- SMTP settings go in `/etc/myfeed/smtp.env` (`KEY=value` lines, no `export`),
+- data is in `/var/lib/paperwait/paperwait.db`; run the CLI against it with
+  `sudo -u paperwait paperwait -db /var/lib/paperwait/paperwait.db COMMAND`
+- SMTP settings go in `/etc/paperwait/smtp.env` (`KEY=value` lines, no `export`),
   readable by root only (`sudo chmod 600`); restart after changing it
 - RSSHub runs best in Docker, on the server's localhost only so it needs no
   password: `sudo docker run -d --name rsshub --restart unless-stopped -p
-  127.0.0.1:1200:1200 diygod/rsshub`, then put `MYFEED_RSSHUB=http://localhost:1200`
-  in `/etc/myfeed/rsshub.env` and restart myfeed. Update RSSHub now and then, as
+  127.0.0.1:1200:1200 diygod/rsshub`, then put `PAPERWAIT_RSSHUB=http://localhost:1200`
+  in `/etc/paperwait/rsshub.env` and restart paperwait. Update RSSHub now and then, as
   its fixes for sites that change are the point of it: `sudo docker pull
   diygod/rsshub`, then remove the container and run it again
-- for email sources, put `MYFEED_KTN=https://kill-the-newsletter.com` in
-  `/etc/myfeed/ktn.env` and restart myfeed
-- `systemctl status myfeed`, and `sudo journalctl -u myfeed -f` for the log
+- for email sources, put `PAPERWAIT_KTN=https://kill-the-newsletter.com` in
+  `/etc/paperwait/ktn.env` and restart paperwait
+- `systemctl status paperwait`, and `sudo journalctl -u paperwait -f` for the log
   (`delivered` and `delivery failed` lines are about email)
 - the web UI is on the server's `localhost:8080`; reach it from your machine
   with `ssh -L 8081:localhost:8080 host` and open http://localhost:8081, which
   leaves 8080 free for a local build
 
 A local build has its own database, so it can run alongside the server. Without
-the `MYFEED_SMTP_` settings it never sends email. Leave `MYFEED_KTN` unset too
+the `PAPERWAIT_SMTP_` settings it never sends email. Leave `PAPERWAIT_KTN` unset too
 when it has the server's feeds: deleting an email source or feed there would
 delete the address the server still reads. To try changes on your real
 feeds, copy the server's setup in (a backup leaves out delivery and the email
 address, so feeds come in web only):
 
 ```sh
-ssh host 'sudo -u myfeed myfeed -db /var/lib/myfeed/myfeed.db -user you@example.com config export' > backup.json
-go run ./cmd/myfeed -user you@example.com config import backup.json   # or -db /tmp/test.db to keep it apart
+ssh host 'sudo -u paperwait paperwait -db /var/lib/paperwait/paperwait.db -user you@example.com config export' > backup.json
+go run ./cmd/paperwait -user you@example.com config import backup.json   # or -db /tmp/test.db to keep it apart
 go test ./...                                   # before deploying
 ```
 
 ## Layout
-myfeed has three parts: a builder that aggregates, a reader
+paperwait has three parts: a builder that aggregates, a reader
 that presents, and management, which coordinates both.
 - `internal/builder` – fetching feeds as their blocks end; `fetch` (RSS/Atom,
   gofeed), `ktn` (making email sources with Kill the Newsletter) and

@@ -14,11 +14,11 @@ import (
 	"strings"
 	"time"
 
-	"myfeed/internal/builder"
-	"myfeed/internal/builder/schedule"
-	"myfeed/internal/reader"
-	"myfeed/internal/reader/site"
-	"myfeed/internal/store"
+	"paperwait/internal/builder"
+	"paperwait/internal/builder/schedule"
+	"paperwait/internal/reader"
+	"paperwait/internal/reader/site"
+	"paperwait/internal/store"
 )
 
 // A feed's editions are the blocks of its schedule that have ended, from

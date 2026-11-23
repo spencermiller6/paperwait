@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"myfeed/internal/reader/site"
-	"myfeed/internal/store"
+	"paperwait/internal/reader/site"
+	"paperwait/internal/store"
 )
 
 // The add page (/add?url=…&title=…) takes a link from anywhere, such as a

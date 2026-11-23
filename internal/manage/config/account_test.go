@@ -3,7 +3,7 @@ package config
 import (
 	"context"
 
-	"myfeed/internal/store"
+	"paperwait/internal/store"
 )
 
 // openAccount opens the database at path with one account in it, and

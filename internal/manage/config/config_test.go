@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"myfeed/internal/store"
+	"paperwait/internal/store"
 )
 
 func newStore(t *testing.T) *store.Store {

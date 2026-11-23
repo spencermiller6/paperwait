@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"myfeed/internal/reader"
-	"myfeed/internal/store"
+	"paperwait/internal/reader"
+	"paperwait/internal/store"
 )
 
 // sent records what's sent through it, and the accounts it's sent for.

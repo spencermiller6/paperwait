@@ -1,7 +1,7 @@
 // Package ktn makes email sources with Kill the Newsletter
 // (https://kill-the-newsletter.com), which gives each feed it makes an email
 // address and turns the mail sent there into the feed's entries. An email
-// source is one of its feeds, fetched like any other; myfeed only asks it
+// source is one of its feeds, fetched like any other; paperwait only asks it
 // to make the feed, and to delete it again.
 package ktn
 
@@ -108,7 +108,7 @@ func (c *Client) id(feedURL string) (string, bool) {
 // refuses any that isn't.
 func (c *Client) do(ctx context.Context, method, path string, form url.Values) (*http.Response, error) {
 	if c.Base == "" {
-		return nil, errors.New("myfeed isn't set up to make email sources")
+		return nil, errors.New("paperwait isn't set up to make email sources")
 	}
 	base := strings.TrimRight(c.Base, "/")
 	req, err := http.NewRequestWithContext(ctx, method, base+path, strings.NewReader(form.Encode()))

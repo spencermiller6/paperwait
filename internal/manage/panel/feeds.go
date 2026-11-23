@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"myfeed/internal/builder/schedule"
-	"myfeed/internal/manage/opml"
-	"myfeed/internal/reader/site"
-	"myfeed/internal/store"
+	"paperwait/internal/builder/schedule"
+	"paperwait/internal/manage/opml"
+	"paperwait/internal/reader/site"
+	"paperwait/internal/store"
 )
 
 // maxUpload caps request bodies, which matters for OPML uploads.

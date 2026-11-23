@@ -17,7 +17,7 @@ import (
 	"github.com/mmcdole/gofeed"
 	"golang.org/x/net/html"
 
-	"myfeed/internal/textutil"
+	"paperwait/internal/textutil"
 )
 
 const maxBody = 10 << 20

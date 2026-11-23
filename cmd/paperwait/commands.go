@@ -11,15 +11,15 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"myfeed/internal/builder"
-	"myfeed/internal/builder/schedule"
-	"myfeed/internal/manage/config"
-	"myfeed/internal/manage/opml"
-	"myfeed/internal/reader/archive"
-	"myfeed/internal/reader/deliver"
-	"myfeed/internal/reader/site"
-	"myfeed/internal/store"
-	"myfeed/internal/web"
+	"paperwait/internal/builder"
+	"paperwait/internal/builder/schedule"
+	"paperwait/internal/manage/config"
+	"paperwait/internal/manage/opml"
+	"paperwait/internal/reader/archive"
+	"paperwait/internal/reader/deliver"
+	"paperwait/internal/reader/site"
+	"paperwait/internal/store"
+	"paperwait/internal/web"
 )
 
 // parse is flag parsing that allows flags after positional arguments,
@@ -40,7 +40,7 @@ func parse(fs *flag.FlagSet, args []string) ([]string, error) {
 
 func needArgs(pos []string, n int, form string) error {
 	if len(pos) != n {
-		return fmt.Errorf("usage: myfeed %s", form)
+		return fmt.Errorf("usage: paperwait %s", form)
 	}
 	return nil
 }
@@ -49,7 +49,7 @@ func needArgs(pos []string, n int, form string) error {
 
 func (a *app) feedCmd(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: myfeed feed add|set|list|rm ...")
+		return errors.New("usage: paperwait feed add|set|list|rm ...")
 	}
 	sub, args := args[0], args[1:]
 	switch sub {
@@ -141,7 +141,7 @@ func (a *app) feedCmd(ctx context.Context, args []string) error {
 
 func (a *app) sourceCmd(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: myfeed source add|rm|list|cp|mv ...")
+		return errors.New("usage: paperwait source add|rm|list|cp|mv ...")
 	}
 	sub, args := args[0], args[1:]
 	switch sub {
@@ -206,7 +206,7 @@ func (a *app) sourceCmd(ctx context.Context, args []string) error {
 
 	case "cp", "mv":
 		if len(args) < 2 {
-			return fmt.Errorf("usage: myfeed source %s FEED OTHER [URL...]", sub)
+			return fmt.Errorf("usage: paperwait source %s FEED OTHER [URL...]", sub)
 		}
 		from, err := a.st.GetFeed(ctx, args[0])
 		if err != nil {
@@ -288,7 +288,7 @@ func (a *app) importCmd(ctx context.Context, args []string) error {
 
 func (a *app) exportCmd(ctx context.Context, args []string) error {
 	if len(args) < 1 || len(args) > 2 {
-		return errors.New("usage: myfeed export FEED [FILE.opml]")
+		return errors.New("usage: paperwait export FEED [FILE.opml]")
 	}
 	f, err := a.st.GetFeed(ctx, args[0])
 	if err != nil {
@@ -333,7 +333,7 @@ func (a *app) configCmd(ctx context.Context, args []string) error {
 			args = args[1:]
 		}
 		if len(args) > 1 {
-			return errors.New("usage: myfeed config export [-settings] [FILE.json]")
+			return errors.New("usage: paperwait config export [-settings] [FILE.json]")
 		}
 		cfg, err := config.Export(ctx, a.st)
 		if err != nil {
@@ -390,7 +390,7 @@ func (a *app) configCmd(ctx context.Context, args []string) error {
 		}
 		return nil
 	}
-	return errors.New("usage: myfeed config export [-settings] [FILE.json] | config import FILE.json")
+	return errors.New("usage: paperwait config export [-settings] [FILE.json] | config import FILE.json")
 }
 
 // ---- latest / run ----
@@ -441,13 +441,13 @@ func (a *app) runCmd(ctx context.Context, args []string) error {
 
 	p := a.pipeline()
 	d := &deliver.Deliverer{Store: a.root, Modes: map[string]deliver.Mode{}, Log: a.log}
-	if host := os.Getenv("MYFEED_SMTP_HOST"); host != "" {
+	if host := os.Getenv("PAPERWAIT_SMTP_HOST"); host != "" {
 		d.Modes[deliver.Email] = &deliver.EmailMode{SMTP: deliver.SMTP{
 			Host:     host,
-			Port:     os.Getenv("MYFEED_SMTP_PORT"),
-			Username: os.Getenv("MYFEED_SMTP_USER"),
-			Password: os.Getenv("MYFEED_SMTP_PASS"),
-			From:     os.Getenv("MYFEED_SMTP_FROM"),
+			Port:     os.Getenv("PAPERWAIT_SMTP_PORT"),
+			Username: os.Getenv("PAPERWAIT_SMTP_USER"),
+			Password: os.Getenv("PAPERWAIT_SMTP_PASS"),
+			From:     os.Getenv("PAPERWAIT_SMTP_FROM"),
 		}}
 	}
 	s := &builder.Scheduler{Store: a.root, Builder: p, Log: a.log, Announce: d.Block}

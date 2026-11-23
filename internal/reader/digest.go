@@ -1,4 +1,4 @@
-// Package reader is the half of myfeed that presents: it renders a block of
+// Package reader is the half of paperwait that presents: it renders a block of
 // a feed's stored stories into a newspaper-style edition, with the feed's
 // settings as they are when it's read. It only reads what the builder stores.
 package reader
@@ -15,9 +15,9 @@ import (
 	texttemplate "text/template"
 	"time"
 
-	"myfeed/internal/builder"
-	"myfeed/internal/store"
-	"myfeed/internal/textutil"
+	"paperwait/internal/builder"
+	"paperwait/internal/store"
+	"paperwait/internal/textutil"
 )
 
 //go:embed templates/*

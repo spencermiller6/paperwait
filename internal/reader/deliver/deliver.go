@@ -11,8 +11,8 @@ import (
 	"slices"
 	"time"
 
-	"myfeed/internal/reader"
-	"myfeed/internal/store"
+	"paperwait/internal/reader"
+	"paperwait/internal/store"
 )
 
 // The modes a feed can be delivered by.

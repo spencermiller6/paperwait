@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"myfeed/internal/reader/site"
-	"myfeed/internal/store"
+	"paperwait/internal/reader/site"
+	"paperwait/internal/store"
 )
 
 // Sections are managed from the feed page: each has its own small forms to

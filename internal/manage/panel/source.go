@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"myfeed/internal/builder/discover"
-	"myfeed/internal/manage/opml"
-	"myfeed/internal/reader/site"
-	"myfeed/internal/store"
-	"myfeed/internal/textutil"
+	"paperwait/internal/builder/discover"
+	"paperwait/internal/manage/opml"
+	"paperwait/internal/reader/site"
+	"paperwait/internal/store"
+	"paperwait/internal/textutil"
 )
 
 // The source page adds one source to a feed (/feeds/{id}/sources/new) or

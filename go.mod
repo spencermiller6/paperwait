@@ -1,4 +1,4 @@
-module myfeed
+module paperwait
 
 go 1.27.1
 

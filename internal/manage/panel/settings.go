@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"myfeed/internal/manage/config"
-	"myfeed/internal/reader/deliver"
-	"myfeed/internal/reader/site"
-	"myfeed/internal/reader/theme"
-	"myfeed/internal/store"
+	"paperwait/internal/manage/config"
+	"paperwait/internal/reader/deliver"
+	"paperwait/internal/reader/site"
+	"paperwait/internal/reader/theme"
+	"paperwait/internal/store"
 )
 
 // maxLimit bounds every stories field.
@@ -171,7 +171,7 @@ func (s *Server) importTheme(w http.ResponseWriter, r *http.Request) {
 	defer file.Close()
 	scheme, err := theme.ParseScheme(file)
 	if err != nil {
-		site.RedirectErr(w, r, "/settings#appearance", "That isn't a theme myfeed can use: "+err.Error()+".")
+		site.RedirectErr(w, r, "/settings#appearance", "That isn't a theme paperwait can use: "+err.Error()+".")
 		return
 	}
 	slug := theme.SlugFor(scheme.Name)
