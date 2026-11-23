@@ -87,7 +87,8 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		Filters    filtersPanel
 		Account    string // the email the account logs in with
 		Motions    []site.Choice
-	}{set, choices, template.CSS(theme.PreviewCSS(themes)), settingsFilters(filters), account.Email, site.Motions}
+		LinkPlaces []site.Choice
+	}{set, choices, template.CSS(theme.PreviewCSS(themes)), settingsFilters(filters), account.Email, site.Motions, site.LinkPlaces}
 	s.render(w, r, "settings", site.Page{Title: "Settings", Nav: "settings", Data: data})
 }
 
@@ -128,7 +129,7 @@ func (s *Server) chooseTheme(w http.ResponseWriter, r *http.Request) {
 // chooseMotion sets whether the UI moves, such as the top bar sliding away.
 func (s *Server) chooseMotion(w http.ResponseWriter, r *http.Request) {
 	motion := r.FormValue("motion")
-	name, ok := site.MotionName(motion)
+	name, ok := site.ChoiceName(site.Motions, motion)
 	if !ok {
 		site.RedirectErr(w, r, "/settings#motion", "Choose Automatic, On or Off.")
 		return
@@ -138,6 +139,21 @@ func (s *Server) chooseMotion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	site.Redirect(w, r, "/settings#motion", fmt.Sprintf("Motion set to %s.", name))
+}
+
+// chooseLinks sets where the links to the site's pages go.
+func (s *Server) chooseLinks(w http.ResponseWriter, r *http.Request) {
+	links := r.FormValue("links")
+	name, ok := site.ChoiceName(site.LinkPlaces, links)
+	if !ok {
+		site.RedirectErr(w, r, "/settings#links", "Choose Top bar or Sidebar.")
+		return
+	}
+	if err := s.updateSettings(r, func(set *store.Settings) { set.Links = links }); err != nil {
+		s.Fail(w, err)
+		return
+	}
+	site.Redirect(w, r, "/settings#links", fmt.Sprintf("Links moved to the %s.", strings.ToLower(name)))
 }
 
 // importTheme adds a Base16 or Base24 scheme file as a theme and switches to

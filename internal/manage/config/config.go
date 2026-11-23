@@ -61,6 +61,7 @@ type Settings struct {
 	Theme         string `json:"theme,omitempty"`         // "auto", a built-in theme or one of Themes, by its slug
 	CustomCSS     string `json:"customCss,omitempty"`
 	Motion        string `json:"motion,omitempty"` // "auto", "on" or "off": whether the web UI moves
+	Links         string `json:"links,omitempty"`  // "bar" or "sidebar": where the links to the web UI's pages go
 }
 
 // A Theme is an imported Base16 colour scheme, with its colours base00 to
@@ -111,7 +112,7 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 		return cfg, err
 	}
 	cfg.Settings = Settings{MaxPerSection: set.MaxPerSection, SkipEmpty: &set.SkipEmpty, Theme: set.Theme, CustomCSS: set.CustomCSS,
-		Motion: set.Motion}
+		Motion: set.Motion, Links: set.Links}
 	themes, err := st.ListThemes(ctx)
 	if err != nil {
 		return cfg, err
@@ -256,8 +257,11 @@ func (cfg *Config) check() []string {
 	if err := theme.CheckCSS(cfg.Settings.CustomCSS); err != nil {
 		fail("settings: %v", err)
 	}
-	if _, ok := site.MotionName(cfg.Settings.Motion); cfg.Settings.Motion != "" && !ok {
+	if _, ok := site.ChoiceName(site.Motions, cfg.Settings.Motion); cfg.Settings.Motion != "" && !ok {
 		fail(`settings: motion should be "auto", "on" or "off", or left out`)
+	}
+	if _, ok := site.ChoiceName(site.LinkPlaces, cfg.Settings.Links); cfg.Settings.Links != "" && !ok {
+		fail(`settings: links should be "bar" or "sidebar", or left out`)
 	}
 	for i := range cfg.Themes {
 		t := &cfg.Themes[i]
@@ -431,6 +435,9 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 	}
 	if cfg.Settings.Motion != "" {
 		set.Motion = cfg.Settings.Motion
+	}
+	if cfg.Settings.Links != "" {
+		set.Links = cfg.Settings.Links
 	}
 	if err := st.SaveSettings(ctx, set); err != nil {
 		return res, err

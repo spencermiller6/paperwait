@@ -1205,8 +1205,8 @@ func TestConfigFile(t *testing.T) {
 	if page := get(t, h, "/feeds/new").body; !strings.Contains(page, `will be imported when you create the feed.`) {
 		t.Error("a new feed's OPML import happens when it's created")
 	}
-	if n := strings.Count(settingsPage, `<button data-apply data-busy="Applying…">Apply</button>`); n != 6 {
-		t.Errorf("settings page has %d Apply buttons, want 6 (theme, theme file, CSS, motion, editions, configuration)", n)
+	if n := strings.Count(settingsPage, `<button data-apply data-busy="Applying…">Apply</button>`); n != 7 {
+		t.Errorf("settings page has %d Apply buttons, want 7 (theme, theme file, CSS, motion, links, editions, configuration)", n)
 	}
 	// No picker uses its old wording.
 	for _, path := range []string{"/settings", feedPath + "/settings", "/feeds/new"} {
@@ -1296,13 +1296,13 @@ func TestThemes(t *testing.T) {
 	}
 
 	// Motion is Automatic until chosen, and every page is told which.
-	if page := get(t, h, "/").body; !strings.Contains(page, `<html lang="en" data-motion="auto">`) {
+	if page := get(t, h, "/").body; !strings.Contains(page, `<html lang="en" data-motion="auto" data-links="bar">`) {
 		t.Error("motion should start Automatic")
 	}
 	if r := post(t, h, "/settings/motion", url.Values{"motion": {"off"}}); message(r) != "Motion set to Off." {
 		t.Errorf("motion: %q", message(r))
 	}
-	if page := get(t, h, "/feeds").body; !strings.Contains(page, `<html lang="en" data-motion="off">`) {
+	if page := get(t, h, "/feeds").body; !strings.Contains(page, `<html lang="en" data-motion="off" data-links="bar">`) {
 		t.Error("pages should know motion is off")
 	}
 	if page := get(t, h, "/settings").body; !strings.Contains(page, `value="off" checked`) {
@@ -1310,6 +1310,20 @@ func TestThemes(t *testing.T) {
 	}
 	if r := post(t, h, "/settings/motion", url.Values{"motion": {"fast"}}); message(r) != "Choose Automatic, On or Off." {
 		t.Errorf("unknown motion: %q", message(r))
+	}
+
+	// The links go in the top bar until moved to the sidebar.
+	if r := post(t, h, "/settings/links", url.Values{"links": {"sidebar"}}); message(r) != "Links moved to the sidebar." {
+		t.Errorf("links: %q", message(r))
+	}
+	if page := get(t, h, "/feeds").body; !strings.Contains(page, `data-links="sidebar"`) {
+		t.Error("pages should know the links are in the sidebar")
+	}
+	if page := get(t, h, "/settings").body; !strings.Contains(page, `value="sidebar" checked`) {
+		t.Error("settings should show the links in the sidebar")
+	}
+	if r := post(t, h, "/settings/links", url.Values{"links": {"footer"}}); message(r) != "Choose Top bar or Sidebar." {
+		t.Errorf("unknown links: %q", message(r))
 	}
 
 	// Import a Base16 scheme: it's added and chosen.

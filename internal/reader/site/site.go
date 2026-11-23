@@ -91,6 +91,7 @@ type Page struct {
 	ThemeCSS  template.CSS // the chosen theme's colours
 	CustomCSS template.CSS // the user's own CSS, after everything else
 	Motion    string       // the account's motion setting, one of Motions
+	Links     string       // where the links to the site's pages go, one of LinkPlaces
 }
 
 // Motions are the choices for whether the UI moves, such as the top bar
@@ -104,11 +105,16 @@ type Choice struct {
 	Name  string
 }
 
-// MotionName returns what to call a motion setting, and whether it's one of Motions.
-func MotionName(v string) (string, bool) {
-	for _, m := range Motions {
-		if m.Value == v {
-			return m.Name, true
+// LinkPlaces are the choices for where the links to the site's pages go:
+// in the top bar, or in the sidebar with each page's sections under its
+// link, leaving the top bar to a ☰ and the site's name.
+var LinkPlaces = []Choice{{"bar", "Top bar"}, {"sidebar", "Sidebar"}}
+
+// ChoiceName returns what to call v, and whether it's one of choices.
+func ChoiceName(choices []Choice, v string) (string, bool) {
+	for _, c := range choices {
+		if c.Value == v {
+			return c.Name, true
 		}
 	}
 	return "", false
@@ -136,6 +142,7 @@ func (s *Site) Render(w http.ResponseWriter, r *http.Request, t *template.Templa
 	p.ThemeCSS = template.CSS(theme.CSS(set.Theme, themes))
 	p.CustomCSS = template.CSS(SafeCSS(set.CustomCSS))
 	p.Motion = set.Motion
+	p.Links = set.Links
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := t.ExecuteTemplate(w, "layout", p); err != nil {
 		s.Log.Error("render", "page", t.Name(), "err", err)

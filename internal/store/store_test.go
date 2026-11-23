@@ -585,10 +585,10 @@ func TestStoryLimits(t *testing.T) {
 func TestThemeSettings(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	if set, _ := st.GetSettings(ctx); set.Theme != "auto" || set.CustomCSS != "" || set.Motion != "auto" {
+	if set, _ := st.GetSettings(ctx); set.Theme != "auto" || set.CustomCSS != "" || set.Motion != "auto" || set.Links != "bar" {
 		t.Errorf("defaults: %+v", set)
 	}
-	saved := Settings{MaxPerSection: 5, SkipEmpty: true, Theme: "nord", CustomCSS: "body { margin: 0 }", Motion: "off"}
+	saved := Settings{MaxPerSection: 5, SkipEmpty: true, Theme: "nord", CustomCSS: "body { margin: 0 }", Motion: "off", Links: "sidebar"}
 	if err := st.SaveSettings(ctx, saved); err != nil {
 		t.Fatal(err)
 	}

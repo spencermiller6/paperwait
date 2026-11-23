@@ -68,6 +68,23 @@
       scroll up. Off keeps it in place. Automatic is on unless your device is set to reduce motion.</p>
   </form>
 
+  <form method="post" action="/settings/links" id="links">
+    <fieldset class="picklist">
+      <legend>Links</legend>
+      <div class="inline">
+        <div class="segmented">
+{{- $links := .Links}}
+{{- range .LinkPlaces}}
+          <label><input type="radio" name="links" value="{{.Value}}" {{if eq .Value $links}}checked{{end}}><span>{{.Name}}</span></label>
+{{- end}}
+        </div>
+        <button data-apply data-busy="Applying…">Apply</button>
+      </div>
+    </fieldset>
+    <p class="hint">Where the links to Editions, Saved, Feeds, Filters and Settings go. In the sidebar, the page
+      you're on lists its sections under its link, and the top bar keeps only ☰ and the name.</p>
+  </form>
+
   <form method="post" action="/settings">
     <h2 id="editions" data-toc>Editions</h2>
     <label for="max_per_section">Stories per section</label>
