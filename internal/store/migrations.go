@@ -389,6 +389,37 @@ UPDATE folders SET position = 1 + (SELECT COUNT(*) FROM folders o WHERE o.user_i
 	AND (o.name < folders.name COLLATE NOCASE OR (o.name = folders.name COLLATE NOCASE AND o.id < folders.id)))
 WHERE NOT is_default;
 CREATE UNIQUE INDEX folders_default ON folders (user_id) WHERE is_default;
+`}, {sql: `
+-- Two-factor login: an account with a TOTP secret also needs a code from
+-- it to log in. totp_step is the time step of the last code used, so no code
+-- works twice. A login waiting for its code is pending, by a hash of the
+-- token in the browser's cookie, until it gets the code, too many wrong
+-- ones, or too old.
+ALTER TABLE users ADD COLUMN totp_secret TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN totp_step INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE pending_logins (
+	token_hash TEXT PRIMARY KEY,
+	user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	attempts   INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL
+);
+-- Admins log in to the admin site, which manages accounts. They're nobody's
+-- account, and each has a password and a TOTP secret, both needed to log
+-- in. Their sessions end at a fixed time, however much they're used.
+CREATE TABLE admins (
+	id            INTEGER PRIMARY KEY,
+	name          TEXT NOT NULL,
+	password_hash TEXT NOT NULL,
+	totp_secret   TEXT NOT NULL,
+	totp_step     INTEGER NOT NULL DEFAULT 0,
+	created_at    INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX admins_name ON admins (name COLLATE NOCASE);
+CREATE TABLE admin_sessions (
+	token_hash TEXT PRIMARY KEY,
+	admin_id   INTEGER NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+	expires_at INTEGER NOT NULL
+);
 `}}
 
 // accountsOwnEverything gives everything an account: feeds (and with them

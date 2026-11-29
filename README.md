@@ -15,9 +15,9 @@ bin/paperwait -user you@example.com latest Morning -open   # open the latest edi
 
 Everything belongs to an account: its feeds, sources, filters, saved stories,
 themes and settings are its own, and nothing is shared between accounts. The CLI
-adds and removes accounts (`user add`, `user list`, `user passwd`, `user rm`);
-there's no signing up on the web. Commands about feeds work on one account's,
-named with `-user EMAIL`.
+adds and removes accounts (`user add`, `user list`, `user passwd`, `user 2fa-off`,
+`user rm`), and so does the admin site (below); there's no signing up on the web.
+Commands about feeds work on one account's, named with `-user EMAIL`.
 
 `run` fetches each feed's sources as each block of its schedule ends, and serves
 a web UI at http://localhost:8080 (change it with `-addr`, or turn it off with
@@ -87,6 +87,28 @@ them (either needs the current password) and logs out. A new password signs
 out the account's other browsers; `paperwait user passwd EMAIL` sets one from the
 CLI and signs out all of them. An account without a password, such as the
 `owner` account an upgrade makes (below), can't log in until it's given one.
+Settings › Account also turns on two-factor login: after the password, logging
+in asks for a code from an authenticator app on your phone. Turning it on signs
+out your other browsers. If you lose your phone, an admin turns it off for you
+(`paperwait user 2fa-off EMAIL`, or on the admin site).
+
+## The admin site
+Admins manage accounts on a web UI of their own, apart from the one accounts
+use: list them, add them, set their passwords, turn off their two-factor login
+and delete them. An admin isn't an account and has no feeds; it's made from the
+CLI only, and always logs in with its name, its password and a code from an
+authenticator app:
+
+```sh
+bin/paperwait admin add boss       # asks for a password, then shows a QR code to scan and asks for a code
+bin/paperwait admin serve          # the admin site, at http://localhost:8090 (change it with -addr)
+```
+
+A session there ends 15 minutes after logging in, however much it's used. `admin
+passwd NAME` and `admin 2fa NAME` (a new QR code, such as after losing your
+phone) sign the admin out; `admin list` and `admin rm NAME` do what they say.
+`admin serve` is its own process, so it can run only while you need it, and the
+account site and scheduler keep going whatever it does.
 
 Run `bin/paperwait help` for all commands. Data is in `~/.local/share/paperwait`.
 
@@ -146,6 +168,13 @@ The service starts on boot and restarts if it crashes. On the server:
 - the web UI is on the server's `localhost:8080`; reach it from your machine
   with `ssh -L 8081:localhost:8080 host` and open http://localhost:8081, which
   leaves 8080 free for a local build
+- the admin site is a second service, `deploy/paperwait-admin.service`, which the
+  deploy installs but doesn't start. Add an admin with `sudo -u paperwait paperwait
+  -db /var/lib/paperwait/paperwait.db admin add NAME`, then `sudo systemctl start
+  paperwait-admin` when you need it and `stop` it after (or `enable --now` it to keep
+  it running). It's on the server's `localhost:8090`: reach it with `ssh -L
+  8090:localhost:8090 host`, or give it its own site in your web server, such as
+  `admin.example.com`, so it has its own cookies
 
 A local build has its own database, so it can run alongside the server. Without
 the `PAPERWAIT_SMTP_` settings it never sends email. Leave `PAPERWAIT_KTN` unset too

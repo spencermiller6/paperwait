@@ -1,0 +1,32 @@
+[Unit]
+Description=paperwait admin site (manages accounts)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=paperwait
+Group=paperwait
+# The same database as paperwait.service, in /var/lib/paperwait.
+StateDirectory=paperwait
+Environment=XDG_DATA_HOME=/var/lib
+# Deleting an account deletes its email sources' addresses, so it needs
+# PAPERWAIT_KTN as paperwait.service has it.
+EnvironmentFile=-/etc/paperwait/ktn.env
+# Listens on the server's localhost only; reach it by an SSH tunnel or a site
+# of its own in the web server.
+ExecStart=/usr/local/bin/paperwait admin serve -addr localhost:8090
+Restart=on-failure
+RestartSec=10
+
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

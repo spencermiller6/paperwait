@@ -1,9 +1,11 @@
 // Package login keeps the web UI behind accounts: every page needs a
 // browser signed in to one, by its email and password, and shows only that
-// account's feeds and settings. Accounts are made with `paperwait user add`.
-// Signing in gives the browser a session that lasts until it logs out, or
-// until the account's password is changed, which signs out its other
-// browsers.
+// account's feeds and settings. Accounts are made by an admin, with
+// `paperwait user add` or on the admin site. An account can turn on
+// two-factor login, after which logging in also asks for a code from an
+// authenticator app. Signing in gives the browser a session that lasts until
+// it logs out, or until the account's password is changed or two-factor
+// login is turned on, which signs out its other browsers.
 package login
 
 import (
@@ -13,6 +15,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"html/template"
 	"net/http"
 	"net/url"
 	"strings"
@@ -20,6 +23,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
+	"paperwait/internal/manage/twofactor"
 	"paperwait/internal/reader/deliver"
 	"paperwait/internal/reader/site"
 	"paperwait/internal/store"
@@ -28,10 +32,24 @@ import (
 //go:embed templates/*
 var templates embed.FS
 
-var page = site.Parse("login", templates, "templates/login.html.tmpl")
+var (
+	page      = site.Parse("login", templates, "templates/login.html.tmpl")
+	codePage  = site.Parse("code", templates, "templates/code.html.tmpl")
+	setupPage = site.Parse("twofactor", templates, "templates/twofactor.html.tmpl")
+)
 
 // cookie is the session cookie's name.
 const cookie = "paperwait_session"
+
+// pendingCookie is the cookie of a login waiting for its code.
+const pendingCookie = "paperwait_pending"
+
+// pendingAge is how long a login waits for its code, and maxCodes how many
+// wrong ones it takes before the password has to be given again.
+const (
+	pendingAge = 5 * time.Minute
+	maxCodes   = 5
+)
 
 // cookieAge is as long as browsers keep a cookie (Chrome's limit).
 const cookieAge = 400 * 24 * time.Hour
@@ -79,9 +97,13 @@ type Server struct {
 func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /login", s.loginPage)
 	mux.HandleFunc("POST /login", s.logIn)
+	mux.HandleFunc("POST /login/code", s.logInCode)
 	mux.HandleFunc("POST /logout", s.logOut)
 	mux.HandleFunc("POST /settings/account/email", s.changeEmail)
 	mux.HandleFunc("POST /settings/account/password", s.changePassword)
+	mux.HandleFunc("GET /settings/account/two-factor", s.twoFactorPage)
+	mux.HandleFunc("POST /settings/account/two-factor", s.turnOnTwoFactor)
+	mux.HandleFunc("POST /settings/account/two-factor/off", s.turnOffTwoFactor)
 }
 
 // Gate sends a browser that isn't signed in to the login page, which brings
@@ -96,7 +118,7 @@ func (s *Server) Gate(next http.Handler) http.Handler {
 		}
 		if account != 0 {
 			r = r.WithContext(site.WithAccount(r.Context(), account))
-		} else if r.URL.Path != "/login" {
+		} else if r.URL.Path != "/login" && r.URL.Path != "/login/code" {
 			http.Redirect(w, r, "/login?"+url.Values{"next": {r.URL.RequestURI()}}.Encode(), http.StatusSeeOther)
 			return
 		}
@@ -145,11 +167,101 @@ func (s *Server) logIn(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, form{Next: next, Email: email}, "That email and password don't match an account.")
 		return
 	}
+	if account.TwoFactor {
+		if err := s.startPending(w, r, account.ID); err != nil {
+			s.Fail(w, err)
+			return
+		}
+		s.renderCode(w, r, next, "")
+		return
+	}
 	if err := s.startSession(w, r, account.ID); err != nil {
 		s.Fail(w, err)
 		return
 	}
 	http.Redirect(w, r, next, http.StatusSeeOther)
+}
+
+// startPending remembers that the browser gave the account's password, and
+// still has to give a code.
+func (s *Server) startPending(w http.ResponseWriter, r *http.Request, account int64) error {
+	value := NewToken()
+	if err := s.Accounts().AddPendingLogin(r.Context(), account, tokenHash(value)); err != nil {
+		return err
+	}
+	http.SetCookie(w, &http.Cookie{Name: pendingCookie, Value: value, Path: "/login", MaxAge: int(pendingAge.Seconds()),
+		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
+	return nil
+}
+
+// logInCode finishes a login waiting for its code.
+func (s *Server) logInCode(w http.ResponseWriter, r *http.Request) {
+	next := safeNext(r.FormValue("next"))
+	ctx := r.Context()
+	c, err := r.Cookie(pendingCookie)
+	var account int64
+	if err == nil {
+		if account, err = s.Accounts().PendingLogin(ctx, tokenHash(c.Value), time.Now().Add(-pendingAge)); err != nil {
+			s.Fail(w, err)
+			return
+		}
+	}
+	if account == 0 {
+		site.RedirectErr(w, r, "/login?"+url.Values{"next": {next}}.Encode(), "That took too long. Log in again.")
+		return
+	}
+	secret, last, err := s.Accounts().TOTPSecret(ctx, account)
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	step, err := twofactor.Check(secret, r.FormValue("code"), last, time.Now())
+	if err == nil {
+		var fresh bool
+		if fresh, err = s.Accounts().UseTOTPStep(ctx, account, step); err == nil && !fresh {
+			err = twofactor.ErrUsed
+		}
+	}
+	if err != nil && !twofactor.Wrong(err) && !errors.Is(err, twofactor.ErrUsed) {
+		s.Fail(w, err)
+		return
+	}
+	if err != nil {
+		if !s.wait(r) {
+			return
+		}
+		more, ferr := s.Accounts().FailPendingLogin(ctx, tokenHash(c.Value), maxCodes)
+		if ferr != nil {
+			s.Fail(w, ferr)
+			return
+		}
+		if !more {
+			clearPending(w)
+			site.RedirectErr(w, r, "/login?"+url.Values{"next": {next}}.Encode(), "Too many wrong codes. Log in again.")
+			return
+		}
+		s.renderCode(w, r, next, capitalize(err.Error())+".")
+		return
+	}
+	if err := s.Accounts().DeletePendingLogin(ctx, tokenHash(c.Value)); err != nil {
+		s.Fail(w, err)
+		return
+	}
+	clearPending(w)
+	if err := s.startSession(w, r, account); err != nil {
+		s.Fail(w, err)
+		return
+	}
+	http.Redirect(w, r, next, http.StatusSeeOther)
+}
+
+func clearPending(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{Name: pendingCookie, Path: "/login", MaxAge: -1, HttpOnly: true, Secure: true,
+		SameSite: http.SameSiteLaxMode})
+}
+
+func (s *Server) renderCode(w http.ResponseWriter, r *http.Request, next, problem string) {
+	s.Render(w, r, codePage, site.Page{Title: "Log in", Bare: true, Error: problem, Data: form{Next: next}})
 }
 
 // wait is failDelay, after a wrong password; false if the browser gave up.
@@ -164,15 +276,20 @@ func (s *Server) wait(r *http.Request) bool {
 
 // startSession signs the browser in to the account.
 func (s *Server) startSession(w http.ResponseWriter, r *http.Request, account int64) error {
-	token := make([]byte, 32)
-	rand.Read(token)
-	value := base64.RawURLEncoding.EncodeToString(token)
+	value := NewToken()
 	if err := s.Accounts().AddSession(r.Context(), account, tokenHash(value)); err != nil {
 		return err
 	}
 	http.SetCookie(w, &http.Cookie{Name: cookie, Value: value, Path: "/", MaxAge: int(cookieAge.Seconds()),
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
 	return nil
+}
+
+// NewToken is a new random token for a cookie.
+func NewToken() string {
+	token := make([]byte, 32)
+	rand.Read(token)
+	return base64.RawURLEncoding.EncodeToString(token)
 }
 
 func (s *Server) logOut(w http.ResponseWriter, r *http.Request) {
@@ -193,6 +310,11 @@ const accountPage = "/settings#account"
 // checkCurrent reports whether the form's current_password is the signed-in
 // account's, redirecting back with a problem and returning false if it isn't.
 func (s *Server) checkCurrent(w http.ResponseWriter, r *http.Request) bool {
+	return s.checkCurrentTo(w, r, accountPage)
+}
+
+// checkCurrentTo is checkCurrent, redirecting to back.
+func (s *Server) checkCurrentTo(w http.ResponseWriter, r *http.Request, back string) bool {
 	hash, err := s.Accounts().PasswordHash(r.Context(), site.AccountOf(r.Context()))
 	if err != nil {
 		s.Fail(w, err)
@@ -200,7 +322,7 @@ func (s *Server) checkCurrent(w http.ResponseWriter, r *http.Request) bool {
 	}
 	if hash == nil || bcrypt.CompareHashAndPassword(hash, []byte(r.FormValue("current_password"))) != nil {
 		if s.wait(r) {
-			site.RedirectErr(w, r, accountPage, "That isn't your current password.")
+			site.RedirectErr(w, r, back, "That isn't your current password.")
 		}
 		return false
 	}
@@ -286,4 +408,93 @@ func safeNext(next string) string {
 		return "/"
 	}
 	return next
+}
+
+// twoFactorPage offers a new secret to turn on two-factor login with, as a
+// QR code to scan. Nothing is saved until a code from it is given back.
+func (s *Server) twoFactorPage(w http.ResponseWriter, r *http.Request) {
+	account, err := s.Accounts().GetAccount(r.Context(), site.AccountOf(r.Context()))
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	if account.TwoFactor {
+		http.Redirect(w, r, accountPage, http.StatusSeeOther)
+		return
+	}
+	key, err := twofactor.New(account.Email)
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	qr, err := key.QRDataURI()
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	s.Render(w, r, setupPage, site.Page{Title: "Two-factor login", Nav: "settings",
+		Parent: &site.Link{URL: accountPage, Label: "Settings"}, Data: struct {
+			Secret string
+			QR     template.URL
+			Email  string
+		}{key.Secret(), template.URL(qr), account.Email}})
+}
+
+// turnOnTwoFactor saves the secret the form was given, once a code from it
+// and the current password show it's been set up, and signs out the
+// account's other browsers.
+func (s *Server) turnOnTwoFactor(w http.ResponseWriter, r *http.Request) {
+	const back = "/settings/account/two-factor"
+	secret := r.FormValue("secret")
+	step, err := twofactor.Check(secret, r.FormValue("code"), 0, time.Now())
+	if twofactor.Wrong(err) {
+		site.RedirectErr(w, r, back, "That isn't the code your app shows. Scan this new QR code and try again.")
+		return
+	} else if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	if !s.checkCurrentTo(w, r, back) {
+		return
+	}
+	var keep string
+	if c, err := r.Cookie(cookie); err == nil {
+		keep = tokenHash(c.Value)
+	}
+	if err := s.Accounts().SetTOTPSecret(r.Context(), site.AccountOf(r.Context()), secret, step, keep); err != nil {
+		s.Fail(w, err)
+		return
+	}
+	site.Redirect(w, r, accountPage, "Two-factor login is on. Your other browsers are signed out.")
+}
+
+// turnOffTwoFactor turns two-factor login off, given the current password
+// and a code.
+func (s *Server) turnOffTwoFactor(w http.ResponseWriter, r *http.Request) {
+	ctx, account := r.Context(), site.AccountOf(r.Context())
+	if !s.checkCurrent(w, r) {
+		return
+	}
+	secret, last, err := s.Accounts().TOTPSecret(ctx, account)
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	if secret == "" {
+		http.Redirect(w, r, accountPage, http.StatusSeeOther)
+		return
+	}
+	if _, err := twofactor.Check(secret, r.FormValue("code"), last, time.Now()); err != nil {
+		if !twofactor.Wrong(err) && !errors.Is(err, twofactor.ErrUsed) {
+			s.Fail(w, err)
+		} else if s.wait(r) {
+			site.RedirectErr(w, r, accountPage, capitalize(err.Error())+".")
+		}
+		return
+	}
+	if err := s.Accounts().SetTOTPSecret(ctx, account, "", 0, ""); err != nil {
+		s.Fail(w, err)
+		return
+	}
+	site.Redirect(w, r, accountPage, "Two-factor login is off.")
 }

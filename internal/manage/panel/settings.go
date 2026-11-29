@@ -86,9 +86,11 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		PreviewCSS template.CSS
 		Filters    filtersPanel
 		Account    string // the email the account logs in with
+		TwoFactor  bool   // whether logging in to it needs a code
 		Motions    []site.Choice
 		LinkPlaces []site.Choice
-	}{set, choices, template.CSS(theme.PreviewCSS(themes)), settingsFilters(filters), account.Email, site.Motions, site.LinkPlaces}
+	}{set, choices, template.CSS(theme.PreviewCSS(themes)), settingsFilters(filters), account.Email, account.TwoFactor,
+		site.Motions, site.LinkPlaces}
 	s.render(w, r, "settings", site.Page{Title: "Settings", Nav: "settings", Data: data})
 }
 

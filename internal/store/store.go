@@ -3,9 +3,10 @@
 // for feeds, sources and the stories fetched into them; reader_*.go for how
 // feeds are laid out and read (sections, filters, settings and
 // themes). transfer.go copies and moves sources with both sides' settings,
-// for management, and manage_accounts.go keeps the accounts, their
-// passwords and sessions. Some tables still hold both sides' columns, such
-// as a source's section beside its URL.
+// for management, manage_accounts.go keeps the accounts, their
+// passwords, two-factor secrets and sessions, and manage_admins.go keeps the
+// admins who manage them, apart from any account. Some tables still hold
+// both sides' columns, such as a source's section beside its URL.
 //
 // Everything belongs to an account: its feeds (and with them their
 // sources, sections and stories), filters, saved stories, settings and

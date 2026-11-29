@@ -27,8 +27,22 @@ Accounts:
   user list
   user passwd EMAIL                             set an account's password, signing out its
                                                 browsers
+  user 2fa-off EMAIL                            turn off an account's two-factor login, such as
+                                                after its owner loses their phone
   user rm EMAIL                                 delete an account and everything it has,
                                                 after typing its email again
+
+Admins, who manage accounts on the admin site (they aren't accounts):
+  admin add NAME                                add an admin, asking for its password and
+                                                setting up its two-factor login
+  admin list
+  admin passwd NAME                             set an admin's password, signing it out
+  admin 2fa NAME                                give an admin a new two-factor secret, such as
+                                                after losing their phone, signing it out
+  admin rm NAME
+  admin serve [-addr localhost:8090]            serve the admin site, where admins add, change
+                                                and delete accounts; logging in takes the name,
+                                                password and a code, and lasts 15 minutes
 
 Every command below works on one account's feeds and settings, so it needs
 -user EMAIL, such as "paperwait -user you@example.com feed list".
@@ -117,7 +131,7 @@ func run(args []string) error {
 
 	cmd, cmdArgs := rest[0], rest[1:]
 	switch cmd {
-	case "user", "run":
+	case "user", "admin", "run":
 		if *user != "" {
 			return fmt.Errorf("%s works on every account, so it doesn't take -user", cmd)
 		}
@@ -136,6 +150,8 @@ func run(args []string) error {
 	switch cmd {
 	case "user":
 		return a.userCmd(ctx, cmdArgs)
+	case "admin":
+		return a.adminCmd(ctx, cmdArgs)
 	case "feed":
 		return a.feedCmd(ctx, cmdArgs)
 	case "source":

@@ -9,8 +9,9 @@ import (
 	"time"
 )
 
-// Management's accounts: who can log in, by email and a password's hash,
-// and the browsers signed in to each. Hashing passwords and making tokens is
+// Management's accounts: who can log in, by email and a password's hash
+// (and a TOTP secret, with two-factor login), and the browsers signed in to
+// each. Hashing passwords and making tokens is
 // left to management; the store only keeps what it's given. These work on
 // the whole store, whichever account's part they're called on.
 
@@ -20,15 +21,16 @@ type Account struct {
 	ID          int64
 	Email       string
 	HasPassword bool // false until one is set; it can't log in without one
+	TwoFactor   bool // whether logging in also needs a code
 	CreatedAt   time.Time
 }
 
-const accountCols = `id, email, password_hash != '', created_at`
+const accountCols = `id, email, password_hash != '', totp_secret != '', created_at`
 
 func scanAccount(sc interface{ Scan(...any) error }) (Account, error) {
 	var a Account
 	var created int64
-	err := sc.Scan(&a.ID, &a.Email, &a.HasPassword, &created)
+	err := sc.Scan(&a.ID, &a.Email, &a.HasPassword, &a.TwoFactor, &created)
 	a.CreatedAt = time.Unix(created, 0)
 	return a, err
 }
@@ -101,7 +103,7 @@ func (s *Store) FindAccount(ctx context.Context, email string) (Account, []byte,
 	row := s.db.QueryRowContext(ctx, `SELECT `+accountCols+`, password_hash FROM users WHERE email = ? COLLATE NOCASE`, email)
 	var a Account
 	var created int64
-	err := row.Scan(&a.ID, &a.Email, &a.HasPassword, &created, &hash)
+	err := row.Scan(&a.ID, &a.Email, &a.HasPassword, &a.TwoFactor, &created, &hash)
 	a.CreatedAt = time.Unix(created, 0)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Account{}, nil, fmt.Errorf("account %q: %w", email, ErrNotFound)
@@ -126,7 +128,8 @@ func (s *Store) PasswordHash(ctx context.Context, id int64) ([]byte, error) {
 }
 
 // SetPassword saves the account's password's hash and signs out its
-// browsers, all but the one whose token's hash is keep, if any.
+// browsers, all but the one whose token's hash is keep, if any, along with
+// any logins waiting for a code.
 func (s *Store) SetPassword(ctx context.Context, id int64, hash []byte, keep string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -141,6 +144,9 @@ func (s *Store) SetPassword(ctx context.Context, id int64, hash []byte, keep str
 		return fmt.Errorf("account %d: %w", id, ErrNotFound)
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ? AND token_hash != ?`, id, keep); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM pending_logins WHERE user_id = ?`, id); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -192,5 +198,95 @@ func (s *Store) SessionAccount(ctx context.Context, tokenHash string) (int64, er
 // DeleteSession signs out the browser with the token's hash.
 func (s *Store) DeleteSession(ctx context.Context, tokenHash string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, tokenHash)
+	return err
+}
+
+// TOTPSecret returns the account's TOTP secret, empty without two-factor
+// login, and the time step of the last code it used.
+func (s *Store) TOTPSecret(ctx context.Context, id int64) (secret string, step int64, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT totp_secret, totp_step FROM users WHERE id = ?`, id).Scan(&secret, &step)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", 0, fmt.Errorf("account %d: %w", id, ErrNotFound)
+	}
+	return secret, step, err
+}
+
+// SetTOTPSecret turns on two-factor login with the secret, whose code at
+// step has just been used, signing out the account's browsers but the one
+// whose token's hash is keep. An empty secret turns it off.
+func (s *Store) SetTOTPSecret(ctx context.Context, id int64, secret string, step int64, keep string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `UPDATE users SET totp_secret = ?, totp_step = ? WHERE id = ?`, secret, step, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("account %d: %w", id, ErrNotFound)
+	}
+	if secret != "" {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ? AND token_hash != ?`, id, keep); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// UseTOTPStep records that the account used its code at step, reporting
+// false if it had used that one or a later one already.
+func (s *Store) UseTOTPStep(ctx context.Context, id, step int64) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE users SET totp_step = ? WHERE id = ? AND totp_step < ?`, step, id, step)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+// AddPendingLogin records a browser that gave the account's password and
+// still has to give a code, by its token's hash.
+func (s *Store) AddPendingLogin(ctx context.Context, account int64, tokenHash string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO pending_logins (token_hash, user_id, created_at) VALUES (?, ?, ?)`,
+		tokenHash, account, time.Now().Unix())
+	return err
+}
+
+// PendingLogin returns the account the browser with the token's hash is
+// logging in to, if it started after since, or zero. Older ones are deleted.
+func (s *Store) PendingLogin(ctx context.Context, tokenHash string, since time.Time) (int64, error) {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM pending_logins WHERE created_at <= ?`, since.Unix()); err != nil {
+		return 0, err
+	}
+	var id int64
+	err := s.db.QueryRowContext(ctx, `SELECT user_id FROM pending_logins WHERE token_hash = ?`, tokenHash).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return id, err
+}
+
+// FailPendingLogin counts a wrong code for the pending login, deleting it,
+// and returning false, once it has had max.
+func (s *Store) FailPendingLogin(ctx context.Context, tokenHash string, max int) (bool, error) {
+	var attempts int
+	err := s.db.QueryRowContext(ctx, `UPDATE pending_logins SET attempts = attempts + 1 WHERE token_hash = ?
+		RETURNING attempts`, tokenHash).Scan(&attempts)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	if attempts < max {
+		return true, nil
+	}
+	return false, s.DeletePendingLogin(ctx, tokenHash)
+}
+
+// DeletePendingLogin forgets the pending login.
+func (s *Store) DeletePendingLogin(ctx context.Context, tokenHash string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM pending_logins WHERE token_hash = ?`, tokenHash)
 	return err
 }

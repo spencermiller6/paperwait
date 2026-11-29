@@ -1,0 +1,15 @@
+{{define "content"}}
+  {{template "adminbar" .Bar}}
+  {{- with .Page}}
+  <form method="post" action="/login">
+    <label for="name">Admin name</label>
+    <input type="text" autocapitalize="none" spellcheck="false" id="name" name="name" value="{{.Name}}" autocomplete="username" required {{if not .Name}}autofocus{{end}}>
+    <label for="password">Password</label>
+    <input type="password" id="password" name="password" autocomplete="current-password" required {{if .Name}}autofocus{{end}}>
+    <label for="code">Code from your authenticator app</label>
+    <input type="text" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" id="code" name="code" autocomplete="one-time-code" required>
+    <p class="hint">A session lasts 15 minutes, then you log in again.</p>
+    <div class="formactions"><button data-busy="Logging in…">Log in</button></div>
+  </form>
+  {{- end}}
+{{end}}

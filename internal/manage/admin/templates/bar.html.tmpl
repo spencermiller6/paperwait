@@ -1,0 +1,7 @@
+{{define "adminbar"}}
+  <div class="masthead"><h1>{{name}} admin</h1>
+  {{- if .Admin}}
+    <p>Signed in as {{.Admin}} for {{.Left}} more · <a href="/">Accounts</a></p>
+  {{- end}}
+  </div>
+{{end}}

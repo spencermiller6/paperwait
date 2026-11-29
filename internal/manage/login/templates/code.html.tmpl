@@ -1,0 +1,9 @@
+{{define "content"}}
+  <div class="masthead"><h1>{{name}}</h1></div>
+  <form method="post" action="/login/code">
+    <input type="hidden" name="next" value="{{.Next}}">
+    <label for="code">Code from your authenticator app</label>
+    <input type="text" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" id="code" name="code" autocomplete="one-time-code" required autofocus>
+    <div class="formactions"><button data-busy="Logging in…">Log in</button></div>
+  </form>
+{{end}}
