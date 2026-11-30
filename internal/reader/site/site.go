@@ -29,10 +29,17 @@ var templates embed.FS
 // headings and the installed app.
 const Name = "paperwait"
 
+// SourceURL is where the web UI says its source code is, as the AGPL asks of
+// a program people use over a network. A modified version should point it at
+// its own source.
+const SourceURL = "https://github.com/spencermiller6/paperwait"
+
 // funcs are available in every template.
 var funcs = template.FuncMap{
 	// name is Name.
 	"name": func() string { return Name },
+	// sourceURL is SourceURL.
+	"sourceURL": func() string { return SourceURL },
 	// list bundles values to pass to a nested template, such as a feed's
 	// path along with one of its sections.
 	"list": func(vals ...any) []any { return vals },
