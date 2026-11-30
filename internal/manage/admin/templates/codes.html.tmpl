@@ -1,0 +1,8 @@
+{{define "content"}}
+  {{template "adminhead" (list "Backup codes" "Shown once" .Bar)}}
+  <p>Each works once in place of a code from your app when you log in. Keep them somewhere safe, such as a password
+    manager: this is the only time they're shown, and the old ones no longer work.</p>
+  <pre class="codes">{{range .Page}}{{.}}
+{{end}}</pre>
+  <p><a class="button" href="/me">Done</a></p>
+{{end}}

@@ -53,7 +53,7 @@ func SetPassword(ctx context.Context, st *store.Store, id int64, password string
 // TurnOffTwoFactor turns off the account's two-factor login, for when
 // its owner can't get codes any more.
 func TurnOffTwoFactor(ctx context.Context, st *store.Store, id int64) error {
-	return st.SetTOTPSecret(ctx, id, "", 0, "")
+	return st.SetTOTPSecret(ctx, id, "", 0, nil, "")
 }
 
 // Delete deletes the account with everything it has. Its feeds are deleted

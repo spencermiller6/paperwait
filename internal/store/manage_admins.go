@@ -20,17 +20,29 @@ type Admin struct {
 	CreatedAt time.Time
 }
 
-// AddAdmin adds an admin with the name, password hash and TOTP secret.
+// AddAdmin adds an admin with the name, password hash, TOTP secret, whose
+// code at step has just been used, and the hashes of its backup codes.
 // Another admin with the name, ignoring case, fails with ErrExists.
-func (s *Store) AddAdmin(ctx context.Context, name string, hash []byte, secret string) (Admin, error) {
+func (s *Store) AddAdmin(ctx context.Context, name string, hash []byte, secret string, step int64, backups []string) (Admin, error) {
 	now := time.Now()
-	res, err := s.db.ExecContext(ctx, `INSERT INTO admins (name, password_hash, totp_secret, created_at) VALUES (?, ?, ?, ?)`,
-		name, string(hash), secret, now.Unix())
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Admin{}, err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `INSERT INTO admins (name, password_hash, totp_secret, totp_step, created_at)
+		VALUES (?, ?, ?, ?, ?)`, name, string(hash), secret, step, now.Unix())
 	if err != nil {
 		return Admin{}, adminErr(err, name)
 	}
 	id, err := res.LastInsertId()
-	return Admin{ID: id, Name: name, CreatedAt: time.Unix(now.Unix(), 0)}, err
+	if err != nil {
+		return Admin{}, err
+	}
+	if err := replaceCodes(ctx, tx, "admin_backup_codes", "admin_id", id, backups); err != nil {
+		return Admin{}, err
+	}
+	return Admin{ID: id, Name: name, CreatedAt: time.Unix(now.Unix(), 0)}, tx.Commit()
 }
 
 func adminErr(err error, name string) error {
@@ -88,16 +100,51 @@ func (s *Store) GetAdmin(ctx context.Context, id int64) (Admin, error) {
 
 // SetAdminPassword saves the admin's password's hash and signs it out everywhere.
 func (s *Store) SetAdminPassword(ctx context.Context, id int64, hash []byte) error {
-	return s.changeAdmin(ctx, id, `UPDATE admins SET password_hash = ? WHERE id = ?`, string(hash), id)
+	return s.changeAdmin(ctx, id, nil, `UPDATE admins SET password_hash = ? WHERE id = ?`, string(hash), id)
 }
 
 // SetAdminTOTPSecret gives the admin a new TOTP secret, whose code at step
-// has just been used, and signs it out everywhere.
-func (s *Store) SetAdminTOTPSecret(ctx context.Context, id int64, secret string, step int64) error {
-	return s.changeAdmin(ctx, id, `UPDATE admins SET totp_secret = ?, totp_step = ? WHERE id = ?`, secret, step, id)
+// has just been used, and new backup codes, by their hashes, and signs it
+// out everywhere.
+func (s *Store) SetAdminTOTPSecret(ctx context.Context, id int64, secret string, step int64, backups []string) error {
+	return s.changeAdmin(ctx, id, func(tx *sql.Tx) error {
+		return replaceCodes(ctx, tx, "admin_backup_codes", "admin_id", id, backups)
+	}, `UPDATE admins SET totp_secret = ?, totp_step = ? WHERE id = ?`, secret, step, id)
 }
 
-func (s *Store) changeAdmin(ctx context.Context, id int64, query string, args ...any) error {
+// SetAdminBackupCodes replaces the admin's backup codes with the hashes.
+func (s *Store) SetAdminBackupCodes(ctx context.Context, id int64, hashes []string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := replaceCodes(ctx, tx, "admin_backup_codes", "admin_id", id, hashes); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// UseAdminBackupCode deletes the admin's backup code with the hash,
+// reporting whether it had one.
+func (s *Store) UseAdminBackupCode(ctx context.Context, id int64, hash string) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM admin_backup_codes WHERE admin_id = ? AND code_hash = ?`, id, hash)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+// AdminBackupCodesLeft counts the admin's unused backup codes.
+func (s *Store) AdminBackupCodesLeft(ctx context.Context, id int64) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM admin_backup_codes WHERE admin_id = ?`, id).Scan(&n)
+	return n, err
+}
+
+// changeAdmin runs query, with also, if any, and signs the admin out everywhere.
+func (s *Store) changeAdmin(ctx context.Context, id int64, also func(*sql.Tx) error, query string, args ...any) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -109,6 +156,11 @@ func (s *Store) changeAdmin(ctx context.Context, id int64, query string, args ..
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return fmt.Errorf("admin %d: %w", id, ErrNotFound)
+	}
+	if also != nil {
+		if err := also(tx); err != nil {
+			return err
+		}
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM admin_sessions WHERE admin_id = ?`, id); err != nil {
 		return err

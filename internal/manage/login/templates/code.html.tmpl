@@ -3,7 +3,8 @@
   <form method="post" action="/login/code">
     <input type="hidden" name="next" value="{{.Next}}">
     <label for="code">Code from your authenticator app</label>
-    <input type="text" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" id="code" name="code" autocomplete="one-time-code" required autofocus>
+    <input type="text" autocapitalize="none" spellcheck="false" maxlength="12" id="code" name="code" autocomplete="one-time-code" required autofocus>
+    <p class="hint">No phone to hand? Type one of your backup codes instead.</p>
     <div class="formactions"><button data-busy="Logging in…">Log in</button></div>
   </form>
 {{end}}

@@ -1,0 +1,11 @@
+{{define "content"}}
+  <div class="masthead"><h1>Backup codes</h1><p>Shown once</p></div>
+  <p class="notice">{{.Notice}}</p>
+  <p>If your phone isn't to hand when you log in, type one of these instead of the code from your app. Each works
+    once. Keep them somewhere safe, such as a password manager or on paper: this is the only time they're shown.</p>
+  <pre class="codes">{{range .Codes}}{{.}}
+{{end}}</pre>
+  <p class="hint">If you run low, make new ones under Settings › Account. If you lose them and your phone, an admin can
+    turn two-factor login off for you.</p>
+  <p><a class="button" href="/settings#account">Done</a></p>
+{{end}}

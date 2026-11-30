@@ -1,6 +1,8 @@
 [Unit]
 Description=paperwait admin site (manages accounts)
-After=network-online.target
+# After paperwait, so on boot it starts second (opening the database at
+# the same time is safe too: they take turns applying database changes).
+After=network-online.target paperwait.service
 Wants=network-online.target
 
 [Service]
@@ -12,8 +14,8 @@ Environment=XDG_DATA_HOME=/var/lib
 # Deleting an account deletes its email sources' addresses, so it needs
 # PAPERWAIT_KTN as paperwait.service has it.
 EnvironmentFile=-/etc/paperwait/ktn.env
-# Listens on the server's localhost only; reach it by an SSH tunnel or a site
-# of its own in the web server.
+# Listens on the server's localhost only; nginx serves it as a site of its
+# own, setting X-Real-IP, or reach it by an SSH tunnel.
 ExecStart=/usr/local/bin/paperwait admin serve -addr localhost:8090
 Restart=on-failure
 RestartSec=10

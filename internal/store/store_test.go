@@ -896,3 +896,34 @@ func TestEverySourceInASection(t *testing.T) {
 		t.Errorf("source added to a feed with no sections: %+v", srcs)
 	}
 }
+
+// Two processes opening a database with migrations to run at once, such as
+// paperwait and the admin site after a deploy, both get it migrated.
+func TestOpenTogether(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "test.db")
+	// A database in WAL mode already, as one in use is, with every migration
+	// still to run.
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("PRAGMA user_version = 0"); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	errs := make(chan error, 4)
+	for range 4 {
+		go func() {
+			st, err := Open(context.Background(), path)
+			if err == nil {
+				st.Close()
+			}
+			errs <- err
+		}()
+	}
+	for range 4 {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+}

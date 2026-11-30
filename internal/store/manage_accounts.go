@@ -212,9 +212,10 @@ func (s *Store) TOTPSecret(ctx context.Context, id int64) (secret string, step i
 }
 
 // SetTOTPSecret turns on two-factor login with the secret, whose code at
-// step has just been used, signing out the account's browsers but the one
-// whose token's hash is keep. An empty secret turns it off.
-func (s *Store) SetTOTPSecret(ctx context.Context, id int64, secret string, step int64, keep string) error {
+// step has just been used, and the hashes of its backup codes, signing out
+// the account's browsers but the one whose token's hash is keep. An empty
+// secret turns it off, deleting the backup codes.
+func (s *Store) SetTOTPSecret(ctx context.Context, id int64, secret string, step int64, backups []string, keep string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -226,6 +227,9 @@ func (s *Store) SetTOTPSecret(ctx context.Context, id int64, secret string, step
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return fmt.Errorf("account %d: %w", id, ErrNotFound)
+	}
+	if err := replaceCodes(ctx, tx, "backup_codes", "user_id", id, backups); err != nil {
+		return err
 	}
 	if secret != "" {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ? AND token_hash != ?`, id, keep); err != nil {
@@ -289,4 +293,49 @@ func (s *Store) FailPendingLogin(ctx context.Context, tokenHash string, max int)
 func (s *Store) DeletePendingLogin(ctx context.Context, tokenHash string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM pending_logins WHERE token_hash = ?`, tokenHash)
 	return err
+}
+
+// replaceCodes replaces the backup codes of the account or admin id, in
+// table by column, with hashes.
+func replaceCodes(ctx context.Context, tx *sql.Tx, table, column string, id int64, hashes []string) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE `+column+` = ?`, id); err != nil {
+		return err
+	}
+	for _, h := range hashes {
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO `+table+` (`+column+`, code_hash) VALUES (?, ?)`, id, h); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// SetBackupCodes replaces the account's backup codes with the hashes.
+func (s *Store) SetBackupCodes(ctx context.Context, id int64, hashes []string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := replaceCodes(ctx, tx, "backup_codes", "user_id", id, hashes); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// UseBackupCode deletes the account's backup code with the hash, reporting
+// whether it had one.
+func (s *Store) UseBackupCode(ctx context.Context, id int64, hash string) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM backup_codes WHERE user_id = ? AND code_hash = ?`, id, hash)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+// BackupCodesLeft counts the account's unused backup codes.
+func (s *Store) BackupCodesLeft(ctx context.Context, id int64) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM backup_codes WHERE user_id = ?`, id).Scan(&n)
+	return n, err
 }

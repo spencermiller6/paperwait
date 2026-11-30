@@ -1,0 +1,26 @@
+{{define "content"}}
+  {{template "adminhead" (list "Your login" "" .Bar)}}
+  {{- with .Page}}
+  <p>You log in as <strong>{{.Name}}</strong>, with your password and a code from your authenticator app or a backup
+    code. You have {{.Left}} backup {{if eq .Left 1}}code{{else}}codes{{end}} left.</p>
+
+  <h2 id="backup-codes" data-toc>Backup codes</h2>
+  <form method="post" action="/me/backup-codes">
+    <input type="text" name="username" value="{{.Name}}" autocomplete="username" hidden>
+    <label for="password">Your password</label>
+    <input type="password" id="password" name="password" autocomplete="current-password" required>
+    <label for="code">Code from your app</label>
+    <input type="text" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" id="code" name="code" autocomplete="one-time-code" required>
+    <p class="hint">Makes 10 new backup codes and shows them once. The old ones stop working.</p>
+    <div class="submit"><button data-busy="Making…">Make new backup codes</button></div>
+  </form>
+  <p class="hint">Your password and authenticator app are changed from the CLI on the server:
+    <code>paperwait admin passwd {{.Name}}</code> and <code>paperwait admin 2fa {{.Name}}</code>.</p>
+
+  <h2 id="log-out" data-toc>Log out</h2>
+  <form method="post" action="/logout">
+    <p class="hint">Sessions also end by themselves, 15 minutes after logging in.</p>
+    <div class="submit"><button class="secondary">Log out</button></div>
+  </form>
+  {{- end}}
+{{end}}

@@ -60,3 +60,61 @@ func TestQR(t *testing.T) {
 		t.Errorf("QRText: got %v", err)
 	}
 }
+
+func TestBackupCodes(t *testing.T) {
+	codes, hashes := NewBackupCodes()
+	if len(codes) != BackupCodes || len(hashes) != BackupCodes {
+		t.Fatalf("got %d codes, %d hashes", len(codes), len(hashes))
+	}
+	seen := map[string]bool{}
+	for i, c := range codes {
+		h, ok := HashBackupCode(c)
+		if !ok || h != hashes[i] || seen[c] {
+			t.Errorf("code %q: hash %v, or a repeat", c, ok)
+		}
+		seen[c] = true
+	}
+	want, _ := HashBackupCode("0bcde-11111")
+	for _, typed := range []string{"0BCDE-11111", " obcde 1il11 ", "0bcde11111"} {
+		if h, ok := HashBackupCode(typed); !ok || h != want {
+			t.Errorf("%q doesn't hash as 0bcde-11111", typed)
+		}
+	}
+	for _, typed := range []string{"123456", "abcde-1234", "abcde-1234u"} {
+		if _, ok := HashBackupCode(typed); ok {
+			t.Errorf("%q looks like a backup code", typed)
+		}
+	}
+}
+
+func TestVerify(t *testing.T) {
+	k, _ := New("me@example.com")
+	now := time.Now()
+	hash, _ := HashBackupCode("abcde-12345")
+	left := map[string]bool{hash: true}
+	var last int64
+	useStep := func(step int64) (bool, error) {
+		if step <= last {
+			return false, nil
+		}
+		last = step
+		return true, nil
+	}
+	useBackup := func(h string) (bool, error) {
+		ok := left[h]
+		delete(left, h)
+		return ok, nil
+	}
+	if backup, err := Verify(k.Secret(), Code(k.Secret(), now), 0, now, useStep, useBackup); backup || err != nil {
+		t.Fatalf("app code: got %v, %v", backup, err)
+	}
+	if _, err := Verify(k.Secret(), Code(k.Secret(), now), 0, now, useStep, useBackup); !errors.Is(err, ErrUsed) {
+		t.Fatalf("app code again: got %v", err)
+	}
+	if backup, err := Verify(k.Secret(), "abcde-12345", last, now, useStep, useBackup); !backup || err != nil {
+		t.Fatalf("backup code: got %v, %v", backup, err)
+	}
+	if _, err := Verify(k.Secret(), "abcde-12345", last, now, useStep, useBackup); !Wrong(err) {
+		t.Fatalf("backup code again: got %v", err)
+	}
+}

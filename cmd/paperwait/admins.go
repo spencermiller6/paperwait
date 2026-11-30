@@ -20,7 +20,7 @@ import (
 
 func (a *app) adminCmd(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: paperwait admin add|list|passwd|2fa|rm|serve ...")
+		return errors.New("usage: paperwait admin add|list|passwd|2fa|codes|rm|serve ...")
 	}
 	sub, args := args[0], args[1:]
 	switch sub {
@@ -49,14 +49,12 @@ func (a *app) adminCmd(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		ad, err := a.root.AddAdmin(ctx, name, hash, secret)
-		if err != nil {
-			return err
-		}
-		if _, err := a.root.UseAdminTOTPStep(ctx, ad.ID, step); err != nil {
+		codes, hashes := twofactor.NewBackupCodes()
+		if _, err := a.root.AddAdmin(ctx, name, hash, secret, step, hashes); err != nil {
 			return err
 		}
 		fmt.Printf("added admin %s\n", name)
+		printBackupCodes(codes)
 		return nil
 
 	case "list":
@@ -68,9 +66,13 @@ func (a *app) adminCmd(ctx context.Context, args []string) error {
 			return err
 		}
 		tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-		fmt.Fprintln(tw, "NAME\tADDED")
+		fmt.Fprintln(tw, "NAME\tADDED\tBACKUP CODES LEFT")
 		for _, ad := range admins {
-			fmt.Fprintf(tw, "%s\t%s\n", ad.Name, ad.CreatedAt.Format("2006-01-02"))
+			left, err := a.root.AdminBackupCodesLeft(ctx, ad.ID)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%d\n", ad.Name, ad.CreatedAt.Format("2006-01-02"), left)
 		}
 		return tw.Flush()
 
@@ -108,11 +110,29 @@ func (a *app) adminCmd(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		if err := a.root.SetAdminTOTPSecret(ctx, ad.ID, secret, step); err != nil {
+		codes, hashes := twofactor.NewBackupCodes()
+		if err := a.root.SetAdminTOTPSecret(ctx, ad.ID, secret, step, hashes); err != nil {
 			return err
 		}
-		fmt.Printf("admin %s has a new two-factor secret; codes from the old one no longer work, and it's signed out\n",
-			ad.Name)
+		fmt.Printf("admin %s has a new two-factor secret; codes from the old one and its old backup codes no "+
+			"longer work, and it's signed out\n", ad.Name)
+		printBackupCodes(codes)
+		return nil
+
+	case "codes":
+		if err := needArgs(args, 1, "admin codes NAME"); err != nil {
+			return err
+		}
+		ad, err := a.admin(ctx, args[0])
+		if err != nil {
+			return err
+		}
+		codes, hashes := twofactor.NewBackupCodes()
+		if err := a.root.SetAdminBackupCodes(ctx, ad.ID, hashes); err != nil {
+			return err
+		}
+		fmt.Printf("admin %s has new backup codes; the old ones no longer work\n", ad.Name)
+		printBackupCodes(codes)
 		return nil
 
 	case "rm":
@@ -186,4 +206,13 @@ func enrol(name string) (string, int64, error) {
 		fmt.Fprintln(os.Stderr, err)
 	}
 	return "", 0, errors.New("no right code, so nothing was saved; try again")
+}
+
+// printBackupCodes shows new backup codes, once.
+func printBackupCodes(codes []string) {
+	fmt.Println("\nBackup codes, each good once in place of a code from the app when you log in. Keep them")
+	fmt.Println("somewhere safe, such as a password manager; they aren't shown again:")
+	for _, c := range codes {
+		fmt.Println("  " + c)
+	}
 }

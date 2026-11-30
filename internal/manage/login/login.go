@@ -9,13 +9,16 @@
 package login
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"embed"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"html/template"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -36,6 +39,7 @@ var (
 	page      = site.Parse("login", templates, "templates/login.html.tmpl")
 	codePage  = site.Parse("code", templates, "templates/code.html.tmpl")
 	setupPage = site.Parse("twofactor", templates, "templates/twofactor.html.tmpl")
+	codesPage = site.Parse("backupcodes", templates, "templates/backupcodes.html.tmpl")
 )
 
 // cookie is the session cookie's name.
@@ -104,6 +108,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /settings/account/two-factor", s.twoFactorPage)
 	mux.HandleFunc("POST /settings/account/two-factor", s.turnOnTwoFactor)
 	mux.HandleFunc("POST /settings/account/two-factor/off", s.turnOffTwoFactor)
+	mux.HandleFunc("POST /settings/account/two-factor/backup-codes", s.newBackupCodes)
 }
 
 // Gate sends a browser that isn't signed in to the login page, which brings
@@ -161,6 +166,7 @@ func (s *Server) logIn(w http.ResponseWriter, r *http.Request) {
 		hash = noAccount // an account without a password can't log in either
 	}
 	if bcrypt.CompareHashAndPassword(hash, []byte(r.FormValue("password"))) != nil || account.ID == 0 {
+		Failed(s.Log, r, "accounts")
 		if !s.wait(r) {
 			return
 		}
@@ -210,23 +216,13 @@ func (s *Server) logInCode(w http.ResponseWriter, r *http.Request) {
 		site.RedirectErr(w, r, "/login?"+url.Values{"next": {next}}.Encode(), "That took too long. Log in again.")
 		return
 	}
-	secret, last, err := s.Accounts().TOTPSecret(ctx, account)
-	if err != nil {
-		s.Fail(w, err)
-		return
-	}
-	step, err := twofactor.Check(secret, r.FormValue("code"), last, time.Now())
-	if err == nil {
-		var fresh bool
-		if fresh, err = s.Accounts().UseTOTPStep(ctx, account, step); err == nil && !fresh {
-			err = twofactor.ErrUsed
-		}
-	}
+	backup, err := s.verify(ctx, account, r.FormValue("code"))
 	if err != nil && !twofactor.Wrong(err) && !errors.Is(err, twofactor.ErrUsed) {
 		s.Fail(w, err)
 		return
 	}
 	if err != nil {
+		Failed(s.Log, r, "accounts")
 		if !s.wait(r) {
 			return
 		}
@@ -252,7 +248,45 @@ func (s *Server) logInCode(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
-	http.Redirect(w, r, next, http.StatusSeeOther)
+	if !backup {
+		http.Redirect(w, r, next, http.StatusSeeOther)
+		return
+	}
+	left, err := s.Accounts().BackupCodesLeft(ctx, account)
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	site.Redirect(w, r, next, backupNotice(left))
+}
+
+// backupNotice tells how many backup codes are left after using one.
+func backupNotice(left int) string {
+	switch left {
+	case 0:
+		return "You used your last backup code. Make new ones under Settings › Account."
+	case 1:
+		return "You used a backup code; 1 is left. Make new ones under Settings › Account."
+	}
+	return fmt.Sprintf("You used a backup code; %d are left.", left)
+}
+
+// errOff is verify's error for an account without two-factor login.
+var errOff = errors.New("two-factor login is off")
+
+// verify checks input as a code from the account's app, or one of its
+// backup codes, using it up; see twofactor.Verify.
+func (s *Server) verify(ctx context.Context, account int64, input string) (backup bool, err error) {
+	secret, last, err := s.Accounts().TOTPSecret(ctx, account)
+	if err != nil {
+		return false, err
+	}
+	if secret == "" {
+		return false, errOff
+	}
+	return twofactor.Verify(secret, input, last, time.Now(),
+		func(step int64) (bool, error) { return s.Accounts().UseTOTPStep(ctx, account, step) },
+		func(hash string) (bool, error) { return s.Accounts().UseBackupCode(ctx, account, hash) })
 }
 
 func clearPending(w http.ResponseWriter) {
@@ -283,6 +317,13 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, account in
 	http.SetCookie(w, &http.Cookie{Name: cookie, Value: value, Path: "/", MaxAge: int(cookieAge.Seconds()),
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
 	return nil
+}
+
+// Failed logs a wrong password or code given to where ("accounts" or
+// "admin"), by the address it came from, in the form fail2ban looks for
+// (see deploy/fail2ban), so it can ban an address that keeps guessing.
+func Failed(log *slog.Logger, r *http.Request, where string) {
+	log.Warn("login failed", "ip", site.ClientIP(r), "site", where)
 }
 
 // NewToken is a new random token for a cookie.
@@ -321,6 +362,7 @@ func (s *Server) checkCurrentTo(w http.ResponseWriter, r *http.Request, back str
 		return false
 	}
 	if hash == nil || bcrypt.CompareHashAndPassword(hash, []byte(r.FormValue("current_password"))) != nil {
+		Failed(s.Log, r, "accounts")
 		if s.wait(r) {
 			site.RedirectErr(w, r, back, "That isn't your current password.")
 		}
@@ -442,7 +484,7 @@ func (s *Server) twoFactorPage(w http.ResponseWriter, r *http.Request) {
 
 // turnOnTwoFactor saves the secret the form was given, once a code from it
 // and the current password show it's been set up, and signs out the
-// account's other browsers.
+// account's other browsers. It shows the account's new backup codes.
 func (s *Server) turnOnTwoFactor(w http.ResponseWriter, r *http.Request) {
 	const back = "/settings/account/two-factor"
 	secret := r.FormValue("secret")
@@ -461,38 +503,64 @@ func (s *Server) turnOnTwoFactor(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(cookie); err == nil {
 		keep = tokenHash(c.Value)
 	}
-	if err := s.Accounts().SetTOTPSecret(r.Context(), site.AccountOf(r.Context()), secret, step, keep); err != nil {
+	codes, hashes := twofactor.NewBackupCodes()
+	if err := s.Accounts().SetTOTPSecret(r.Context(), site.AccountOf(r.Context()), secret, step, hashes, keep); err != nil {
 		s.Fail(w, err)
 		return
 	}
-	site.Redirect(w, r, accountPage, "Two-factor login is on. Your other browsers are signed out.")
+	s.renderBackupCodes(w, r, "Two-factor login is on. Your other browsers are signed out.", codes)
+}
+
+// newBackupCodes replaces the account's backup codes, given the current
+// password and a code, and shows the new ones.
+func (s *Server) newBackupCodes(w http.ResponseWriter, r *http.Request) {
+	ctx, account := r.Context(), site.AccountOf(r.Context())
+	if !s.checkCurrent(w, r) || !s.checkCode(w, r) {
+		return
+	}
+	codes, hashes := twofactor.NewBackupCodes()
+	if err := s.Accounts().SetBackupCodes(ctx, account, hashes); err != nil {
+		s.Fail(w, err)
+		return
+	}
+	s.renderBackupCodes(w, r, "Here are your new backup codes. The old ones no longer work.", codes)
+}
+
+func (s *Server) renderBackupCodes(w http.ResponseWriter, r *http.Request, notice string, codes []string) {
+	s.Render(w, r, codesPage, site.Page{Title: "Backup codes", Nav: "settings",
+		Parent: &site.Link{URL: accountPage, Label: "Settings"}, Data: struct {
+			Notice string
+			Codes  []string
+		}{notice, codes}})
+}
+
+// checkCode reports whether the form's code is from the account's app or
+// one of its backup codes, using it up, redirecting back with a problem and
+// returning false if it isn't.
+func (s *Server) checkCode(w http.ResponseWriter, r *http.Request) bool {
+	_, err := s.verify(r.Context(), site.AccountOf(r.Context()), r.FormValue("code"))
+	if err == nil {
+		return true
+	}
+	if !twofactor.Wrong(err) && !errors.Is(err, twofactor.ErrUsed) && !errors.Is(err, errOff) {
+		s.Fail(w, err)
+		return false
+	}
+	Failed(s.Log, r, "accounts")
+	if s.wait(r) {
+		site.RedirectErr(w, r, accountPage, capitalize(err.Error())+".")
+	}
+	return false
 }
 
 // turnOffTwoFactor turns two-factor login off, given the current password
-// and a code.
+// and a code, deleting the backup codes.
 func (s *Server) turnOffTwoFactor(w http.ResponseWriter, r *http.Request) {
 	ctx, account := r.Context(), site.AccountOf(r.Context())
-	if !s.checkCurrent(w, r) {
+	if !s.checkCurrent(w, r) || !s.checkCode(w, r) {
 		return
 	}
-	secret, last, err := s.Accounts().TOTPSecret(ctx, account)
-	if err != nil {
-		s.Fail(w, err)
-		return
-	}
-	if secret == "" {
-		http.Redirect(w, r, accountPage, http.StatusSeeOther)
-		return
-	}
-	if _, err := twofactor.Check(secret, r.FormValue("code"), last, time.Now()); err != nil {
-		if !twofactor.Wrong(err) && !errors.Is(err, twofactor.ErrUsed) {
-			s.Fail(w, err)
-		} else if s.wait(r) {
-			site.RedirectErr(w, r, accountPage, capitalize(err.Error())+".")
-		}
-		return
-	}
-	if err := s.Accounts().SetTOTPSecret(ctx, account, "", 0, ""); err != nil {
+	if err := s.Accounts().SetTOTPSecret(ctx, account, "", 0, nil, ""); err != nil {
 		s.Fail(w, err)
 		return
 	}

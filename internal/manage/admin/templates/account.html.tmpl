@@ -1,33 +1,34 @@
 {{define "content"}}
-  {{template "adminbar" .Bar}}
+  {{- $bar := .Bar}}
   {{- with .Page}}
-  <h2>{{.Email}}</h2>
-  <p>{{.Feeds}} {{if eq .Feeds 1}}feed{{else}}feeds{{end}} · added {{.CreatedAt.Format "2006-01-02"}}
-    {{- if not .HasPassword}} · no password, so it can't log in{{end}}</p>
+  {{template "adminhead" (list .Email (printf "%d %s · added %s" .Feeds (or (and (eq .Feeds 1) "feed") "feeds") (.CreatedAt.Format "2006-01-02")) $bar)}}
+  {{- if not .HasPassword}}
+  <p class="hint">It has no password, so it can't log in until it's given one.</p>
+  {{- end}}
 
-  <h3>Password</h3>
+  <h2 id="password" data-toc>Password</h2>
   <form method="post" action="{{.Path}}/password">
     <input type="text" name="username" value="{{.Email}}" autocomplete="off" hidden>
-    <label for="password">New password</label>
-    <input type="password" id="password" name="password" autocomplete="new-password" required maxlength="72">
+    <label for="new-password">New password</label>
+    <input type="password" id="new-password" name="password" autocomplete="new-password" required maxlength="72">
     <label for="again">New password again</label>
     <input type="password" id="again" name="again" autocomplete="new-password" required maxlength="72">
     <p class="hint">Setting it signs out the account's browsers.</p>
     <div class="submit"><button data-busy="Setting…">Set password</button></div>
   </form>
 
-  <h3>Two-factor login</h3>
+  <h2 id="two-factor" data-toc>Two-factor login</h2>
   {{- if .TwoFactor}}
   <form method="post" action="{{.Path}}/two-factor/off" onsubmit="return confirm({{printf "Turn off two-factor login for %s?" .Email}})">
-    <p class="hint">It's on. Turn it off if they can't get codes any more, such as after losing their phone;
-      they can turn it on again in their Settings.</p>
+    <p class="hint">It's on. Turn it off if they can't get codes any more, such as after losing their phone and their
+      backup codes; they can turn it on again in their Settings.</p>
     <div class="submit"><button class="secondary">Turn off two-factor login</button></div>
   </form>
   {{- else}}
   <p class="hint">It's off. Only they can turn it on, in their Settings.</p>
   {{- end}}
 
-  <h3 id="delete">Delete</h3>
+  <h2 id="delete" data-toc>Delete</h2>
   <form method="post" action="{{.Path}}/delete">
     <p class="hint">This deletes {{.Email}} with its {{.Feeds}} {{if eq .Feeds 1}}feed{{else}}feeds{{end}}, filters,
       saved stories and settings. It can't be undone.</p>

@@ -39,6 +39,8 @@ Admins, who manage accounts on the admin site (they aren't accounts):
   admin passwd NAME                             set an admin's password, signing it out
   admin 2fa NAME                                give an admin a new two-factor secret, such as
                                                 after losing their phone, signing it out
+  admin codes NAME                              give an admin new backup codes, each good once
+                                                in place of a code from the app
   admin rm NAME
   admin serve [-addr localhost:8090]            serve the admin site, where admins add, change
                                                 and delete accounts; logging in takes the name,

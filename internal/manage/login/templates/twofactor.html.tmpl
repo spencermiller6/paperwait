@@ -1,5 +1,5 @@
 {{define "content"}}
-  <h1>Two-factor login</h1>
+  <div class="masthead"><h1>Two-factor login</h1><p>Scan, then enter a code</p></div>
   <p>With two-factor login, logging in asks for a code from an authenticator app on your phone as well as your
     password, so your password alone isn't enough to get in.</p>
   <p>Scan this QR code with the app, or type the key under it into the app.</p>
@@ -12,8 +12,8 @@
     <input type="text" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" id="code" name="code" autocomplete="one-time-code" required>
     <label for="current">Current password</label>
     <input type="password" id="current" name="current_password" autocomplete="current-password" required>
-    <p class="hint">Turning it on signs out your other browsers. If you lose your phone, an admin can turn it off for
-      you.</p>
+    <p class="hint">Turning it on signs out your other browsers and shows your backup codes, for when your phone isn't
+      to hand. If you lose both, an admin can turn it off for you.</p>
     <div class="submit"><button data-busy="Turning on…">Turn on two-factor login</button></div>
   </form>
 {{end}}

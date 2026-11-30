@@ -89,24 +89,34 @@ CLI and signs out all of them. An account without a password, such as the
 `owner` account an upgrade makes (below), can't log in until it's given one.
 Settings › Account also turns on two-factor login: after the password, logging
 in asks for a code from an authenticator app on your phone. Turning it on signs
-out your other browsers. If you lose your phone, an admin turns it off for you
-(`paperwait user 2fa-off EMAIL`, or on the admin site).
+out your other browsers and shows 10 backup codes, each good once in place of a
+code from the app; keep them somewhere safe, as they aren't shown again. Settings
+› Account counts the ones left and makes new ones. If you lose your phone and
+your backup codes, an admin turns two-factor login off for you (`paperwait user
+2fa-off EMAIL`, or on the admin site).
 
 ## The admin site
 Admins manage accounts on a web UI of their own, apart from the one accounts
 use: list them, add them, set their passwords, turn off their two-factor login
 and delete them. An admin isn't an account and has no feeds; it's made from the
 CLI only, and always logs in with its name, its password and a code from an
-authenticator app:
+authenticator app, or one of its backup codes:
 
 ```sh
-bin/paperwait admin add boss       # asks for a password, then shows a QR code to scan and asks for a code
+bin/paperwait admin add boss       # asks for a password, shows a QR code to scan, asks for a code, shows backup codes
 bin/paperwait admin serve          # the admin site, at http://localhost:8090 (change it with -addr)
 ```
 
 A session there ends 15 minutes after logging in, however much it's used. `admin
-passwd NAME` and `admin 2fa NAME` (a new QR code, such as after losing your
-phone) sign the admin out; `admin list` and `admin rm NAME` do what they say.
+passwd NAME` and `admin 2fa NAME` (a new QR code and backup codes, such as after
+losing your phone) sign the admin out; `admin codes NAME` makes new backup codes,
+as does Your login on the admin site (given the password and a code from the app);
+`admin list` counts each admin's backup codes left, and `admin rm NAME` deletes one.
+The admin site has the same top bar and ☰ menu as the account site, with its
+own links (Accounts, Your login), in its default look: it has no settings. It
+logs each login, logout and change it makes as `admin action`, with the admin,
+the address and the account, so `journalctl -u paperwait-admin` shows who did
+what.
 `admin serve` is its own process, so it can run only while you need it, and the
 account site and scheduler keep going whatever it does.
 
@@ -170,11 +180,18 @@ The service starts on boot and restarts if it crashes. On the server:
   leaves 8080 free for a local build
 - the admin site is a second service, `deploy/paperwait-admin.service`, which the
   deploy installs but doesn't start. Add an admin with `sudo -u paperwait paperwait
-  -db /var/lib/paperwait/paperwait.db admin add NAME`, then `sudo systemctl start
-  paperwait-admin` when you need it and `stop` it after (or `enable --now` it to keep
-  it running). It's on the server's `localhost:8090`: reach it with `ssh -L
+  -db /var/lib/paperwait/paperwait.db admin add NAME`, then `sudo systemctl enable
+  --now paperwait-admin` to keep it running (or `start` it when you need it and
+  `stop` it after). It's on the server's `localhost:8090`: reach it with `ssh -L
   8090:localhost:8090 host`, or give it its own site in your web server, such as
   `admin.example.com`, so it has its own cookies
+- failed logins (a wrong password or code, on either site) are logged as `login
+  failed` with the address they came from. If fail2ban is installed, the deploy
+  adds a jail (`deploy/fail2ban`) banning an address from the web ports for an hour
+  after 5 in 10 minutes. Behind a web server, the address is taken from the
+  `X-Real-IP` header, so the web server must set it for each site, as nginx does
+  with `proxy_set_header X-Real-IP $remote_addr;`; without it, every failure looks
+  like it came from the server itself
 
 A local build has its own database, so it can run alongside the server. Without
 the `PAPERWAIT_SMTP_` settings it never sends email. Leave `PAPERWAIT_KTN` unset too

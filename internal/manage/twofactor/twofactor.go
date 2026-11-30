@@ -1,12 +1,17 @@
 // Package twofactor is two-factor login by TOTP: the six-digit codes an
 // authenticator app makes, a new one every 30 seconds, from a secret it's
 // given once by a QR code. Accounts may turn it on; admins always have it.
+// Each also gets backup codes, each good once in place of a code from the
+// app, for when the app isn't to hand.
 package twofactor
 
 import (
 	"bytes"
+	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"image/png"
 	"strings"
@@ -129,4 +134,64 @@ func Wrong(err error) bool { return errors.Is(err, errWrong) }
 func Code(secret string, t time.Time) string {
 	c, _ := totp.GenerateCode(secret, t)
 	return c
+}
+
+// BackupCodes is how many backup codes are made at a time.
+const BackupCodes = 10
+
+// backupAlphabet is Crockford's base 32, without letters easily mistaken for others.
+const backupAlphabet = "0123456789abcdefghjkmnpqrstvwxyz"
+
+// NewBackupCodes makes BackupCodes backup codes, such as "4k7pd-xq2mc", to
+// show once, and their hashes, to keep.
+func NewBackupCodes() (codes, hashes []string) {
+	for range BackupCodes {
+		b := make([]byte, 10)
+		rand.Read(b)
+		for i := range b {
+			b[i] = backupAlphabet[b[i]%32] // 256 is a multiple of 32, so each is as likely
+		}
+		code := string(b[:5]) + "-" + string(b[5:])
+		codes = append(codes, code)
+		h, _ := HashBackupCode(code)
+		hashes = append(hashes, h)
+	}
+	return codes, hashes
+}
+
+// HashBackupCode returns the hash of the backup code typed as input,
+// ignoring case, spaces and dashes, and whether input looks like one.
+func HashBackupCode(input string) (string, bool) {
+	input = strings.NewReplacer(" ", "", "-", "", "o", "0", "i", "1", "l", "1").Replace(strings.ToLower(input))
+	if len(input) != 10 || strings.Trim(input, backupAlphabet) != "" {
+		return "", false
+	}
+	sum := sha256.Sum256([]byte(input))
+	return hex.EncodeToString(sum[:]), true
+}
+
+// Verify checks input as a code from the secret, whose last code used was
+// at step last, or else as a backup code. useStep records the step of a
+// right code, reporting false if it was used already; useBackup spends the
+// backup code with a hash, reporting false if there's none. It returns
+// whether a backup code was used, and an error for which Wrong is true, or
+// ErrUsed, if input wasn't a code it could use.
+func Verify(secret, input string, last int64, now time.Time, useStep func(int64) (bool, error),
+	useBackup func(string) (bool, error)) (backup bool, err error) {
+	if hash, ok := HashBackupCode(input); ok {
+		ok, err := useBackup(hash)
+		if err == nil && !ok {
+			err = errWrong
+		}
+		return err == nil, err
+	}
+	step, err := Check(secret, input, last, now)
+	if err != nil {
+		return false, err
+	}
+	fresh, err := useStep(step)
+	if err == nil && !fresh {
+		err = ErrUsed
+	}
+	return false, err
 }

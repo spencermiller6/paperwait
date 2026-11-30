@@ -420,6 +420,19 @@ CREATE TABLE admin_sessions (
 	admin_id   INTEGER NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
 	expires_at INTEGER NOT NULL
 );
+`}, {sql: `
+-- Backup codes, each used in place of a two-factor code once, for when the
+-- authenticator app isn't to hand. Kept by a hash of the code.
+CREATE TABLE backup_codes (
+	user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	code_hash TEXT NOT NULL,
+	PRIMARY KEY (user_id, code_hash)
+);
+CREATE TABLE admin_backup_codes (
+	admin_id  INTEGER NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+	code_hash TEXT NOT NULL,
+	PRIMARY KEY (admin_id, code_hash)
+);
 `}}
 
 // accountsOwnEverything gives everything an account: feeds (and with them
@@ -759,6 +772,14 @@ func runMigration(ctx context.Context, db *sql.DB, m migration, version int) err
 		return err
 	}
 	defer tx.Rollback()
+	// Another process may have run it while this one waited for the lock.
+	var v int
+	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil {
+		return err
+	}
+	if v >= version {
+		return nil
+	}
 	if m.sql != "" {
 		if _, err := tx.ExecContext(ctx, m.sql); err != nil {
 			return err

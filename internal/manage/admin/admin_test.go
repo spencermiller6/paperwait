@@ -48,8 +48,13 @@ func do(t *testing.T, h http.Handler, method, path, session string, form url.Val
 	return r
 }
 
-// setup is an admin site with one admin, "boss", whose password is "pw",
-// and the secret its codes come from.
+// backupCode is the admin's one backup code.
+const backupCode = "abcde-12345"
+
+var backupHash, _ = twofactor.HashBackupCode(backupCode)
+
+// setup is an admin site with one admin, "boss", whose password is "pw"
+// and whose backup code is backupCode, and the secret its codes come from.
 func setup(t *testing.T) (http.Handler, *store.Store, string) {
 	t.Helper()
 	ctx := context.Background()
@@ -63,7 +68,7 @@ func setup(t *testing.T) (http.Handler, *store.Store, string) {
 		t.Fatal(err)
 	}
 	hash, _ := bcrypt.GenerateFromPassword([]byte("pw"), bcrypt.MinCost)
-	if _, err := st.AddAdmin(ctx, "boss", hash, key.Secret()); err != nil {
+	if _, err := st.AddAdmin(ctx, "boss", hash, key.Secret(), 0, []string{backupHash}); err != nil {
 		t.Fatal(err)
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -107,6 +112,18 @@ func TestLogin(t *testing.T) {
 	if r := do(t, h, "POST", "/login", "", url.Values{"name": {"boss"}, "password": {"pw"}, "code": {code}}); r.cookie != "" ||
 		!strings.Contains(r.body, "used already") {
 		t.Fatal("a code logged in twice")
+	}
+
+	// A backup code works once in place of a code.
+	r = do(t, h, "POST", "/login", "", url.Values{"name": {"boss"}, "password": {"pw"}, "code": {"ABCDE 12345"}})
+	if r.cookie == "" || !strings.Contains(r.location, "backup+code") {
+		t.Fatalf("backup code: got %d to %q, no session or notice", r.code, r.location)
+	}
+	if r := do(t, h, "POST", "/login", "", url.Values{"name": {"boss"}, "password": {"pw"}, "code": {backupCode}}); r.cookie != "" {
+		t.Fatal("a backup code logged in twice")
+	}
+	if r := do(t, h, "POST", "/login", "", url.Values{"name": {"boss"}, "password": {"wrong"}, "code": {backupCode}}); r.cookie != "" {
+		t.Fatal("a backup code logged in without the password")
 	}
 
 	// Sessions end on time, however much they're used.
@@ -184,7 +201,7 @@ func TestAccounts(t *testing.T) {
 		t.Fatal("the account's browser is still signed in")
 	}
 
-	if err := st.SetTOTPSecret(ctx, acc.ID, "JBSWY3DPEHPK3PXP", 1, ""); err != nil {
+	if err := st.SetTOTPSecret(ctx, acc.ID, "JBSWY3DPEHPK3PXP", 1, []string{backupHash}, ""); err != nil {
 		t.Fatal(err)
 	}
 	if r := do(t, h, "POST", page+"/two-factor/off", session, url.Values{}); strings.Contains(r.location, "err=") {
@@ -192,6 +209,9 @@ func TestAccounts(t *testing.T) {
 	}
 	if acc, _ := st.GetAccount(ctx, acc.ID); acc.TwoFactor {
 		t.Fatal("two-factor login is still on")
+	}
+	if n, _ := st.BackupCodesLeft(ctx, acc.ID); n != 0 {
+		t.Fatalf("%d backup codes are left after turning it off", n)
 	}
 
 	if _, err := st.As(acc.ID).CreateFeed(ctx, "Morning", "0 6 * * *", "UTC"); err != nil {
@@ -208,6 +228,67 @@ func TestAccounts(t *testing.T) {
 	}
 	if feeds, _ := st.ListFeeds(ctx); len(feeds) != 0 {
 		t.Fatalf("its feeds are still there: %v", feeds)
+	}
+}
+
+func TestOwnBackupCodes(t *testing.T) {
+	h, st, secret := setup(t)
+	session := signIn(t, st)
+	if r := do(t, h, "GET", "/me", session, nil); r.code != http.StatusOK || !strings.Contains(r.body, "You have 1 backup code left") {
+		t.Fatalf("your login: got %d", r.code)
+	}
+	now := time.Now()
+	for _, bad := range []url.Values{
+		{"password": {"wrong"}, "code": {twofactor.Code(secret, now)}},
+		{"password": {"pw"}, "code": {"000000"}},
+		{"password": {"pw"}, "code": {backupCode}}, // a backup code can't make more
+	} {
+		if r := do(t, h, "POST", "/me/backup-codes", session, bad); !strings.HasPrefix(r.location, "/me?err=") {
+			t.Fatalf("%v: got %d to %q, want an error", bad, r.code, r.location)
+		}
+	}
+	r := do(t, h, "POST", "/me/backup-codes", session, url.Values{"password": {"pw"}, "code": {twofactor.Code(secret, now)}})
+	_, list, _ := strings.Cut(r.body, `<pre class="codes">`)
+	list, _, _ = strings.Cut(list, "</pre>")
+	codes := strings.Fields(list)
+	if r.code != http.StatusOK || len(codes) != twofactor.BackupCodes {
+		t.Fatalf("new codes: got %d with %d codes", r.code, len(codes))
+	}
+	if r := do(t, h, "POST", "/login", "", url.Values{"name": {"boss"}, "password": {"pw"}, "code": {backupCode}}); r.cookie != "" {
+		t.Fatal("the old backup code still works")
+	}
+	if r := do(t, h, "POST", "/login", "", url.Values{"name": {"boss"}, "password": {"pw"}, "code": {codes[0]}}); r.cookie == "" {
+		t.Fatal("a new backup code doesn't work")
+	}
+	if r := do(t, h, "POST", "/me/backup-codes", "", url.Values{"password": {"pw"}}); !strings.HasPrefix(r.location, "/login") {
+		t.Fatal("made codes without being signed in")
+	}
+}
+
+func TestFailedLoginLogged(t *testing.T) {
+	_, st, _ := setup(t)
+	var buf strings.Builder
+	log := slog.New(slog.NewTextHandler(&buf, nil))
+	h := Handler(st, &builder.Builder{Store: st, Fetcher: fetch.New(), Log: log}, log)
+	req := httptest.NewRequest("POST", "/login", strings.NewReader("name=boss&password=wrong&code=000000"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.RemoteAddr = "127.0.0.1:4000"
+	req.Header.Set("X-Real-IP", "203.0.113.9")
+	h.ServeHTTP(httptest.NewRecorder(), req)
+	// deploy/fail2ban/filter.d/paperwait.conf looks for this.
+	if !strings.Contains(buf.String(), `msg="login failed" ip=203.0.113.9 site=admin`) {
+		t.Fatalf("log: %s", buf.String())
+	}
+}
+
+func TestActionsLogged(t *testing.T) {
+	_, st, _ := setup(t)
+	var buf strings.Builder
+	log := slog.New(slog.NewTextHandler(&buf, nil))
+	h := Handler(st, &builder.Builder{Store: st, Fetcher: fetch.New(), Log: log}, log)
+	do(t, h, "POST", "/accounts", signIn(t, st), url.Values{"email": {"a@example.com"}, "password": {"pw"}, "again": {"pw"}})
+	if !strings.Contains(buf.String(), `msg="admin action" admin=boss ip=192.0.2.1 action="add account" account=a@example.com`) {
+		t.Fatalf("log: %s", buf.String())
 	}
 }
 

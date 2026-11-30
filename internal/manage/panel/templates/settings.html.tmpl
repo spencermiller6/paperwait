@@ -149,13 +149,23 @@
     <div class="submit"><button data-busy="Changing…">Change password</button></div>
   </form>
   {{- if .TwoFactor}}
+  <p class="hint">Two-factor login is on: logging in asks for a code from your authenticator app, or one of your
+    backup codes. You have {{.BackupCodes}} backup {{if eq .BackupCodes 1}}code{{else}}codes{{end}} left.</p>
+  <form method="post" action="/settings/account/two-factor/backup-codes">
+    <input type="text" name="username" value="{{.Account}}" autocomplete="username" hidden>
+    <label for="codes-current">Current password</label>
+    <input type="password" id="codes-current" name="current_password" autocomplete="current-password" required>
+    <label for="codes-code">Code from your app</label>
+    <input type="text" autocapitalize="none" spellcheck="false" maxlength="12" id="codes-code" name="code" autocomplete="one-time-code" required>
+    <p class="hint">New backup codes replace the old ones.</p>
+    <div class="submit"><button class="secondary" data-busy="Making…">Make new backup codes</button></div>
+  </form>
   <form method="post" action="/settings/account/two-factor/off">
-    <p class="hint">Two-factor login is on: logging in asks for a code from your authenticator app.</p>
     <input type="text" name="username" value="{{.Account}}" autocomplete="username" hidden>
     <label for="off-current">Current password</label>
     <input type="password" id="off-current" name="current_password" autocomplete="current-password" required>
-    <label for="off-code">Code from your app</label>
-    <input type="text" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" id="off-code" name="code" autocomplete="one-time-code" required>
+    <label for="off-code">Code from your app, or a backup code</label>
+    <input type="text" autocapitalize="none" spellcheck="false" maxlength="12" id="off-code" name="code" autocomplete="one-time-code" required>
     <div class="submit"><button class="secondary" data-busy="Turning off…">Turn off two-factor login</button></div>
   </form>
   {{- else}}

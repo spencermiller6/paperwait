@@ -80,7 +80,8 @@ func (s *Site) Accounts() *store.Store { return s.store }
 // query string so they survive the redirect after a form post.
 type Page struct {
 	Title   string
-	Nav     string // which nav link is current
+	Nav     string // which nav link is current: the reader's name for it, or its Label in Menu
+	Menu    []Link // the site's links, for a site other than the reader's; nil for the reader's own
 	Bare    bool   // leaves out the nav, for the login page
 	Parent  *Link  // the page listing what this one shows, named above its heading
 	Notice  string
@@ -88,10 +89,12 @@ type Page struct {
 	Warning string // shown at the bottom of the page
 	Data    any
 
+	SiteName string // what the bar and page titles call the site, if not Name
+
 	ThemeCSS  template.CSS // the chosen theme's colours
 	CustomCSS template.CSS // the user's own CSS, after everything else
-	Motion    string       // the account's motion setting, one of Motions
-	Links     string       // where the links to the site's pages go, one of LinkPlaces
+	Motion    string       // the account's motion setting, one of Motions, unless set already
+	Links     string       // where the links to the site's pages go, one of LinkPlaces, unless set already
 }
 
 // Motions are the choices for whether the UI moves, such as the top bar
@@ -141,8 +144,12 @@ func (s *Site) Render(w http.ResponseWriter, r *http.Request, t *template.Templa
 	}
 	p.ThemeCSS = template.CSS(theme.CSS(set.Theme, themes))
 	p.CustomCSS = template.CSS(SafeCSS(set.CustomCSS))
-	p.Motion = set.Motion
-	p.Links = set.Links
+	if p.Motion == "" {
+		p.Motion = set.Motion
+	}
+	if p.Links == "" {
+		p.Links = set.Links
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := t.ExecuteTemplate(w, "layout", p); err != nil {
 		s.Log.Error("render", "page", t.Name(), "err", err)
@@ -235,6 +242,22 @@ func redirectWith(w http.ResponseWriter, r *http.Request, path string, messages 
 		}
 	}
 	http.Redirect(w, r, path, http.StatusSeeOther)
+}
+
+// ClientIP is the address r came from: the X-Real-IP header's, when r came
+// through a web server on this machine (which must set the header itself,
+// replacing any the browser sent), or else the connection's.
+func ClientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		if real := net.ParseIP(strings.TrimSpace(r.Header.Get("X-Real-IP"))); real != nil {
+			return real.String()
+		}
+	}
+	return host
 }
 
 // Location loads an IANA zone, falling back to UTC.

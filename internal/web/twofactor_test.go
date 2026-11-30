@@ -32,7 +32,7 @@ func postWith(t *testing.T, h http.Handler, path string, form url.Values, cookie
 }
 
 func TestTwoFactorLogin(t *testing.T) {
-	s, st, db := newServerAt(t, t.TempDir()+"/test.db")
+	s, st, _ := newServerAt(t, t.TempDir()+"/test.db")
 	ctx := context.Background()
 	elsewhere := logIn(t, s.handler, "me@example.com", testPassword)
 
@@ -60,8 +60,10 @@ func TestTwoFactorLogin(t *testing.T) {
 	if acc, _ := st.GetAccount(ctx, st.Account()); acc.TwoFactor {
 		t.Fatal("a refused turn-on turned two-factor login on")
 	}
-	if r := turnOn(twofactor.Code(secret, now), testPassword); strings.Contains(r.location, "err=") {
-		t.Fatalf("turning on: got to %q", r.location)
+	r = turnOn(twofactor.Code(secret, now), testPassword)
+	backups := backupCodesIn(r.body)
+	if r.code != http.StatusOK || len(backups) != twofactor.BackupCodes || !strings.Contains(r.body, "Two-factor login is on") {
+		t.Fatalf("turning on: got %d to %q with %d backup codes", r.code, r.location, len(backups))
 	}
 	if r, _ := as(t, s.handler, "GET", "/feeds", s.session, nil); r.code != http.StatusOK {
 		t.Fatalf("this browser after turning on: got %d, want 200", r.code)
@@ -100,6 +102,32 @@ func TestTwoFactorLogin(t *testing.T) {
 		t.Fatal("a code without a pending login didn't send back to log in")
 	}
 
+	// A backup code works once in place of a code.
+	backupLogin := func(c string) (response, map[string]string) {
+		_, set := postWith(t, s.handler, "/login", url.Values{"email": {"me@example.com"}, "password": {testPassword}})
+		pending := &http.Cookie{Name: "paperwait_pending", Value: set["paperwait_pending"]}
+		return postWith(t, s.handler, "/login/code", url.Values{"code": {c}, "next": {"/saved"}}, pending)
+	}
+	if r, set := backupLogin(strings.ToUpper(backups[0])); set["paperwait_session"] == "" ||
+		!strings.Contains(r.location, "9+are+left") {
+		t.Fatalf("backup code: got to %q, cookies %v", r.location, set)
+	}
+	if _, set := backupLogin(backups[0]); set["paperwait_session"] != "" {
+		t.Fatal("a backup code logged in twice")
+	}
+	if r, _ := as(t, s.handler, "GET", "/settings", s.session, nil); !strings.Contains(r.body, "You have 9 backup codes left") {
+		t.Fatal("settings doesn't count the backup codes left")
+	}
+	r, _ = as(t, s.handler, "POST", "/settings/account/two-factor/backup-codes", s.session,
+		url.Values{"code": {backups[1]}, "current_password": {testPassword}})
+	fresh := backupCodesIn(r.body)
+	if len(fresh) != twofactor.BackupCodes {
+		t.Fatalf("new backup codes: got %d to %q", r.code, r.location)
+	}
+	if _, set := backupLogin(backups[2]); set["paperwait_session"] != "" {
+		t.Fatal("an old backup code still works after making new ones")
+	}
+
 	// Too many wrong codes end the pending login.
 	_, set = postWith(t, s.handler, "/login", url.Values{"email": {"me@example.com"}, "password": {testPassword}})
 	pending = &http.Cookie{Name: "paperwait_pending", Value: set["paperwait_pending"]}
@@ -110,10 +138,7 @@ func TestTwoFactorLogin(t *testing.T) {
 		t.Fatalf("after %d wrong codes: got to %q", 5, r.location)
 	}
 
-	// Turning it off needs the password and a fresh code.
-	if _, err := db.Exec(`UPDATE users SET totp_step = 0`); err != nil {
-		t.Fatal(err)
-	}
+	// Turning it off needs the password and a code.
 	off := func(c, pw string) response {
 		r, _ := as(t, s.handler, "POST", "/settings/account/two-factor/off", s.session,
 			url.Values{"code": {c}, "current_password": {pw}})
@@ -125,8 +150,18 @@ func TestTwoFactorLogin(t *testing.T) {
 	if r := off("000000", testPassword); !strings.Contains(r.location, "err=") {
 		t.Fatal("turned off with a wrong code")
 	}
-	if r := off(twofactor.Code(secret, now), testPassword); strings.Contains(r.location, "err=") {
-		t.Fatalf("turning off: got to %q", r.location)
+	if r := off(fresh[0], testPassword); strings.Contains(r.location, "err=") {
+		t.Fatalf("turning off with a backup code: got to %q", r.location)
+	}
+	if n, _ := st.BackupCodesLeft(ctx, st.Account()); n != 0 {
+		t.Fatalf("%d backup codes are left after turning it off", n)
 	}
 	logIn(t, s.handler, "me@example.com", testPassword)
+}
+
+// backupCodesIn finds the backup codes a page shows.
+func backupCodesIn(body string) []string {
+	_, list, _ := strings.Cut(body, `<pre class="codes">`)
+	list, _, _ = strings.Cut(list, "</pre>")
+	return strings.Fields(list)
 }

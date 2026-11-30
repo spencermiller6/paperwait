@@ -66,18 +66,32 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
-	dsn := "file:" + path + "?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
-	db, err := sql.Open("sqlite", dsn)
+	// busy_timeout comes first, so it also covers switching to WAL.
+	dsn := func(wait string) string {
+		return "file:" + path + "?_pragma=busy_timeout(" + wait + ")&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)"
+	}
+	// Migrations run on a connection of their own, whose transactions take
+	// the write lock as they begin, waiting up to a minute for it. So two
+	// processes opening the database at once, such as paperwait and the
+	// admin site after a deploy, take turns, and the second finds the
+	// first's migrations done.
+	mdb, err := sql.Open("sqlite", dsn("60000")+"&_txlock=immediate")
+	if err != nil {
+		return nil, err
+	}
+	mdb.SetMaxOpenConns(1)
+	err = migrate(ctx, mdb)
+	mdb.Close()
+	if err != nil {
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
+	db, err := sql.Open("sqlite", dsn("5000"))
 	if err != nil {
 		return nil, err
 	}
 	// One connection keeps SQLite writes serialised; never hold rows open
 	// while issuing another query.
 	db.SetMaxOpenConns(1)
-	if err := migrate(ctx, db); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("migrate: %w", err)
-	}
 	return &Store{db: db, all: true}, nil
 }
 

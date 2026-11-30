@@ -1,6 +1,5 @@
 {{define "content"}}
-  {{template "adminbar" .Bar}}
-  <h2>Accounts</h2>
+  {{template "adminhead" (list "Accounts" "" .Bar)}}
   {{- if .Page}}
   <ul class="rows">
   {{- range .Page}}
@@ -17,10 +16,10 @@
   {{- end}}
   </ul>
   {{- else}}
-  <p class="muted">No accounts yet.</p>
+  <p class="muted" style="text-align:center">No accounts yet.</p>
   {{- end}}
 
-  <h2 id="add">Add an account</h2>
+  <h2 id="add" data-toc>Add an account</h2>
   <form method="post" action="/accounts">
     <label for="email">Email</label>
     <input type="email" id="email" name="email" autocomplete="off" required>
@@ -30,9 +29,5 @@
     <input type="password" id="again" name="again" autocomplete="new-password" required maxlength="72">
     <p class="hint">They log in with this email and password, and can change both in their Settings.</p>
     <div class="submit"><button data-busy="Adding…">Add account</button></div>
-  </form>
-
-  <form method="post" action="/logout">
-    <div class="submit"><button class="secondary">Log out</button></div>
   </form>
 {{end}}

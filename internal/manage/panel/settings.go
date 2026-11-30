@@ -80,17 +80,23 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
+	backupCodes, err := s.Accounts().BackupCodesLeft(r.Context(), account.ID)
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
 	data := struct {
 		store.Settings
-		Themes     []themeChoice
-		PreviewCSS template.CSS
-		Filters    filtersPanel
-		Account    string // the email the account logs in with
-		TwoFactor  bool   // whether logging in to it needs a code
-		Motions    []site.Choice
-		LinkPlaces []site.Choice
+		Themes      []themeChoice
+		PreviewCSS  template.CSS
+		Filters     filtersPanel
+		Account     string // the email the account logs in with
+		TwoFactor   bool   // whether logging in to it needs a code
+		BackupCodes int    // how many backup codes it has left
+		Motions     []site.Choice
+		LinkPlaces  []site.Choice
 	}{set, choices, template.CSS(theme.PreviewCSS(themes)), settingsFilters(filters), account.Email, account.TwoFactor,
-		site.Motions, site.LinkPlaces}
+		backupCodes, site.Motions, site.LinkPlaces}
 	s.render(w, r, "settings", site.Page{Title: "Settings", Nav: "settings", Data: data})
 }
 

@@ -1,7 +1,9 @@
-{{define "adminbar"}}
-  <div class="masthead"><h1>{{name}} admin</h1>
-  {{- if .Admin}}
-    <p>Signed in as {{.Admin}} for {{.Left}} more · <a href="/">Accounts</a></p>
-  {{- end}}
+{{/* adminhead is a page's masthead: list of its heading, a line under it
+     (or ""), and the bar, saying how long the session has left. */}}
+{{define "adminhead"}}
+  <div class="masthead"><h1>{{index . 0}}</h1>
+  {{- with index . 2}}{{if .Admin}}
+    <p>{{with index $ 1}}{{.}} · signed in{{else}}Signed in{{end}} as {{.Admin}} for {{.Left}} more</p>
+  {{- end}}{{end}}
   </div>
 {{end}}
