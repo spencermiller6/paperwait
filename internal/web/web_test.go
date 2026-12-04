@@ -174,10 +174,11 @@ func postFile(t *testing.T, h http.Handler, path string, fields url.Values, opml
 
 // formError returns the error shown on a re-rendered form, unescaped.
 func formError(r response) string {
-	_, rest, ok := strings.Cut(r.body, `<p class="error">`)
+	_, rest, ok := strings.Cut(r.body, `<p class="error"`)
 	if !ok {
 		return ""
 	}
+	_, rest, _ = strings.Cut(rest, ">")
 	msg, _, _ := strings.Cut(rest, "</p>")
 	return html.UnescapeString(msg)
 }
@@ -358,7 +359,7 @@ func TestSavedStories(t *testing.T) {
 	}
 	post(t, h, save, url.Values{"saved": {"1"}}) // saving again changes nothing
 	if r := get(t, h, edition); !isSaved(r.body) || !strings.Contains(r.body, `<summary>Saved ▾</summary><div class="items">`+"\n"+
-		`<form class="folders" method="post" action="`+html.EscapeString(save)+`">`) {
+		`<form class="folders" method="post" data-swap action="`+html.EscapeString(save)+`">`) {
 		t.Errorf("the edition should show it's saved: %s", r.body)
 	}
 	r := get(t, h, "/saved")

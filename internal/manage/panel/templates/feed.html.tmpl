@@ -38,7 +38,7 @@
 {{- end}}
 {{- end}}
 
-  <form method="post" action="{{$path}}/sections" id="sections">
+  <form method="post" data-swap action="{{$path}}/sections" id="sections">
     <label for="section-name">Add a section</label>
     <div class="inline">
       <input type="text" id="section-name" name="name" required placeholder="Tech">
@@ -90,15 +90,15 @@
       <h3 class="grow">{{.Name}} <span class="meta count">· {{.Count}} {{if eq .Count 1}}source{{else}}sources{{end}}</span></h3>
       <a class="button small secondary" href="{{$path}}/sources/new?section={{.ID}}" title="Add a source to {{.Name}}">+ Source</a>
 {{- if not .Sorted}}
-      <form method="post" action="{{$sec}}/move"><input type="hidden" name="dir" value="up">
+      <form method="post" data-swap action="{{$sec}}/move"><input type="hidden" name="dir" value="up">
         <button class="small secondary" title="Move up" aria-label="Move {{.Name}} up" {{if .First}}disabled{{end}}>↑</button></form>
-      <form method="post" action="{{$sec}}/move"><input type="hidden" name="dir" value="down">
+      <form method="post" data-swap action="{{$sec}}/move"><input type="hidden" name="dir" value="down">
         <button class="small secondary" title="Move down" aria-label="Move {{.Name}} down" {{if .Last}}disabled{{end}}>↓</button></form>
 {{- end}}
       <details>
         <summary class="button small secondary">Edit</summary>
         <div class="secedit">
-          <form method="post" action="{{$sec}}">
+          <form method="post" data-swap action="{{$sec}}">
             <div class="fields">
               <div><label for="name-{{.ID}}">Name</label>
                 <input type="text" id="name-{{.ID}}" name="name" value="{{.Name}}" required></div>
@@ -113,7 +113,7 @@
             </div>
             <div class="submit"><button class="small">Save section</button></div>
           </form>
-          <form method="post" action="{{$sec}}/delete"
+          <form method="post" data-swap action="{{$sec}}/delete"
                 onsubmit="return confirm({{.DeleteConfirm}})">
             <div class="submit"><button class="small danger">Delete section</button></div>
             <p class="hint">{{.DeleteHint}}</p>

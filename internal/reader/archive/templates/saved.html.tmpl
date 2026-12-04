@@ -11,11 +11,11 @@
 </style>
   <div class="masthead"><h1>Saved</h1></div>
   <div class="savebar">
-    <form class="inline" method="post" action="/add/save">
+    <form class="inline" method="post" data-swap action="/add/save">
       <input type="url" name="url" placeholder="https://…" aria-label="Link to save" required>
       <button class="secondary">Save link</button>
     </form>
-    <form class="inline" method="post" action="/saved/folders">
+    <form class="inline" method="post" data-swap action="/saved/folders">
       <input type="text" name="name" placeholder="Folder name" aria-label="New folder" required>
       <button class="secondary">New folder</button>
     </form>
@@ -27,12 +27,12 @@
     <details class="menu">
       <summary aria-label="Change folder {{.Folder}}">⋯</summary>
       <div class="items">
-        <form class="newfolder" method="post" action="/saved/folders/{{.ID}}/rename">
+        <form class="newfolder" method="post" data-swap action="/saved/folders/{{.ID}}/rename">
           <input type="text" name="name" value="{{.Folder}}" aria-label="Folder name" required>
           <button>Rename</button>
         </form>
 {{- if not (and .First .Last)}}
-        <form class="folders" method="post" action="/saved/folders/{{.ID}}/move">
+        <form class="folders" method="post" data-swap action="/saved/folders/{{.ID}}/move">
 {{- if not .First}}
           <button name="dir" value="up">Move up</button>
 {{- end}}
@@ -42,7 +42,7 @@
         </form>
 {{- end}}
 {{- if not .Default}}
-        <form class="folders" method="post" action="/saved/folders/{{.ID}}/delete">
+        <form class="folders" method="post" data-swap action="/saved/folders/{{.ID}}/delete">
           <button class="red">Delete folder</button>
         </form>
 {{- end}}
@@ -61,7 +61,7 @@
         <p class="muted" style="margin:4px 0 0;font-size:15px">{{.Summary}}</p>
 {{- end}}
       </div>
-      <form method="post" action="{{.Remove}}"><button class="small secondary">Remove</button></form>
+      <form method="post" data-swap action="{{.Remove}}"><button class="small secondary">Remove</button></form>
       <details class="menu">
         <summary aria-label="Move {{.Title}}">⋯</summary>
         <div class="items">{{.Menu}}</div>

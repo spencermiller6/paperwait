@@ -297,6 +297,8 @@
     input[type=text], input[type=url], input[type=number], input[type=password], input[type=email],
     input[type=time], select, textarea, details.menu .items form.newfolder input { font-size: 16px; }
   }
+  /* Focused after a form replaces it (data-swap), only to keep the place for the keyboard. */
+  .content:focus { outline: none; }
   @media (max-width: 359px) {
     header.bar:has(.open-sections:not([hidden])) nav.site { padding: 0 20px; }
   }
@@ -348,11 +350,13 @@
     <nav></nav>
   </aside>
 {{- end}}
+  {{- /* Everything below the top bar: what a form marked data-swap replaces. */}}
+  <div class="content" tabindex="-1">
 {{- if .Notice}}
-  <p class="notice">{{.Notice}}</p>
+  <p class="notice" role="status">{{.Notice}}</p>
 {{- end}}
 {{- if .Error}}
-  <p class="error">{{.Error}}</p>
+  <p class="error" role="alert">{{.Error}}</p>
 {{- end}}
 {{- with .Parent}}
   <p class="kicker"><a href="{{.URL}}" rel="up">{{.Label}}</a></p>
@@ -361,8 +365,11 @@
 {{- if .Warning}}
   <p class="warning">{{.Warning}}</p>
 {{- end}}
+  </div>
 </div>
 <script>
+  // Builds the lists of the page's sections, below; again after a form replaces the page.
+  let listSections = () => {};
   // The top bar stays at the top of the window. With motion (the account's
   // setting, or on Automatic, unless the device reduces motion) it's out of
   // the way while scrolling down and back on scrolling up.
@@ -387,16 +394,24 @@
     // sidebar listing them, closed by a link, ✕, Esc or a tap beside it.
     // With the Links setting on Sidebar, the lists also hold the links to
     // the site's pages, with the sections under the current page's link.
-    const marked = [...document.querySelectorAll("[data-toc][id]")];
+    // The lists are built again when a form replaces the page (data-swap).
     const open = bar.querySelector("button.open-sections");
     const sidebar = document.querySelector("dialog.sections");
     const aside = document.querySelector("aside.sections");
     const sideLinks = document.documentElement.dataset.links === "sidebar";
-    const sectioned = marked.length > 1;
     document.documentElement.classList.toggle("side-links", sideLinks);
-    if (sectioned || sideLinks) {
-      const lists = [sidebar.querySelector("nav"), aside.querySelector("nav")];
-      const secs = lists.map(list => {
+    if (sideLinks) {
+      open.ariaLabel = sidebar.ariaLabel = aside.ariaLabel = "Menu";
+      sidebar.querySelector(".head .caption").textContent = "Menu";
+    }
+    const lists = [sidebar.querySelector("nav"), aside.querySelector("nav")];
+    let marked = [], sectioned = false, secs = [];
+    listSections = () => {
+      marked = [...document.querySelectorAll("[data-toc][id]")];
+      sectioned = marked.length > 1;
+      open.hidden = aside.hidden = !(sectioned || sideLinks);
+      secs = lists.map(list => {
+        list.replaceChildren();
         const box = document.createElement("div");
         box.className = "secs";
         if (sideLinks) {
@@ -420,304 +435,90 @@
         a.textContent = el.dataset.label || el.textContent.trim();
         for (const box of secs) box.append(a.cloneNode(true));
       }
-      if (sideLinks) {
-        open.ariaLabel = sidebar.ariaLabel = aside.ariaLabel = "Menu";
-        sidebar.querySelector(".head .caption").textContent = "Menu";
-      }
-      open.hidden = false;
-      aside.hidden = false;
-
-      // A section below lands at the top of the window, since the bar slides
-      // away going down; one above lands under the bar, which comes back.
-      // The section jumped to is the one being read until the reader scrolls
-      // for themselves, even if the page can't scroll far enough to bring its
-      // heading to the top.
-      let aimed = null, chosen = -1;
-      const aim = a => {
-        const target = document.getElementById(a.hash.slice(1));
-        if (aimed) aimed.style.scrollMarginTop = "";
-        aimed = target;
-        // The bar goes away only if the page will scroll down to it: one
-        // that can't scroll (as far as the scroll handler notices) would
-        // leave a gap where the bar was, with nothing to bring it back.
-        const room = document.documentElement.scrollHeight - innerHeight - scrollY;
-        if (moving && target.getBoundingClientRect().top > bar.offsetHeight && room >= 8) {
-          target.style.scrollMarginTop = "12px";
-          bar.classList.add("away");
-        }
-        chosen = marked.indexOf(target);
-        requestAnimationFrame(track);
-      };
-      for (const type of ["wheel", "touchmove", "keydown", "mousedown"]) {
-        addEventListener(type, () => { chosen = -1; }, { passive: true });
-      }
-      aside.addEventListener("click", e => {
-        const a = e.target.closest(".secs a");
-        if (a) aim(a);
-      });
-      open.addEventListener("click", () => {
-        sidebar.showModal();
-        sidebar.focus(); // rather than ✕, which would show as picked
-        reveal(lists[0]);
-      });
-      sidebar.querySelector(".head button").addEventListener("click", () => sidebar.close());
-      sidebar.addEventListener("click", e => {
-        const a = e.target.closest("a");
-        // The sidebar is at the window's left edge, so a tap past its width is on the backdrop.
-        if (e.target === sidebar && e.clientX > sidebar.offsetWidth) sidebar.close();
-        else if (a?.closest(".secs")) {
-          sidebar.close();
-          aim(a);
-        }
-      });
-
-      // Otherwise the section being read is the last one whose heading has
-      // passed a line at the top of the window. Over the last screenful of
-      // scrolling the line moves down to the bottom of the window, so
-      // sections too near the end to reach the top still take their turns.
-      // It's in bold, and each list scrolls to put it at its top, as far as
-      // the list scrolls.
-      const reveal = list => {
-        const here = list.querySelector("a.here");
-        list.parentElement.scrollTop = here ? here.offsetTop - list.offsetTop : 0;
-      };
-      let current = -1, queued = false;
-      const track = () => {
-        queued = false;
-        if (!sectioned) return;
-        // Just past where a jump puts a heading: its scroll margin, which depends on the screen.
-        const margin = parseFloat(getComputedStyle(marked.find(el => el !== aimed)).scrollMarginTop) || 0;
-        const top = margin + 8;
-        const span = Math.min(innerHeight, document.documentElement.scrollHeight - innerHeight);
-        const left = document.documentElement.scrollHeight - innerHeight - scrollY;
-        const line = span > 0 && left < span ? top + (innerHeight - top) * (1 - left / span) : top;
-        let i = chosen;
-        if (i < 0) marked.forEach((el, n) => { if (el.getBoundingClientRect().top <= line) i = n; });
-        if (i === current) return;
-        current = i;
-        for (const box of secs) {
-          box.querySelector("a.here")?.classList.remove("here");
-          if (i >= 0) box.children[i].classList.add("here");
-        }
-        reveal(lists[1]);
-      };
-      addEventListener("scroll", () => {
-        if (!queued) requestAnimationFrame(track);
-        queued = true;
-      }, { passive: true });
+      aimed = null;
+      chosen = current = -1;
       track();
+    };
+
+    // A section below lands at the top of the window, since the bar slides
+    // away going down; one above lands under the bar, which comes back.
+    // The section jumped to is the one being read until the reader scrolls
+    // for themselves, even if the page can't scroll far enough to bring its
+    // heading to the top.
+    let aimed = null, chosen = -1;
+    const aim = a => {
+      const target = document.getElementById(a.hash.slice(1));
+      if (aimed) aimed.style.scrollMarginTop = "";
+      aimed = target;
+      // The bar goes away only if the page will scroll down to it: one
+      // that can't scroll (as far as the scroll handler notices) would
+      // leave a gap where the bar was, with nothing to bring it back.
+      const room = document.documentElement.scrollHeight - innerHeight - scrollY;
+      if (moving && target.getBoundingClientRect().top > bar.offsetHeight && room >= 8) {
+        target.style.scrollMarginTop = "12px";
+        bar.classList.add("away");
+      }
+      chosen = marked.indexOf(target);
+      requestAnimationFrame(track);
+    };
+    for (const type of ["wheel", "touchmove", "keydown", "mousedown"]) {
+      addEventListener(type, () => { chosen = -1; }, { passive: true });
     }
-  }
-  // Fetching and publishing can take a while; show that something is happening.
-  for (const form of document.querySelectorAll("form:not([target])")) {
-    form.addEventListener("submit", e => {
-      // A disabled button isn't sent, so keep the pressed one's value.
-      const by = e.submitter;
-      if (by && by.name) form.append(Object.assign(document.createElement("input"), { type: "hidden", name: by.name, value: by.value }));
-      form.classList.add("busy");
-      for (const b of form.querySelectorAll("button")) { b.disabled = true; }
-      const b = by && by.dataset.busy ? by : form.querySelector("button[data-busy]:not([formaction])");
-      if (b) b.textContent = b.dataset.busy;
+    aside.addEventListener("click", e => {
+      const a = e.target.closest(".secs a");
+      if (a) aim(a);
     });
-  }
-  // Find feed (in a data-find box) and its Use buttons fill in just that box,
-  // without reloading the page, so the rest of what's been typed stays as it
-  // is. Without JavaScript, or if that fails, the form posts as usual.
-  for (const box of document.querySelectorAll("[data-find]")) {
-    box.addEventListener("click", async e => {
-      const b = e.target.closest("button[formaction]");
-      if (!b) return;
-      e.preventDefault();
-      const body = new URLSearchParams(new FormData(b.form));
-      if (b.name) body.set(b.name, b.value);
-      const label = b.textContent;
-      b.disabled = true;
-      if (b.dataset.busy) b.textContent = b.dataset.busy;
-      try {
-        const res = await fetch(b.formAction, { method: "POST", body });
-        const fresh = new DOMParser().parseFromString(await res.text(), "text/html").querySelector("[data-find]");
-        if (!fresh) throw res;
-        box.replaceChildren(...fresh.childNodes);
-        box.querySelector("input")?.focus();
-      } catch {
-        b.disabled = false;
-        b.textContent = label;
-        b.form.requestSubmit(b);
+    open.addEventListener("click", () => {
+      sidebar.showModal();
+      sidebar.focus(); // rather than ✕, which would show as picked
+      reveal(lists[0]);
+    });
+    sidebar.querySelector(".head button").addEventListener("click", () => sidebar.close());
+    sidebar.addEventListener("click", e => {
+      const a = e.target.closest("a");
+      // The sidebar is at the window's left edge, so a tap past its width is on the backdrop.
+      if (e.target === sidebar && e.clientX > sidebar.offsetWidth) sidebar.close();
+      else if (a?.closest(".secs")) {
+        sidebar.close();
+        aim(a);
       }
     });
-  }
-  // Copying or moving sources asks for a name only when making a new feed.
-  for (const menu of document.querySelectorAll("select[data-new-feed]")) {
-    const name = menu.parentElement.querySelector("input[name=name]");
-    const sync = () => { name.hidden = menu.value !== "new"; name.required = !name.hidden; };
-    menu.addEventListener("change", sync);
-    sync();
-  }
-  // On the feed page, drag a source by its handle to reorder it or move it
-  // to another section; the row follows the pointer and the new place is
-  // saved on release. The handles also take the up and down arrow keys.
-  // Without JavaScript the handles stay hidden.
-  const outline = document.querySelector(".outline[data-move]");
-  if (outline) {
-    document.querySelector(".drag-hint").hidden = false;
-    for (const h of outline.querySelectorAll(".handle")) h.hidden = false;
 
-    // Where a row is: its section, and the source after it.
-    const place = row => [row.parentElement.dataset.section, row.nextElementSibling?.dataset.source || ""];
-    const save = row => {
-      for (const sec of outline.querySelectorAll(".fsec")) {
-        const n = sec.querySelectorAll("li[data-source]").length;
-        sec.querySelector(":scope > .sechead .count").textContent = `· ${n} ${n === 1 ? "source" : "sources"}`;
-      }
-      const [section, before] = place(row);
-      fetch(outline.dataset.move, { method: "POST", body: new URLSearchParams({ source: row.dataset.source, section, before }) })
-        .then(res => { if (!res.ok) throw res; })
-        .catch(() => location.reload()); // show what was actually saved
+    // Otherwise the section being read is the last one whose heading has
+    // passed a line at the top of the window. Over the last screenful of
+    // scrolling the line moves down to the bottom of the window, so
+    // sections too near the end to reach the top still take their turns.
+    // It's in bold, and each list scrolls to put it at its top, as far as
+    // the list scrolls.
+    const reveal = list => {
+      const here = list.querySelector("a.here");
+      list.parentElement.scrollTop = here ? here.offsetTop - list.offsetTop : 0;
     };
-
-    let drag = null;
-    const moveTo = (x, y) => {
-      const el = document.elementFromPoint(x, y);
-      if (!el || !outline.contains(el) || drag.row.contains(el)) return;
-      const row = el.closest("li[data-source]");
-      if (row) {
-        const r = row.getBoundingClientRect();
-        if (y < r.top + r.height / 2) row.before(drag.row); else row.after(drag.row);
-        return;
+    let current = -1, queued = false;
+    const track = () => {
+      queued = false;
+      if (!sectioned) return;
+      // Just past where a jump puts a heading: its scroll margin, which depends on the screen.
+      const margin = parseFloat(getComputedStyle(marked.find(el => el !== aimed)).scrollMarginTop) || 0;
+      const top = margin + 8;
+      const span = Math.min(innerHeight, document.documentElement.scrollHeight - innerHeight);
+      const left = document.documentElement.scrollHeight - innerHeight - scrollY;
+      const line = span > 0 && left < span ? top + (innerHeight - top) * (1 - left / span) : top;
+      let i = chosen;
+      if (i < 0) marked.forEach((el, n) => { if (el.getBoundingClientRect().top <= line) i = n; });
+      if (i === current) return;
+      current = i;
+      for (const box of secs) {
+        box.querySelector("a.here")?.classList.remove("here");
+        if (i >= 0) box.children[i].classList.add("here");
       }
-      // Over a section's heading: to the top of that section.
-      const head = el.closest(".sechead");
-      if (head) return head.parentElement.querySelector(":scope > ul.rows").prepend(drag.row);
-      const list = el.closest("ul.rows");
-      if (list && !list.children.length) list.append(drag.row);
+      reveal(lists[1]);
     };
-    // Scroll when the pointer is near the top or bottom of the window.
-    const autoscroll = () => {
-      if (!drag) return;
-      const edge = 60, y = drag.y;
-      const speed = y < edge ? y - edge : y > innerHeight - edge ? y - (innerHeight - edge) : 0;
-      if (speed) {
-        scrollBy(0, speed / 3);
-        moveTo(drag.x, drag.y);
-      }
-      requestAnimationFrame(autoscroll);
-    };
-    outline.addEventListener("pointerdown", e => {
-      const handle = e.target.closest(".handle");
-      if (!handle || e.button !== 0) return;
-      e.preventDefault();
-      handle.setPointerCapture(e.pointerId);
-      const row = handle.closest("li");
-      drag = { row, pointer: e.pointerId, start: place(row).join(), x: e.clientX, y: e.clientY };
-      row.classList.add("dragging");
-      document.body.classList.add("sorting");
-      requestAnimationFrame(autoscroll);
-    });
-    outline.addEventListener("pointermove", e => {
-      if (!drag || e.pointerId !== drag.pointer) return;
-      drag.x = e.clientX;
-      drag.y = e.clientY;
-      moveTo(e.clientX, e.clientY);
-    });
-    const drop = e => {
-      if (!drag || e.pointerId !== drag.pointer) return;
-      const { row, start } = drag;
-      drag = null;
-      row.classList.remove("dragging");
-      document.body.classList.remove("sorting");
-      if (place(row).join() !== start) save(row);
-    };
-    outline.addEventListener("pointerup", drop);
-    outline.addEventListener("pointercancel", drop);
-
-    outline.addEventListener("keydown", e => {
-      const handle = e.target.closest(".handle");
-      if (!handle || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
-      e.preventDefault();
-      const row = handle.closest("li");
-      const lists = [...outline.querySelectorAll("ul.rows")];
-      const i = lists.indexOf(row.parentElement);
-      if (e.key === "ArrowUp") {
-        if (row.previousElementSibling) row.previousElementSibling.before(row);
-        else if (i > 0) lists[i - 1].append(row);
-        else return;
-      } else {
-        if (row.nextElementSibling) row.nextElementSibling.after(row);
-        else if (i < lists.length - 1) lists[i + 1].prepend(row);
-        else return;
-      }
-      handle.focus();
-      save(row);
-    });
-  }
-  // File pickers: a file input marked data-picker="Label" gets a button like
-  // our others in place of the browser's own, with the chosen file's name
-  // beside it, or data-chosen with {file} standing for the name. The file is
-  // only sent when the form is, by its Apply button. data-load-into reads a
-  // text file into that field instead of uploading it. A file can also be
-  // dropped on the button. Without JavaScript the browser's own picker is used.
-  for (const input of document.querySelectorAll("input[type=file][data-picker]")) {
-    const button = document.createElement("label");
-    button.htmlFor = input.id;
-    button.className = "button secondary";
-    button.textContent = input.dataset.picker;
-    const status = document.createElement("span");
-    status.className = "filename";
-    status.setAttribute("aria-live", "polite");
-    input.classList.add("picker");
-    input.after(button, status);
-    input.addEventListener("change", async () => {
-      const file = input.files[0];
-      status.textContent = file ? (input.dataset.chosen || "{file}").replace("{file}", file.name) : "";
-      if (!file) return;
-      if (input.dataset.loadInto) {
-        document.getElementById(input.dataset.loadInto).value = await file.text();
-        input.value = "";
-        status.textContent = `Loaded ${file.name}. Apply to use it.`;
-      }
-    });
-    button.addEventListener("dragover", e => {
-      e.preventDefault();
-      button.classList.add("dropping");
-    });
-    button.addEventListener("dragleave", () => button.classList.remove("dropping"));
-    button.addEventListener("drop", e => {
-      e.preventDefault();
-      button.classList.remove("dropping");
-      if (!e.dataTransfer.files.length) return;
-      input.files = e.dataTransfer.files;
-      input.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-  }
-  // An Apply button (data-apply) is greyed out until something in its form
-  // changes, such as a file being imported or a theme chosen, so it shows
-  // when there's something to apply. Applying reloads the page, which greys
-  // it out again. Without JavaScript it's always available.
-  for (const apply of document.querySelectorAll("button[data-apply]")) {
-    apply.disabled = true;
-    const ready = () => { if (!apply.form.classList.contains("busy")) apply.disabled = false; };
-    apply.form.addEventListener("input", ready);
-    apply.form.addEventListener("change", ready);
-  }
-  // Choosing a theme on the settings page previews it straight away.
-  for (const radio of document.querySelectorAll("input[name=theme]")) {
-    radio.addEventListener("change", () => (document.documentElement.dataset.preview = radio.value));
-  }
-  // Copy buttons (data-copy) put their text on the clipboard. Where the
-  // browser doesn't allow that, such as over plain HTTP, they stay hidden.
-  if (navigator.clipboard) {
-    for (const b of document.querySelectorAll("button[data-copy]")) {
-      b.hidden = false;
-      b.addEventListener("click", async () => {
-        try {
-          await navigator.clipboard.writeText(b.dataset.copy);
-          b.textContent = "Copied";
-        } catch {
-          b.textContent = "Couldn't copy";
-        }
-        setTimeout(() => (b.textContent = "Copy"), 2000);
-      });
-    }
+    addEventListener("scroll", () => {
+      if (!queued) requestAnimationFrame(track);
+      queued = true;
+    }, { passive: true });
+    listSections();
   }
   // A ⋯ menu closes when something else is clicked.
   document.addEventListener("click", e => {
@@ -729,54 +530,307 @@
   addEventListener("pageshow", e => {
     if (e.persisted) location.reload();
   });
-  // Fill time zone dropdowns with every zone the browser knows, grouped by
-  // region and labelled with the current UTC offset. Without JavaScript the
-  // dropdown still offers the saved zone and UTC.
-  const tzSelects = document.querySelectorAll("select[data-tz]");
-  if (tzSelects.length && Intl.supportedValuesOf) {
-    const now = new Date();
-    const offset = zone => {
-      try {
-        const part = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "shortOffset" })
-          .formatToParts(now).find(p => p.type === "timeZoneName");
-        return part ? part.value.replace("GMT", "UTC") : "";
-      } catch { return ""; }
-    };
-    const local = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-    const zones = Intl.supportedValuesOf("timeZone");
-    const groups = new Map();
-    for (const zone of zones) {
-      const [region, ...rest] = zone.split("/");
-      if (!rest.length) continue;
-      if (!groups.has(region)) groups.set(region, []);
-      groups.get(region).push([zone, rest.join(" / ").replaceAll("_", " ")]);
-    }
-    for (const select of tzSelects) {
-      let current = select.value;
-      if (select.hasAttribute("data-local-tz") && current === "UTC") current = local;
-      const opt = (zone, label) => {
-        const o = new Option(`${label} (${offset(zone)})`, zone);
-        o.selected = zone === current;
-        return o;
-      };
-      select.replaceChildren();
-      const top = document.createElement("optgroup");
-      top.label = "Suggested";
-      top.append(opt(local, `Your time zone: ${local.replaceAll("_", " ")}`));
-      if (local !== "UTC") top.append(opt("UTC", "UTC"));
-      if (current !== local && current !== "UTC" && !zones.includes(current)) top.append(opt(current, current));
-      select.append(top);
-      for (const [region, list] of groups) {
-        const g = document.createElement("optgroup");
-        g.label = region;
-        for (const [zone, label] of list) g.append(opt(zone, label));
-        select.append(g);
+  // Fetching and publishing can take a while; show that something is
+  // happening. A form whose own confirm() was turned down isn't sent.
+  //
+  // A form marked data-swap is sent without leaving the page. If it comes
+  // back to the same page, the new copy replaces everything below the top
+  // bar, at the same place on the page; if it goes to another page, that
+  // loads as usual. An error shows at the top of the page as it now is.
+  // Without JavaScript the form posts as usual, and comes back to the place
+  // its address names.
+  document.addEventListener("submit", async e => {
+    const form = e.target, by = e.submitter;
+    if (e.defaultPrevented || form.target) return;
+    // A disabled button isn't sent, so keep the pressed one's value.
+    if (by && by.name) form.append(Object.assign(document.createElement("input"), { type: "hidden", name: by.name, value: by.value }));
+    form.classList.add("busy");
+    for (const b of form.querySelectorAll("button")) { b.disabled = true; }
+    const b = by && by.dataset.busy ? by : form.querySelector("button[data-busy]:not([formaction])");
+    if (b) b.textContent = b.dataset.busy;
+    if (!form.hasAttribute("data-swap")) return;
+    e.preventDefault();
+    // The row or section the form is in, where the keyboard carries on.
+    const near = form.closest("[id]")?.id;
+    try {
+      let res = await fetch(form.action, { method: "POST", body: new URLSearchParams(new FormData(form)) });
+      if (res.ok && new URL(res.url).pathname !== location.pathname) return location.assign(res.url);
+      let problem = "";
+      if (!res.ok) {
+        problem = (await res.text()).trim() || "Something went wrong.";
+        res = await fetch(location.href);
       }
-      // The local zone appears twice (Suggested and its region); keep the first selected.
-      const chosen = [...select.options].filter(o => o.selected);
-      chosen.slice(1).forEach(o => (o.selected = false));
+      const fresh = new DOMParser().parseFromString(await res.text(), "text/html").querySelector(".paper > .content");
+      if (!res.ok || !fresh) throw res;
+      if (problem) {
+        const p = Object.assign(document.createElement("p"), { className: "error", textContent: problem });
+        p.setAttribute("role", "alert");
+        fresh.prepend(p);
+      }
+      const content = document.querySelector(".paper > .content"), y = scrollY;
+      content.replaceChildren(...fresh.childNodes);
+      scrollTo(0, y);
+      setUp(content);
+      listSections();
+      const el = near && document.getElementById(near);
+      if (el && !el.hasAttribute("tabindex")) el.tabIndex = -1;
+      (el || content).focus({ preventScroll: true });
+    } catch {
+      location.reload(); // show what was actually saved
     }
-  }
+  });
+  // Setting up the page's content: on loading, and again for what a form
+  // puts in its place (data-swap). Each looks only inside root.
+  const setUp = root => {
+    // Find feed (in a data-find box) and its Use buttons fill in just that box,
+    // without reloading the page, so the rest of what's been typed stays as it
+    // is. Without JavaScript, or if that fails, the form posts as usual.
+    for (const box of root.querySelectorAll("[data-find]")) {
+      box.addEventListener("click", async e => {
+        const b = e.target.closest("button[formaction]");
+        if (!b) return;
+        e.preventDefault();
+        const body = new URLSearchParams(new FormData(b.form));
+        if (b.name) body.set(b.name, b.value);
+        const label = b.textContent;
+        b.disabled = true;
+        if (b.dataset.busy) b.textContent = b.dataset.busy;
+        try {
+          const res = await fetch(b.formAction, { method: "POST", body });
+          const fresh = new DOMParser().parseFromString(await res.text(), "text/html").querySelector("[data-find]");
+          if (!fresh) throw res;
+          box.replaceChildren(...fresh.childNodes);
+          box.querySelector("input")?.focus();
+        } catch {
+          b.disabled = false;
+          b.textContent = label;
+          b.form.requestSubmit(b);
+        }
+      });
+    }
+    // Copying or moving sources asks for a name only when making a new feed.
+    for (const menu of root.querySelectorAll("select[data-new-feed]")) {
+      const name = menu.parentElement.querySelector("input[name=name]");
+      const sync = () => { name.hidden = menu.value !== "new"; name.required = !name.hidden; };
+      menu.addEventListener("change", sync);
+      sync();
+    }
+    // On the feed page, drag a source by its handle to reorder it or move it
+    // to another section; the row follows the pointer and the new place is
+    // saved on release. The handles also take the up and down arrow keys.
+    // Without JavaScript the handles stay hidden.
+    const outline = root.querySelector(".outline[data-move]");
+    if (outline) {
+      root.querySelector(".drag-hint").hidden = false;
+      for (const h of outline.querySelectorAll(".handle")) h.hidden = false;
+
+      // Where a row is: its section, and the source after it.
+      const place = row => [row.parentElement.dataset.section, row.nextElementSibling?.dataset.source || ""];
+      const save = row => {
+        for (const sec of outline.querySelectorAll(".fsec")) {
+          const n = sec.querySelectorAll("li[data-source]").length;
+          sec.querySelector(":scope > .sechead .count").textContent = `· ${n} ${n === 1 ? "source" : "sources"}`;
+        }
+        const [section, before] = place(row);
+        fetch(outline.dataset.move, { method: "POST", body: new URLSearchParams({ source: row.dataset.source, section, before }) })
+          .then(res => { if (!res.ok) throw res; })
+          .catch(() => location.reload()); // show what was actually saved
+      };
+
+      let drag = null;
+      const moveTo = (x, y) => {
+        const el = document.elementFromPoint(x, y);
+        if (!el || !outline.contains(el) || drag.row.contains(el)) return;
+        const row = el.closest("li[data-source]");
+        if (row) {
+          const r = row.getBoundingClientRect();
+          if (y < r.top + r.height / 2) row.before(drag.row); else row.after(drag.row);
+          return;
+        }
+        // Over a section's heading: to the top of that section.
+        const head = el.closest(".sechead");
+        if (head) return head.parentElement.querySelector(":scope > ul.rows").prepend(drag.row);
+        const list = el.closest("ul.rows");
+        if (list && !list.children.length) list.append(drag.row);
+      };
+      // Scroll when the pointer is near the top or bottom of the window.
+      const autoscroll = () => {
+        if (!drag) return;
+        const edge = 60, y = drag.y;
+        const speed = y < edge ? y - edge : y > innerHeight - edge ? y - (innerHeight - edge) : 0;
+        if (speed) {
+          scrollBy(0, speed / 3);
+          moveTo(drag.x, drag.y);
+        }
+        requestAnimationFrame(autoscroll);
+      };
+      outline.addEventListener("pointerdown", e => {
+        const handle = e.target.closest(".handle");
+        if (!handle || e.button !== 0) return;
+        e.preventDefault();
+        handle.setPointerCapture(e.pointerId);
+        const row = handle.closest("li");
+        drag = { row, pointer: e.pointerId, start: place(row).join(), x: e.clientX, y: e.clientY };
+        row.classList.add("dragging");
+        document.body.classList.add("sorting");
+        requestAnimationFrame(autoscroll);
+      });
+      outline.addEventListener("pointermove", e => {
+        if (!drag || e.pointerId !== drag.pointer) return;
+        drag.x = e.clientX;
+        drag.y = e.clientY;
+        moveTo(e.clientX, e.clientY);
+      });
+      const drop = e => {
+        if (!drag || e.pointerId !== drag.pointer) return;
+        const { row, start } = drag;
+        drag = null;
+        row.classList.remove("dragging");
+        document.body.classList.remove("sorting");
+        if (place(row).join() !== start) save(row);
+      };
+      outline.addEventListener("pointerup", drop);
+      outline.addEventListener("pointercancel", drop);
+
+      outline.addEventListener("keydown", e => {
+        const handle = e.target.closest(".handle");
+        if (!handle || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+        e.preventDefault();
+        const row = handle.closest("li");
+        const lists = [...outline.querySelectorAll("ul.rows")];
+        const i = lists.indexOf(row.parentElement);
+        if (e.key === "ArrowUp") {
+          if (row.previousElementSibling) row.previousElementSibling.before(row);
+          else if (i > 0) lists[i - 1].append(row);
+          else return;
+        } else {
+          if (row.nextElementSibling) row.nextElementSibling.after(row);
+          else if (i < lists.length - 1) lists[i + 1].prepend(row);
+          else return;
+        }
+        handle.focus();
+        save(row);
+      });
+    }
+    // File pickers: a file input marked data-picker="Label" gets a button like
+    // our others in place of the browser's own, with the chosen file's name
+    // beside it, or data-chosen with {file} standing for the name. The file is
+    // only sent when the form is, by its Apply button. data-load-into reads a
+    // text file into that field instead of uploading it. A file can also be
+    // dropped on the button. Without JavaScript the browser's own picker is used.
+    for (const input of root.querySelectorAll("input[type=file][data-picker]")) {
+      const button = document.createElement("label");
+      button.htmlFor = input.id;
+      button.className = "button secondary";
+      button.textContent = input.dataset.picker;
+      const status = document.createElement("span");
+      status.className = "filename";
+      status.setAttribute("aria-live", "polite");
+      input.classList.add("picker");
+      input.after(button, status);
+      input.addEventListener("change", async () => {
+        const file = input.files[0];
+        status.textContent = file ? (input.dataset.chosen || "{file}").replace("{file}", file.name) : "";
+        if (!file) return;
+        if (input.dataset.loadInto) {
+          document.getElementById(input.dataset.loadInto).value = await file.text();
+          input.value = "";
+          status.textContent = `Loaded ${file.name}. Apply to use it.`;
+        }
+      });
+      button.addEventListener("dragover", e => {
+        e.preventDefault();
+        button.classList.add("dropping");
+      });
+      button.addEventListener("dragleave", () => button.classList.remove("dropping"));
+      button.addEventListener("drop", e => {
+        e.preventDefault();
+        button.classList.remove("dropping");
+        if (!e.dataTransfer.files.length) return;
+        input.files = e.dataTransfer.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    }
+    // An Apply button (data-apply) is greyed out until something in its form
+    // changes, such as a file being imported or a theme chosen, so it shows
+    // when there's something to apply. Applying reloads the page, which greys
+    // it out again. Without JavaScript it's always available.
+    for (const apply of root.querySelectorAll("button[data-apply]")) {
+      apply.disabled = true;
+      const ready = () => { if (!apply.form.classList.contains("busy")) apply.disabled = false; };
+      apply.form.addEventListener("input", ready);
+      apply.form.addEventListener("change", ready);
+    }
+    // Choosing a theme on the settings page previews it straight away.
+    for (const radio of root.querySelectorAll("input[name=theme]")) {
+      radio.addEventListener("change", () => (document.documentElement.dataset.preview = radio.value));
+    }
+    // Copy buttons (data-copy) put their text on the clipboard. Where the
+    // browser doesn't allow that, such as over plain HTTP, they stay hidden.
+    if (navigator.clipboard) {
+      for (const b of root.querySelectorAll("button[data-copy]")) {
+        b.hidden = false;
+        b.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(b.dataset.copy);
+            b.textContent = "Copied";
+          } catch {
+            b.textContent = "Couldn't copy";
+          }
+          setTimeout(() => (b.textContent = "Copy"), 2000);
+        });
+      }
+    }
+    // Fill time zone dropdowns with every zone the browser knows, grouped by
+    // region and labelled with the current UTC offset. Without JavaScript the
+    // dropdown still offers the saved zone and UTC.
+    const tzSelects = root.querySelectorAll("select[data-tz]");
+    if (tzSelects.length && Intl.supportedValuesOf) {
+      const now = new Date();
+      const offset = zone => {
+        try {
+          const part = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "shortOffset" })
+            .formatToParts(now).find(p => p.type === "timeZoneName");
+          return part ? part.value.replace("GMT", "UTC") : "";
+        } catch { return ""; }
+      };
+      const local = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+      const zones = Intl.supportedValuesOf("timeZone");
+      const groups = new Map();
+      for (const zone of zones) {
+        const [region, ...rest] = zone.split("/");
+        if (!rest.length) continue;
+        if (!groups.has(region)) groups.set(region, []);
+        groups.get(region).push([zone, rest.join(" / ").replaceAll("_", " ")]);
+      }
+      for (const select of tzSelects) {
+        let current = select.value;
+        if (select.hasAttribute("data-local-tz") && current === "UTC") current = local;
+        const opt = (zone, label) => {
+          const o = new Option(`${label} (${offset(zone)})`, zone);
+          o.selected = zone === current;
+          return o;
+        };
+        select.replaceChildren();
+        const top = document.createElement("optgroup");
+        top.label = "Suggested";
+        top.append(opt(local, `Your time zone: ${local.replaceAll("_", " ")}`));
+        if (local !== "UTC") top.append(opt("UTC", "UTC"));
+        if (current !== local && current !== "UTC" && !zones.includes(current)) top.append(opt(current, current));
+        select.append(top);
+        for (const [region, list] of groups) {
+          const g = document.createElement("optgroup");
+          g.label = region;
+          for (const [zone, label] of list) g.append(opt(zone, label));
+          select.append(g);
+        }
+        // The local zone appears twice (Suggested and its region); keep the first selected.
+        const chosen = [...select.options].filter(o => o.selected);
+        chosen.slice(1).forEach(o => (o.selected = false));
+      }
+    }
+  };
+  setUp(document);
 </script>
 </body>
 </html>

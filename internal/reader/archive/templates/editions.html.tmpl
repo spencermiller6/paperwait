@@ -45,7 +45,7 @@
         <div class="items">
           <a href="{{.All}}">All editions</a>
 {{- if .Send}}
-          <form class="folders" method="post" action="{{.Send}}"><button>Email latest edition</button></form>
+          <form class="folders" method="post" data-swap action="{{.Send}}"><button>Email latest edition</button></form>
 {{- end}}
         </div>
       </details>
