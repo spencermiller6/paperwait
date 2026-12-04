@@ -95,8 +95,9 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		BackupCodes int    // how many backup codes it has left
 		Motions     []site.Choice
 		LinkPlaces  []site.Choice
+		HomePages   []site.Choice
 	}{set, choices, template.CSS(theme.PreviewCSS(themes)), settingsFilters(filters), account.Email, account.TwoFactor,
-		backupCodes, site.Motions, site.LinkPlaces}
+		backupCodes, site.Motions, site.LinkPlaces, site.HomePages}
 	s.render(w, r, "settings", site.Page{Title: "Settings", Nav: "settings", Data: data})
 }
 
@@ -162,6 +163,21 @@ func (s *Server) chooseLinks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	site.Redirect(w, r, "/settings#links", fmt.Sprintf("Links moved to the %s.", strings.ToLower(name)))
+}
+
+// chooseHome sets the page the site's address opens.
+func (s *Server) chooseHome(w http.ResponseWriter, r *http.Request) {
+	home := r.FormValue("home")
+	name, ok := site.ChoiceName(site.HomePages, home)
+	if !ok {
+		site.RedirectErr(w, r, "/settings#home", "Choose Editions, Saved, Feeds, Filters or Settings.")
+		return
+	}
+	if err := s.updateSettings(r, func(set *store.Settings) { set.Home = home }); err != nil {
+		s.Fail(w, err)
+		return
+	}
+	site.Redirect(w, r, "/settings#home", fmt.Sprintf("Home page set to %s.", name))
 }
 
 // importTheme adds a Base16 or Base24 scheme file as a theme and switches to

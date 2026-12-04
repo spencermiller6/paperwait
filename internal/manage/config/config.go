@@ -62,6 +62,7 @@ type Settings struct {
 	CustomCSS     string `json:"customCss,omitempty"`
 	Motion        string `json:"motion,omitempty"` // "auto", "on" or "off": whether the web UI moves
 	Links         string `json:"links,omitempty"`  // "bar" or "sidebar": where the links to the web UI's pages go
+	Home          string `json:"home,omitempty"`   // "editions", "saved", "feeds", "filters" or "settings": the page the site's address opens
 }
 
 // A Theme is an imported Base16 colour scheme, with its colours base00 to
@@ -112,7 +113,7 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 		return cfg, err
 	}
 	cfg.Settings = Settings{MaxPerSection: set.MaxPerSection, SkipEmpty: &set.SkipEmpty, Theme: set.Theme, CustomCSS: set.CustomCSS,
-		Motion: set.Motion, Links: set.Links}
+		Motion: set.Motion, Links: set.Links, Home: set.Home}
 	themes, err := st.ListThemes(ctx)
 	if err != nil {
 		return cfg, err
@@ -262,6 +263,9 @@ func (cfg *Config) check() []string {
 	}
 	if _, ok := site.ChoiceName(site.LinkPlaces, cfg.Settings.Links); cfg.Settings.Links != "" && !ok {
 		fail(`settings: links should be "bar" or "sidebar", or left out`)
+	}
+	if _, ok := site.ChoiceName(site.HomePages, cfg.Settings.Home); cfg.Settings.Home != "" && !ok {
+		fail(`settings: home should be "editions", "saved", "feeds", "filters" or "settings", or left out`)
 	}
 	for i := range cfg.Themes {
 		t := &cfg.Themes[i]
@@ -438,6 +442,9 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 	}
 	if cfg.Settings.Links != "" {
 		set.Links = cfg.Settings.Links
+	}
+	if cfg.Settings.Home != "" {
+		set.Home = cfg.Settings.Home
 	}
 	if err := st.SaveSettings(ctx, set); err != nil {
 		return res, err

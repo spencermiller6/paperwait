@@ -157,7 +157,7 @@ func TestAccountsKeepApart(t *testing.T) {
 
 	otherAccount := addAccount(t, st, "other@example.com", "pw2")
 	other := logIn(t, s.handler, "other@example.com", "pw2")
-	for _, path := range []string{"/", "/feeds", "/feeds/failing", "/settings", "/settings/filters", "/saved", "/settings/export"} {
+	for _, path := range []string{"/editions", "/feeds", "/feeds/failing", "/settings", "/settings/filters", "/saved", "/settings/export"} {
 		r, _ := as(t, s.handler, "GET", path, other, nil)
 		if r.code != http.StatusOK {
 			t.Fatalf("%s: got %d, want 200", path, r.code)

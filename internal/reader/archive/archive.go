@@ -46,7 +46,8 @@ type Server struct {
 
 // Register adds the reader's pages to mux.
 func (s *Server) Register(mux *http.ServeMux) {
-	mux.HandleFunc("GET /{$}", s.editions)
+	mux.HandleFunc("GET /{$}", s.home)
+	mux.HandleFunc("GET /editions", s.editions)
 	mux.HandleFunc("GET /feeds/{id}/latest", s.latest)
 	mux.HandleFunc("POST /feeds/{id}/latest/send", s.sendLatest)
 	mux.HandleFunc("GET /feeds/{id}/editions", s.feedEditions)
@@ -107,6 +108,16 @@ type archivePage struct {
 	Editions []editionView
 	Older    string // the feed's next page back, if there is one
 	Newest   bool   // a page other than the feed's first, which links back to it
+}
+
+// home sends the site's address on to the account's chosen home page.
+func (s *Server) home(w http.ResponseWriter, r *http.Request) {
+	set, err := s.Store(r).GetSettings(r.Context())
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	http.Redirect(w, r, site.HomePath(set.Home), http.StatusSeeOther)
 }
 
 // editions lists every feed's latest edition, the newest first.
@@ -213,26 +224,26 @@ func (s *Server) sendLatest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !ok {
-		site.RedirectErr(w, r, "/", f.Name+" has no editions yet.")
+		site.RedirectErr(w, r, "/editions", f.Name+" has no editions yet.")
 		return
 	}
 	if sends, err := s.Deliver.Sends(r.Context(), f); err != nil {
 		s.Fail(w, err)
 		return
 	} else if !sends {
-		site.RedirectErr(w, r, "/", f.Name+"'s editions aren't sent by email.")
+		site.RedirectErr(w, r, "/editions", f.Name+"'s editions aren't sent by email.")
 		return
 	}
 	err = s.Deliver.Send(r.Context(), f, last)
 	if errors.Is(err, deliver.ErrEmpty) {
-		site.RedirectErr(w, r, "/", f.Name+"'s latest edition has nothing in it to send.")
+		site.RedirectErr(w, r, "/editions", f.Name+"'s latest edition has nothing in it to send.")
 		return
 	} else if err != nil {
 		s.Log.Error("sending the latest edition failed", "feed", f.Name, "err", err)
-		site.RedirectErr(w, r, "/", "Couldn't send "+f.Name+"'s latest edition: "+err.Error())
+		site.RedirectErr(w, r, "/editions", "Couldn't send "+f.Name+"'s latest edition: "+err.Error())
 		return
 	}
-	site.Redirect(w, r, "/", "Sent "+f.Name+"'s latest edition.")
+	site.Redirect(w, r, "/editions", "Sent "+f.Name+"'s latest edition.")
 }
 
 // edition renders a feed's edition of one of its blocks, or with kind

@@ -206,7 +206,7 @@ func TestEditions(t *testing.T) {
 	s, st := newServer(t)
 	h := s.Handler()
 
-	if r := get(t, h, "/"); r.code != 200 || !strings.Contains(r.body, "No editions yet") {
+	if r := get(t, h, "/editions"); r.code != 200 || !strings.Contains(r.body, "No editions yet") {
 		t.Errorf("empty index: code=%d body=%q", r.code, r.body)
 	}
 
@@ -232,7 +232,7 @@ func TestEditions(t *testing.T) {
 	})
 
 	// Every feed, opening its latest edition.
-	r := get(t, h, "/")
+	r := get(t, h, "/editions")
 	if r.code != 200 || !strings.Contains(r.body, `href="`+at(0)+`"`) || !strings.Contains(r.body, "Morning &lt;Post&gt;") {
 		t.Errorf("index: code=%d body=%q", r.code, r.body)
 	}
@@ -267,7 +267,7 @@ func TestEditions(t *testing.T) {
 	if r := get(t, h, path+"/editions"); parent(r) != "" {
 		t.Errorf("the feed's editions have a parent: %q", parent(r))
 	}
-	if r := get(t, h, "/"); !strings.Contains(r.body, `<a href="`+path+`/editions">All editions</a>`) {
+	if r := get(t, h, "/editions"); !strings.Contains(r.body, `<a href="`+path+`/editions">All editions</a>`) {
 		t.Errorf("the index should link to the feed's editions: %s", r.body)
 	}
 	if r := get(t, h, at(1)); !strings.Contains(r.body, "Nothing came in for this edition.") {
@@ -321,7 +321,7 @@ func TestEditions(t *testing.T) {
 
 	// A deleted feed's editions go with it.
 	post(t, h, path+"/delete", nil)
-	if r := get(t, h, "/"); strings.Contains(r.body, "Morning") {
+	if r := get(t, h, "/editions"); strings.Contains(r.body, "Morning") {
 		t.Errorf("a deleted feed's editions should go: %s", r.body)
 	}
 }
@@ -1228,8 +1228,8 @@ func TestConfigFile(t *testing.T) {
 	if page := get(t, h, "/feeds/new").body; !strings.Contains(page, `will be imported when you create the feed.`) {
 		t.Error("a new feed's OPML import happens when it's created")
 	}
-	if n := strings.Count(settingsPage, `<button data-apply data-busy="Applying…">Apply</button>`); n != 7 {
-		t.Errorf("settings page has %d Apply buttons, want 7 (theme, theme file, CSS, motion, links, editions, configuration)", n)
+	if n := strings.Count(settingsPage, `<button data-apply data-busy="Applying…">Apply</button>`); n != 8 {
+		t.Errorf("settings page has %d Apply buttons, want 8 (theme, theme file, CSS, motion, links, home page, editions, configuration)", n)
 	}
 	// No picker uses its old wording.
 	for _, path := range []string{"/settings", feedPath + "/settings", "/feeds/new"} {
@@ -1311,7 +1311,7 @@ func TestThemes(t *testing.T) {
 	if r := post(t, h, "/settings/theme", url.Values{"theme": {"dracula"}}); message(r) != "Theme set to Dracula." {
 		t.Errorf("choose: %q", message(r))
 	}
-	if page := get(t, h, "/").body; !strings.Contains(page, "<style>:root { color-scheme: dark; --page: #21222c;") || strings.Contains(page, "@media (prefers") {
+	if page := get(t, h, "/editions").body; !strings.Contains(page, "<style>:root { color-scheme: dark; --page: #21222c;") || strings.Contains(page, "@media (prefers") {
 		t.Error("pages should use Dracula")
 	}
 	if r := post(t, h, "/settings/theme", url.Values{"theme": {"nope"}}); message(r) != "That theme no longer exists." {
@@ -1319,7 +1319,7 @@ func TestThemes(t *testing.T) {
 	}
 
 	// Motion is Automatic until chosen, and every page is told which.
-	if page := get(t, h, "/").body; !strings.Contains(page, `<html lang="en" data-motion="auto" data-links="bar">`) {
+	if page := get(t, h, "/editions").body; !strings.Contains(page, `<html lang="en" data-motion="auto" data-links="bar">`) {
 		t.Error("motion should start Automatic")
 	}
 	if r := post(t, h, "/settings/motion", url.Values{"motion": {"off"}}); message(r) != "Motion set to Off." {
@@ -1349,6 +1349,23 @@ func TestThemes(t *testing.T) {
 		t.Errorf("unknown links: %q", message(r))
 	}
 
+	// The site's address opens Editions until another home page is chosen.
+	if r := get(t, h, "/"); r.code != http.StatusSeeOther || r.location != "/editions" {
+		t.Errorf("home: %d %q", r.code, r.location)
+	}
+	if r := post(t, h, "/settings/home", url.Values{"home": {"filters"}}); message(r) != "Home page set to Filters." {
+		t.Errorf("home page: %q", message(r))
+	}
+	if r := get(t, h, "/"); r.code != http.StatusSeeOther || r.location != "/settings/filters" {
+		t.Errorf("home after choosing Filters: %d %q", r.code, r.location)
+	}
+	if page := get(t, h, "/settings").body; !strings.Contains(page, `value="filters" checked`) {
+		t.Error("settings should show Filters as the home page")
+	}
+	if r := post(t, h, "/settings/home", url.Values{"home": {"add"}}); message(r) != "Choose Editions, Saved, Feeds, Filters or Settings." {
+		t.Errorf("unknown home page: %q", message(r))
+	}
+
 	// Import a Base16 scheme: it's added and chosen.
 	if r := postUpload(t, h, "/settings/themes", nil, "scheme", "x.yaml", "base00: 123"); !strings.HasPrefix(message(r), "That isn't a theme paperwait can use: the scheme has no name") {
 		t.Errorf("bad scheme: %q", message(r))
@@ -1359,7 +1376,7 @@ func TestThemes(t *testing.T) {
 	if set, _ := st.GetSettings(ctx); set.Theme != "night-owl" {
 		t.Errorf("chosen theme %q", set.Theme)
 	}
-	if page := get(t, h, "/").body; !strings.Contains(page, "--paper: #011627;") || !strings.Contains(page, "--primary: #82aaff;") {
+	if page := get(t, h, "/editions").body; !strings.Contains(page, "--paper: #011627;") || !strings.Contains(page, "--primary: #82aaff;") {
 		t.Error("pages should use the imported theme")
 	}
 	settings = get(t, h, "/settings").body
@@ -1388,12 +1405,12 @@ func TestThemes(t *testing.T) {
 	if r := postUpload(t, h, "/settings/css", url.Values{"custom_css": {":root { --ink: #123456; }\r\n"}}, "", "", ""); message(r) != "Custom CSS applied." {
 		t.Errorf("save css: %q", message(r))
 	}
-	page = get(t, h, "/").body
+	page = get(t, h, "/editions").body
 	if i, j := strings.Index(page, "--font-ui: Helvetica"), strings.Index(page, "<style>:root { --ink: #123456; }</style>"); i < 0 || j < i {
 		t.Error("custom CSS should come after the main stylesheet")
 	}
 	postUpload(t, h, "/settings/css", url.Values{"custom_css": {"ignored"}}, "css_file", "my.css", `a::after { content: "</b>" }`)
-	if page := get(t, h, "/").body; !strings.Contains(page, `<style>a::after { content: "<\/b>" }</style>`) {
+	if page := get(t, h, "/editions").body; !strings.Contains(page, `<style>a::after { content: "<\/b>" }</style>`) {
 		t.Error("a file should replace the box, with </ kept inside the style element")
 	}
 	if r := postUpload(t, h, "/settings/css", url.Values{"custom_css": {"</STYLE><script>"}}, "", "", ""); message(r) != "The CSS can't contain </style>." {

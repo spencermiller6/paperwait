@@ -120,6 +120,23 @@ type Choice struct {
 // link, leaving the top bar to a ☰ and the site's name.
 var LinkPlaces = []Choice{{"bar", "Top bar"}, {"sidebar", "Sidebar"}}
 
+// HomePages are the choices for the page the site's address opens: any of
+// the pages the top bar or sidebar links to.
+var HomePages = []Choice{{"editions", "Editions"}, {"saved", "Saved"}, {"feeds", "Feeds"},
+	{"filters", "Filters"}, {"settings", "Settings"}}
+
+// homePaths are the addresses of HomePages.
+var homePaths = map[string]string{"editions": "/editions", "saved": "/saved", "feeds": "/feeds",
+	"filters": "/settings/filters", "settings": "/settings"}
+
+// HomePath is the address of home, one of HomePages; Editions' for any other.
+func HomePath(home string) string {
+	if path, ok := homePaths[home]; ok {
+		return path
+	}
+	return homePaths["editions"]
+}
+
 // ChoiceName returns what to call v, and whether it's one of choices.
 func ChoiceName(choices []Choice, v string) (string, bool) {
 	for _, c := range choices {

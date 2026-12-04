@@ -85,6 +85,22 @@
       you're on lists its sections under its link, and the top bar keeps only ☰ and the name.</p>
   </form>
 
+  <form method="post" action="/settings/home" id="home">
+    <fieldset class="picklist">
+      <legend>Home page</legend>
+      <div class="inline">
+        <div class="segmented">
+{{- $home := .Home}}
+{{- range .HomePages}}
+          <label><input type="radio" name="home" value="{{.Value}}" {{if eq .Value $home}}checked{{end}}><span>{{.Name}}</span></label>
+{{- end}}
+        </div>
+        <button data-apply data-busy="Applying…">Apply</button>
+      </div>
+    </fieldset>
+    <p class="hint">The page that opens when you visit the site's address, or tap its name in the top bar.</p>
+  </form>
+
   <form method="post" action="/settings">
     <h2 id="editions" data-toc>Editions</h2>
     <label for="max_per_section">Stories per section</label>

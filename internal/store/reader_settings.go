@@ -15,11 +15,12 @@ type Settings struct {
 	CustomCSS     string // added after the theme, to restyle anything
 	Motion        string // whether the web UI moves, such as its top bar sliding away: "auto", "on" or "off"
 	Links         string // where the web UI's links to its pages go: "bar" (the top bar) or "sidebar"
+	Home          string // the web UI's page the site's address opens: "editions", "saved", "feeds", "filters" or "settings"
 	EmailTo       string // where feeds delivered by email are sent
 }
 
 // DefaultSettings are used for any setting that hasn't been saved.
-var DefaultSettings = Settings{Theme: "auto", Motion: "auto", Links: "bar"}
+var DefaultSettings = Settings{Theme: "auto", Motion: "auto", Links: "bar", Home: "editions"}
 
 // GetSettings returns the account's saved settings, with defaults for the rest.
 func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
@@ -55,6 +56,10 @@ func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
 			if value != "" {
 				out.Links = value
 			}
+		case "home":
+			if value != "" {
+				out.Home = value
+			}
 		case "email_to":
 			out.EmailTo = value
 		}
@@ -80,6 +85,7 @@ func (s *Store) SaveSettings(ctx context.Context, set Settings) error {
 		"custom_css":      set.CustomCSS,
 		"motion":          set.Motion,
 		"links":           set.Links,
+		"home":            set.Home,
 		"email_to":        set.EmailTo,
 	} {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO settings (user_id, key, value) VALUES (?, ?, ?)
