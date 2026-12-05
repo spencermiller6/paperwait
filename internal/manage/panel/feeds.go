@@ -57,7 +57,6 @@ func feedRowOf(f store.Feed, now time.Time) feedRow {
 type feedsPage struct {
 	Feeds   []feedRow
 	Failing int
-	Emails  bool // whether the server sends email, for each feed's Email latest edition
 }
 
 func (s *Server) feeds(w http.ResponseWriter, r *http.Request) {
@@ -67,7 +66,7 @@ func (s *Server) feeds(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	failing := map[int64]int{}
-	page := feedsPage{Emails: s.Deliver.Emails()}
+	var page feedsPage
 	for _, g := range groups {
 		failing[g.ID] = len(g.Sources)
 		page.Failing += len(g.Sources)

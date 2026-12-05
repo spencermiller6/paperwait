@@ -239,16 +239,13 @@ func (s *Server) latest(w http.ResponseWriter, r *http.Request) {
 
 // sendLatest emails the feed's latest edition now, whatever the feed's
 // delivery, and whether or not it was sent already. It comes back to the
-// Editions page, or with back=feeds to the Feeds page.
+// Editions page.
 func (s *Server) sendLatest(w http.ResponseWriter, r *http.Request) {
 	f, ok := s.FeedFromPath(w, r)
 	if !ok {
 		return
 	}
 	back := "/editions"
-	if r.FormValue("back") == "feeds" {
-		back = "/feeds"
-	}
 	_, last, ok, err := s.Builder.Blocks(r.Context(), f, time.Now())
 	if err != nil {
 		s.Fail(w, err)

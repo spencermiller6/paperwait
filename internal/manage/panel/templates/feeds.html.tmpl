@@ -10,7 +10,6 @@
   <p class="hint drag-hint help" hidden>Drag ☰ to reorder feeds.</p>
   <div class="outline" data-move="/feeds/move">
   <ul class="rows" data-group="0">
-{{- $emails := .Emails}}
 {{- range .Feeds}}
     <li class="row" data-item="{{.ID}}" id="feed-{{.ID}}">
       <input type="checkbox" name="feed" value="{{.ID}}" form="ticked" aria-label="Select {{.Name}}" title="Select to delete">
@@ -29,15 +28,7 @@
       <details class="menu">
         <summary aria-label="More for {{.Name}}">⋯</summary>
         <div class="items">
-          <a href="/feeds/{{.ID}}/latest">Latest edition</a>
-          <a href="/feeds/{{.ID}}/editions">Editions</a>
           <a href="/feeds/{{.ID}}/settings">Settings</a>
-{{- if $emails}}
-          <form class="folders" method="post" data-swap action="/feeds/{{.ID}}/latest/send">
-            <input type="hidden" name="back" value="feeds">
-            <button>Email latest edition</button>
-          </form>
-{{- end}}
           <form class="folders" method="post" data-swap action="/feeds/{{.ID}}/delete"
                 onsubmit="return confirm({{printf "Delete %s, its %d sources and their stories? Its editions go with them." .Name .Sources}})">
             <button class="red">Delete feed</button>

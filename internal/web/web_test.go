@@ -397,8 +397,6 @@ func TestFeedsPage(t *testing.T) {
 		`<div class="outline" data-move="/feeds/move">`,
 		`<li class="row" data-item="` + id(a) + `" id="feed-` + id(a) + `">`,
 		`<input type="checkbox" name="feed" value="` + id(a) + `" form="ticked"`,
-		`<a href="/feeds/` + id(a) + `/latest">Latest edition</a>`,
-		`<a href="/feeds/` + id(a) + `/editions">Editions</a>`,
 		`<a href="/feeds/` + id(a) + `/settings">Settings</a>`,
 		`action="/feeds/` + id(a) + `/delete"`,
 		`action="/feeds/ticked" id="ticked"`,
@@ -407,9 +405,12 @@ func TestFeedsPage(t *testing.T) {
 			t.Errorf("the Feeds page should have %s", want)
 		}
 	}
-	// The server here doesn't send email.
-	if strings.Contains(r.body, "/latest/send") {
-		t.Error("Email latest edition without email set up")
+	// Reading a feed's editions is the Editions page's job, so its menu has
+	// none of them.
+	for _, unwanted := range []string{"/feeds/" + id(a) + "/latest", "/feeds/" + id(a) + "/editions"} {
+		if strings.Contains(r.body, unwanted) {
+			t.Errorf("the Feeds page shouldn't link to %s", unwanted)
+		}
 	}
 	order := func() string {
 		body := get(t, h, "/feeds").body
@@ -2122,13 +2123,8 @@ func TestEmailLatest(t *testing.T) {
 	if r := post(t, h, send, nil); message(r) != "Sent Morning's latest edition." || len(mode.editions) != 1 {
 		t.Errorf("send: %q, sent %d", message(r), len(mode.editions))
 	}
-	// So can it from the Feeds page, which it comes back to.
-	if r := get(t, h, "/feeds"); !strings.Contains(r.body, `action="`+send+`">
-            <input type="hidden" name="back" value="feeds">
-            <button>Email latest edition</button>`) {
-		t.Errorf("the Feeds page should offer to email the latest edition: %s", r.body)
-	}
-	if r := post(t, h, send, url.Values{"back": {"feeds"}}); !strings.HasPrefix(r.location, "/feeds?") || len(mode.editions) != 2 {
-		t.Errorf("send from the Feeds page: %q, sent %d", r.location, len(mode.editions))
+	// The Feeds page doesn't offer it: that's the Editions page's job.
+	if r := get(t, h, "/feeds"); strings.Contains(r.body, "Email latest edition") {
+		t.Error("the Feeds page offers to email the latest edition")
 	}
 }

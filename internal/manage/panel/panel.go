@@ -11,7 +11,6 @@ import (
 	"strconv"
 
 	"paperwait/internal/builder"
-	"paperwait/internal/reader/deliver"
 	"paperwait/internal/reader/site"
 	"paperwait/internal/store"
 )
@@ -33,7 +32,6 @@ func init() {
 type Server struct {
 	site.Site
 	Builder *builder.Builder
-	Deliver *deliver.Deliverer // for whether the server sends email
 }
 
 // Register adds management's pages to mux.
