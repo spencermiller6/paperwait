@@ -39,6 +39,10 @@ that presents, and management, which coordinates both.
   reader → builder. In the code: `internal/builder`, `internal/reader` and
   `internal/manage`; `internal/store` is the shared database, with each
   side's queries in files named for it.
+- **The CLI and the web share each action.** When both can do something,
+  its rules and steps (checking input, storing, fetching) are one builder or
+  reader function they both call, like `builder.AddSource`. The CLI and the
+  web only read the input and show the result, so the two can't drift apart.
 - **The schedule defines editions.** An edition is one block of the feed's
   schedule: the stories published between two runs. Not "everything since
   you last looked", and there's no publishing early on demand.
@@ -67,6 +71,19 @@ couldn't tell from the code alone.
 - **New pages copy an existing one.** Start a page's template from a similar
   existing page (the `.masthead` heading, sections marked `data-toc`, the form
   layout), and compare the two in the browser before calling it done.
+- **One home per action.** Each action has one page it's done from; other
+  pages may link to that page but don't repeat its buttons. Reading editions
+  belongs to the Editions pages; Feeds and a feed's page are for managing.
+- **The CLI covers what's needed without a browser:** accounts, admins,
+  recovery, backups (`config` and OPML), and feeds and sources. Reading and
+  the site's look are web only; `config export`/`import` scripts the rest.
+- **Test each behaviour where it's cheapest to show.** Rules get their
+  package's tests; pages are tested through `internal/web`, against the whole
+  site; CLI commands through `cmd/paperwait`, which runs `run` on a throwaway
+  database. Aim to cover behaviours, not every function.
+- **Interfaces only where something varies.** Add one when there are two
+  implementations or a test needs a stand-in (like `deliver.Mode`), not
+  ahead of time. Go has no inheritance; share code by composition.
 - **Help text is marked `help`.** Hints, page introductions and empty-list
   messages get `class="help"`, so the Help text setting can hide them.
   Warnings about what an action does, and lines reporting state, don't.
