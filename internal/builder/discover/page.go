@@ -17,9 +17,17 @@ type Page struct {
 	Description string // og:description, or its meta description
 }
 
-// Describe downloads the page at link and reads its title, its site's name
-// and its description.
+// Describe returns link's title, its site's name and its description. A link
+// on a site in the oEmbed provider list is asked about there, which gives no
+// description; any other link, or one oEmbed can't answer for, has its page
+// downloaded and read. (Some sites, like YouTube, send servers in data
+// centres a page with nothing in it, but answer oEmbed.)
 func (f *Finder) Describe(ctx context.Context, link string) (Page, error) {
+	if p, ok := provider(providers, link); ok {
+		if page, err := f.oembed(ctx, p, link); err == nil {
+			return page, nil
+		}
+	}
 	body, _, err := f.get(ctx, link)
 	if err != nil {
 		return Page{}, err
