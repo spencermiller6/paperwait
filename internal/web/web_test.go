@@ -24,6 +24,8 @@ import (
 	"paperwait/internal/builder/fetch"
 	"paperwait/internal/builder/schedule"
 	"paperwait/internal/manage/opml"
+	"paperwait/internal/reader"
+	"paperwait/internal/reader/deliver"
 	"paperwait/internal/store"
 
 	"golang.org/x/crypto/bcrypt"
@@ -1936,5 +1938,44 @@ func TestParents(t *testing.T) {
 	// Filters is in the menu, current on its page.
 	if r := get(t, h, "/settings/filters"); !strings.Contains(r.body, `<a href="/settings/filters" class="current">Filters</a>`) {
 		t.Errorf("Filters should be current in the menu: %s", r.body)
+	}
+}
+
+// emailed is a stand-in for the email mode, keeping what it sends.
+type emailed struct{ editions []reader.Rendered }
+
+func (e *emailed) Send(_ context.Context, _ *store.Store, ed reader.Rendered) error {
+	e.editions = append(e.editions, ed)
+	return nil
+}
+
+func TestEmailLatest(t *testing.T) {
+	ctx := context.Background()
+	s, st := newServer(t)
+	f, _ := st.CreateFeed(ctx, "Morning", "0 6 * * *", "UTC") // delivered on the web only
+	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://127.0.0.1:1/feed", Title: "Wire"})
+	srcs, _ := st.ListSources(ctx, f.ID)
+	last := schedule.Prev(f.Schedule, f.Timezone, time.Now().Add(time.Second))
+	st.UpsertItems(ctx, srcs[0].ID, []store.NewItem{{GUID: "1", Title: "news", PublishedAt: last.Add(-time.Hour)}})
+	send := "/feeds/" + itoa(f.ID) + "/latest/send"
+
+	// Without email set up on the server, there's no offer to email it.
+	if r := get(t, s.Handler(), "/editions"); strings.Contains(r.body, "Email latest edition") {
+		t.Error("offered to email without email set up")
+	}
+	if r := post(t, s.Handler(), send, nil); message(r) != "Sending email isn't set up on the server." {
+		t.Errorf("send without email: %q", message(r))
+	}
+
+	// With it set up, any feed's latest edition can be emailed.
+	mode := &emailed{}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	s.handler = Handler(st, s.Builder, &deliver.Deliverer{Store: st, Modes: map[string]deliver.Mode{deliver.Email: mode}, Log: log}, log)
+	h := s.Handler()
+	if r := get(t, h, "/editions"); !strings.Contains(r.body, `action="`+send+`"><button>Email latest edition</button>`) {
+		t.Errorf("a web-only feed should offer to email its latest edition: %s", r.body)
+	}
+	if r := post(t, h, send, nil); message(r) != "Sent Morning's latest edition." || len(mode.editions) != 1 {
+		t.Errorf("send: %q, sent %d", message(r), len(mode.editions))
 	}
 }

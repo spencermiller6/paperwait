@@ -92,7 +92,7 @@ type editionView struct {
 	Date string // "Friday, 16 October 2026"
 	Time string // "06:00"
 	All  string // the feed's editions, in its menu on the list of every feed's latest
-	Send string // where its menu posts to send it by the feed's mode, if it's sent
+	Send string // where its menu posts to email it, if the server sends email
 	at   time.Time
 }
 
@@ -138,10 +138,7 @@ func (s *Server) editions(w http.ResponseWriter, r *http.Request) {
 		} else if ok {
 			v := editionViewOf(f, last)
 			v.All = site.FeedPath(f) + "/editions"
-			if sends, err := s.Deliver.Sends(r.Context(), f); err != nil {
-				s.Fail(w, err)
-				return
-			} else if sends {
+			if s.Deliver.Emails() {
 				v.Send = site.FeedPath(f) + "/latest/send"
 			}
 			data.Feeds = append(data.Feeds, v)
@@ -213,8 +210,8 @@ func (s *Server) latest(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, EditionPath(f, last), http.StatusSeeOther)
 }
 
-// sendLatest sends the feed's latest edition by its mode now, whether or
-// not it was sent already.
+// sendLatest emails the feed's latest edition now, whatever the feed's
+// delivery, and whether or not it was sent already.
 func (s *Server) sendLatest(w http.ResponseWriter, r *http.Request) {
 	f, ok := s.FeedFromPath(w, r)
 	if !ok {
@@ -229,14 +226,11 @@ func (s *Server) sendLatest(w http.ResponseWriter, r *http.Request) {
 		site.RedirectErr(w, r, "/editions", f.Name+" has no editions yet.")
 		return
 	}
-	if sends, err := s.Deliver.Sends(r.Context(), f); err != nil {
-		s.Fail(w, err)
-		return
-	} else if !sends {
-		site.RedirectErr(w, r, "/editions", f.Name+"'s editions aren't sent by email.")
+	if !s.Deliver.Emails() {
+		site.RedirectErr(w, r, "/editions", "Sending email isn't set up on the server.")
 		return
 	}
-	err = s.Deliver.Send(r.Context(), f, last)
+	err = s.Deliver.Email(r.Context(), f, last)
 	if errors.Is(err, deliver.ErrEmpty) {
 		site.RedirectErr(w, r, "/editions", f.Name+"'s latest edition has nothing in it to send.")
 		return

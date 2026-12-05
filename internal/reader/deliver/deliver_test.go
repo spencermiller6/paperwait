@@ -153,33 +153,36 @@ func TestSend(t *testing.T) {
 	srcs, _ := st.ListSources(ctx, feed.ID)
 	st.UpsertItems(ctx, srcs[0].ID, []store.NewItem{{GUID: "a", Title: "Story", PublishedAt: day(22).Add(-time.Hour)}})
 
-	// A feed read on the web only isn't sent, nor one by a mode that isn't set up.
-	for _, m := range []string{Web, Email} {
-		SetMode(ctx, st, feed.ID, m)
-		if ok, err := d.Sends(ctx, feed); ok || err != nil {
-			t.Errorf("%s: sends %v, %v", m, ok, err)
-		}
-		if err := d.Send(ctx, feed, day(22)); err == nil {
-			t.Errorf("%s: sent", m)
-		}
+	// Nothing is emailed until the server is set up to send email.
+	SetMode(ctx, st, feed.ID, Email)
+	if d.Emails() {
+		t.Error("emails without an email mode")
+	}
+	if err := d.Email(ctx, feed, day(22)); !errors.Is(err, ErrNoEmail) {
+		t.Errorf("emailed without an email mode: %v", err)
 	}
 	d.Modes[Email] = mode
-	if ok, err := d.Sends(ctx, feed); !ok || err != nil {
-		t.Fatalf("sends %v, %v", ok, err)
+	if !d.Emails() {
+		t.Fatal("doesn't email with an email mode")
 	}
 	// It's sent again after the scheduled send.
 	d.Block(ctx, feed, day(22))
-	if err := d.Send(ctx, feed, day(22)); err != nil {
+	if err := d.Email(ctx, feed, day(22)); err != nil {
 		t.Fatal(err)
 	}
 	if len(mode.editions) != 2 || !strings.Contains(mode.editions[1].Text, "Story") {
 		t.Fatalf("sent %+v", mode.editions)
 	}
-	if err := d.Send(ctx, feed, day(21)); !errors.Is(err, ErrEmpty) {
+	// A feed read on the web only can be emailed too.
+	SetMode(ctx, st, feed.ID, Web)
+	if err := d.Email(ctx, feed, day(22)); err != nil || len(mode.editions) != 3 {
+		t.Errorf("web-only feed: %v, sent %d", err, len(mode.editions))
+	}
+	if err := d.Email(ctx, feed, day(21)); !errors.Is(err, ErrEmpty) {
 		t.Errorf("empty block: %v", err)
 	}
-	if ok, _ := (*Deliverer)(nil).Sends(ctx, feed); ok {
-		t.Error("no deliverer sends")
+	if (*Deliverer)(nil).Emails() {
+		t.Error("no deliverer emails")
 	}
 }
 

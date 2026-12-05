@@ -90,41 +90,37 @@ func (d *Deliverer) block(ctx context.Context, feed store.Feed, blockEnd time.Ti
 	return d.send(ctx, feed, blockEnd, digest, mode, name)
 }
 
-// ErrNotSent is Send's error for a feed whose editions aren't sent, or not
-// by a mode that's set up.
-var ErrNotSent = errors.New("this feed's editions aren't sent anywhere")
+// ErrNoEmail is Email's error when sending by email isn't set up.
+var ErrNoEmail = errors.New("sending email isn't set up")
 
-// ErrEmpty is Send's error for an edition with no stories.
+// ErrEmpty is Email's error for an edition with no stories.
 var ErrEmpty = errors.New("there's nothing in this edition to send")
 
-// Sends reports whether the feed's editions are sent by a mode that's set
-// up to send.
-func (d *Deliverer) Sends(ctx context.Context, feed store.Feed) (bool, error) {
+// Emails reports whether editions can be sent by email: whether the server
+// is set up to send it.
+func (d *Deliverer) Emails() bool {
 	if d == nil {
-		return false, nil
+		return false
 	}
-	name, err := ModeOf(ctx, d.Store.As(feed.UserID), feed.ID)
-	_, ok := d.Modes[name]
-	return ok, err
+	_, ok := d.Modes[Email]
+	return ok
 }
 
-// Send sends the feed's edition for the block ending at blockEnd now, by
-// its mode, whether or not it was sent already.
-func (d *Deliverer) Send(ctx context.Context, feed store.Feed, blockEnd time.Time) error {
-	if d == nil {
-		return ErrNotSent
+// Email emails the feed's edition for the block ending at blockEnd now,
+// whether the feed is delivered by email or not, and whether or not it was
+// sent already.
+func (d *Deliverer) Email(ctx context.Context, feed store.Feed, blockEnd time.Time) error {
+	if !d.Emails() {
+		return ErrNoEmail
 	}
-	digest, mode, name, err := d.prepare(ctx, feed, blockEnd)
+	digest, err := reader.Build(ctx, d.Store.As(feed.UserID), feed, blockEnd)
 	if err != nil {
 		return err
-	}
-	if mode == nil {
-		return ErrNotSent
 	}
 	if digest.Count() == 0 {
 		return ErrEmpty
 	}
-	return d.send(ctx, feed, blockEnd, digest, mode, name)
+	return d.send(ctx, feed, blockEnd, digest, d.Modes[Email], Email)
 }
 
 // prepare builds the feed's edition for the block ending at blockEnd, with
