@@ -207,19 +207,8 @@ go test ./...                                   # before deploying
 ```
 
 ## Layout
-paperwait has three parts: a builder that aggregates, a reader
-that presents, and management, which coordinates both.
-- `internal/builder` – fetching feeds as their blocks end; `fetch` (RSS/Atom,
-  gofeed), `ktn` (making email sources with Kill the Newsletter) and
-  `schedule` (cron, and the schedule picker) below it
-- `internal/reader` – rendering a block of a feed into an edition; `archive`
-  (the reading pages), `deliver` (sending editions as blocks end, by email or
-  any mode added later), `site` (the frame every page shares) and `theme` below it
-- `internal/manage` – `panel` (the settings pages), `config` (backups) and
-  `opml` (import and export)
-- `internal/store` – the SQLite database, its queries in files named for the
-  part that owns them
-- `internal/web` – puts the reader's and management's pages together in one site
+The architecture, design principles and conventions are in
+[DESIGN.md](DESIGN.md).
 
 ## License
 Copyright (C) 2026 Spencer Miller
