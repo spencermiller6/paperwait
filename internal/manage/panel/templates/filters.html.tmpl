@@ -16,7 +16,7 @@
       {{- range $i, $c := .Defaults}}{{if $i}},{{end}} <a href="{{$list}}/{{$c.ID}}">{{$c.Name}}</a>{{end}}</p>
 {{- end}}
 {{- if not (or .Choices .Defaults)}}
-    <p class="hint">{{if .Settings}}No filters are on by default.{{else}}No filters apply here.{{end}}</p>
+    <p class="hint help">{{if .Settings}}No filters are on by default.{{else}}No filters apply here.{{end}}</p>
 {{- end}}
 {{- if $list}}
     <div class="tablebar"><a class="button small secondary" href="{{$list}}">Manage filters</a></div>

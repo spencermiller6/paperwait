@@ -23,7 +23,7 @@
       <option value="{{.Value}}" {{if .Checked}}selected{{end}}>{{.Label}}</option>
 {{- end}}
     </select>
-    <p class="hint">Sorted orders stay sorted as you add and rename things. Switching back to As arranged restores your
+    <p class="hint help">Sorted orders stay sorted as you add and rename things. Switching back to As arranged restores your
       own order.</p>
 
     <h2>Schedule</h2>
@@ -40,15 +40,15 @@
       <option value="{{.Value}}" {{if .Checked}}selected{{end}}>{{.Label}}</option>
 {{- end}}
     </select>
-    <p class="hint">Every edition can be read here. Email also sends each one, as its block ends, to the address
+    <p class="hint help">Every edition can be read here. Email also sends each one, as its block ends, to the address
       under <a href="/settings#email">Settings</a>. Editions with nothing in them aren't sent.</p>
 
     <h2 id="filters">Filters</h2>
-    <p class="hint">The filters that apply to this feed{{if .Editing}}; turn on others under Manage filters{{end}}.
+    <p class="hint help">The filters that apply to this feed{{if .Editing}}; turn on others under Manage filters{{end}}.
       Sources can still choose for themselves.</p>
 {{template "filters-panel" .Filters}}
 {{- if not .Editing}}
-    <p class="hint">You can turn on other filters once the feed is created.</p>
+    <p class="hint help">You can turn on other filters once the feed is created.</p>
 {{- end}}
 
     <h2>Sources</h2>
@@ -60,7 +60,7 @@
       <a class="button secondary" href="{{.Cancel}}/opml">Export</a>
 {{- end}}
     </div>
-    <p class="hint">A subscription list from another feed reader. Sources already here are skipped, and folders become
+    <p class="hint help">A subscription list from another feed reader. Sources already here are skipped, and folders become
       sections.</p>
 
     <div class="formactions">

@@ -28,7 +28,7 @@
       </select>
       <input type="text" name="pattern" value="{{.Pattern}}" required aria-label="Text" placeholder="youtube.com/shorts/">
     </fieldset>
-    <p class="hint">Case doesn't matter. A story shows only if no Hide filter matches it and every Only show
+    <p class="hint help">Case doesn't matter. A story shows only if no Hide filter matches it and every Only show
       filter does. The summary is the first 1,000 characters of its text (for YouTube, the description).
       Patterns are <a href="https://github.com/google/re2/wiki/Syntax" rel="noreferrer">regular expressions</a>,
       such as <code>#\d+$</code> for titles ending in a number.</p>
@@ -37,7 +37,7 @@
 {{- if and .New .Scope.Feed.ID}}
     <label class="check"><input type="checkbox" name="here" value="on" {{if .Here}}checked{{end}}> Also turn on for {{.Scope.Where}}</label>
 {{- end}}
-    <p class="hint">Feeds and sources can still turn it on or off for themselves.
+    <p class="hint help">Feeds and sources can still turn it on or off for themselves.
 {{- if not .New}} Changes apply everywhere it's used.{{end}}</p>
 
     <div class="formactions">

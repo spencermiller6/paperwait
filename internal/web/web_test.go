@@ -1319,8 +1319,8 @@ func TestConfigFile(t *testing.T) {
 	if page := get(t, h, "/feeds/new").body; !strings.Contains(page, `will be imported when you create the feed.`) {
 		t.Error("a new feed's OPML import happens when it's created")
 	}
-	if n := strings.Count(settingsPage, `<button data-apply data-busy="Applying…">Apply</button>`); n != 8 {
-		t.Errorf("settings page has %d Apply buttons, want 8 (theme, theme file, CSS, motion, links, home page, editions, configuration)", n)
+	if n := strings.Count(settingsPage, `<button data-apply data-busy="Applying…">Apply</button>`); n != 9 {
+		t.Errorf("settings page has %d Apply buttons, want 9 (theme, theme file, CSS, motion, links, home page, help text, editions, configuration)", n)
 	}
 	// No picker uses its old wording.
 	for _, path := range []string{"/settings", feedPath + "/settings", "/feeds/new"} {
@@ -1410,13 +1410,13 @@ func TestThemes(t *testing.T) {
 	}
 
 	// Motion is Automatic until chosen, and every page is told which.
-	if page := get(t, h, "/editions").body; !strings.Contains(page, `<html lang="en" data-motion="auto" data-links="bar">`) {
+	if page := get(t, h, "/editions").body; !strings.Contains(page, `<html lang="en" data-motion="auto" data-links="bar" data-help="show">`) {
 		t.Error("motion should start Automatic")
 	}
 	if r := post(t, h, "/settings/motion", url.Values{"motion": {"off"}}); message(r) != "Motion set to Off." {
 		t.Errorf("motion: %q", message(r))
 	}
-	if page := get(t, h, "/feeds").body; !strings.Contains(page, `<html lang="en" data-motion="off" data-links="bar">`) {
+	if page := get(t, h, "/feeds").body; !strings.Contains(page, `<html lang="en" data-motion="off" data-links="bar" data-help="show">`) {
 		t.Error("pages should know motion is off")
 	}
 	if page := get(t, h, "/settings").body; !strings.Contains(page, `value="off" checked`) {
@@ -1438,6 +1438,22 @@ func TestThemes(t *testing.T) {
 	}
 	if r := post(t, h, "/settings/links", url.Values{"links": {"footer"}}); message(r) != "Choose Top bar or Sidebar." {
 		t.Errorf("unknown links: %q", message(r))
+	}
+
+	// Help text shows until hidden; the pages mark it, and hide it by the
+	// attribute, while warnings stay.
+	if page := get(t, h, "/feeds/new").body; !strings.Contains(page, `<p class="hint help">Every edition can be read here.`) {
+		t.Error("help text should be marked")
+	}
+	if r := post(t, h, "/settings/help", url.Values{"help": {"hide"}}); message(r) != "Help text set to Hide." {
+		t.Errorf("help: %q", message(r))
+	}
+	if page := get(t, h, "/settings").body; !strings.Contains(page, `data-help="hide"`) || !strings.Contains(page, `value="hide" checked`) ||
+		!strings.Contains(page, `<p class="hint">CSS can load things from other websites, so only add CSS you trust.</p>`) {
+		t.Error("settings should show help text hidden, but not the CSS warning")
+	}
+	if r := post(t, h, "/settings/help", url.Values{"help": {"some"}}); message(r) != "Choose Show or Hide." {
+		t.Errorf("unknown help: %q", message(r))
 	}
 
 	// The site's address opens Editions until another home page is chosen.

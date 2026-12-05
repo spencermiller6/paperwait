@@ -1,7 +1,7 @@
 {{define "content"}}
   <div class="masthead"><h1>Failing sources</h1></div>
 {{- if .}}
-  <p class="hint">Sources whose last fetch failed. Some recover on their own; fix the address or delete the rest.</p>
+  <p class="hint help">Sources whose last fetch failed. Some recover on their own; fix the address or delete the rest.</p>
 {{- range .}}
   <h2 id="feed-{{.ID}}"><a href="{{.Path}}">{{.Name}}</a></h2>
   <ul class="rows">
@@ -28,6 +28,6 @@
   </ul>
 {{- end}}
 {{- else}}
-  <p class="muted" style="text-align:center">No sources are failing.</p>
+  <p class="muted help" style="text-align:center">No sources are failing.</p>
 {{- end}}
 {{end}}

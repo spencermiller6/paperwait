@@ -96,8 +96,9 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		Motions     []site.Choice
 		LinkPlaces  []site.Choice
 		HomePages   []site.Choice
+		HelpChoices []site.Choice
 	}{set, choices, template.CSS(theme.PreviewCSS(themes)), settingsFilters(filters), account.Email, account.TwoFactor,
-		backupCodes, site.Motions, site.LinkPlaces, site.HomePages}
+		backupCodes, site.Motions, site.LinkPlaces, site.HomePages, site.HelpChoices}
 	s.render(w, r, "settings", site.Page{Title: "Settings", Nav: "settings", Data: data})
 }
 
@@ -148,6 +149,21 @@ func (s *Server) chooseMotion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	site.Redirect(w, r, "/settings#motion", fmt.Sprintf("Motion set to %s.", name))
+}
+
+// chooseHelp sets whether pages show their help text.
+func (s *Server) chooseHelp(w http.ResponseWriter, r *http.Request) {
+	help := r.FormValue("help")
+	name, ok := site.ChoiceName(site.HelpChoices, help)
+	if !ok {
+		site.RedirectErr(w, r, "/settings#help", "Choose Show or Hide.")
+		return
+	}
+	if err := s.updateSettings(r, func(set *store.Settings) { set.Help = help }); err != nil {
+		s.Fail(w, err)
+		return
+	}
+	site.Redirect(w, r, "/settings#help", fmt.Sprintf("Help text set to %s.", name))
 }
 
 // chooseLinks sets where the links to the site's pages go.

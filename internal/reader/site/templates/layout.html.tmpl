@@ -1,5 +1,5 @@
 {{define "layout"}}<!doctype html>
-<html lang="en" data-motion="{{.Motion}}" data-links="{{.Links}}">
+<html lang="en" data-motion="{{.Motion}}" data-links="{{.Links}}" data-help="{{.Help}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -15,6 +15,8 @@
           --shadow: rgb(0 0 0 / 15%); }
   /* Our display rules would otherwise show elements marked hidden. */
   [hidden] { display: none !important; }
+  /* Help text, unless the account's Help text setting hides it. */
+  :root[data-help=hide] .help { display: none !important; }
   body { margin: 0; padding: 24px 12px; background: var(--page); color: var(--ink);
          font-family: var(--font-body); line-height: 1.5; }
   .paper { max-width: 720px; margin: 0 auto; background: var(--paper); padding: 24px 36px 32px;

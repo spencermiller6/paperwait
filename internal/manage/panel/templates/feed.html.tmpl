@@ -11,22 +11,22 @@
     <a class="button secondary" href="{{$path}}/editions">Editions</a>
     <a class="button secondary" href="{{$path}}/settings">Settings</a>
   </div>
-  <p class="hint" style="text-align:center">Each edition has the stories published between two scheduled runs, and comes
+  <p class="hint help" style="text-align:center">Each edition has the stories published between two scheduled runs, and comes
     out at the second.</p>
 
   <h2>Sources ({{.Count}})</h2>
   <div class="tablebar"><a class="button small" href="{{$path}}/sources/new">+ Add source</a>
     <a class="button small secondary" href="{{$path}}/sources/new-email">+ Email source</a></div>
 {{- if not .Count}}
-  <p class="muted">No sources yet. Use <em>+ Add source</em>, or import an OPML file from another feed reader
+  <p class="muted help">No sources yet. Use <em>+ Add source</em>, or import an OPML file from another feed reader
   in the feed's <a href="{{$path}}/settings">Settings</a>.</p>
 {{- end}}
 {{- if .Sections}}
 {{- if .Sorted}}
-  <p class="hint">Sources are kept sorted. To arrange them yourself, change the order in <a href="{{$path}}/settings">Settings</a>.</p>
+  <p class="hint help">Sources are kept sorted. To arrange them yourself, change the order in <a href="{{$path}}/settings">Settings</a>.</p>
   <div class="outline">
 {{- else}}
-  <p class="hint drag-hint" hidden>Drag ☰ to reorder sources or move them between sections.</p>
+  <p class="hint drag-hint help" hidden>Drag ☰ to reorder sources or move them between sections.</p>
   <div class="outline" data-move="{{$path}}/sources/move">
 {{- end}}
 {{- $opts := .Options}}
@@ -53,7 +53,7 @@
 {{- end}}
       <button>Add</button>
     </div>
-    <p class="hint">Sections group sources under headings in each edition, and can be nested.</p>
+    <p class="hint help">Sections group sources under headings in each edition, and can be nested.</p>
   </form>
 {{end}}
 
@@ -141,7 +141,7 @@
       </details>
     </div>
 {{template "source-list" (list $path .ID .Sources $opts)}}
-    <p class="hint empty">No sources in this section yet.</p>
+    <p class="hint empty help">No sources in this section yet.</p>
 {{- range .Children}}
 {{template "section" (list $path . $opts)}}
 {{- end}}

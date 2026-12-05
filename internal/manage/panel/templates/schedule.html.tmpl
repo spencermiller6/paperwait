@@ -26,13 +26,13 @@
       <label class="pill"><input type="checkbox" name="monthday" value="{{.Value}}" {{if .Checked}}checked{{end}}><span>{{.Label}}</span></label>
 {{- end}}
     </div>
-    <p class="hint">Months without a chosen day (such as the 31st) skip it.</p>
+    <p class="hint help">Months without a chosen day (such as the 31st) skip it.</p>
   </div>
 
   <div class="pick custom">
     <label for="cron">Cron expression</label>
     <input type="text" id="cron" name="cron" value="{{.Form.Cron}}" placeholder="0 6 * * *" spellcheck="false">
-    <p class="hint">Five fields: minute, hour, day of month, month, day of week.
+    <p class="hint help">Five fields: minute, hour, day of month, month, day of week.
       For example <code>0 */4 * * *</code> runs every four hours.</p>
   </div>
 

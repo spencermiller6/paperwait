@@ -17,7 +17,7 @@
       </label>
 {{- end}}
     </fieldset>
-    <p class="hint">Choosing a theme previews it here; Apply uses it everywhere.</p>
+    <p class="hint help">Choosing a theme previews it here; Apply uses it everywhere.</p>
     <div class="submit"><button data-apply data-busy="Applying…">Apply</button></div>
   </form>
 {{- range .Themes}}{{if .Imported}}
@@ -32,7 +32,7 @@
              data-picker="Import">
       <button data-apply data-busy="Applying…">Apply</button>
     </div>
-    <p class="hint">A Base16 or Base24 .yaml scheme, such as Nord or Gruvbox from the
+    <p class="hint help">A Base16 or Base24 .yaml scheme, such as Nord or Gruvbox from the
       <a href="https://github.com/tinted-theming/schemes" rel="noreferrer">Tinted Theming collection</a>.
       Importing one with the same name replaces it.</p>
   </form>
@@ -46,9 +46,10 @@
              data-picker="Import" data-load-into="custom_css">
       <button data-apply data-busy="Applying…">Apply</button>
     </div>
-    <p class="hint">Added after the theme, so it can override anything, including the variables <code>--paper</code>,
+    <p class="hint help">Added after the theme, so it can override anything, including the variables <code>--paper</code>,
       <code>--ink</code>, <code>--primary</code>, <code>--link</code>, <code>--font-body</code> and <code>--font-ui</code>.
-      Import replaces the box with a .css file. CSS can load things from other websites, so only add CSS you trust.</p>
+      Import replaces the box with a .css file.</p>
+    <p class="hint">CSS can load things from other websites, so only add CSS you trust.</p>
   </form>
 
   <form method="post" action="/settings/motion" id="motion">
@@ -64,7 +65,7 @@
         <button data-apply data-busy="Applying…">Apply</button>
       </div>
     </fieldset>
-    <p class="hint">With motion on, the bar at the top slides away while you scroll down and comes back when you
+    <p class="hint help">With motion on, the bar at the top slides away while you scroll down and comes back when you
       scroll up. Off keeps it in place. Automatic is on unless your device is set to reduce motion.</p>
   </form>
 
@@ -81,7 +82,7 @@
         <button data-apply data-busy="Applying…">Apply</button>
       </div>
     </fieldset>
-    <p class="hint">Where the links to Editions, Saved, Feeds, Filters and Settings go. In the sidebar, the page
+    <p class="hint help">Where the links to Editions, Saved, Feeds, Filters and Settings go. In the sidebar, the page
       you're on lists its sections under its link, and the top bar keeps only ☰ and the name.</p>
   </form>
 
@@ -98,7 +99,24 @@
         <button data-apply data-busy="Applying…">Apply</button>
       </div>
     </fieldset>
-    <p class="hint">The page that opens when you visit the site's address, or tap its name in the top bar.</p>
+    <p class="hint help">The page that opens when you visit the site's address, or tap its name in the top bar.</p>
+  </form>
+
+  <form method="post" action="/settings/help" id="help">
+    <fieldset class="picklist">
+      <legend>Help text</legend>
+      <div class="inline">
+        <div class="segmented">
+{{- $help := .Help}}
+{{- range .HelpChoices}}
+          <label><input type="radio" name="help" value="{{.Value}}" {{if eq .Value $help}}checked{{end}}><span>{{.Name}}</span></label>
+{{- end}}
+        </div>
+        <button data-apply data-busy="Applying…">Apply</button>
+      </div>
+    </fieldset>
+    <p class="hint help">Hints like this one, introductions to pages, and what an empty list could hold. Hide them once
+      you know your way around; warnings about what a button does still show.</p>
   </form>
 
   <form method="post" action="/settings">
@@ -106,27 +124,27 @@
     <label for="max_per_section">Stories per section</label>
     <input type="number" id="max_per_section" name="max_per_section" value="{{if .MaxPerSection}}{{.MaxPerSection}}{{end}}" min="1" max="100" class="short"
            placeholder="Every story">
-    <p class="hint">Each section of an edition shows its newest stories, up to this many; sections inside it count
+    <p class="hint help">Each section of an edition shows its newest stories, up to this many; sections inside it count
       their own. Empty shows every story. Sources can also cap their own, so a busy one can't crowd out the rest.</p>
     <label class="check"><input type="checkbox" name="skip_empty" value="on" {{if .SkipEmpty}}checked{{end}}> Skip empty editions</label>
-    <p class="hint">Older and newer links go past editions, sections and sources with nothing in them, looking up
+    <p class="hint help">Older and newer links go past editions, sections and sources with nothing in them, looking up
       to a year away.</p>
 
     <h2 id="email" data-toc>Email</h2>
     <label for="email_to">Email editions to</label>
     <input type="email" id="email_to" name="email_to" value="{{.EmailTo}}" placeholder="you@example.com">
-    <p class="hint">Feeds delivered by email send each edition here as its block ends. Sending also needs the
+    <p class="hint help">Feeds delivered by email send each edition here as its block ends. Sending also needs the
       server's <code>PAPERWAIT_SMTP_</code> settings (see <code>paperwait help</code>).</p>
     <div class="formactions"><button data-apply data-busy="Applying…">Apply</button></div>
   </form>
 
   <h2 id="filters" data-toc>Filters</h2>
-  <p class="hint">Filters hide stories from editions, or show only some. Ones on by default apply everywhere, and
+  <p class="hint help">Filters hide stories from editions, or show only some. Ones on by default apply everywhere, and
     any feed or source can turn a filter on or off for itself.</p>
 {{template "filters-panel" .Filters}}
 
   <h2 id="config" data-toc>Backup and restore</h2>
-  <p class="hint">Everything is your settings, imported themes and filters, plus every feed with its
+  <p class="hint help">Everything is your settings, imported themes and filters, plus every feed with its
     schedule, sections and sources, as one JSON file. Settings only leaves out the feeds, to share how {{name}} looks
     and works without your subscriptions. Fetched stories and past editions are never included.</p>
 
@@ -139,7 +157,7 @@
       <a class="button secondary" href="/settings/export">Export everything</a>
       <a class="button secondary" href="/settings/export?part=settings">Export settings only</a>
     </div>
-    <p class="hint">Restoring adds or updates what's in the file, matching feeds and sections by name and sources by
+    <p class="hint help">Restoring adds or updates what's in the file, matching feeds and sections by name and sources by
       URL, so a renamed section is added as a new one. Nothing is deleted, and if the file has an error, nothing
       changes.</p>
   </form>

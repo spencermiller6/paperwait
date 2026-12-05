@@ -147,7 +147,7 @@ func TestImportMerges(t *testing.T) {
 func TestSettingsOnly(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	st.SaveSettings(ctx, store.Settings{MaxPerSection: 7, SkipEmpty: true, CustomCSS: "p { color: red }", Home: "saved"})
+	st.SaveSettings(ctx, store.Settings{MaxPerSection: 7, SkipEmpty: true, CustomCSS: "p { color: red }", Home: "saved", Help: "hide"})
 	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a"})
 	cfg, err := Export(ctx, st)
@@ -172,7 +172,7 @@ func TestSettingsOnly(t *testing.T) {
 	if err != nil || res != (Result{}) {
 		t.Fatalf("import: %+v, %v", res, err)
 	}
-	if set, _ := fresh.GetSettings(ctx); set.MaxPerSection != 7 || !set.SkipEmpty || set.CustomCSS != "p { color: red }" || set.Home != "saved" {
+	if set, _ := fresh.GetSettings(ctx); set.MaxPerSection != 7 || !set.SkipEmpty || set.CustomCSS != "p { color: red }" || set.Home != "saved" || set.Help != "hide" {
 		t.Errorf("settings %+v", set)
 	}
 	// Turning it off is imported too, while leaving it out changes nothing.
@@ -198,6 +198,7 @@ func TestReadRejects(t *testing.T) {
 		{`{"version": 2, "feeds": []}`, "version 2 isn't supported"},
 		{`{"version": 1, "feeds": []} {}`, "more than one JSON value"},
 		{`{"version": 1, "settings": {"home": "add"}}`, `settings: home should be "editions", "saved", "feeds", "filters" or "settings", or left out`},
+		{`{"version": 1, "settings": {"help": "some"}}`, `settings: help should be "show" or "hide", or left out`},
 		{`{"version": 1, "settings": {"maxPerSection": 500}, "feeds": [
 			{"name": " "},
 			{"name": "A", "schedule": "every day", "timezone": "Mars/Base"},

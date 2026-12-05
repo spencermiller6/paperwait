@@ -8,7 +8,7 @@
 
   <form method="post" action="{{.Action}}">
     <button class="default" tabindex="-1" aria-hidden="true">{{if .New}}Add source{{else}}Save changes{{end}}</button>
-    <p class="hint">Mail sent to this source's address becomes stories in this feed. Once it's added, subscribe
+    <p class="hint help">Mail sent to this source's address becomes stories in this feed. Once it's added, subscribe
       to newsletters and alerts with the address, or forward mail to it.</p>
 
     <div class="fields">
@@ -33,7 +33,7 @@
     </div>
 
     <h2 id="filters">Filters</h2>
-    <p class="hint">The filters that apply to this source{{if not .New}}; turn on others under Manage filters{{end}}.</p>
+    <p class="hint help">The filters that apply to this source{{if not .New}}; turn on others under Manage filters{{end}}.</p>
 {{template "filters-panel" .Filters}}
 
     <div class="formactions">

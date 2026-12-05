@@ -5,7 +5,7 @@
   </div>
 
 {{- if .Scope.Feed.ID}}
-  <p class="hint">Default follows {{if .Scope.Source.ID}}{{.Scope.Feed.Name}}{{else}}<a href="/settings/filters">Settings</a>,
+  <p class="hint help">Default follows {{if .Scope.Source.ID}}{{.Scope.Feed.Name}}{{else}}<a href="/settings/filters">Settings</a>,
     and each source can still choose for itself{{end}}. Filters added here are shared with every feed and source.</p>
   <form method="post" action="{{$base}}/choices">
 {{- if .Choices}}
@@ -19,7 +19,7 @@
     </div>
   </form>
 {{- else}}
-  <p class="hint">Filters hide stories from editions, or show only some. Ones on by default apply everywhere, and
+  <p class="hint help">Filters hide stories from editions, or show only some. Ones on by default apply everywhere, and
     any feed or source can turn a filter on or off for itself.</p>
 {{- if .Rows}}
   <ul class="rows">

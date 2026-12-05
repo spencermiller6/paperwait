@@ -35,7 +35,7 @@
 {{- end}}
     </fieldset>
 {{- end}}
-    <p class="hint">An RSS or Atom feed, checked when you {{if .New}}add it{{else}}save a new address{{end}}. Have a website
+    <p class="hint help">An RSS or Atom feed, checked when you {{if .New}}add it{{else}}save a new address{{end}}. Have a website
       or YouTube channel instead? Enter it and press Find feed.</p>
     </div>
 
@@ -64,15 +64,15 @@
                placeholder="Every story">
       </div>
     </div>
-    <p class="hint">Stories per edition caps this source's newest stories{{if .PerSection}}; its section shows
+    <p class="hint help">Stories per edition caps this source's newest stories{{if .PerSection}}; its section shows
       {{.PerSection}} at most in all, from <a href="/settings">Settings</a>{{end}}. Sections are arranged on the
       <a href="{{.FeedPath}}">feed's page</a>.</p>
 
     <h2 id="filters">Filters</h2>
-    <p class="hint">The filters that apply to this source{{if not .New}}; turn on others under Manage filters{{end}}.</p>
+    <p class="hint help">The filters that apply to this source{{if not .New}}; turn on others under Manage filters{{end}}.</p>
 {{template "filters-panel" .Filters}}
 {{- if .New}}
-    <p class="hint">You can turn on other filters once it's added.</p>
+    <p class="hint help">You can turn on other filters once it's added.</p>
 {{- end}}
 
     <div class="formactions">

@@ -10,7 +10,7 @@
 {{- if $all}}
     <input type="hidden" name="all" value="1">
 {{- end}}
-    <label for="to-{{if $all}}all{{else}}some{{end}}">{{if $all}}Copy every source to{{else}}Copy or move the ticked sources to{{end}}</label>
+    <label for="to-{{if $all}}all{{else}}some{{end}}">{{if $all}}Copy every source to{{else}}Ticked sources{{end}}</label>
     <div class="inline">
       <select id="to-{{if $all}}all{{else}}some{{end}}" name="to" class="narrow" data-new-feed>
 {{- range index . 1}}
@@ -26,7 +26,7 @@
               onclick="return confirm('Delete the ticked sources and their stories?')">Delete</button>
 {{- end}}
     </div>
-    <p class="hint">{{if $all}}A new feed gets this one's schedule and settings. {{end}}Copies keep their names,
+    <p class="hint help">{{if $all}}A new feed gets this one's schedule and settings. {{end}}Copies keep their names,
       filter choices and stories, and go in sections of the same names. Sources the other feed already has are skipped.</p>
   </form>
 {{- end}}

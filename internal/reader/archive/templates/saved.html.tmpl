@@ -78,9 +78,9 @@
     </li>
 {{- end}}</ul>
 {{- if .Headed}}
-  <p class="muted empty">Nothing here yet.</p>
+  <p class="muted empty help">Nothing here yet.</p>
 {{- else}}
-  <p class="muted empty" style="text-align:center">Nothing saved yet. Save a story from an edition, or a link here, to keep it here.</p>
+  <p class="muted empty help" style="text-align:center">Nothing saved yet. Save a story from an edition, or a link here, to keep it here.</p>
 {{- end}}
   </section>
 {{- end}}
@@ -88,7 +88,7 @@
 {{- $any := false}}{{range .}}{{if .Stories}}{{$any = true}}{{end}}{{end}}
 {{- if $any}}
   <form method="post" data-swap action="/saved/ticked" id="ticked" class="transfer">
-    <label for="ticked-folder">Move the ticked stories to</label>
+    <label for="ticked-folder">Ticked stories</label>
     <div class="inline">
       <select id="ticked-folder" name="folder" class="narrow">
 {{- range .}}

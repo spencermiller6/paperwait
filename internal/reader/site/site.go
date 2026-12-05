@@ -102,6 +102,7 @@ type Page struct {
 	CustomCSS template.CSS // the user's own CSS, after everything else
 	Motion    string       // the account's motion setting, one of Motions, unless set already
 	Links     string       // where the links to the site's pages go, one of LinkPlaces, unless set already
+	Help      string       // whether help text shows, one of HelpChoices, unless set already
 }
 
 // Motions are the choices for whether the UI moves, such as the top bar
@@ -119,6 +120,11 @@ type Choice struct {
 // in the top bar, or in the sidebar with each page's sections under its
 // link, leaving the top bar to a ☰ and the site's name.
 var LinkPlaces = []Choice{{"bar", "Top bar"}, {"sidebar", "Sidebar"}}
+
+// HelpChoices are the choices for whether pages show their help text:
+// hints under fields, introductions, and what an empty list could hold.
+// Pages mark it with the class help.
+var HelpChoices = []Choice{{"show", "Show"}, {"hide", "Hide"}}
 
 // HomePages are the choices for the page the site's address opens: any of
 // the pages the top bar or sidebar links to.
@@ -173,6 +179,9 @@ func (s *Site) Render(w http.ResponseWriter, r *http.Request, t *template.Templa
 	}
 	if p.Links == "" {
 		p.Links = set.Links
+	}
+	if p.Help == "" {
+		p.Help = set.Help
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := t.ExecuteTemplate(w, "layout", p); err != nil {
