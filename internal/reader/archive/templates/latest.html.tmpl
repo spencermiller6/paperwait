@@ -1,0 +1,11 @@
+{{- /* For the sidebar: every feed's latest edition (a latestNav), with the
+       sections of the edition being read under its feed. */}}
+{{define "latest"}}
+{{- if .Editions}}
+  <nav class="latest" data-toc-editions{{with .Reading}} data-reading="{{.}}"{{end}} hidden>
+{{- range .Editions}}
+    <a href="{{.URL}}"{{if .Here}} class="reading"{{end}}>{{.Feed}}</a>
+{{- end}}
+  </nav>
+{{- end}}
+{{- end}}

@@ -40,6 +40,7 @@
   <div class="edition">
 {{.Content}}
   </div>
+{{- template "latest" .Sidebar}}
   <template id="folder-menu"><details class="menu saved"><summary>Saved ▾</summary><div class="items">{{.Menu}}</div></details></template>
 <script>
 // Saving a story, filing it in a folder and unsaving it don't leave the

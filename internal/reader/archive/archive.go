@@ -32,9 +32,9 @@ import (
 var templates embed.FS
 
 var (
-	editionsPage = site.Parse("editions", templates, "templates/editions.html.tmpl")
+	editionsPage = site.Parse("editions", templates, "templates/latest.html.tmpl", "templates/editions.html.tmpl")
 	savedPage    = site.Parse("saved", templates, "templates/saved.html.tmpl")
-	editionPage  = site.Parse("edition", templates, "templates/edition.html.tmpl")
+	editionPage  = site.Parse("edition", templates, "templates/latest.html.tmpl", "templates/edition.html.tmpl")
 )
 
 // A Server serves the reader's pages.
@@ -93,13 +93,15 @@ type editionView struct {
 	Time string // "06:00"
 	All  string // the feed's editions, in its menu on the list of every feed's latest
 	Send string // where its menu posts to email it, if the server sends email
+	Here bool   // in an edition's sidebar, the feed of the edition being read
 	at   time.Time
+	feed store.Feed
 }
 
 func editionViewOf(f store.Feed, end time.Time) editionView {
 	at := end.In(site.Location(f.Timezone))
 	return editionView{URL: EditionPath(f, end), Feed: f.Name, Date: at.Format("Monday, 2 January 2006"),
-		Time: at.Format("15:04"), at: end}
+		Time: at.Format("15:04"), at: end, feed: f}
 }
 
 // archivePage is what the "editions" template needs: every feed's latest
@@ -110,6 +112,7 @@ type archivePage struct {
 	Editions []editionView
 	Older    string // the feed's next page back, if there is one
 	Newest   bool   // a page other than the feed's first, which links back to it
+	Sidebar  latestNav
 }
 
 // home sends the site's address on to the account's chosen home page.
@@ -124,28 +127,57 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 
 // editions lists every feed's latest edition, the newest first.
 func (s *Server) editions(w http.ResponseWriter, r *http.Request) {
-	feeds, err := s.Store(r).ListFeeds(r.Context())
+	side, err := s.sidebar(r, 0)
 	if err != nil {
 		s.Fail(w, err)
 		return
 	}
-	var data archivePage
+	data := archivePage{Feeds: side.Editions, Sidebar: side}
+	for i, v := range data.Feeds {
+		data.Feeds[i].All = site.FeedPath(v.feed) + "/editions"
+		if s.Deliver.Emails() {
+			data.Feeds[i].Send = site.FeedPath(v.feed) + "/latest/send"
+		}
+	}
+	s.Render(w, r, editionsPage, site.Page{Title: "Editions", Nav: "editions", Data: data})
+}
+
+// latestEditions is every feed's latest edition, the newest first; feeds
+// whose latest came out together keep the feeds page's order.
+func (s *Server) latestEditions(r *http.Request) ([]editionView, error) {
+	feeds, err := s.Store(r).ListFeeds(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	var out []editionView
 	now := time.Now()
 	for _, f := range feeds {
 		if _, last, ok, err := s.Builder.Blocks(r.Context(), f, now); err != nil {
-			s.Fail(w, err)
-			return
+			return nil, err
 		} else if ok {
-			v := editionViewOf(f, last)
-			v.All = site.FeedPath(f) + "/editions"
-			if s.Deliver.Emails() {
-				v.Send = site.FeedPath(f) + "/latest/send"
-			}
-			data.Feeds = append(data.Feeds, v)
+			out = append(out, editionViewOf(f, last))
 		}
 	}
-	slices.SortStableFunc(data.Feeds, func(a, b editionView) int { return b.at.Compare(a.at) })
-	s.Render(w, r, editionsPage, site.Page{Title: "Editions", Nav: "editions", Data: data})
+	slices.SortStableFunc(out, func(a, b editionView) int { return b.at.Compare(a.at) })
+	return out, nil
+}
+
+// latestNav is what the "latest" template lists in the sidebar of the
+// editions pages: every feed's latest edition, with the feed being read
+// marked, and an older edition's date.
+type latestNav struct {
+	Editions []editionView
+	Reading  string
+}
+
+// sidebar is the sidebar's list of latest editions, marking the feed with
+// the ID feed, if any.
+func (s *Server) sidebar(r *http.Request, feed int64) (latestNav, error) {
+	latest, err := s.latestEditions(r)
+	for i := range latest {
+		latest[i].Here = latest[i].feed.ID == feed
+	}
+	return latestNav{Editions: latest}, err
 }
 
 // feedEditions lists a feed's editions, newest first, a page at a time:
@@ -160,7 +192,12 @@ func (s *Server) feedEditions(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
-	data := archivePage{Feed: headerOf(f)}
+	side, err := s.sidebar(r, f.ID)
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	data := archivePage{Feed: headerOf(f), Sidebar: side}
 	if raw := r.URL.Query().Get("before"); raw != "" {
 		before, err := time.Parse(blockFormat, raw)
 		if err != nil {
@@ -364,8 +401,21 @@ func (s *Server) serveEdition(w http.ResponseWriter, r *http.Request, kind strin
 		s.Fail(w, err)
 		return
 	}
+	// The sidebar lists every feed's latest edition, with this one's
+	// sections under its feed; an older edition's date shows there too.
+	side, err := s.sidebar(r, f.ID)
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	if !end.Equal(last) {
+		side.Reading = step(end).Label
+	}
 	s.Render(w, r, editionPage, site.Page{Title: d.Subject(), Nav: "editions",
-		Data: struct{ Content, Menu template.HTML }{content, menu}})
+		Data: struct {
+			Content, Menu template.HTML
+			Sidebar       latestNav
+		}{content, menu, side}})
 }
 
 // folderNames returns the folders' names in order, and the default's.

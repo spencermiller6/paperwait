@@ -329,6 +329,59 @@ func TestEditions(t *testing.T) {
 	}
 }
 
+// The sidebar of an edition, and of the lists of editions, lists every
+// feed's latest edition, the newest first and otherwise in the feeds page's
+// order, marking the feed being read.
+func TestEditionSidebar(t *testing.T) {
+	ctx := context.Background()
+	s, st := newServer(t)
+	h := s.Handler()
+	feed := func(name, sched string) (store.Feed, time.Time) {
+		f, _ := st.CreateFeed(ctx, name, sched, "UTC")
+		st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://127.0.0.1:1/" + name, Title: name})
+		srcs, _ := st.ListSources(ctx, f.ID)
+		last := schedule.Prev(f.Schedule, f.Timezone, time.Now().Add(time.Second))
+		for i, end := range []time.Time{last, last.Add(-48 * time.Hour)} {
+			st.UpsertItems(ctx, srcs[0].ID, []store.NewItem{{GUID: itoa(int64(i)), Title: name + " story",
+				Link: "https://example.com/" + name + itoa(int64(i)), PublishedAt: end.Add(-time.Minute)}})
+		}
+		return f, last
+	}
+	path := func(f store.Feed, end time.Time) string {
+		return "/feeds/" + itoa(f.ID) + "/editions/" + end.UTC().Format("2006-01-02T15:04Z")
+	}
+	// Two feeds coming out together, listed by name, and one on another schedule.
+	b, bLast := feed("Bravo", "0 0 * * *")
+	a, aLast := feed("Alpha", "0 0 * * *")
+	c, cLast := feed("Charlie", "0 12 * * *")
+	together := `
+    <a href="` + path(a, aLast) + `">Alpha</a>
+    <a href="` + path(b, bLast) + `" class="reading">Bravo</a>`
+	charlie := `
+    <a href="` + path(c, cLast) + `">Charlie</a>`
+	want := `<nav class="latest" data-toc-editions hidden>` + together + charlie + "\n  </nav>"
+	if cLast.After(aLast) {
+		want = `<nav class="latest" data-toc-editions hidden>` + charlie + together + "\n  </nav>"
+	}
+	if r := get(t, h, path(b, bLast)); !strings.Contains(r.body, want) {
+		t.Errorf("latest edition's sidebar: want %s in %s", want, r.body)
+	}
+	// So does the list of a feed's editions; every feed's latest marks none.
+	if r := get(t, h, "/feeds/"+itoa(b.ID)+"/editions"); !strings.Contains(r.body, want) {
+		t.Errorf("the feed's editions' sidebar: want %s in %s", want, r.body)
+	}
+	if r := get(t, h, "/editions"); !strings.Contains(r.body, strings.Replace(want, ` class="reading"`, "", 1)) {
+		t.Errorf("every feed's latest's sidebar: %s", r.body)
+	}
+	// An older edition still lists every feed's latest, with its own date.
+	older := bLast.Add(-48 * time.Hour)
+	r := get(t, h, path(b, older))
+	if !strings.Contains(r.body, `data-toc-editions data-reading="`+older.UTC().Format("Mon Jan 2, 15:04")+`" hidden>`) ||
+		!strings.Contains(r.body, `<a href="`+path(b, bLast)+`" class="reading">Bravo</a>`) {
+		t.Errorf("older edition's sidebar: %s", r.body)
+	}
+}
+
 func TestSavedStories(t *testing.T) {
 	ctx := context.Background()
 	s, st := newServer(t)

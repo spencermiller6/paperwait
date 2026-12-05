@@ -94,6 +94,31 @@
   .side-links dialog.sections .secs a.l2 { padding-left: 52px; }
   .side-links dialog.sections .secs a.l3 { padding-left: 68px; }
   .side-links aside.sections .label { display: none; }
+  /* On an edition, the sidebar lists every feed's latest edition, with the
+     one being read opened out into its sections, a level further in. */
+  .sections nav .eds > a.reading { font-weight: bold; }
+  .sections nav .eds > .date { display: block; padding: 2px 20px 6px 36px; font: 13px/1.3 var(--font-ui); color: var(--muted); }
+  dialog.sections .eds .secs a.l1 { padding-left: 36px; font-size: 14px; }
+  dialog.sections .eds .secs a.l2 { padding-left: 52px; font-size: 14px; color: var(--text-2); }
+  dialog.sections .eds .secs a.l3 { padding-left: 68px; font-size: 14px; color: var(--text-2); }
+  .side-links dialog.sections .eds > a { padding-left: 36px; }
+  .side-links dialog.sections .eds > .date { padding-left: 52px; }
+  .side-links dialog.sections .eds .secs a.l1 { padding-left: 52px; }
+  .side-links dialog.sections .eds .secs a.l2 { padding-left: 68px; }
+  .side-links dialog.sections .eds .secs a.l3 { padding-left: 84px; }
+  @media (min-width: 1240px) {
+    aside.sections .eds > a { color: var(--text-2); }
+    aside.sections .eds > a.reading { color: var(--ink); }
+    aside.sections .eds > .date { padding: 0 12px 4px 26px; font-size: 12px; }
+    aside.sections .eds .secs a.l1 { padding-left: 26px; font-size: 13px; }
+    aside.sections .eds .secs a.l2 { padding-left: 40px; font-size: 13px; }
+    aside.sections .eds .secs a.l3 { padding-left: 54px; font-size: 13px; }
+    .side-links aside.sections .eds > a { padding-left: 26px; }
+    .side-links aside.sections .eds > .date { padding-left: 40px; }
+    .side-links aside.sections .eds .secs a.l1 { padding-left: 40px; }
+    .side-links aside.sections .eds .secs a.l2 { padding-left: 54px; }
+    .side-links aside.sections .eds .secs a.l3 { padding-left: 68px; }
+  }
   /* What the sidebar and links within a page jump to isn't left under the bar. */
   [id] { scroll-margin-top: 56px; }
   /* A page's parent: the page listing what it shows, named above its heading. */
@@ -396,6 +421,8 @@
     // sidebar listing them, closed by a link, ✕, Esc or a tap beside it.
     // With the Links setting on Sidebar, the lists also hold the links to
     // the site's pages, with the sections under the current page's link.
+    // An edition lists every feed's latest (data-toc-editions) there, with
+    // its own sections under its feed.
     // The lists are built again when a form replaces the page (data-swap).
     const open = bar.querySelector("button.open-sections");
     const sidebar = document.querySelector("dialog.sections");
@@ -411,20 +438,41 @@
     listSections = () => {
       marked = [...document.querySelectorAll("[data-toc][id]")];
       sectioned = marked.length > 1;
-      open.hidden = aside.hidden = !(sectioned || sideLinks);
+      const eds = document.querySelector("[data-toc-editions]");
+      const edLinks = eds ? [...eds.querySelectorAll("a")] : [];
+      open.hidden = aside.hidden = !(sectioned || sideLinks || edLinks.length > 1);
       secs = lists.map(list => {
         list.replaceChildren();
         const box = document.createElement("div");
         box.className = "secs";
+        // What goes where the page's sections go: the sections, or the editions holding them.
+        let here = box;
+        if (edLinks.length) {
+          here = document.createElement("div");
+          here.className = "eds";
+          for (const link of edLinks) {
+            const a = link.cloneNode(true);
+            here.append(a);
+            if (!a.classList.contains("reading")) continue;
+            if (eds.dataset.reading) {
+              const date = document.createElement("span");
+              date.className = "date";
+              date.textContent = eds.dataset.reading;
+              here.append(date);
+            }
+            here.append(box);
+          }
+          if (!box.parentElement) here.append(box);
+        }
         if (sideLinks) {
           for (const link of bar.querySelectorAll("nav.site a")) {
             const a = link.cloneNode(true);
             a.classList.add("page");
             list.append(a);
-            if (a.classList.contains("current")) list.append(box);
+            if (a.classList.contains("current")) list.append(here);
           }
         }
-        if (!box.parentElement) list.append(box);
+        if (!here.parentElement) list.append(here);
         return box;
       });
       for (const el of marked) {
