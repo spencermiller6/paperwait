@@ -215,8 +215,8 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 	problem := func(msg string) { s.renderFeedForm(w, r, existing, msg) }
 
 	name := strings.TrimSpace(r.FormValue("name"))
-	if name == "" {
-		problem("A feed needs a name.")
+	if err := builder.CheckFeedName(name); err != nil {
+		problem(capitalize(err.Error()) + ".")
 		return
 	}
 	cron, err := schedule.FromValues(r.Form).ToCron()

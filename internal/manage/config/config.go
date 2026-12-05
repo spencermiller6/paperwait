@@ -12,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/url"
 	"strings"
 
 	"paperwait/internal/builder"
@@ -319,13 +318,13 @@ func (cfg *Config) check() []string {
 				src.URL, src.Title, src.SiteURL = strings.TrimSpace(src.URL), strings.TrimSpace(src.Title), strings.TrimSpace(src.SiteURL)
 				src.FeedTitle = strings.TrimSpace(src.FeedTitle)
 				switch {
-				case !isWebURL(src.URL):
+				case !builder.IsWebURL(src.URL):
 					fail("%s: source %q isn't an http:// or https:// address", where, src.URL)
 				case urls[src.URL]:
 					fail("%s: source %s is listed twice", where, src.URL)
 				}
 				urls[src.URL] = true
-				if src.SiteURL != "" && !isWebURL(src.SiteURL) {
+				if src.SiteURL != "" && !builder.IsWebURL(src.SiteURL) {
 					fail("%s: the website of %s isn't an http:// or https:// address", where, src.URL)
 				}
 				limit(where+": source "+src.URL, "maxPerSource", src.MaxPerSource)
@@ -348,11 +347,6 @@ func (cfg *Config) check() []string {
 		walk(f.Sources, f.Sections)
 	}
 	return problems
-}
-
-func isWebURL(s string) bool {
-	u, err := url.Parse(s)
-	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }
 
 // Result counts what an import changed.

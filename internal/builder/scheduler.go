@@ -13,6 +13,15 @@ import (
 	"paperwait/internal/store"
 )
 
+// CheckFeedName checks a feed's name, its spaces trimmed, for making a feed
+// or renaming one. Its schedule is checked by Validate.
+func CheckFeedName(name string) error {
+	if name == "" {
+		return errors.New("a feed needs a name")
+	}
+	return nil
+}
+
 // Validate checks a schedule and timezone. Every feed has a schedule, and
 // it has to run.
 func Validate(sched, tz string) error {

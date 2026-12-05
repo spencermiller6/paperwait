@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"paperwait/internal/builder"
 	"paperwait/internal/builder/discover"
 	"paperwait/internal/manage/opml"
 	"paperwait/internal/reader/site"
@@ -191,14 +192,10 @@ func readSourceForm(r *http.Request) (sourceForm, store.SourceFields, string) {
 	form.SectionID, _ = strconv.ParseInt(r.FormValue("section"), 10, 64)
 	fields := store.SourceFields{URL: form.URL, Title: form.Title, SiteURL: form.SiteURL, SectionID: form.SectionID}
 	var err error
-	switch fields.MaxPerSource, err = parseLimit(form.Max, "stories per edition"); {
-	case form.URL == "":
-		return form, fields, "A source needs a link."
-	case !isWebURL(form.URL):
-		return form, fields, fmt.Sprintf("%q isn't a web address. It should start with http:// or https://.", form.URL)
-	case form.SiteURL != "" && !isWebURL(form.SiteURL):
-		return form, fields, fmt.Sprintf("The website %q should start with http:// or https://.", form.SiteURL)
-	case err != nil:
+	if err = builder.CheckSource(fields); err == nil {
+		fields.MaxPerSource, err = parseLimit(form.Max, "stories per edition")
+	}
+	if err != nil {
 		return form, fields, capitalize(err.Error()) + "."
 	}
 	return form, fields, ""
@@ -214,7 +211,7 @@ func (s *Server) createSource(w http.ResponseWriter, r *http.Request) {
 		s.renderSourceForm(w, r, f, nil, form, problem)
 		return
 	}
-	added, err := s.Store(r).AddSource(r.Context(), f.ID, fields)
+	src, stats, added, err := s.Builder.AddSource(r.Context(), s.Store(r), f.ID, fields)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		s.renderSourceForm(w, r, f, nil, form, "That section no longer exists. Pick another one.")
@@ -226,15 +223,11 @@ func (s *Server) createSource(w http.ResponseWriter, r *http.Request) {
 		s.renderSourceForm(w, r, f, nil, form, "That source is already in this feed.")
 		return
 	}
-	src, err := s.sourceByURL(r, f, fields.URL)
-	if err == nil {
-		err = s.saveSourceChoices(r, f, src)
-	}
-	if err != nil {
+	if err := s.saveSourceChoices(r, f, src); err != nil {
 		s.Fail(w, err)
 		return
 	}
-	s.fetchAndReturn(w, r, f, src, "Added")
+	s.reportFetch(w, r, f, src, stats, "Added")
 }
 
 // findFeed is the form's Find feed button: it shows the form again with the
@@ -265,7 +258,7 @@ func (s *Server) findFeed(w http.ResponseWriter, r *http.Request) {
 		form.FindError = "Enter a website, channel or feed to find a feed at."
 		s.renderSourceForm(w, r, f, src, form, "")
 		return
-	case !isWebURL(form.URL):
+	case !builder.IsWebURL(form.URL):
 		form.FindError = fmt.Sprintf("%q isn't a web address. It should start with http:// or https://.", form.URL)
 		s.renderSourceForm(w, r, f, src, form, "")
 		return
@@ -389,19 +382,23 @@ func (s *Server) sourceByURL(r *http.Request, f store.Feed, url string) (store.S
 	return store.Source{}, fmt.Errorf("source %q: %w", url, store.ErrNotFound)
 }
 
-// fetchAndReturn fetches a new or readdressed source, so a wrong URL shows up
-// now rather than at publish time, then shows its page with how that went.
+// fetchAndReturn fetches a readdressed source, so a wrong URL shows up now
+// rather than at publish time, then shows its page with how that went.
 func (s *Server) fetchAndReturn(w http.ResponseWriter, r *http.Request, f store.Feed, src store.Source, done string) {
 	stats, err := s.Builder.Refresh(r.Context(), []store.Source{src})
 	if err != nil {
 		s.Fail(w, err)
 		return
 	}
-	src, err = s.sourceByURL(r, f, src.URL)
-	if err != nil {
+	if src, err = s.sourceByURL(r, f, src.URL); err != nil {
 		s.Fail(w, err)
 		return
 	}
+	s.reportFetch(w, r, f, src, stats, done)
+}
+
+// reportFetch shows a source's page with how fetching it just now went.
+func (s *Server) reportFetch(w http.ResponseWriter, r *http.Request, f store.Feed, src store.Source, stats builder.RefreshStats, done string) {
 	if stats.Failed > 0 {
 		site.RedirectErr(w, r, sourcePath(f, src.ID), fmt.Sprintf("%s %s, but fetching it failed: %s", done, src.DisplayName(), src.LastError))
 		return

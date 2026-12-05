@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strings"
 	"text/tabwriter"
 	"time"
 
@@ -64,10 +65,14 @@ func (a *app) feedCmd(ctx context.Context, args []string) error {
 		if err := needArgs(pos, 1, "feed add NAME [-schedule CRON] [-tz ZONE]"); err != nil {
 			return err
 		}
+		name := strings.TrimSpace(pos[0])
+		if err := builder.CheckFeedName(name); err != nil {
+			return err
+		}
 		if err := builder.Validate(*sched, *tz); err != nil {
 			return err
 		}
-		f, err := a.st.CreateFeed(ctx, pos[0], *sched, *tz)
+		f, err := a.st.CreateFeed(ctx, name, *sched, *tz)
 		if err != nil {
 			return err
 		}
@@ -153,12 +158,16 @@ func (a *app) sourceCmd(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		added, err := a.st.AddSource(ctx, f.ID, store.SourceFields{URL: args[1]})
-		if err != nil {
+		src, stats, added, err := a.pipeline().AddSource(ctx, a.st, f.ID, store.SourceFields{URL: strings.TrimSpace(args[1])})
+		switch {
+		case err != nil:
 			return err
-		}
-		if !added {
+		case !added:
 			fmt.Println("already in feed")
+		case stats.Failed > 0:
+			fmt.Printf("added %s, but fetching it failed: %s\n", src.DisplayName(), src.LastError)
+		default:
+			fmt.Printf("added %s (%d new stories)\n", src.DisplayName(), stats.NewItems)
 		}
 		return nil
 
