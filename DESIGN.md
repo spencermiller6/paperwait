@@ -84,9 +84,10 @@ couldn't tell from the code alone.
 - **Interfaces only where something varies.** Add one when there are two
   implementations or a test needs a stand-in (like `deliver.Mode`), not
   ahead of time. Go has no inheritance; share code by composition.
-- **Help text is marked `help`.** Hints, page introductions and empty-list
-  messages get `class="help"`, so the Help text setting can hide them.
-  Warnings about what an action does, and lines reporting state, don't.
+- **Help text is marked `help`.** Hints, page introductions, empty-list
+  messages and labels beside icons (an edition's arrows) get `class="help"`,
+  so the Help and labels setting can hide them. Warnings about what an
+  action does, and lines reporting state, don't.
 - **Branches: `main` is releases, `develop` is work.** Commit to `develop`,
   never to `main`. Work that needs several commits goes on a
   `feature/<short-name>` branch cut from `develop`, merged back into

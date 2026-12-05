@@ -96,8 +96,8 @@ type Step struct {
 
 // Around sets, for the web, where the masthead links: feed for the feed's
 // name, and date for the date line ("" for none, as in email). Older and
-// newer are the editions either side, nil if there's none; they show under
-// the date line.
+// newer are the editions either side, nil if there's none; they show as
+// arrows either side of the date.
 func (d *Digest) Around(feed, date string, older, newer *Step) {
 	d.feedLink, d.dateLink, d.older, d.newer = feed, date, older, newer
 }

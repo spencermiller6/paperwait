@@ -138,8 +138,9 @@ type Choice struct {
 var LinkPlaces = []Choice{{"bar", "Top bar"}, {"sidebar", "Sidebar"}}
 
 // HelpChoices are the choices for whether pages show their help text:
-// hints under fields, introductions, and what an empty list could hold.
-// Pages mark it with the class help.
+// hints under fields, introductions, what an empty list could hold, and
+// labels beside icons, like the dates by an edition's arrows. Pages mark
+// them with the class help.
 var HelpChoices = []Choice{{"show", "Show"}, {"hide", "Hide"}}
 
 // HomePages are the choices for the page the site's address opens: any of

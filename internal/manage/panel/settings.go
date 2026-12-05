@@ -163,7 +163,7 @@ func (s *Server) chooseHelp(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
-	site.Redirect(w, r, "/settings#help", fmt.Sprintf("Help text set to %s.", name))
+	site.Redirect(w, r, "/settings#help", fmt.Sprintf("Help and labels set to %s.", name))
 }
 
 // chooseLinks sets where the links to the site's pages go.

@@ -2,12 +2,14 @@
 <style>
   /* The edition's content is the email's (reader's edition.html.tmpl), here
      in the site's theme instead of the email's fixed colours. */
-  .steps { display: flex; gap: 12px; align-items: baseline; margin: -12px 0 24px; font: 13px/1.4 var(--font-ui); color: var(--muted);
-           text-transform: uppercase; letter-spacing: 2px; }
-  .steps a { color: var(--muted); text-decoration: none; }
-  .steps a:hover { color: var(--ink); }
-  .steps .older { flex: 1; }
-  .steps .newer { flex: 1; text-align: right; }
+  /* The editions either side sit in the date line: arrows beside the date,
+     with their dates too unless the Help and labels setting hides them. */
+  .edition .steps { display: grid; grid-template-columns: 1fr auto 1fr; gap: 16px; align-items: baseline; }
+  .edition .steps .older { justify-self: end; }
+  .edition .steps .newer { justify-self: start; }
+  .edition .steps .older a, .edition .steps .newer a { color: var(--muted); font-size: 18px; line-height: 1; }
+  .edition .steps .help { font-size: 13px; }
+  .edition .steps .older a:hover, .edition .steps .newer a:hover { color: var(--ink); text-decoration: none; }
   .edition .masthead { margin-bottom: 8px; }
   .edition .masthead a, .edition .dateline a { color: inherit; text-decoration: none; }
   .edition .masthead a:hover, .edition .dateline a:hover { text-decoration: underline; }

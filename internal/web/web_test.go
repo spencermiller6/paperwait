@@ -259,6 +259,12 @@ func TestEditions(t *testing.T) {
 		strings.Contains(r.body, `rel="next"`) || !strings.Contains(r.body, `href="`+path+`/editions"`) {
 		t.Errorf("latest edition: code=%d %s", r.code, r.body)
 	}
+	// The links are arrows in the date line, their dates marked help, so the
+	// Help and labels setting can leave just the arrows.
+	if !strings.Contains(r.body, `rel="prev" aria-label="Older edition: `) || !strings.Contains(r.body, `">←<span class="help"> `) ||
+		!strings.Contains(r.body, `<nav class="dateline steps" aria-label="Editions">`) {
+		t.Errorf("the links either side should be arrows in the date line: %s", r.body)
+	}
 	// It's drawn in the site's own page, with the nav. Its parent is in the
 	// masthead: the feed's name goes to its editions.
 	if !strings.Contains(r.body, `href="/settings"`) || strings.Count(r.body, "<html") != 1 || parent(r) != "" ||
@@ -291,7 +297,7 @@ func TestEditions(t *testing.T) {
 	}
 	if r := get(t, h, at(0)+"/sections/"+itoa(news.ID)); r.code != 200 || !strings.Contains(r.body, "latest story") ||
 		!strings.Contains(r.body, ">News</h2>") || !strings.Contains(r.body, `href="`+at(0)+wire+`"`) ||
-		!strings.Contains(r.body, `<div class="dateline"><a href="`+at(0)+`" rel="up">`) ||
+		!strings.Contains(r.body, `<span class="date"><a href="`+at(0)+`" rel="up">`) ||
 		!strings.Contains(r.body, "<title>Morning &lt;Post&gt; — News — ") {
 		t.Errorf("a section's edition: code=%d %s", r.code, r.body)
 	}
@@ -1592,7 +1598,7 @@ func TestThemes(t *testing.T) {
 	if page := get(t, h, "/feeds/new").body; !strings.Contains(page, `<p class="hint help">Every edition can be read here.`) {
 		t.Error("help text should be marked")
 	}
-	if r := post(t, h, "/settings/help", url.Values{"help": {"hide"}}); message(r) != "Help text set to Hide." {
+	if r := post(t, h, "/settings/help", url.Values{"help": {"hide"}}); message(r) != "Help and labels set to Hide." {
 		t.Errorf("help: %q", message(r))
 	}
 	if page := get(t, h, "/settings").body; !strings.Contains(page, `data-help="hide"`) || !strings.Contains(page, `value="hide" checked`) ||
