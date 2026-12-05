@@ -111,7 +111,6 @@ type Page struct {
 // one it belongs to.
 type Pages struct {
 	Links []PageLink
-	Date  string // under the current one, such as the date of an older edition being read
 }
 
 // A PageLink is one of the pages listed in the sidebar.

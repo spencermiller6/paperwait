@@ -394,17 +394,13 @@ func (s *Server) serveEdition(w http.ResponseWriter, r *http.Request, kind strin
 		return
 	}
 	// The sidebar lists every feed's latest edition, with this one's
-	// sections under its feed; an older edition's date shows there too.
+	// sections under its feed.
 	latest, err := s.latestEditions(r)
 	if err != nil {
 		s.Fail(w, err)
 		return
 	}
-	side := sidebarOf(latest, f.ID)
-	if !end.Equal(last) {
-		side.Date = step(end).Label
-	}
-	s.Render(w, r, editionPage, site.Page{Title: d.Subject(), Nav: "editions", Sidebar: side,
+	s.Render(w, r, editionPage, site.Page{Title: d.Subject(), Nav: "editions", Sidebar: sidebarOf(latest, f.ID),
 		Data: struct{ Content, Menu template.HTML }{content, menu}})
 }
 

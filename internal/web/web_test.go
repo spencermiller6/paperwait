@@ -379,10 +379,10 @@ func TestEditionSidebar(t *testing.T) {
 	if r := get(t, h, "/editions"); !strings.Contains(r.body, strings.Replace(want, ` class="here-page"`, "", 1)) {
 		t.Errorf("every feed's latest's sidebar: %s", r.body)
 	}
-	// An older edition still lists every feed's latest, with its own date.
+	// An older edition still lists every feed's latest, without its own date.
 	older := bLast.Add(-48 * time.Hour)
 	r := get(t, h, path(b, older))
-	if !strings.Contains(r.body, `data-toc-pages data-date="`+older.UTC().Format("Mon Jan 2, 15:04")+`" hidden>`) ||
+	if !strings.Contains(r.body, `<nav class="subpages" data-toc-pages hidden>`) || strings.Contains(r.body, "data-date") ||
 		!strings.Contains(r.body, `<a href="`+path(b, bLast)+`" class="here-page">Bravo</a>`) {
 		t.Errorf("older edition's sidebar: %s", r.body)
 	}
