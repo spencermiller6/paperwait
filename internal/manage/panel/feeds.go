@@ -10,6 +10,7 @@ import (
 
 	"paperwait/internal/builder/schedule"
 	"paperwait/internal/manage/opml"
+	"paperwait/internal/reader"
 	"paperwait/internal/reader/site"
 	"paperwait/internal/store"
 )
@@ -38,15 +39,15 @@ func (r feedRow) Next() string {
 	return r.Upcoming[0]
 }
 
-func feedRowOf(f store.Feed, now time.Time) feedRow {
-	row := feedRow{ID: f.ID, Name: f.Name, Schedule: f.Schedule, Describe: schedule.Describe(f.Schedule),
+func feedRowOf(dates reader.Dates, f store.Feed, now time.Time) feedRow {
+	row := feedRow{ID: f.ID, Name: f.Name, Schedule: f.Schedule, Describe: schedule.Describe(f.Schedule, dates.Clock),
 		Timezone: f.Timezone, Sources: f.SourceCount}
 	loc := site.Location(f.Timezone)
 	for t := now; len(row.Upcoming) < 3; {
 		if t = schedule.Next(f.Schedule, f.Timezone, t); t.IsZero() {
 			break
 		}
-		row.Upcoming = append(row.Upcoming, t.In(loc).Format("Mon Jan 2, 15:04"))
+		row.Upcoming = append(row.Upcoming, dates.DayTime(t.In(loc)))
 	}
 	return row
 }
@@ -64,6 +65,11 @@ func (s *Server) feeds(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
+	dates, err := s.Dates(r)
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
 	failing := map[int64]int{}
 	var page feedsPage
 	for _, g := range groups {
@@ -72,7 +78,7 @@ func (s *Server) feeds(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now()
 	for _, f := range feeds {
-		row := feedRowOf(f, now)
+		row := feedRowOf(dates, f, now)
 		row.Failing = failing[f.ID]
 		page.Feeds = append(page.Feeds, row)
 	}
@@ -98,6 +104,10 @@ func (s *Server) failingByFeed(r *http.Request) ([]failingGroup, []store.Feed, e
 	if err != nil {
 		return nil, nil, err
 	}
+	dates, err := s.Dates(r)
+	if err != nil {
+		return nil, nil, err
+	}
 	byFeed := map[int64][]sourceRow{}
 	loc := map[int64]*time.Location{}
 	for _, f := range feeds {
@@ -105,7 +115,7 @@ func (s *Server) failingByFeed(r *http.Request) ([]failingGroup, []store.Feed, e
 	}
 	for _, src := range sources {
 		if src.LastError != "" {
-			byFeed[src.FeedID] = append(byFeed[src.FeedID], sourceRowOf(src, loc[src.FeedID]))
+			byFeed[src.FeedID] = append(byFeed[src.FeedID], sourceRowOf(dates, src, loc[src.FeedID]))
 		}
 	}
 	var groups []failingGroup
@@ -138,11 +148,11 @@ type sourceRow struct {
 	Max       int // the source's own stories per edition, zero if it inherits
 }
 
-func sourceRowOf(src store.Source, loc *time.Location) sourceRow {
+func sourceRowOf(dates reader.Dates, src store.Source, loc *time.Location) sourceRow {
 	row := sourceRow{ID: src.ID, Name: src.DisplayName(), Author: src.FeedAuthor, URL: src.URL, SiteURL: src.SiteURL,
 		Error: src.LastError, Max: src.MaxPerSource}
 	if !src.LastFetchedAt.IsZero() {
-		row.LastFetch = src.LastFetchedAt.In(loc).Format("Jan 2, 15:04")
+		row.LastFetch = dates.DateTime(src.LastFetchedAt.In(loc))
 	}
 	return row
 }
@@ -204,6 +214,7 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
+	dates := reader.DatesOf(settings)
 	loc := site.Location(f.Timezone)
 	outline := store.Arrange(f, sections, sources)
 	options := sectionOptions(sections)
@@ -249,7 +260,7 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			for _, src := range node.Sources {
-				v.Sources = append(v.Sources, sourceRowOf(src, loc))
+				v.Sources = append(v.Sources, sourceRowOf(dates, src, loc))
 			}
 			out = append(out, v)
 		}
@@ -264,7 +275,7 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		Sections   []sectionView
 		Options    []sectionOption
 		Others     []feedOption // feeds sources can be copied or moved to
-	}{Feed: feedRowOf(f, time.Now()), PerSection: settings.MaxPerSection, Count: len(sources),
+	}{Feed: feedRowOf(dates, f, time.Now()), PerSection: settings.MaxPerSection, Count: len(sources),
 		Sorted: f.SortSources != store.SortManual, Options: options}
 	if data.Others, err = s.otherFeeds(r, f); err != nil {
 		s.Fail(w, err)

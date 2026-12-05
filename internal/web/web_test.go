@@ -1472,8 +1472,8 @@ func TestConfigFile(t *testing.T) {
 	if page := get(t, h, "/feeds/new").body; !strings.Contains(page, `will be imported when you create the feed.`) {
 		t.Error("a new feed's OPML import happens when it's created")
 	}
-	if n := strings.Count(settingsPage, `<button data-apply data-busy="Applying…">Apply</button>`); n != 9 {
-		t.Errorf("settings page has %d Apply buttons, want 9 (theme, theme file, CSS, motion, links, home page, help text, editions, configuration)", n)
+	if n := strings.Count(settingsPage, `<button data-apply data-busy="Applying…">Apply</button>`); n != 11 {
+		t.Errorf("settings page has %d Apply buttons, want 11 (theme, theme file, CSS, motion, links, home page, help text, dates, editions, saved, configuration)", n)
 	}
 	// No picker uses its old wording.
 	for _, path := range []string{"/settings", feedPath + "/settings", "/feeds/new"} {
@@ -1624,6 +1624,41 @@ func TestThemes(t *testing.T) {
 	}
 	if r := post(t, h, "/settings/home", url.Values{"home": {"add"}}); message(r) != "Choose Editions, Saved, Feeds, Filters or Settings." {
 		t.Errorf("unknown home page: %q", message(r))
+	}
+
+	// Dates and times show as chosen, including a schedule's time of day.
+	st.CreateFeed(ctx, "Evening", "30 18 * * *", "UTC")
+	if page := get(t, h, "/feeds").body; !strings.Contains(page, "Daily at 18:30") {
+		t.Error("the feeds page should show times on the 24-hour clock by default")
+	}
+	if r := post(t, h, "/settings/dates", url.Values{"date_order": {"dmy"}, "clock": {"12"}}); message(r) != "Dates set to day first, times to 12-hour." {
+		t.Errorf("dates: %q", message(r))
+	}
+	if page := get(t, h, "/feeds").body; !strings.Contains(page, "Daily at 6:30 PM") {
+		t.Error("the feeds page should show times on the 12-hour clock")
+	}
+	if page := get(t, h, "/settings").body; !strings.Contains(page, `value="dmy" checked`) || !strings.Contains(page, `value="12" checked`) {
+		t.Error("settings should show day first and 12-hour chosen")
+	}
+	if r := post(t, h, "/settings/dates", url.Values{"date_order": {"myd"}, "clock": {"12"}}); message(r) != "Choose Month first, Day first or Year first." {
+		t.Errorf("unknown date order: %q", message(r))
+	}
+	if r := post(t, h, "/settings/dates", url.Values{"date_order": {"mdy"}, "clock": {"13"}}); message(r) != "Choose 12-hour or 24-hour." {
+		t.Errorf("unknown clock: %q", message(r))
+	}
+
+	// Newly saved stories go at the top until bottom is chosen.
+	if page := get(t, h, "/settings").body; !strings.Contains(page, `name="new_saved" value="top" checked`) {
+		t.Error("settings should show newly saved stories going at the top")
+	}
+	if r := post(t, h, "/settings/saved", url.Values{"new_saved": {"bottom"}}); message(r) != "Newly saved stories now go at the bottom." {
+		t.Errorf("new saved: %q", message(r))
+	}
+	if set, _ := st.GetSettings(ctx); set.NewSaved != "bottom" {
+		t.Errorf("new saved = %q", set.NewSaved)
+	}
+	if r := post(t, h, "/settings/saved", url.Values{"new_saved": {"middle"}}); message(r) != "Choose Top or Bottom." {
+		t.Errorf("unknown new saved: %q", message(r))
 	}
 
 	// Import a Base16 scheme: it's added and chosen.

@@ -153,29 +153,31 @@ var dayNames = [7]string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}
 // DayName is the short name for a weekday number (0 = Sunday).
 func DayName(d int) string { return dayNames[d%7] }
 
-// Describe turns a cron expression into words, e.g. "Weekdays at 07:30".
-func Describe(spec string) string {
+// Describe turns a cron expression into words, e.g. "Weekdays at 07:30",
+// with clock showing its time of day, written "15:04".
+func Describe(spec string, clock func(hhmm string) string) string {
 	f := FromCron(spec)
+	at := " at " + clock(f.Time)
 	switch f.Frequency {
 	case Daily:
-		return "Daily at " + f.Time
+		return "Daily" + at
 	case Weekdays:
-		return "Weekdays at " + f.Time
+		return "Weekdays" + at
 	case Weekly:
 		if len(f.Weekdays) == 7 {
-			return "Daily at " + f.Time
+			return "Daily" + at
 		}
 		names := make([]string, len(f.Weekdays))
 		for i, d := range mondayFirst(f.Weekdays) {
 			names[i] = DayName(d)
 		}
-		return "Every " + strings.Join(names, ", ") + " at " + f.Time
+		return "Every " + strings.Join(names, ", ") + at
 	case Monthly:
 		days := make([]string, len(f.MonthDays))
 		for i, d := range f.MonthDays {
 			days[i] = Ordinal(d)
 		}
-		return "Monthly on the " + joinWords(days) + " at " + f.Time
+		return "Monthly on the " + joinWords(days) + at
 	}
 	return "Custom (" + f.Cron + ")"
 }

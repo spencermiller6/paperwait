@@ -82,6 +82,7 @@ type Digest struct {
 	Period    store.Period // when the stories in it were published
 	Body      Section
 	itemCount int
+	dates     Dates // how its stories' times are shown
 
 	// On the web: where the masthead links, and the editions either side.
 	feedLink, dateLink string
@@ -137,8 +138,9 @@ func build(ctx context.Context, st *store.Store, feed store.Feed, blockEnd time.
 	}
 	d := &Digest{
 		Feed:   feed,
-		Date:   blockEnd.In(loc).Format("Monday, 2 January 2006"),
+		Date:   DatesOf(in.settings).Date(blockEnd.In(loc)),
 		Period: period,
+		dates:  DatesOf(in.settings),
 	}
 	if part == (Part{}) {
 		d.Body = d.section(in.outline, 0, in.bySource, in.settings.MaxPerSection, loc)
@@ -372,7 +374,7 @@ func (d *Digest) section(node *store.Outline, level int, bySource map[int64][]st
 				Title:   it.Title,
 				Link:    it.Link,
 				Summary: Excerpt(it.Summary),
-				Meta:    meta(it, loc),
+				Meta:    d.meta(it, loc),
 			})
 			d.itemCount++
 		}
@@ -388,8 +390,8 @@ func (d *Digest) section(node *store.Outline, level int, bySource map[int64][]st
 	return sec
 }
 
-func meta(it store.Item, loc *time.Location) string {
-	when := it.PublishedAt.In(loc).Format("Jan 2, 15:04")
+func (d *Digest) meta(it store.Item, loc *time.Location) string {
+	when := d.dates.DateTime(it.PublishedAt.In(loc))
 	if it.Author != "" {
 		return it.Author + " · " + when
 	}

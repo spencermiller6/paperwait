@@ -588,7 +588,8 @@ func TestThemeSettings(t *testing.T) {
 	if set, _ := st.GetSettings(ctx); set.Theme != "auto" || set.CustomCSS != "" || set.Motion != "auto" || set.Links != "bar" || set.Home != "editions" || set.Help != "show" {
 		t.Errorf("defaults: %+v", set)
 	}
-	saved := Settings{MaxPerSection: 5, SkipEmpty: true, Theme: "nord", CustomCSS: "body { margin: 0 }", Motion: "off", Links: "sidebar", Home: "saved", Help: "hide"}
+	saved := Settings{MaxPerSection: 5, SkipEmpty: true, Theme: "nord", CustomCSS: "body { margin: 0 }", Motion: "off", Links: "sidebar", Home: "saved", Help: "hide",
+		DateOrder: "ymd", Clock: "12", NewSaved: "bottom"}
 	if err := st.SaveSettings(ctx, saved); err != nil {
 		t.Fatal(err)
 	}
@@ -617,6 +618,53 @@ func TestThemeSettings(t *testing.T) {
 	}
 	if err := st.DeleteTheme(ctx, "nord"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("deleting twice: %v", err)
+	}
+}
+
+// A newly saved story goes at the top of its folder, or the bottom if the
+// account chose that; moving one to another folder still puts it at the top.
+func TestNewSavedPosition(t *testing.T) {
+	ctx := context.Background()
+	st := newStore(t)
+	titles := func() (out []string) {
+		saved, _ := st.ListSaved(ctx)
+		for _, s := range saved {
+			out = append(out, s.Folder+":"+s.Title)
+		}
+		return out
+	}
+	f, _ := st.CreateFeed(ctx, "F", "0 6 * * *", "UTC")
+	st.AddSource(ctx, f.ID, SourceFields{URL: "http://a"})
+	srcs, _ := st.ListSources(ctx, f.ID)
+	now := time.Now()
+	st.UpsertItems(ctx, srcs[0].ID, []NewItem{{GUID: "s", Title: "Story", PublishedAt: now}})
+	items, _ := st.PeriodItems(ctx, f.ID, Period{Start: now.Add(-time.Hour), End: now.Add(time.Hour)})
+
+	st.SaveLink(ctx, SavedLink{Link: "http://1", Title: "One"})
+	st.SaveLink(ctx, SavedLink{Link: "http://2", Title: "Two"})
+	if got := titles(); !slices.Equal(got, []string{"Unsorted:Two", "Unsorted:One"}) {
+		t.Errorf("saved at the top: %q", got)
+	}
+	set, _ := st.GetSettings(ctx)
+	set.NewSaved = "bottom"
+	st.SaveSettings(ctx, set)
+	st.SaveLink(ctx, SavedLink{Link: "http://3", Title: "Three"})
+	if added, err := st.SaveStory(ctx, items[0].ID, ""); !added || err != nil {
+		t.Fatalf("SaveStory: %v, %v", added, err)
+	}
+	if added, _ := st.SaveStory(ctx, items[0].ID, ""); added {
+		t.Error("saving again should add nothing")
+	}
+	if got := titles(); !slices.Equal(got, []string{"Unsorted:Two", "Unsorted:One", "Unsorted:Three", "Unsorted:Story"}) {
+		t.Errorf("saved at the bottom: %q", got)
+	}
+	st.SaveLink(ctx, SavedLink{Link: "http://4", Title: "Four", Folder: "Later"})
+	st.SaveLink(ctx, SavedLink{Link: "http://5", Title: "Five", Folder: "Later"})
+	st.FileStory(ctx, items[0].ID, "Later")
+	// The list runs across folders: Later holds Story, Four, Five in that order.
+	if got := titles(); !slices.Equal(got, []string{"Later:Story", "Unsorted:Two", "Unsorted:One", "Unsorted:Three",
+		"Later:Four", "Later:Five"}) {
+		t.Errorf("filed into Later: %q", got)
 	}
 }
 

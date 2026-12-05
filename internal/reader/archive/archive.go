@@ -89,18 +89,17 @@ func partPath(f store.Feed, end time.Time, kind string, id int64) string {
 type editionView struct {
 	URL  string
 	Feed string
-	Date string // "Friday, 16 October 2026"
-	Time string // "06:00"
+	Date string // "Friday, October 16, 2026", in the account's chosen order
+	Time string // "06:00", on its chosen clock
 	All  string // the feed's editions, in its menu on the list of every feed's latest
 	Send string // where its menu posts to email it, if the server sends email
 	at   time.Time
 	feed store.Feed
 }
 
-func editionViewOf(f store.Feed, end time.Time) editionView {
+func editionViewOf(dates reader.Dates, f store.Feed, end time.Time) editionView {
 	at := end.In(site.Location(f.Timezone))
-	return editionView{URL: EditionPath(f, end), Feed: f.Name, Date: at.Format("Monday, 2 January 2006"),
-		Time: at.Format("15:04"), at: end, feed: f}
+	return editionView{URL: EditionPath(f, end), Feed: f.Name, Date: dates.Date(at), Time: dates.Time(at), at: end, feed: f}
 }
 
 // archivePage is what the "editions" template needs: every feed's latest
@@ -147,13 +146,17 @@ func (s *Server) latestEditions(r *http.Request) ([]editionView, error) {
 	if err != nil {
 		return nil, err
 	}
+	dates, err := s.Dates(r)
+	if err != nil {
+		return nil, err
+	}
 	var out []editionView
 	now := time.Now()
 	for _, f := range feeds {
 		if _, last, ok, err := s.Builder.Blocks(r.Context(), f, now); err != nil {
 			return nil, err
 		} else if ok {
-			out = append(out, editionViewOf(f, last))
+			out = append(out, editionViewOf(dates, f, last))
 		}
 	}
 	slices.SortStableFunc(out, func(a, b editionView) int { return b.at.Compare(a.at) })
@@ -187,7 +190,12 @@ func (s *Server) feedEditions(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
-	data := archivePage{Feed: headerOf(f)}
+	dates, err := s.Dates(r)
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	data := archivePage{Feed: headerOf(dates, f)}
 	if raw := r.URL.Query().Get("before"); raw != "" {
 		before, err := time.Parse(blockFormat, raw)
 		if err != nil {
@@ -201,7 +209,7 @@ func (s *Server) feedEditions(w http.ResponseWriter, r *http.Request) {
 			data.Older = site.FeedPath(f) + "/editions?before=" + data.Editions[len(data.Editions)-1].at.UTC().Format(blockFormat)
 			break
 		}
-		data.Editions = append(data.Editions, editionViewOf(f, end))
+		data.Editions = append(data.Editions, editionViewOf(dates, f, end))
 	}
 	s.Render(w, r, editionsPage, site.Page{Title: f.Name + " editions", Nav: "editions", Data: data, Sidebar: sidebarOf(latest, f.ID)})
 }
@@ -214,9 +222,9 @@ type feedHeader struct {
 	Next     string // when its next edition comes out
 }
 
-func headerOf(f store.Feed) *feedHeader {
-	next := schedule.Next(f.Schedule, f.Timezone, time.Now()).In(site.Location(f.Timezone)).Format("Mon Jan 2, 15:04")
-	return &feedHeader{ID: f.ID, Name: f.Name, Describe: schedule.Describe(f.Schedule), Next: next}
+func headerOf(dates reader.Dates, f store.Feed) *feedHeader {
+	next := dates.DayTime(schedule.Next(f.Schedule, f.Timezone, time.Now()).In(site.Location(f.Timezone)))
+	return &feedHeader{ID: f.ID, Name: f.Name, Describe: schedule.Describe(f.Schedule, dates.Clock), Next: next}
 }
 
 // latest opens the feed's latest edition.
@@ -231,7 +239,12 @@ func (s *Server) latest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !ok {
-		site.Redirect(w, r, site.FeedPath(f), "No editions yet. The first comes out "+headerOf(f).Next+".")
+		dates, err := s.Dates(r)
+		if err != nil {
+			s.Fail(w, err)
+			return
+		}
+		site.Redirect(w, r, site.FeedPath(f), "No editions yet. The first comes out "+headerOf(dates, f).Next+".")
 		return
 	}
 	http.Redirect(w, r, EditionPath(f, last), http.StatusSeeOther)
@@ -349,15 +362,15 @@ func (s *Server) serveEdition(w http.ResponseWriter, r *http.Request, kind strin
 	d.Saving(saved, names, func(id int64) string {
 		return "/stories/" + strconv.FormatInt(id, 10) + "/save?" + url.Values{"back": {r.URL.Path}}.Encode()
 	})
-	step := func(at time.Time) *reader.Step {
-		return &reader.Step{URL: pathAt(at), Label: at.In(site.Location(f.Timezone)).Format("Mon Jan 2, 15:04")}
-	}
-	prev, next := schedule.Prev(f.Schedule, f.Timezone, end), schedule.Next(f.Schedule, f.Timezone, end)
 	settings, err := s.Store(r).GetSettings(r.Context())
 	if err != nil {
 		s.Fail(w, err)
 		return
 	}
+	step := func(at time.Time) *reader.Step {
+		return &reader.Step{URL: pathAt(at), Label: reader.DatesOf(settings).DayTime(at.In(site.Location(f.Timezone)))}
+	}
+	prev, next := schedule.Prev(f.Schedule, f.Timezone, end), schedule.Next(f.Schedule, f.Timezone, end)
 	if settings.SkipEmpty {
 		if prev, err = reader.Nearest(r.Context(), s.Store(r), f, end, part, true); err == nil {
 			next, err = reader.Nearest(r.Context(), s.Store(r), f, end, part, false)
@@ -450,6 +463,11 @@ func (s *Server) saved(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
+	dates, err := s.Dates(r)
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
 	names, _ := folderNames(folders)
 	groups := make([]savedGroup, len(folders))
 	byFolder := map[string]int{}
@@ -463,7 +481,7 @@ func (s *Server) saved(w http.ResponseWriter, r *http.Request) {
 		if st.Author != "" {
 			meta += " · " + st.Author
 		}
-		meta += " · " + st.PublishedAt.In(site.Location(st.Timezone)).Format("Jan 2, 15:04")
+		meta += " · " + dates.DateTime(st.PublishedAt.In(site.Location(st.Timezone)))
 		id := strconv.FormatInt(st.ID, 10)
 		m := reader.FolderMenu{Action: "/saved/" + id + "/folder", Current: st.Folder, Folders: names}
 		menu, err := m.HTML()
@@ -667,8 +685,12 @@ func (s *Server) saveStory(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.FormValue("saved") == "0" {
 		err = s.Store(r).UnsaveStory(r.Context(), id)
-	} else if err = s.Store(r).SaveStory(r.Context(), id); err == nil && r.PostForm.Has("folder") {
-		err = s.Store(r).FileStory(r.Context(), id, strings.TrimSpace(r.PostFormValue("folder")))
+	} else {
+		folder := strings.TrimSpace(r.PostFormValue("folder"))
+		var added bool
+		if added, err = s.Store(r).SaveStory(r.Context(), id, folder); err == nil && !added && r.PostForm.Has("folder") {
+			err = s.Store(r).FileStory(r.Context(), id, folder)
+		}
 	}
 	if errors.Is(err, store.ErrNotFound) {
 		http.NotFound(w, r)

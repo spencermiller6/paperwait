@@ -17,11 +17,15 @@ type Settings struct {
 	Links         string // where the web UI's links to its pages go: "bar" (the top bar) or "sidebar"
 	Home          string // the web UI's page the site's address opens: "editions", "saved", "feeds", "filters" or "settings"
 	Help          string // whether the web UI shows its help text, such as hints under fields: "show" or "hide"
+	DateOrder     string // the order dates are shown in: "mdy", "dmy" or "ymd"
+	Clock         string // how times are shown: "12" (3:04 PM) or "24" (15:04)
+	NewSaved      string // where a newly saved story goes in its folder: "top" or "bottom"
 	EmailTo       string // where feeds delivered by email are sent
 }
 
 // DefaultSettings are used for any setting that hasn't been saved.
-var DefaultSettings = Settings{Theme: "auto", Motion: "auto", Links: "bar", Home: "editions", Help: "show"}
+var DefaultSettings = Settings{Theme: "auto", Motion: "auto", Links: "bar", Home: "editions", Help: "show",
+	DateOrder: "mdy", Clock: "24", NewSaved: "top"}
 
 // GetSettings returns the account's saved settings, with defaults for the rest.
 func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
@@ -65,6 +69,18 @@ func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
 			if value != "" {
 				out.Help = value
 			}
+		case "date_order":
+			if value != "" {
+				out.DateOrder = value
+			}
+		case "clock":
+			if value != "" {
+				out.Clock = value
+			}
+		case "new_saved":
+			if value != "" {
+				out.NewSaved = value
+			}
 		case "email_to":
 			out.EmailTo = value
 		}
@@ -92,6 +108,9 @@ func (s *Store) SaveSettings(ctx context.Context, set Settings) error {
 		"links":           set.Links,
 		"home":            set.Home,
 		"help":            set.Help,
+		"date_order":      set.DateOrder,
+		"clock":           set.Clock,
+		"new_saved":       set.NewSaved,
 		"email_to":        set.EmailTo,
 	} {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO settings (user_id, key, value) VALUES (?, ?, ?)

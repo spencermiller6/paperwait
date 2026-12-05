@@ -97,8 +97,12 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		LinkPlaces  []site.Choice
 		HomePages   []site.Choice
 		HelpChoices []site.Choice
+		DateOrders  []site.Choice
+		Clocks      []site.Choice
+		SavedPlaces []site.Choice
 	}{set, choices, template.CSS(theme.PreviewCSS(themes)), settingsFilters(filters), account.Email, account.TwoFactor,
-		backupCodes, site.Motions, site.LinkPlaces, site.HomePages, site.HelpChoices}
+		backupCodes, site.Motions, site.LinkPlaces, site.HomePages, site.HelpChoices, site.DateOrders, site.Clocks,
+		site.SavedPlaces}
 	s.render(w, r, "settings", site.Page{Title: "Settings", Nav: "settings", Data: data})
 }
 
@@ -194,6 +198,41 @@ func (s *Server) chooseHome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	site.Redirect(w, r, "/settings#home", fmt.Sprintf("Home page set to %s.", name))
+}
+
+// chooseDates sets the order dates are shown in, and the clock times are.
+func (s *Server) chooseDates(w http.ResponseWriter, r *http.Request) {
+	order, clock := r.FormValue("date_order"), r.FormValue("clock")
+	orderName, ok := site.ChoiceName(site.DateOrders, order)
+	if !ok {
+		site.RedirectErr(w, r, "/settings#dates", "Choose Month first, Day first or Year first.")
+		return
+	}
+	clockName, ok := site.ChoiceName(site.Clocks, clock)
+	if !ok {
+		site.RedirectErr(w, r, "/settings#dates", "Choose 12-hour or 24-hour.")
+		return
+	}
+	if err := s.updateSettings(r, func(set *store.Settings) { set.DateOrder, set.Clock = order, clock }); err != nil {
+		s.Fail(w, err)
+		return
+	}
+	site.Redirect(w, r, "/settings#dates", fmt.Sprintf("Dates set to %s, times to %s.", strings.ToLower(orderName), clockName))
+}
+
+// chooseNewSaved sets where a newly saved story goes in its folder.
+func (s *Server) chooseNewSaved(w http.ResponseWriter, r *http.Request) {
+	place := r.FormValue("new_saved")
+	name, ok := site.ChoiceName(site.SavedPlaces, place)
+	if !ok {
+		site.RedirectErr(w, r, "/settings#saved", "Choose Top or Bottom.")
+		return
+	}
+	if err := s.updateSettings(r, func(set *store.Settings) { set.NewSaved = place }); err != nil {
+		s.Fail(w, err)
+		return
+	}
+	site.Redirect(w, r, "/settings#saved", fmt.Sprintf("Newly saved stories now go at the %s.", strings.ToLower(name)))
 }
 
 // importTheme adds a Base16 or Base24 scheme file as a theme and switches to

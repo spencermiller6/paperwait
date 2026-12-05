@@ -13,6 +13,7 @@ import (
 	"paperwait/internal/builder"
 	"paperwait/internal/builder/schedule"
 	"paperwait/internal/manage/opml"
+	"paperwait/internal/reader"
 	"paperwait/internal/reader/deliver"
 	"paperwait/internal/reader/site"
 	"paperwait/internal/store"
@@ -181,7 +182,7 @@ func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing
 		parent = feedParent(*existing)
 		form.Editing = true
 		form.Action, form.Cancel = site.FeedPath(*existing), site.FeedPath(*existing)
-		form.Current = feedRowOf(*existing, time.Now())
+		form.Current = feedRowOf(reader.DatesOf(settings), *existing, time.Now())
 		title = existing.Name + " settings"
 		if form.Others, err = s.otherFeeds(r, *existing); err != nil {
 			s.Fail(w, err)

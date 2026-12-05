@@ -13,6 +13,7 @@ import (
 	"paperwait/internal/builder"
 	"paperwait/internal/builder/discover"
 	"paperwait/internal/manage/opml"
+	"paperwait/internal/reader"
 	"paperwait/internal/reader/site"
 	"paperwait/internal/store"
 	"paperwait/internal/textutil"
@@ -165,7 +166,7 @@ func (s *Server) renderSourceForm(w http.ResponseWriter, r *http.Request, f stor
 		form.Action = sourcePath(f, src.ID)
 		form.FeedTitle, form.Failed = src.FeedTitle, src.LastError
 		if !src.LastFetchedAt.IsZero() {
-			form.LastFetch = src.LastFetchedAt.In(site.Location(f.Timezone)).Format("Jan 2, 15:04")
+			form.LastFetch = reader.DatesOf(settings).DateTime(src.LastFetchedAt.In(site.Location(f.Timezone)))
 		}
 		title = form.Name()
 	}

@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"paperwait/internal/reader"
 	"paperwait/internal/reader/theme"
 	"paperwait/internal/store"
 )
@@ -73,6 +74,12 @@ func WithAccount(ctx context.Context, account int64) context.Context {
 func AccountOf(ctx context.Context) int64 {
 	id, _ := ctx.Value(accountKey{}).(int64)
 	return id
+}
+
+// Dates shows dates and times the way the account r is signed in to chose.
+func (s *Site) Dates(r *http.Request) (reader.Dates, error) {
+	set, err := s.Store(r).GetSettings(r.Context())
+	return reader.DatesOf(set), err
 }
 
 // Store is the part of the store that belongs to the account r is signed in
@@ -146,6 +153,16 @@ var HelpChoices = []Choice{{"show", "Show"}, {"hide", "Hide"}}
 // the pages the top bar or sidebar links to.
 var HomePages = []Choice{{"editions", "Editions"}, {"saved", "Saved"}, {"feeds", "Feeds"},
 	{"filters", "Filters"}, {"settings", "Settings"}}
+
+// DateOrders are the choices for the order dates are shown in.
+var DateOrders = []Choice{{reader.MDY, "Month first"}, {reader.DMY, "Day first"}, {reader.YMD, "Year first"}}
+
+// Clocks are the choices for how times are shown.
+var Clocks = []Choice{{reader.Clock12, "12-hour"}, {reader.Clock24, "24-hour"}}
+
+// SavedPlaces are the choices for where a newly saved story goes in its
+// folder: first or last.
+var SavedPlaces = []Choice{{"top", "Top"}, {"bottom", "Bottom"}}
 
 // homePaths are the addresses of HomePages.
 var homePaths = map[string]string{"editions": "/editions", "saved": "/saved", "feeds": "/feeds",

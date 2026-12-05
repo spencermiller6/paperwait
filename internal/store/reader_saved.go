@@ -53,36 +53,46 @@ func addDefaultFolder(ctx context.Context, tx querier, userID int64) error {
 // its folder.
 const topSaved = `(SELECT COALESCE(MIN(position), 1) - 1 FROM saved WHERE user_id = ?)`
 
+// newSaved is the SQL for a newly saved story's position: first in its
+// folder, or last if the account (bound three times, as ?) chose bottom.
+const newSaved = `(CASE WHEN (SELECT value FROM settings WHERE user_id = ? AND key = 'new_saved') = 'bottom'
+	THEN (SELECT COALESCE(MAX(position), 0) + 1 FROM saved WHERE user_id = ?) ELSE ` + topSaved + ` END)`
+
 // defaultName is the SQL for the name of the account (bound once, as ?)
 // default folder, for a saved story with no folder_id.
 const defaultName = `(SELECT name FROM folders WHERE user_id = ? AND is_default)`
 
-// SaveStory saves a copy of the stored story itemID, unless it's saved
-// already. It returns ErrNotFound if there's no such story in the
-// account's feeds.
-func (s *Store) SaveStory(ctx context.Context, itemID int64) error {
-	res, err := s.db.ExecContext(ctx, `
-		INSERT INTO saved (user_id, source_url, guid, source_name, timezone, title, link, summary, author, published_at, saved_at, position)
-		SELECT f.user_id, s.url, i.guid, COALESCE(NULLIF(s.title, ''), NULLIF(s.feed_title, ''), s.url), f.timezone,
-		       i.title, i.link, i.summary, i.author, i.published_at, ?, `+topSaved+`
-		FROM items i JOIN sources s ON s.id = i.source_id JOIN feeds f ON f.id = s.feed_id
-		WHERE i.id = ? AND f.user_id = ?
-		ON CONFLICT (user_id, source_url, guid) DO NOTHING`, time.Now().Unix(), s.user, itemID, s.user)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n > 0 {
-		return nil
-	}
+// SaveStory saves a copy of the stored story itemID in the folder named
+// ("" for the default), making the folder if there isn't one called that,
+// unless it's saved already; added says whether it was. It returns
+// ErrNotFound if there's no such story in the account's feeds.
+func (s *Store) SaveStory(ctx context.Context, itemID int64, folder string) (added bool, err error) {
 	var exists bool
 	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM items i JOIN sources s ON s.id = i.source_id
 		JOIN feeds f ON f.id = s.feed_id WHERE i.id = ? AND f.user_id = ?)`, itemID, s.user).Scan(&exists); err != nil {
-		return err
+		return false, err
 	}
 	if !exists {
-		return fmt.Errorf("story %d: %w", itemID, ErrNotFound)
+		return false, fmt.Errorf("story %d: %w", itemID, ErrNotFound)
 	}
-	return nil
+	folderID, err := s.folderID(ctx, folder)
+	if err != nil {
+		return false, err
+	}
+	res, err := s.db.ExecContext(ctx, `
+		INSERT INTO saved (user_id, source_url, guid, source_name, timezone, title, link, summary, author, published_at, saved_at,
+			folder_id, position)
+		SELECT f.user_id, s.url, i.guid, COALESCE(NULLIF(s.title, ''), NULLIF(s.feed_title, ''), s.url), f.timezone,
+		       i.title, i.link, i.summary, i.author, i.published_at, ?, ?, `+newSaved+`
+		FROM items i JOIN sources s ON s.id = i.source_id JOIN feeds f ON f.id = s.feed_id
+		WHERE i.id = ? AND f.user_id = ?
+		ON CONFLICT (user_id, source_url, guid) DO NOTHING`,
+		time.Now().Unix(), folderID, s.user, s.user, s.user, itemID, s.user)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 // A SavedLink is a page to save that didn't come from a feed.
@@ -107,9 +117,9 @@ func (s *Store) SaveLink(ctx context.Context, l SavedLink) (int64, error) {
 	if _, err := s.db.ExecContext(ctx, `
 		INSERT INTO saved (user_id, source_url, guid, source_name, timezone, title, link, summary, author, published_at, saved_at, folder_id, position)
 		VALUES (?, '', ?, ?, COALESCE((SELECT timezone FROM feeds WHERE user_id = ? ORDER BY id LIMIT 1), 'UTC'),
-		        ?, ?, ?, '', ?, ?, ?, `+topSaved+`)
+		        ?, ?, ?, '', ?, ?, ?, `+newSaved+`)
 		ON CONFLICT (user_id, source_url, guid) DO NOTHING`,
-		s.user, l.Link, l.Site, s.user, l.Title, l.Link, l.Summary, now, now, folder, s.user); err != nil {
+		s.user, l.Link, l.Site, s.user, l.Title, l.Link, l.Summary, now, now, folder, s.user, s.user, s.user); err != nil {
 		return 0, err
 	}
 	var id int64

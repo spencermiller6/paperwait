@@ -59,10 +59,13 @@ type Settings struct {
 	SkipEmpty     *bool  `json:"skipEmpty,omitempty"`     // older and newer links skip empty editions
 	Theme         string `json:"theme,omitempty"`         // "auto", a built-in theme or one of Themes, by its slug
 	CustomCSS     string `json:"customCss,omitempty"`
-	Motion        string `json:"motion,omitempty"` // "auto", "on" or "off": whether the web UI moves
-	Links         string `json:"links,omitempty"`  // "bar" or "sidebar": where the links to the web UI's pages go
-	Home          string `json:"home,omitempty"`   // "editions", "saved", "feeds", "filters" or "settings": the page the site's address opens
-	Help          string `json:"help,omitempty"`   // "show" or "hide": whether the web UI shows its help text
+	Motion        string `json:"motion,omitempty"`    // "auto", "on" or "off": whether the web UI moves
+	Links         string `json:"links,omitempty"`     // "bar" or "sidebar": where the links to the web UI's pages go
+	Home          string `json:"home,omitempty"`      // "editions", "saved", "feeds", "filters" or "settings": the page the site's address opens
+	Help          string `json:"help,omitempty"`      // "show" or "hide": whether the web UI shows its help text
+	DateOrder     string `json:"dateOrder,omitempty"` // "mdy", "dmy" or "ymd": the order dates are shown in
+	Clock         string `json:"clock,omitempty"`     // "12" or "24": how times are shown
+	NewSaved      string `json:"newSaved,omitempty"`  // "top" or "bottom": where a newly saved story goes
 }
 
 // A Theme is an imported Base16 colour scheme, with its colours base00 to
@@ -113,7 +116,8 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 		return cfg, err
 	}
 	cfg.Settings = Settings{MaxPerSection: set.MaxPerSection, SkipEmpty: &set.SkipEmpty, Theme: set.Theme, CustomCSS: set.CustomCSS,
-		Motion: set.Motion, Links: set.Links, Home: set.Home, Help: set.Help}
+		Motion: set.Motion, Links: set.Links, Home: set.Home, Help: set.Help, DateOrder: set.DateOrder, Clock: set.Clock,
+		NewSaved: set.NewSaved}
 	themes, err := st.ListThemes(ctx)
 	if err != nil {
 		return cfg, err
@@ -269,6 +273,15 @@ func (cfg *Config) check() []string {
 	}
 	if _, ok := site.ChoiceName(site.HelpChoices, cfg.Settings.Help); cfg.Settings.Help != "" && !ok {
 		fail(`settings: help should be "show" or "hide", or left out`)
+	}
+	if _, ok := site.ChoiceName(site.DateOrders, cfg.Settings.DateOrder); cfg.Settings.DateOrder != "" && !ok {
+		fail(`settings: dateOrder should be "mdy", "dmy" or "ymd", or left out`)
+	}
+	if _, ok := site.ChoiceName(site.Clocks, cfg.Settings.Clock); cfg.Settings.Clock != "" && !ok {
+		fail(`settings: clock should be "12" or "24", or left out`)
+	}
+	if _, ok := site.ChoiceName(site.SavedPlaces, cfg.Settings.NewSaved); cfg.Settings.NewSaved != "" && !ok {
+		fail(`settings: newSaved should be "top" or "bottom", or left out`)
 	}
 	for i := range cfg.Themes {
 		t := &cfg.Themes[i]
@@ -446,6 +459,15 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 	}
 	if cfg.Settings.Help != "" {
 		set.Help = cfg.Settings.Help
+	}
+	if cfg.Settings.DateOrder != "" {
+		set.DateOrder = cfg.Settings.DateOrder
+	}
+	if cfg.Settings.Clock != "" {
+		set.Clock = cfg.Settings.Clock
+	}
+	if cfg.Settings.NewSaved != "" {
+		set.NewSaved = cfg.Settings.NewSaved
 	}
 	if err := st.SaveSettings(ctx, set); err != nil {
 		return res, err

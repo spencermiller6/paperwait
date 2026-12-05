@@ -175,7 +175,7 @@ func TestAccounts(t *testing.T) {
 	if len(items) != 1 {
 		t.Fatalf("items: %+v", items)
 	}
-	if err := sb.SaveStory(ctx, items[0].ID); !errors.Is(err, ErrNotFound) {
+	if _, err := sb.SaveStory(ctx, items[0].ID, ""); !errors.Is(err, ErrNotFound) {
 		t.Errorf("b saving a's story: %v, want ErrNotFound", err)
 	}
 	if all, _ := sb.ListAllSources(ctx); len(all) != 0 {

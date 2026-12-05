@@ -28,7 +28,7 @@ func TestRoundTrip(t *testing.T) {
 		if f.Frequency != tt.freq {
 			t.Errorf("FromCron(%q).Frequency = %q, want %q", tt.cron, f.Frequency, tt.freq)
 		}
-		if got := Describe(tt.cron); got != tt.describe {
+		if got := Describe(tt.cron, func(hhmm string) string { return hhmm }); got != tt.describe {
 			t.Errorf("Describe(%q) = %q, want %q", tt.cron, got, tt.describe)
 		}
 		if got, err := f.ToCron(); err != nil || got != tt.cron {
