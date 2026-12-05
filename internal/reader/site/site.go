@@ -91,6 +91,7 @@ type Page struct {
 	Menu    []Link // the site's links, for a site other than the reader's; nil for the reader's own
 	Bare    bool   // leaves out the nav, for the login page
 	Parent  *Link  // the page listing what this one shows, named above its heading
+	Sidebar *Pages // listed in the sidebar, with the page's sections under the current one
 	Notice  string
 	Error   string
 	Warning string // shown at the bottom of the page
@@ -103,6 +104,21 @@ type Page struct {
 	Motion    string       // the account's motion setting, one of Motions, unless set already
 	Links     string       // where the links to the site's pages go, one of LinkPlaces, unless set already
 	Help      string       // whether help text shows, one of HelpChoices, unless set already
+}
+
+// Pages are the pages listed in the sidebar under the current page's link,
+// such as each feed's under Feeds, with the page's own sections under the
+// one it belongs to.
+type Pages struct {
+	Links []PageLink
+	Date  string // under the current one, such as the date of an older edition being read
+}
+
+// A PageLink is one of the pages listed in the sidebar.
+type PageLink struct {
+	URL  string
+	Name string
+	Here bool // the one the page belongs to, which its sections go under
 }
 
 // Motions are the choices for whether the UI moves, such as the top bar

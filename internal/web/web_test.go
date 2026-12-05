@@ -355,13 +355,13 @@ func TestEditionSidebar(t *testing.T) {
 	a, aLast := feed("Alpha", "0 0 * * *")
 	c, cLast := feed("Charlie", "0 12 * * *")
 	together := `
-    <a href="` + path(b, bLast) + `" class="reading">Bravo</a>
+    <a href="` + path(b, bLast) + `" class="here-page">Bravo</a>
     <a href="` + path(a, aLast) + `">Alpha</a>`
 	charlie := `
     <a href="` + path(c, cLast) + `">Charlie</a>`
-	want := `<nav class="latest" data-toc-editions hidden>` + together + charlie + "\n  </nav>"
+	want := `<nav class="subpages" data-toc-pages hidden>` + together + charlie + "\n  </nav>"
 	if cLast.After(aLast) {
-		want = `<nav class="latest" data-toc-editions hidden>` + charlie + together + "\n  </nav>"
+		want = `<nav class="subpages" data-toc-pages hidden>` + charlie + together + "\n  </nav>"
 	}
 	if r := get(t, h, path(b, bLast)); !strings.Contains(r.body, want) {
 		t.Errorf("latest edition's sidebar: want %s in %s", want, r.body)
@@ -370,14 +370,14 @@ func TestEditionSidebar(t *testing.T) {
 	if r := get(t, h, "/feeds/"+itoa(b.ID)+"/editions"); !strings.Contains(r.body, want) {
 		t.Errorf("the feed's editions' sidebar: want %s in %s", want, r.body)
 	}
-	if r := get(t, h, "/editions"); !strings.Contains(r.body, strings.Replace(want, ` class="reading"`, "", 1)) {
+	if r := get(t, h, "/editions"); !strings.Contains(r.body, strings.Replace(want, ` class="here-page"`, "", 1)) {
 		t.Errorf("every feed's latest's sidebar: %s", r.body)
 	}
 	// An older edition still lists every feed's latest, with its own date.
 	older := bLast.Add(-48 * time.Hour)
 	r := get(t, h, path(b, older))
-	if !strings.Contains(r.body, `data-toc-editions data-reading="`+older.UTC().Format("Mon Jan 2, 15:04")+`" hidden>`) ||
-		!strings.Contains(r.body, `<a href="`+path(b, bLast)+`" class="reading">Bravo</a>`) {
+	if !strings.Contains(r.body, `data-toc-pages data-date="`+older.UTC().Format("Mon Jan 2, 15:04")+`" hidden>`) ||
+		!strings.Contains(r.body, `<a href="`+path(b, bLast)+`" class="here-page">Bravo</a>`) {
 		t.Errorf("older edition's sidebar: %s", r.body)
 	}
 }
@@ -433,6 +433,35 @@ func TestFeedsPage(t *testing.T) {
 	if r := post(t, h, "/feeds/move", url.Values{"item": {id(c)}}); r.code != 204 || order() != "ABC" {
 		t.Errorf("moving Charlie last: code=%d order=%s", r.code, order())
 	}
+	// Every page under Feeds lists the feeds in the sidebar, in their
+	// order, marking the one a page about a feed is about.
+	st.AddSource(ctx, b.ID, store.SourceFields{URL: "http://127.0.0.1:1/feed", Title: "Wire"})
+	srcs, _ := st.ListSources(ctx, b.ID)
+	side := func(here store.Feed) string {
+		var links []string
+		for _, f := range []store.Feed{a, b, c} {
+			mark := ""
+			if f.ID == here.ID {
+				mark = ` class="here-page"`
+			}
+			links = append(links, `<a href="/feeds/`+id(f)+`"`+mark+`>`+f.Name+`</a>`)
+		}
+		return `<nav class="subpages" data-toc-pages hidden>
+    ` + strings.Join(links, "\n    ") + "\n  </nav>"
+	}
+	for page, here := range map[string]store.Feed{
+		"/feeds": {}, "/feeds/failing": {}, "/feeds/new": {},
+		"/feeds/" + id(b): b, "/feeds/" + id(b) + "/settings": b, "/feeds/" + id(b) + "/sources/new": b,
+		"/feeds/" + id(b) + "/sources/" + itoa(srcs[0].ID): b,
+	} {
+		if r := get(t, h, page); !strings.Contains(r.body, side(here)) {
+			t.Errorf("%s: want %s in %s", page, side(here), r.body)
+		}
+	}
+	if r := get(t, h, "/saved"); strings.Contains(r.body, `<nav class="subpages"`) {
+		t.Errorf("Saved shouldn't list pages: %s", r.body)
+	}
+
 	// Ticked feeds are deleted.
 	if r := post(t, h, "/feeds/ticked", nil); message(r) != "Tick the feeds to delete first." {
 		t.Errorf("deleting none: %q", message(r))

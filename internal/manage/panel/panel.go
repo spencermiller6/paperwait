@@ -8,6 +8,7 @@ import (
 	"embed"
 	"html/template"
 	"net/http"
+	"strconv"
 
 	"paperwait/internal/builder"
 	"paperwait/internal/reader/deliver"
@@ -110,5 +111,19 @@ func feedParent(f store.Feed) *site.Link { return &site.Link{URL: site.FeedPath(
 
 // render writes the named page in the shared frame.
 func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p site.Page) {
+	// The pages under Feeds list every feed in the sidebar, marking the one
+	// a page about a feed (with its ID in its path) is about.
+	if p.Nav == "feeds" && p.Sidebar == nil {
+		feeds, err := s.Store(r).ListFeeds(r.Context())
+		if err != nil {
+			s.Fail(w, err)
+			return
+		}
+		here, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		p.Sidebar = &site.Pages{}
+		for _, f := range feeds {
+			p.Sidebar.Links = append(p.Sidebar.Links, site.PageLink{URL: site.FeedPath(f), Name: f.Name, Here: f.ID == here})
+		}
+	}
 	s.Render(w, r, pages[name], p)
 }
