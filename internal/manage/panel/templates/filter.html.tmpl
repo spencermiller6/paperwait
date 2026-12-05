@@ -5,8 +5,13 @@
   </div>
 
   <form method="post" action="{{.Post}}">
+    <button class="default" tabindex="-1" aria-hidden="true">{{if .New}}Add filter{{else}}Save changes{{end}}</button>
     <label for="name">Name</label>
-    <input type="text" id="name" name="name" value="{{.Name}}" required placeholder="Hide YouTube Shorts" {{if .New}}autofocus{{end}}>
+    <div class="row">
+      <input type="text" id="name" name="name" value="{{.Name}}" placeholder="Hide YouTube Shorts" {{if .New}}autofocus{{end}}>
+      <button class="secondary" name="fill" value="name" style="white-space: nowrap">Name from rule</button>
+    </div>
+    <p class="hint help">Left blank, the name is made from the rule below.</p>
 
     <fieldset class="rule">
       <legend>Rule</legend>

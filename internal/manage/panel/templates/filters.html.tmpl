@@ -30,7 +30,7 @@
       <div class="choice">
         <div class="grow">
           <div>{{$c.Name}}{{if $base}} <a class="meta" href="{{$base}}/{{$c.ID}}">Edit</a>{{end}}</div>
-          <div class="meta">{{$c.Describe}} · {{if $c.Default}}on{{else}}off{{end}} by default, from {{$c.From}}</div>
+          <div class="meta">{{if $c.Default}}On{{else}}off{{end}} by default, from {{$c.From}}</div>
         </div>
         <div class="segmented small" role="radiogroup" aria-label="{{$c.Name}}">
           <label><input type="radio" name="filter_{{$c.ID}}" value="inherit" {{if eq $c.Choice "inherit"}}checked{{end}}><span>Default ({{if $c.Default}}on{{else}}off{{end}})</span></label>

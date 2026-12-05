@@ -1716,7 +1716,7 @@ func TestFilters(t *testing.T) {
 
 	// The Filters page lists every filter, starting with Hide YouTube Shorts.
 	contains("Filters page", get(t, h, "/settings/filters").body, `<a href="/settings/filters" class="current">Filters</a>`, "Hide YouTube Shorts",
-		`· off by default · not on anywhere`, `Hides stories whose link contains &#34;youtube.com/shorts/&#34;`,
+		`· off by default · not on anywhere`,
 		`<a class="rowlink grow" href="/settings/filters/`+shorts+`">`, `href="/settings/filters/new">+ Add filter</a>`)
 	// Settings shows only the filters on by default, and links to the list.
 	contains("settings page", get(t, h, "/settings").body, `<h2 id="filters" data-toc>Filters</h2>`, "No filters are on by default.",
@@ -1739,7 +1739,6 @@ func TestFilters(t *testing.T) {
 		form url.Values
 		want string
 	}{
-		{url.Values{"name": {""}, "action": {"hide"}, "field": {"link"}, "match": {"contains"}, "pattern": {"x"}}, "A filter needs a name."},
 		{url.Values{"name": {"x"}, "action": {"hide"}, "field": {"link"}, "match": {"contains"}, "pattern": {" "}}, "A filter needs some text to look for."},
 		{url.Values{"name": {"hide youtube shorts"}, "action": {"hide"}, "field": {"link"}, "match": {"contains"}, "pattern": {"x"}}, `There's already a filter called "hide youtube shorts". Filter names are shared`},
 		{url.Values{"name": {"x"}, "action": {"hide"}, "field": {"summary"}, "match": {"regex"}, "pattern": {"(sponsor"}}, `"(sponsor" isn't a regular expression paperwait understands (missing closing )`},
@@ -1749,12 +1748,34 @@ func TestFilters(t *testing.T) {
 		}
 	}
 
+	// Name from rule fills the name in from the rule, without saving.
+	watchForm := url.Values{"name": {"Old name"}, "action": {"hide"}, "field": {"link"}, "match": {"contains"}, "pattern": {"youtube.com/watch"}}
+	watchForm.Set("fill", "name")
+	if r := post(t, h, "/settings/filters", watchForm); r.code != http.StatusOK ||
+		!strings.Contains(r.body, `value="Hides stories whose link contains &#34;youtube.com/watch&#34;"`) {
+		t.Errorf("name from rule: %d %q", r.code, formError(r))
+	}
+	if fs, _ := st.ListFilters(ctx); len(fs) != len(filters) {
+		t.Errorf("name from rule saved a filter: %d filters, want %d", len(fs), len(filters))
+	}
+	// Saved without a name, a filter is named from its rule.
+	watchForm.Del("fill")
+	watchForm.Set("name", "")
+	if r := post(t, h, "/settings/filters", watchForm); message(r) != `Added the Hides stories whose link contains "youtube.com/watch" filter.` {
+		t.Errorf("blank name: %q %q", message(r), formError(r))
+	}
+	for _, fl := range func() []store.Filter { fs, _ := st.ListFilters(ctx); return fs }() {
+		if fl.Pattern == "youtube.com/watch" {
+			st.DeleteFilter(ctx, fl.ID)
+		}
+	}
+
 	// A feed's page lets it choose about the filters on there by default,
 	// and links to its own list of filters, for the rest.
 	contains("feed settings", get(t, h, path+"/settings").body, `name="filter_`+shorts+`" value="inherit" checked`,
-		"Default (on)", "on by default, from Settings", `href="`+path+`/filters">Manage filters</a>`)
+		"Default (on)", "On by default, from Settings", `href="`+path+`/filters">Manage filters</a>`)
 	contains("feed's filters", get(t, h, path+"/filters").body, `<h1>Filters</h1>`, `<a href="`+path+`" rel="up">NFL</a>`, `<title>Filters for NFL · paperwait</title>`,
-		`action="`+path+`/filters/choices"`, `name="filter_`+shorts+`" value="inherit" checked`, "Default (on)", "on by default, from Settings",
+		`action="`+path+`/filters/choices"`, `name="filter_`+shorts+`" value="inherit" checked`, "Default (on)", "On by default, from Settings",
 		`href="`+path+`/filters/new">+ Add filter</a>`)
 	if r := post(t, h, path+"/filters/choices", url.Values{"filter_" + shorts: {"off"}}); r.location != path+"/filters?msg=Saved+the+filters+for+NFL." {
 		t.Errorf("saving the feed's choices: %s", r.location)
@@ -1868,7 +1889,6 @@ func TestFilters(t *testing.T) {
 	if message(r) != "Added the No sponsors filter." {
 		t.Fatalf("regex filter: %q %q", message(r), formError(r))
 	}
-	contains("Filters page", get(t, h, "/settings/filters").body, `Hides stories whose summary matches the pattern &#34;\bsponsor(ed)?\b&#34;`)
 	filters, _ = st.ListFilters(ctx)
 	var noSponsors store.Filter
 	for _, fl := range filters {

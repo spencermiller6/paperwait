@@ -244,6 +244,15 @@ func (s *Server) saveFilter(w http.ResponseWriter, r *http.Request) {
 	f.Pattern = strings.TrimSpace(r.FormValue("pattern"))
 	f.Enabled = r.FormValue("enabled") == "on"
 	here := f.ID == 0 && scope.Feed.ID != 0 && r.FormValue("here") == "on"
+	// Name from rule fills in the name and shows the form again, unsaved;
+	// saving without a name does the same fill, then saves.
+	if f.Name == "" || r.FormValue("fill") == "name" {
+		f.Name = f.Describe()
+	}
+	if r.FormValue("fill") == "name" {
+		s.renderFilterForm(w, r, scope, f, here, "")
+		return
+	}
 	saved, err := s.Store(r).SaveFilter(r.Context(), f)
 	switch {
 	case errors.Is(err, store.ErrExists):
