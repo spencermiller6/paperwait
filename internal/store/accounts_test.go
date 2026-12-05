@@ -284,6 +284,70 @@ func TestMigrationOrdersSaved(t *testing.T) {
 	}
 }
 
+// Feeds keep the order they were listed in, by name, then new ones go at
+// the end, and can be moved.
+func TestFeedOrder(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "old.db")
+	db, err := sql.Open("sqlite", path+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	migrateTo(t, db, slices.IndexFunc(migrations, func(m migration) bool { return strings.Contains(m.sql, "feeds ADD COLUMN position") }))
+	for _, q := range []string{
+		`INSERT INTO users (email, created_at) VALUES ('a@example.com', 0), ('b@example.com', 0)`,
+		`INSERT INTO feeds (user_id, name, created_at) VALUES (1, 'Zed', 0), (2, 'Other', 0), (1, 'Alpha', 0), (1, 'Mid', 0)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	db.Close()
+	root, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	st := root.As(1)
+	names := func() string {
+		feeds, err := st.ListFeeds(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, f := range feeds {
+			out = append(out, f.Name)
+		}
+		return strings.Join(out, " ")
+	}
+	if got := names(); got != "Alpha Mid Zed" {
+		t.Errorf("after the migration: %s", got)
+	}
+	if _, err := st.CreateFeed(ctx, "Beta", "0 6 * * *", "UTC"); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(); got != "Alpha Mid Zed Beta" {
+		t.Errorf("a new feed should go at the end: %s", got)
+	}
+	feeds, _ := st.ListFeeds(ctx)
+	if err := st.MoveFeed(ctx, feeds[3].ID, feeds[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.MoveFeed(ctx, feeds[1].ID, 0); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(); got != "Beta Alpha Zed Mid" {
+		t.Errorf("after moving: %s", got)
+	}
+	// Another account's feed can't be moved, or moved before.
+	if err := st.MoveFeed(ctx, 2, 0); !errors.Is(err, ErrNotFound) {
+		t.Errorf("moving another account's feed: %v", err)
+	}
+	if err := st.MoveFeed(ctx, feeds[0].ID, 2); !errors.Is(err, ErrNotFound) {
+		t.Errorf("moving before another account's feed: %v", err)
+	}
+}
+
 func TestMigrationAddsDefaultFolder(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "old.db")

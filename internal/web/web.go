@@ -20,7 +20,7 @@ func Handler(st *store.Store, b *builder.Builder, d *deliver.Deliverer, log *slo
 	mux := http.NewServeMux()
 	frame := site.New(st, log)
 	(&archive.Server{Site: frame, Builder: b, Deliver: d}).Register(mux)
-	(&panel.Server{Site: frame, Builder: b}).Register(mux)
+	(&panel.Server{Site: frame, Builder: b, Deliver: d}).Register(mux)
 	gate := &login.Server{Site: frame}
 	gate.Register(mux)
 	// Reject form posts made from other sites, which a browser would

@@ -350,13 +350,13 @@ func TestEditionSidebar(t *testing.T) {
 	path := func(f store.Feed, end time.Time) string {
 		return "/feeds/" + itoa(f.ID) + "/editions/" + end.UTC().Format("2006-01-02T15:04Z")
 	}
-	// Two feeds coming out together, listed by name, and one on another schedule.
+	// Two feeds coming out together, in the Feeds page's order, and one on another schedule.
 	b, bLast := feed("Bravo", "0 0 * * *")
 	a, aLast := feed("Alpha", "0 0 * * *")
 	c, cLast := feed("Charlie", "0 12 * * *")
 	together := `
-    <a href="` + path(a, aLast) + `">Alpha</a>
-    <a href="` + path(b, bLast) + `" class="reading">Bravo</a>`
+    <a href="` + path(b, bLast) + `" class="reading">Bravo</a>
+    <a href="` + path(a, aLast) + `">Alpha</a>`
 	charlie := `
     <a href="` + path(c, cLast) + `">Charlie</a>`
 	want := `<nav class="latest" data-toc-editions hidden>` + together + charlie + "\n  </nav>"
@@ -379,6 +379,69 @@ func TestEditionSidebar(t *testing.T) {
 	if !strings.Contains(r.body, `data-toc-editions data-reading="`+older.UTC().Format("Mon Jan 2, 15:04")+`" hidden>`) ||
 		!strings.Contains(r.body, `<a href="`+path(b, bLast)+`" class="reading">Bravo</a>`) {
 		t.Errorf("older edition's sidebar: %s", r.body)
+	}
+}
+
+// The Feeds page's rows can be dragged to reorder them, ticked to delete
+// them, and have a ⋯ menu.
+func TestFeedsPage(t *testing.T) {
+	ctx := context.Background()
+	s, st := newServer(t)
+	h := s.Handler()
+	a, _ := st.CreateFeed(ctx, "Alpha", "0 6 * * *", "UTC")
+	b, _ := st.CreateFeed(ctx, "Bravo", "0 6 * * *", "UTC")
+	c, _ := st.CreateFeed(ctx, "Charlie", "0 6 * * *", "UTC")
+	id := func(f store.Feed) string { return itoa(f.ID) }
+	r := get(t, h, "/feeds")
+	for _, want := range []string{
+		`<div class="outline" data-move="/feeds/move">`,
+		`<li class="row" data-item="` + id(a) + `" id="feed-` + id(a) + `">`,
+		`<input type="checkbox" name="feed" value="` + id(a) + `" form="ticked"`,
+		`<a href="/feeds/` + id(a) + `/latest">Latest edition</a>`,
+		`<a href="/feeds/` + id(a) + `/editions">Editions</a>`,
+		`<a href="/feeds/` + id(a) + `/settings">Settings</a>`,
+		`action="/feeds/` + id(a) + `/delete"`,
+		`action="/feeds/ticked" id="ticked"`,
+	} {
+		if !strings.Contains(r.body, want) {
+			t.Errorf("the Feeds page should have %s", want)
+		}
+	}
+	// The server here doesn't send email.
+	if strings.Contains(r.body, "/latest/send") {
+		t.Error("Email latest edition without email set up")
+	}
+	order := func() string {
+		body := get(t, h, "/feeds").body
+		ia, ib, ic := strings.Index(body, ">Alpha<"), strings.Index(body, ">Bravo<"), strings.Index(body, ">Charlie<")
+		switch {
+		case ia < 0 || ib < 0 || ic < 0:
+			return "missing"
+		case ic < ia && ia < ib:
+			return "CAB"
+		case ia < ib && ib < ic:
+			return "ABC"
+		}
+		return "other"
+	}
+	if r := post(t, h, "/feeds/move", url.Values{"item": {id(c)}, "before": {id(a)}}); r.code != 204 || order() != "CAB" {
+		t.Errorf("moving Charlie first: code=%d order=%s", r.code, order())
+	}
+	if r := post(t, h, "/feeds/move", url.Values{"item": {id(c)}, "before": {"999"}}); r.code != 409 || order() != "CAB" {
+		t.Errorf("moving before a missing feed: code=%d order=%s", r.code, order())
+	}
+	if r := post(t, h, "/feeds/move", url.Values{"item": {id(c)}}); r.code != 204 || order() != "ABC" {
+		t.Errorf("moving Charlie last: code=%d order=%s", r.code, order())
+	}
+	// Ticked feeds are deleted.
+	if r := post(t, h, "/feeds/ticked", nil); message(r) != "Tick the feeds to delete first." {
+		t.Errorf("deleting none: %q", message(r))
+	}
+	if r := post(t, h, "/feeds/ticked", url.Values{"feed": {id(a), id(c)}}); message(r) != "Deleted Alpha, Charlie." || r.location[:6] != "/feeds" {
+		t.Errorf("deleting ticked: %q %q", message(r), r.location)
+	}
+	if feeds, _ := st.ListFeeds(ctx); len(feeds) != 1 || feeds[0].ID != b.ID {
+		t.Errorf("after deleting ticked: %+v", feeds)
 	}
 }
 
@@ -729,8 +792,7 @@ func TestFeedLifecycle(t *testing.T) {
 	}
 
 	// Feeds list and feed page.
-	if r := get(t, h, "/feeds"); !strings.Contains(r.body, `href="`+path+`"`) || strings.Contains(r.body, `href="`+path+`/settings"`) ||
-		!strings.Contains(r.body, "Daily at 06:00 · next ") {
+	if r := get(t, h, "/feeds"); !strings.Contains(r.body, `href="`+path+`"`) || !strings.Contains(r.body, "Daily at 06:00 · next ") {
 		t.Errorf("feeds page: %s", r.body)
 	}
 	if r := get(t, h, path); r.code != 200 || !strings.Contains(r.body, rss.URL+"/a.xml") || !strings.Contains(r.body, path+"/settings") {
@@ -2030,5 +2092,14 @@ func TestEmailLatest(t *testing.T) {
 	}
 	if r := post(t, h, send, nil); message(r) != "Sent Morning's latest edition." || len(mode.editions) != 1 {
 		t.Errorf("send: %q, sent %d", message(r), len(mode.editions))
+	}
+	// So can it from the Feeds page, which it comes back to.
+	if r := get(t, h, "/feeds"); !strings.Contains(r.body, `action="`+send+`">
+            <input type="hidden" name="back" value="feeds">
+            <button>Email latest edition</button>`) {
+		t.Errorf("the Feeds page should offer to email the latest edition: %s", r.body)
+	}
+	if r := post(t, h, send, url.Values{"back": {"feeds"}}); !strings.HasPrefix(r.location, "/feeds?") || len(mode.editions) != 2 {
+		t.Errorf("send from the Feeds page: %q, sent %d", r.location, len(mode.editions))
 	}
 }

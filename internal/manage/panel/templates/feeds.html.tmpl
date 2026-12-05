@@ -7,9 +7,16 @@
   <p class="hint"><a class="fail" href="/feeds/failing">{{.Failing}} {{if eq .Failing 1}}source is{{else}}sources are{{end}} failing →</a></p>
 {{- end}}
 {{- if .Feeds}}
-  <ul class="rows">
+  <p class="hint drag-hint help" hidden>Drag ☰ to reorder feeds.</p>
+  <div class="outline" data-move="/feeds/move">
+  <ul class="rows" data-group="0">
+{{- $emails := .Emails}}
 {{- range .Feeds}}
-    <li class="row">
+    <li class="row" data-item="{{.ID}}" id="feed-{{.ID}}">
+      <input type="checkbox" name="feed" value="{{.ID}}" form="ticked" aria-label="Select {{.Name}}" title="Select to delete">
+      <button type="button" class="handle" aria-label="Move {{.Name}}" title="Drag to move" hidden>
+        <svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 1.5h14M1 6h14M1 10.5h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
       <a class="rowlink grow" href="/feeds/{{.ID}}">
         <div class="title">{{.Name}}</div>
         <div class="meta">
@@ -19,9 +26,34 @@
       {{- if .Failing}}
       <a class="fail" href="/feeds/failing#feed-{{.ID}}">{{.Failing}} failing</a>
       {{- end}}
+      <details class="menu">
+        <summary aria-label="More for {{.Name}}">⋯</summary>
+        <div class="items">
+          <a href="/feeds/{{.ID}}/latest">Latest edition</a>
+          <a href="/feeds/{{.ID}}/editions">Editions</a>
+          <a href="/feeds/{{.ID}}/settings">Settings</a>
+{{- if $emails}}
+          <form class="folders" method="post" data-swap action="/feeds/{{.ID}}/latest/send">
+            <input type="hidden" name="back" value="feeds">
+            <button>Email latest edition</button>
+          </form>
+{{- end}}
+          <form class="folders" method="post" data-swap action="/feeds/{{.ID}}/delete"
+                onsubmit="return confirm({{printf "Delete %s, its %d sources and their stories? Its editions go with them." .Name .Sources}})">
+            <button class="red">Delete feed</button>
+          </form>
+        </div>
+      </details>
     </li>
 {{- end}}
   </ul>
+  </div>
+  <form method="post" data-swap action="/feeds/ticked" id="ticked" class="transfer">
+    <label>Ticked feeds</label>
+    <div class="inline">
+      <button class="secondary" onclick="return confirm('Delete the ticked feeds, their sources and their stories? Their editions go with them.')">Delete</button>
+    </div>
+  </form>
 {{- else}}
   <p class="muted help" style="text-align:center">No feeds yet. A feed is a set of sources published together,
   like a newspaper. Press <em>New feed</em> to make one.</p>

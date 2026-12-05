@@ -10,6 +10,7 @@ import (
 	"net/http"
 
 	"paperwait/internal/builder"
+	"paperwait/internal/reader/deliver"
 	"paperwait/internal/reader/site"
 	"paperwait/internal/store"
 )
@@ -31,6 +32,7 @@ func init() {
 type Server struct {
 	site.Site
 	Builder *builder.Builder
+	Deliver *deliver.Deliverer // for whether the server sends email
 }
 
 // Register adds management's pages to mux.
@@ -67,6 +69,8 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /feeds/new", s.newFeedPage)
 	mux.HandleFunc("GET /feeds/failing", s.failing)
 	mux.HandleFunc("POST /feeds", s.createFeed)
+	mux.HandleFunc("POST /feeds/move", s.moveFeed)
+	mux.HandleFunc("POST /feeds/ticked", s.deleteTicked)
 	mux.HandleFunc("GET /feeds/{id}", s.feed)
 	mux.HandleFunc("GET /feeds/{id}/settings", s.feedSettingsPage)
 	mux.HandleFunc("GET /feeds/{id}/opml", s.downloadOPML)

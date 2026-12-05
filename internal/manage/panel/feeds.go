@@ -57,6 +57,7 @@ func feedRowOf(f store.Feed, now time.Time) feedRow {
 type feedsPage struct {
 	Feeds   []feedRow
 	Failing int
+	Emails  bool // whether the server sends email, for each feed's Email latest edition
 }
 
 func (s *Server) feeds(w http.ResponseWriter, r *http.Request) {
@@ -66,7 +67,7 @@ func (s *Server) feeds(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	failing := map[int64]int{}
-	var page feedsPage
+	page := feedsPage{Emails: s.Deliver.Emails()}
 	for _, g := range groups {
 		failing[g.ID] = len(g.Sources)
 		page.Failing += len(g.Sources)
@@ -287,17 +288,83 @@ func (s *Server) deleteFeed(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
-	msg := fmt.Sprintf("Deleted %s.", f.Name)
+	site.Redirect(w, r, "/feeds", deletedFeeds(f.Name, leftovers))
+}
+
+// deletedFeeds says that the feeds named were deleted, and where to delete
+// the addresses of their email sources left over.
+func deletedFeeds(names string, leftovers []string) string {
 	switch len(leftovers) {
 	case 0:
+		return fmt.Sprintf("Deleted %s.", names)
 	case 1:
-		msg = fmt.Sprintf("Deleted %s, but the address of an email source in it may still take mail: delete it at %s.",
-			f.Name, leftovers[0])
+		return fmt.Sprintf("Deleted %s, but the address of an email source in it may still take mail: delete it at %s.",
+			names, leftovers[0])
 	default:
-		msg = fmt.Sprintf("Deleted %s, but the addresses of %d email sources in it may still take mail: delete them at %s.",
-			f.Name, len(leftovers), strings.Join(leftovers, ", "))
+		return fmt.Sprintf("Deleted %s, but the addresses of %d email sources in it may still take mail: delete them at %s.",
+			names, len(leftovers), strings.Join(leftovers, ", "))
 	}
-	site.Redirect(w, r, "/feeds", msg)
+}
+
+// moveFeed handles a drag on the Feeds page, which posts the feed and the
+// feed it's now before, if any.
+func (s *Server) moveFeed(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.FormValue("item"), 10, 64)
+	if err != nil {
+		http.Error(w, "bad item", http.StatusBadRequest)
+		return
+	}
+	var before int64
+	if raw := r.FormValue("before"); raw != "" {
+		if before, err = strconv.ParseInt(raw, 10, 64); err != nil {
+			http.Error(w, "bad before", http.StatusBadRequest)
+			return
+		}
+	}
+	err = s.Store(r).MoveFeed(r.Context(), id, before)
+	if errors.Is(err, store.ErrNotFound) {
+		// Changed in another tab; the page reloads to show what's there now.
+		http.Error(w, "Feeds changed; reload the page.", http.StatusConflict)
+		return
+	} else if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// deleteTicked deletes the feeds ticked on the Feeds page.
+func (s *Server) deleteTicked(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	var names, leftovers []string
+	for _, raw := range r.Form["feed"] {
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			http.Error(w, "bad feed", http.StatusBadRequest)
+			return
+		}
+		f, err := s.Store(r).GetFeedByID(r.Context(), id)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		} else if err != nil {
+			s.Fail(w, err)
+			return
+		}
+		left, err := s.Builder.DeleteFeed(r.Context(), f.ID)
+		if err != nil {
+			s.Fail(w, err)
+			return
+		}
+		names, leftovers = append(names, f.Name), append(leftovers, left...)
+	}
+	if len(names) == 0 {
+		site.RedirectErr(w, r, "/feeds", "Tick the feeds to delete first.")
+		return
+	}
+	site.Redirect(w, r, "/feeds", deletedFeeds(strings.Join(names, ", "), leftovers))
 }
 
 // ---- sources ----

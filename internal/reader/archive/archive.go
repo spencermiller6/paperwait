@@ -248,11 +248,16 @@ func (s *Server) latest(w http.ResponseWriter, r *http.Request) {
 }
 
 // sendLatest emails the feed's latest edition now, whatever the feed's
-// delivery, and whether or not it was sent already.
+// delivery, and whether or not it was sent already. It comes back to the
+// Editions page, or with back=feeds to the Feeds page.
 func (s *Server) sendLatest(w http.ResponseWriter, r *http.Request) {
 	f, ok := s.FeedFromPath(w, r)
 	if !ok {
 		return
+	}
+	back := "/editions"
+	if r.FormValue("back") == "feeds" {
+		back = "/feeds"
 	}
 	_, last, ok, err := s.Builder.Blocks(r.Context(), f, time.Now())
 	if err != nil {
@@ -260,23 +265,23 @@ func (s *Server) sendLatest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !ok {
-		site.RedirectErr(w, r, "/editions", f.Name+" has no editions yet.")
+		site.RedirectErr(w, r, back, f.Name+" has no editions yet.")
 		return
 	}
 	if !s.Deliver.Emails() {
-		site.RedirectErr(w, r, "/editions", "Sending email isn't set up on the server.")
+		site.RedirectErr(w, r, back, "Sending email isn't set up on the server.")
 		return
 	}
 	err = s.Deliver.Email(r.Context(), f, last)
 	if errors.Is(err, deliver.ErrEmpty) {
-		site.RedirectErr(w, r, "/editions", f.Name+"'s latest edition has nothing in it to send.")
+		site.RedirectErr(w, r, back, f.Name+"'s latest edition has nothing in it to send.")
 		return
 	} else if err != nil {
 		s.Log.Error("sending the latest edition failed", "feed", f.Name, "err", err)
-		site.RedirectErr(w, r, "/editions", "Couldn't send "+f.Name+"'s latest edition: "+err.Error())
+		site.RedirectErr(w, r, back, "Couldn't send "+f.Name+"'s latest edition: "+err.Error())
 		return
 	}
-	site.Redirect(w, r, "/editions", "Sent "+f.Name+"'s latest edition.")
+	site.Redirect(w, r, back, "Sent "+f.Name+"'s latest edition.")
 }
 
 // edition renders a feed's edition of one of its blocks, or with kind

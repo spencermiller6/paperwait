@@ -51,9 +51,11 @@ func (s *Store) CreateFeed(ctx context.Context, name, schedule, tz string) (Feed
 		return Feed{}, err
 	}
 	defer tx.Rollback()
+	// It goes after the account's other feeds.
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO feeds (user_id, name, schedule, timezone, created_at) VALUES (?, ?, ?, ?, ?)`,
-		s.user, name, schedule, tz, time.Now().Unix())
+		`INSERT INTO feeds (user_id, name, schedule, timezone, created_at, position) VALUES (?, ?, ?, ?, ?,
+			(SELECT COALESCE(MAX(position), 0) + 1 FROM feeds WHERE user_id = ?))`,
+		s.user, name, schedule, tz, time.Now().Unix(), s.user)
 	if err != nil {
 		return Feed{}, err
 	}
@@ -91,9 +93,9 @@ func (s *Store) GetFeedByID(ctx context.Context, id int64) (Feed, error) {
 }
 
 // ListFeeds returns the account's feeds, or from the whole store every
-// account's, by name.
+// account's, in the order the account keeps them in (see MoveFeed).
 func (s *Store) ListFeeds(ctx context.Context) ([]Feed, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+feedCols+` FROM feeds f WHERE `+owned+` ORDER BY f.name, f.id`,
+	rows, err := s.db.QueryContext(ctx, `SELECT `+feedCols+` FROM feeds f WHERE `+owned+` ORDER BY f.user_id, f.position, f.id`,
 		s.ownedArgs()...)
 	if err != nil {
 		return nil, err

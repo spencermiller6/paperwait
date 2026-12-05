@@ -93,3 +93,51 @@ func (s *Store) MoveSource(ctx context.Context, feedID, sourceID, sectionID, bef
 	}
 	return tx.Commit()
 }
+
+// MoveFeed puts the account's feed with the ID before the one with beforeID
+// in the account's order of its feeds, or at the end if beforeID is 0.
+func (s *Store) MoveFeed(ctx context.Context, id, beforeID int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM feeds WHERE user_id = ? ORDER BY position, id`, s.user)
+	if err != nil {
+		return err
+	}
+	var order []int64
+	found := false
+	for rows.Next() {
+		var f int64
+		if err := rows.Scan(&f); err != nil {
+			rows.Close()
+			return err
+		}
+		if f == id {
+			found = true
+		} else {
+			order = append(order, f)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if !found {
+		return fmt.Errorf("feed %d: %w", id, ErrNotFound)
+	}
+	at := len(order)
+	if beforeID != 0 {
+		if at = slices.Index(order, beforeID); at < 0 {
+			return fmt.Errorf("feed %d: %w", beforeID, ErrNotFound)
+		}
+	}
+	order = slices.Insert(order, at, id)
+	for i, f := range order {
+		if _, err := tx.ExecContext(ctx, `UPDATE feeds SET position = ? WHERE id = ?`, i+1, f); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
