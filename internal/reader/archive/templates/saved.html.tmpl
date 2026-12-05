@@ -5,6 +5,9 @@
   .savebar { display: grid; gap: 8px; margin-bottom: 16px; }
   .inline input[type=text] { flex: 1; min-width: 0; }
   .savebar button { min-width: 96px; }
+  /* An empty folder says so, while dragging too. */
+  .savedfolder > .empty { display: none; }
+  .savedfolder > .rows:empty + .empty { display: block; }
   /* A folder's heading, with its menu at the end of its rule. */
   .folderhead { display: flex; align-items: baseline; gap: 6px; margin: 32px 0 12px; border-bottom: 1px solid var(--faint); }
   .folderhead h2 { flex: 1; margin: 0; border: 0; }
@@ -20,7 +23,9 @@
       <button class="secondary">New folder</button>
     </form>
   </div>
+  <div class="outline" data-move="/saved/move">
 {{- range .}}
+  <section class="savedfolder">
 {{- if .Headed}}
   <div class="folderhead" id="folder-{{.ID}}" data-toc data-label="{{.Folder}}">
     <h2>{{.Folder}}</h2>
@@ -50,10 +55,13 @@
     </details>
   </div>
 {{- end}}
-{{- if .Stories}}
-  <ul class="rows">
-{{- range .Stories}}
-    <li class="row" id="saved-{{.ID}}">
+{{- /* Empty means no whitespace either, so it can be a drop target styled with :empty. */}}
+  <ul class="rows" data-group="{{.ID}}">
+{{- range .Stories}}<li class="row" data-item="{{.ID}}" id="saved-{{.ID}}">
+      <input type="checkbox" name="story" value="{{.ID}}" form="ticked" aria-label="Select {{.Title}}" title="Select to move or remove">
+      <button type="button" class="handle" aria-label="Move {{.Title}}" title="Drag to move" hidden>
+        <svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 1.5h14M1 6h14M1 10.5h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
       <div class="grow">
         <div class="title">{{if .Link}}<a class="rowlink" href="{{.Link}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</div>
         <div class="meta">{{.Meta}}</div>
@@ -61,18 +69,35 @@
         <p class="muted" style="margin:4px 0 0;font-size:15px">{{.Summary}}</p>
 {{- end}}
       </div>
-      <form method="post" data-swap action="{{.Remove}}"><button class="small secondary">Remove</button></form>
       <details class="menu">
-        <summary aria-label="Move {{.Title}}">⋯</summary>
-        <div class="items">{{.Menu}}</div>
+        <summary aria-label="More for {{.Title}}">⋯</summary>
+        <div class="items">{{.Menu}}
+          <form class="folders" method="post" data-swap action="{{.Remove}}"><button class="red">Remove</button></form>
+        </div>
       </details>
     </li>
-{{- end}}
-  </ul>
-{{- else if .Headed}}
-  <p class="muted">Nothing here yet.</p>
+{{- end}}</ul>
+{{- if .Headed}}
+  <p class="muted empty">Nothing here yet.</p>
 {{- else}}
-  <p class="muted" style="text-align:center">Nothing saved yet. Save a story from an edition, or a link here, to keep it here.</p>
+  <p class="muted empty" style="text-align:center">Nothing saved yet. Save a story from an edition, or a link here, to keep it here.</p>
 {{- end}}
+  </section>
+{{- end}}
+  </div>
+{{- $any := false}}{{range .}}{{if .Stories}}{{$any = true}}{{end}}{{end}}
+{{- if $any}}
+  <form method="post" data-swap action="/saved/ticked" id="ticked" class="transfer">
+    <label for="ticked-folder">Move the ticked stories to</label>
+    <div class="inline">
+      <select id="ticked-folder" name="folder" class="narrow">
+{{- range .}}
+        <option value="{{.Folder}}">{{.Folder}}</option>
+{{- end}}
+      </select>
+      <button name="action" value="move" class="secondary">Move</button>
+      <button name="action" value="remove" class="secondary" onclick="return confirm('Remove the ticked stories from Saved?')">Remove</button>
+    </div>
+  </form>
 {{- end}}
 {{end}}

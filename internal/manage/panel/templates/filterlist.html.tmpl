@@ -25,11 +25,19 @@
   <ul class="rows">
 {{- range .Rows}}
     <li class="row">
-      <div class="grow">
-        <div>{{.Name}} <span class="meta{{if .Unused}} unused{{end}}">· {{.Summary}}</span></div>
+      <a class="rowlink grow" href="{{$base}}/{{.ID}}">
+        <div><span class="name">{{.Name}}</span> <span class="meta{{if .Unused}} unused{{end}}">· {{.Summary}}</span></div>
         <div class="meta">{{.Describe}}</div>
-      </div>
-      <a class="button small secondary" href="{{$base}}/{{.ID}}">Edit</a>
+      </a>
+      <details class="menu">
+        <summary aria-label="More for {{.Name}}">⋯</summary>
+        <div class="items">
+          <form class="folders" method="post" data-swap action="{{$base}}/{{.ID}}/delete"
+                onsubmit="return confirm({{printf "Delete the %s filter everywhere?" .Name}})">
+            <button class="red">Delete filter</button>
+          </form>
+        </div>
+      </details>
     </li>
 {{- end}}
   </ul>

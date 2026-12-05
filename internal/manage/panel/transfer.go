@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -47,8 +48,11 @@ func (s *Server) transferSources(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("back") == "settings" {
 		back += "/settings"
 	}
-	move := r.FormValue("action") == "move"
+	move, del := r.FormValue("action") == "move", r.FormValue("action") == "delete"
 	verb := map[bool]string{false: "copy", true: "move"}[move]
+	if del {
+		verb = "delete"
+	}
 
 	var ids []int64
 	if r.FormValue("all") == "" {
@@ -64,6 +68,11 @@ func (s *Server) transferSources(w http.ResponseWriter, r *http.Request) {
 			site.RedirectErr(w, r, back, fmt.Sprintf("Tick the sources to %s first.", verb))
 			return
 		}
+	}
+
+	if del {
+		s.deleteSources(w, r, f, ids, back)
+		return
 	}
 
 	var to store.Feed
@@ -117,6 +126,37 @@ func (s *Server) transferSources(w http.ResponseWriter, r *http.Request) {
 			names[i] = src.DisplayName()
 		}
 		notice += fmt.Sprintf(" %s already has %s: %s.", to.Name, plural(n, "this one", "these"), strings.Join(names, ", "))
+	}
+	site.Redirect(w, r, back, notice)
+}
+
+// deleteSources deletes the ticked sources, then goes back.
+func (s *Server) deleteSources(w http.ResponseWriter, r *http.Request, f store.Feed, ids []int64, back string) {
+	sources, err := s.Store(r).ListSources(r.Context(), f.ID)
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	done, leftovers := 0, []string{}
+	for _, src := range sources {
+		if !slices.Contains(ids, src.ID) {
+			continue
+		}
+		leftover, err := s.Builder.RemoveSource(r.Context(), f.ID, src.URL)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		} else if err != nil {
+			s.Fail(w, err)
+			return
+		}
+		done++
+		if leftover != "" {
+			leftovers = append(leftovers, leftover)
+		}
+	}
+	notice := fmt.Sprintf("Deleted %d %s.", done, plural(done, "source", "sources"))
+	if len(leftovers) > 0 {
+		notice += fmt.Sprintf(" Their addresses may still take mail: delete them at %s.", strings.Join(leftovers, ", "))
 	}
 	site.Redirect(w, r, back, notice)
 }

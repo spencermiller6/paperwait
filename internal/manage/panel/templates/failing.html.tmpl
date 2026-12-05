@@ -8,16 +8,21 @@
 {{- $feed := .}}
 {{- range .Sources}}
     <li class="row">
-      <div class="grow">
-        <div>{{.Name}}{{if .Author}} <span class="meta">· {{.Author}}</span>{{end}}</div>
+      <a class="rowlink grow" href="{{$feed.Path}}/sources/{{.ID}}">
+        <div><span class="name">{{.Name}}</span>{{if .Author}} <span class="meta">· {{.Author}}</span>{{end}}</div>
         <div class="url">{{.URL}}</div>
         <div class="meta"><span class="fail">Failed{{if .LastFetch}} {{.LastFetch}}{{end}}: {{.Error}}</span></div>
-      </div>
-      <a class="button small secondary" href="{{$feed.Path}}/sources/{{.ID}}">Edit</a>
-      <form method="post" action="{{$feed.Path}}/sources/{{.ID}}/delete" onsubmit="return confirm({{printf "Delete %s from %s?" .Name $feed.Name}})">
-        <input type="hidden" name="back" value="failing">
-        <button class="small danger">Delete</button>
-      </form>
+      </a>
+      <details class="menu">
+        <summary aria-label="More for {{.Name}}">⋯</summary>
+        <div class="items">
+          <form class="folders" method="post" data-swap action="{{$feed.Path}}/sources/{{.ID}}/delete"
+                onsubmit="return confirm({{printf "Delete %s from %s?" .Name $feed.Name}})">
+            <input type="hidden" name="back" value="failing">
+            <button class="red">Delete source</button>
+          </form>
+        </div>
+      </details>
     </li>
 {{- end}}
   </ul>

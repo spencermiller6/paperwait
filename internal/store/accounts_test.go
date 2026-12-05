@@ -253,6 +253,37 @@ func TestMigrationMakesFolders(t *testing.T) {
 
 // Every account gets a default folder: a new Unsorted first, or its own
 // folder called that, with the rest after it A–Z.
+func TestMigrationOrdersSaved(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "old.db")
+	db, err := sql.Open("sqlite", path+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	migrateTo(t, db, slices.IndexFunc(migrations, func(m migration) bool { return strings.Contains(m.sql, "saved ADD COLUMN position") }))
+	for _, q := range []string{
+		`INSERT INTO users (email, created_at) VALUES ('a@example.com', 0)`,
+		`INSERT INTO folders (user_id, name, created_at, is_default) VALUES (1, 'Unsorted', 0, 1)`,
+		`INSERT INTO saved (user_id, source_url, guid, source_name, timezone, title, link, summary, author, published_at, saved_at)
+			VALUES (1, '', 'x', 'S', 'UTC', 'old', '', '', '', 0, 1), (1, '', 'y', 'S', 'UTC', 'new', '', '', '', 0, 2),
+			(1, '', 'z', 'S', 'UTC', 'middle', '', '', '', 0, 1)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	db.Close()
+	root, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	// Newest saved first, as they were listed before.
+	if saved, _ := root.As(1).ListSaved(ctx); len(saved) != 3 || saved[0].Title != "new" || saved[1].Title != "middle" || saved[2].Title != "old" {
+		t.Errorf("saved = %+v", saved)
+	}
+}
+
 func TestMigrationAddsDefaultFolder(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "old.db")

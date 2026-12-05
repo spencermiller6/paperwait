@@ -29,8 +29,9 @@
   <p class="hint drag-hint" hidden>Drag ☰ to reorder sources or move them between sections.</p>
   <div class="outline" data-move="{{$path}}/sources/move">
 {{- end}}
+{{- $opts := .Options}}
 {{- range .Sections}}
-{{template "section" (list $path .)}}
+{{template "section" (list $path . $opts)}}
 {{- end}}
   </div>
 {{- if .Count}}
@@ -58,16 +59,17 @@
 
 {{define "source-list"}}
 {{- /* The list is always there, and empty means no whitespace either, so it
-       can be a drop target styled with :empty. */}}
-{{- $path := index . 0}}
-  <ul class="rows" data-section="{{index . 1}}">
-{{- range index . 2}}<li class="row" data-source="{{.ID}}" id="source-{{.ID}}">
+       can be a drop target styled with :empty. Given (list path sectionID
+       sources sections), where sections are every section to move one to. */}}
+{{- $path := index . 0}}{{$here := index . 1}}{{$opts := index . 3}}
+  <ul class="rows" data-group="{{index . 1}}">
+{{- range index . 2}}<li class="row" data-item="{{.ID}}" id="source-{{.ID}}">
       <input type="checkbox" name="source" value="{{.ID}}" form="transfer" aria-label="Select {{.Name}}" title="Select to copy or move">
       <button type="button" class="handle" aria-label="Move {{.Name}}" title="Drag to move" hidden>
         <svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 1.5h14M1 6h14M1 10.5h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
       </button>
-      <div class="grow">
-        <div>{{.Name}}{{if .Author}} <span class="meta">· {{.Author}}</span>{{end}}</div>
+      <a class="rowlink grow" href="{{$path}}/sources/{{.ID}}">
+        <div><span class="name">{{.Name}}</span>{{if .Author}} <span class="meta">· {{.Author}}</span>{{end}}</div>
         <div class="url">{{.URL}}</div>
         <div class="meta">
           {{- if .Error}}<span class="fail">Failed{{if .LastFetch}} {{.LastFetch}}{{end}}: {{.Error}}</span>
@@ -75,56 +77,73 @@
           {{- else}}Not fetched yet{{end -}}
           {{- if .Max}} · up to {{.Max}} per edition{{end -}}
         </div>
-      </div>
-      <a class="button small secondary" href="{{$path}}/sources/{{.ID}}">Edit</a>
+      </a>
+      <details class="menu">
+        <summary aria-label="More for {{.Name}}">⋯</summary>
+        <div class="items">
+{{- if gt (len $opts) 1}}
+          <form class="folders sections" method="post" data-swap action="{{$path}}/sources/move">
+            <input type="hidden" name="item" value="{{.ID}}">
+            <input type="hidden" name="back" value="feed">
+            <p class="label">Section</p>
+{{- range $opts}}
+            <button name="group" value="{{.ID}}" aria-pressed="{{eq .ID $here}}">{{.Label}}</button>
+{{- end}}
+          </form>
+{{- end}}
+          <form class="folders" method="post" data-swap action="{{$path}}/sources/{{.ID}}/delete"
+                onsubmit="return confirm({{printf "Delete %s?" .Name}})">
+            <button class="red">Delete source</button>
+          </form>
+        </div>
+      </details>
     </li>
 {{- end}}</ul>
 {{- end}}
 
 {{define "section"}}
-{{- $path := index . 0}}
+{{- $path := index . 0}}{{$opts := index . 2}}
 {{- with index . 1}}
 {{- $sec := printf "%s/sections/%d" $path .ID}}
   <section class="fsec" id="section-{{.ID}}" data-toc data-label="{{.Name}}">
     <div class="sechead">
       <h3 class="grow">{{.Name}} <span class="meta count">· {{.Count}} {{if eq .Count 1}}source{{else}}sources{{end}}</span></h3>
-      <a class="button small secondary" href="{{$path}}/sources/new?section={{.ID}}" title="Add a source to {{.Name}}">+ Source</a>
-{{- if not .Sorted}}
-      <form method="post" data-swap action="{{$sec}}/move"><input type="hidden" name="dir" value="up">
-        <button class="small secondary" title="Move up" aria-label="Move {{.Name}} up" {{if .First}}disabled{{end}}>↑</button></form>
-      <form method="post" data-swap action="{{$sec}}/move"><input type="hidden" name="dir" value="down">
-        <button class="small secondary" title="Move down" aria-label="Move {{.Name}} down" {{if .Last}}disabled{{end}}>↓</button></form>
+      <details class="menu">
+        <summary aria-label="More for {{.Name}}">⋯</summary>
+        <div class="items">
+          <a href="{{$path}}/sources/new?section={{.ID}}">Add source</a>
+{{- if and (not .Sorted) (not (and .First .Last))}}
+          <form class="folders" method="post" data-swap action="{{$sec}}/move">
+{{- if not .First}}
+            <button name="dir" value="up">Move up</button>
 {{- end}}
-      <details>
-        <summary class="button small secondary">Edit</summary>
-        <div class="secedit">
-          <form method="post" data-swap action="{{$sec}}">
-            <div class="fields">
-              <div><label for="name-{{.ID}}">Name</label>
-                <input type="text" id="name-{{.ID}}" name="name" value="{{.Name}}" required></div>
-              <div><label for="parent-{{.ID}}">Inside</label>
-                <select id="parent-{{.ID}}" name="parent">
-                  <option value="">Top of the feed</option>
+{{- if not .Last}}
+            <button name="dir" value="down">Move down</button>
+{{- end}}
+          </form>
+{{- end}}
+          <form class="secform" method="post" data-swap action="{{$sec}}">
+            <input type="text" name="name" value="{{.Name}}" aria-label="Name" required>
+            <select name="parent" aria-label="Inside">
+              <option value="">Top of the feed</option>
 {{- $parent := .ParentID}}
 {{- range .Parents}}
-                  <option value="{{.ID}}" {{if eq .ID $parent}}selected{{end}}>{{.Label}}</option>
+              <option value="{{.ID}}" {{if eq .ID $parent}}selected{{end}}>Inside {{.Label}}</option>
 {{- end}}
-                </select></div>
-            </div>
-            <div class="submit"><button class="small">Save section</button></div>
+            </select>
+            <button>Save</button>
           </form>
-          <form method="post" data-swap action="{{$sec}}/delete"
+          <form class="folders" method="post" data-swap action="{{$sec}}/delete"
                 onsubmit="return confirm({{.DeleteConfirm}})">
-            <div class="submit"><button class="small danger">Delete section</button></div>
-            <p class="hint">{{.DeleteHint}}</p>
+            <button class="red">Delete section</button>
           </form>
         </div>
       </details>
     </div>
-{{template "source-list" (list $path .ID .Sources)}}
+{{template "source-list" (list $path .ID .Sources $opts)}}
     <p class="hint empty">No sources in this section yet.</p>
 {{- range .Children}}
-{{template "section" (list $path .)}}
+{{template "section" (list $path . $opts)}}
 {{- end}}
   </section>
 {{- end}}

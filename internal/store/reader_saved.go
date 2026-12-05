@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -47,6 +48,11 @@ func addDefaultFolder(ctx context.Context, tx querier, userID int64) error {
 	return err
 }
 
+// topSaved is the SQL for a position before every saved story of the
+// account (bound once, as ?), so a story saved or filed there is first in
+// its folder.
+const topSaved = `(SELECT COALESCE(MIN(position), 1) - 1 FROM saved WHERE user_id = ?)`
+
 // defaultName is the SQL for the name of the account (bound once, as ?)
 // default folder, for a saved story with no folder_id.
 const defaultName = `(SELECT name FROM folders WHERE user_id = ? AND is_default)`
@@ -56,12 +62,12 @@ const defaultName = `(SELECT name FROM folders WHERE user_id = ? AND is_default)
 // account's feeds.
 func (s *Store) SaveStory(ctx context.Context, itemID int64) error {
 	res, err := s.db.ExecContext(ctx, `
-		INSERT INTO saved (user_id, source_url, guid, source_name, timezone, title, link, summary, author, published_at, saved_at)
+		INSERT INTO saved (user_id, source_url, guid, source_name, timezone, title, link, summary, author, published_at, saved_at, position)
 		SELECT f.user_id, s.url, i.guid, COALESCE(NULLIF(s.title, ''), NULLIF(s.feed_title, ''), s.url), f.timezone,
-		       i.title, i.link, i.summary, i.author, i.published_at, ?
+		       i.title, i.link, i.summary, i.author, i.published_at, ?, `+topSaved+`
 		FROM items i JOIN sources s ON s.id = i.source_id JOIN feeds f ON f.id = s.feed_id
 		WHERE i.id = ? AND f.user_id = ?
-		ON CONFLICT (user_id, source_url, guid) DO NOTHING`, time.Now().Unix(), itemID, s.user)
+		ON CONFLICT (user_id, source_url, guid) DO NOTHING`, time.Now().Unix(), s.user, itemID, s.user)
 	if err != nil {
 		return err
 	}
@@ -99,11 +105,11 @@ func (s *Store) SaveLink(ctx context.Context, l SavedLink) (int64, error) {
 	}
 	now := time.Now().Unix()
 	if _, err := s.db.ExecContext(ctx, `
-		INSERT INTO saved (user_id, source_url, guid, source_name, timezone, title, link, summary, author, published_at, saved_at, folder_id)
+		INSERT INTO saved (user_id, source_url, guid, source_name, timezone, title, link, summary, author, published_at, saved_at, folder_id, position)
 		VALUES (?, '', ?, ?, COALESCE((SELECT timezone FROM feeds WHERE user_id = ? ORDER BY id LIMIT 1), 'UTC'),
-		        ?, ?, ?, '', ?, ?, ?)
+		        ?, ?, ?, '', ?, ?, ?, `+topSaved+`)
 		ON CONFLICT (user_id, source_url, guid) DO NOTHING`,
-		s.user, l.Link, l.Site, s.user, l.Title, l.Link, l.Summary, now, now, folder); err != nil {
+		s.user, l.Link, l.Site, s.user, l.Title, l.Link, l.Summary, now, now, folder, s.user); err != nil {
 		return 0, err
 	}
 	var id int64
@@ -127,8 +133,10 @@ func (s *Store) FileStory(ctx context.Context, itemID int64, folder string) erro
 	if err != nil {
 		return err
 	}
-	res, err := s.db.ExecContext(ctx, `UPDATE saved SET folder_id = ? WHERE user_id = ? AND (source_url, guid) IN
-		(SELECT s.url, i.guid FROM items i JOIN sources s ON s.id = i.source_id WHERE i.id = ?)`, id, s.user, itemID)
+	res, err := s.db.ExecContext(ctx, `UPDATE saved SET position = `+refiled+`, folder_id = ?
+		WHERE user_id = ? AND (source_url, guid) IN
+		(SELECT s.url, i.guid FROM items i JOIN sources s ON s.id = i.source_id WHERE i.id = ?)`,
+		id, s.user, id, s.user, itemID)
 	return affected(res, err, fmt.Sprintf("saved story %d", itemID))
 }
 
@@ -147,8 +155,93 @@ func (s *Store) FileSaved(ctx context.Context, id int64, folder string) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `UPDATE saved SET folder_id = ? WHERE id = ? AND user_id = ?`, folderID, id, s.user)
+	_, err = s.db.ExecContext(ctx, `UPDATE saved SET position = `+refiled+`, folder_id = ? WHERE id = ? AND user_id = ?`,
+		folderID, s.user, folderID, id, s.user)
 	return err
+}
+
+// refiled is the SQL for a saved story's position as it's filed in a folder
+// (bound as ?, then the account as ?): first there if it's moving to it,
+// where it was if it's in it already.
+const refiled = `CASE WHEN folder_id IS ? THEN position ELSE ` + topSaved + ` END`
+
+// MoveSaved puts a saved story into a folder, just before the saved story
+// beforeID, or after the folder's other stories if beforeID is zero.
+// beforeID must already be in that folder. It returns ErrNotFound if
+// there's no such story or folder.
+func (s *Store) MoveSaved(ctx context.Context, id, folderID, beforeID int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var exists bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM saved WHERE id = ? AND user_id = ?)`,
+		id, s.user).Scan(&exists); err != nil {
+		return err
+	} else if !exists {
+		return fmt.Errorf("saved story %d: %w", id, ErrNotFound)
+	}
+	// The default folder's stories have no folder_id, here 0.
+	var isDefault bool
+	err = tx.QueryRowContext(ctx, `SELECT is_default FROM folders WHERE id = ? AND user_id = ?`,
+		folderID, s.user).Scan(&isDefault)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("folder %d: %w", folderID, ErrNotFound)
+	} else if err != nil {
+		return err
+	}
+	if isDefault {
+		folderID = 0
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT id, COALESCE(folder_id, 0) FROM saved
+		WHERE user_id = ? ORDER BY position, id DESC`, s.user)
+	if err != nil {
+		return err
+	}
+	type placed struct{ id, folder int64 }
+	var order []placed
+	for rows.Next() {
+		var p placed
+		if err := rows.Scan(&p.id, &p.folder); err != nil {
+			rows.Close()
+			return err
+		}
+		if p.id != id {
+			order = append(order, p)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	// Positions only matter within a folder, so going after the folder's
+	// last story (or anywhere, if it has none) is the same as the end.
+	at := len(order)
+	for i, p := range order {
+		if beforeID != 0 && p.id == beforeID {
+			if p.folder != folderID {
+				return fmt.Errorf("saved story %d isn't in folder %d: %w", beforeID, folderID, ErrNotFound)
+			}
+			at = i
+			break
+		}
+	}
+	if beforeID != 0 && at == len(order) {
+		return fmt.Errorf("saved story %d: %w", beforeID, ErrNotFound)
+	}
+	order = slices.Insert(order, at, placed{id, folderID})
+
+	if _, err := tx.ExecContext(ctx, `UPDATE saved SET folder_id = NULLIF(?, 0) WHERE id = ?`, folderID, id); err != nil {
+		return err
+	}
+	for i, p := range order {
+		if _, err := tx.ExecContext(ctx, `UPDATE saved SET position = ? WHERE id = ?`, i+1, p.id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // affected turns an update that changed no rows into ErrNotFound for what.
@@ -280,13 +373,13 @@ func (s *Store) RemoveSaved(ctx context.Context, id int64) error {
 	return err
 }
 
-// ListSaved returns the account's saved stories, the most recently saved first.
+// ListSaved returns the account's saved stories, in their order.
 func (s *Store) ListSaved(ctx context.Context) ([]SavedStory, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT v.id, v.source_name, v.timezone, v.title, v.link, v.summary, v.author, v.published_at, v.saved_at,
 		       COALESCE(f.name, `+defaultName+`)
 		FROM saved v LEFT JOIN folders f ON f.id = v.folder_id
-		WHERE v.user_id = ? ORDER BY v.saved_at DESC, v.id DESC`, s.user, s.user)
+		WHERE v.user_id = ? ORDER BY v.position, v.id DESC`, s.user, s.user)
 	if err != nil {
 		return nil, err
 	}

@@ -532,6 +532,86 @@ func TestSavedStories(t *testing.T) {
 	}
 }
 
+func TestSavedOrder(t *testing.T) {
+	ctx := context.Background()
+	s, st := newServer(t)
+	h := s.Handler()
+
+	ids := map[string]string{}
+	for _, name := range []string{"a", "b", "c"} {
+		id, err := st.SaveLink(ctx, store.SavedLink{Link: "https://example.com/" + name, Title: name, Site: "Ex"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[name] = itoa(id)
+	}
+	order := func() string {
+		saved, _ := st.ListSaved(ctx)
+		var out string
+		for _, v := range saved {
+			out += v.Title
+		}
+		return out
+	}
+	// Each story saved goes first.
+	if got := order(); got != "cba" {
+		t.Errorf("saved in order %q, want cba", got)
+	}
+	folders, _ := st.ListFolders(ctx)
+	unsorted := itoa(folders[0].ID)
+	page := get(t, h, "/saved").body
+	for _, want := range []string{`data-move="/saved/move"`, `<ul class="rows" data-group="` + unsorted + `"><li class="row" data-item="` + ids["c"] + `"`,
+		`<input type="checkbox" name="story" value="` + ids["a"] + `" form="ticked"`, `<form method="post" data-swap action="/saved/ticked" id="ticked"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("saved page should contain %q", want)
+		}
+	}
+
+	// Dragging puts a story before another, or at the end of its folder.
+	if r := post(t, h, "/saved/move", url.Values{"item": {ids["a"]}, "group": {unsorted}, "before": {ids["c"]}}); r.code != http.StatusNoContent {
+		t.Fatalf("move: code %d %s", r.code, r.body)
+	}
+	if got := order(); got != "acb" {
+		t.Errorf("after move: %q, want acb", got)
+	}
+	later, _ := st.MakeFolder(ctx, "Later")
+	if r := post(t, h, "/saved/move", url.Values{"item": {ids["c"]}, "group": {itoa(later.ID)}}); r.code != http.StatusNoContent {
+		t.Fatalf("move to Later: code %d %s", r.code, r.body)
+	}
+	if saved, _ := st.ListSaved(ctx); saved[2].Title != "c" || saved[2].Folder != "Later" {
+		t.Errorf("c should be in Later: %+v", saved)
+	}
+	for _, tc := range []struct {
+		form url.Values
+		code int
+	}{
+		{url.Values{"item": {"x"}, "group": {unsorted}}, http.StatusBadRequest},
+		{url.Values{"item": {ids["a"]}}, http.StatusBadRequest},
+		{url.Values{"item": {"999"}, "group": {unsorted}}, http.StatusConflict},
+		{url.Values{"item": {ids["a"]}, "group": {"999"}}, http.StatusConflict},
+		{url.Values{"item": {ids["a"]}, "group": {unsorted}, "before": {ids["c"]}}, http.StatusConflict}, // c isn't in Unsorted
+	} {
+		if r := post(t, h, "/saved/move", tc.form); r.code != tc.code {
+			t.Errorf("%v: code %d, want %d", tc.form, r.code, tc.code)
+		}
+	}
+
+	// The ticked stories move to a folder, first there, or are removed.
+	if r := post(t, h, "/saved/ticked", url.Values{"action": {"move"}, "folder": {"Later"}}); message(r) != "Tick the stories to move first." {
+		t.Errorf("nothing ticked: %q", message(r))
+	}
+	if r := post(t, h, "/saved/ticked", url.Values{"story": {ids["b"]}, "action": {"move"}, "folder": {"Later"}}); r.location != "/saved" {
+		t.Errorf("move ticked: code=%d location=%q", r.code, r.location)
+	}
+	if saved, _ := st.ListSaved(ctx); order() != "bac" || saved[0].Folder != "Later" || saved[2].Folder != "Later" {
+		t.Errorf("b should be first in Later: %+v", saved)
+	}
+	post(t, h, "/saved/ticked", url.Values{"story": {ids["a"], ids["c"]}, "action": {"remove"}})
+	if got := order(); got != "b" {
+		t.Errorf("after removing a and c: %q", got)
+	}
+}
+
 func TestFeedLifecycle(t *testing.T) {
 	ctx := context.Background()
 	s, st := newServer(t)
@@ -594,7 +674,7 @@ func TestFeedLifecycle(t *testing.T) {
 	}
 
 	// Feeds list and feed page.
-	if r := get(t, h, "/feeds"); !strings.Contains(r.body, `href="`+path+`"`) || !strings.Contains(r.body, `href="`+path+`/settings"`) ||
+	if r := get(t, h, "/feeds"); !strings.Contains(r.body, `href="`+path+`"`) || strings.Contains(r.body, `href="`+path+`/settings"`) ||
 		!strings.Contains(r.body, "Daily at 06:00 · next ") {
 		t.Errorf("feeds page: %s", r.body)
 	}
@@ -780,8 +860,8 @@ func TestSourcePage(t *testing.T) {
 	ka := itoa(srcs[0].ID)
 
 	// Each source on the feed page has its own page.
-	if feedPage := get(t, h, path).body; !strings.Contains(feedPage, `<li class="row" data-source="`+ka+`" id="source-`+ka+`">`) ||
-		!strings.Contains(feedPage, `href="`+path+`/sources/`+ka+`">Edit</a>`) || strings.Contains(feedPage, "/sources/remove") {
+	if feedPage := get(t, h, path).body; !strings.Contains(feedPage, `<li class="row" data-item="`+ka+`" id="source-`+ka+`">`) ||
+		!strings.Contains(feedPage, `<a class="rowlink grow" href="`+path+`/sources/`+ka+`">`) || strings.Contains(feedPage, "/sources/remove") {
 		t.Error("feed page should link each source to its page, with no Remove")
 	}
 	// A source's page names its feed above its heading.
@@ -904,9 +984,9 @@ func TestSectionsCRUD(t *testing.T) {
 		}
 	}
 	// Tech can't be moved into itself or Go, only to the top or into News.
-	_, techEdit, _ := strings.Cut(page, `id="parent-`+itoa(tech)+`"`)
+	_, techEdit, _ := strings.Cut(page, `action="`+path+`/sections/`+itoa(tech)+`"`)
 	techEdit, _, _ = strings.Cut(techEdit, "</select>")
-	if strings.Contains(techEdit, "Tech / Go") || !strings.Contains(techEdit, ">News</option>") {
+	if strings.Contains(techEdit, "Tech / Go") || !strings.Contains(techEdit, ">Inside News</option>") {
 		t.Errorf("Tech's parent choices: %s", techEdit)
 	}
 
@@ -963,31 +1043,41 @@ func TestMoveSource(t *testing.T) {
 
 	general := itoa(srcs[0].SectionID) // where a source given no section goes
 	page := get(t, h, path).body
-	for _, want := range []string{`data-move="` + path + `/sources/move"`, `<ul class="rows" data-section="` + general + `"><li class="row" data-source="` + a + `" id="source-` + a + `">`,
-		`<ul class="rows" data-section="` + itoa(news.ID) + `">`, `aria-label="Move http://a"`} {
+	for _, want := range []string{`data-move="` + path + `/sources/move"`, `<ul class="rows" data-group="` + general + `"><li class="row" data-item="` + a + `" id="source-` + a + `">`,
+		`<ul class="rows" data-group="` + itoa(news.ID) + `">`, `aria-label="Move http://a"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("feed page should contain %q", want)
 		}
 	}
 
-	if r := post(t, h, path+"/sources/move", url.Values{"source": {a}, "section": {itoa(news.ID)}, "before": {b}}); r.code != http.StatusNoContent {
+	if r := post(t, h, path+"/sources/move", url.Values{"item": {a}, "group": {itoa(news.ID)}, "before": {b}}); r.code != http.StatusNoContent {
 		t.Fatalf("move: code %d %s", r.code, r.body)
 	}
 	if got, _ := st.ListSources(ctx, f.ID); got[0].URL != "http://a" || got[0].SectionID != news.ID || got[1].URL != "http://b" {
 		t.Errorf("after move: %+v", got)
 	}
+	// Each source's menu offers the sections, its own marked; choosing one
+	// puts it at the end there and goes back to it.
+	if !strings.Contains(page, `<button name="group" value="`+itoa(news.ID)+`" aria-pressed="false">News</button>`) ||
+		!strings.Contains(page, `<button name="group" value="`+general+`" aria-pressed="true">`) {
+		t.Error("a source's menu should offer the sections")
+	}
+	if r := post(t, h, path+"/sources/move", url.Values{"item": {b}, "group": {general}, "back": {"feed"}}); r.location != path+"#source-"+b {
+		t.Errorf("move from the menu: code %d location %q", r.code, r.location)
+	}
+	post(t, h, path+"/sources/move", url.Values{"item": {b}, "group": {itoa(news.ID)}})
 	// General's list is empty now, but still there to drop into.
-	if page := get(t, h, path).body; !strings.Contains(page, `<ul class="rows" data-section="`+general+`"></ul>`) {
+	if page := get(t, h, path).body; !strings.Contains(page, `<ul class="rows" data-group="`+general+`"></ul>`) {
 		t.Error("an empty list should still be rendered, with no whitespace")
 	}
 	for _, tt := range []struct {
 		form url.Values
 		code int
 	}{
-		{url.Values{"source": {"x"}}, http.StatusBadRequest},
-		{url.Values{"source": {a}, "before": {"x"}}, http.StatusBadRequest},
-		{url.Values{"source": {"999"}}, http.StatusConflict},
-		{url.Values{"source": {a}, "before": {b}}, http.StatusConflict}, // b isn't in General
+		{url.Values{"item": {"x"}}, http.StatusBadRequest},
+		{url.Values{"item": {a}, "before": {"x"}}, http.StatusBadRequest},
+		{url.Values{"item": {"999"}}, http.StatusConflict},
+		{url.Values{"item": {a}, "before": {b}}, http.StatusConflict}, // b isn't in General
 	} {
 		if r := post(t, h, path+"/sources/move", tt.form); r.code != tt.code {
 			t.Errorf("%v: code %d, want %d", tt.form, r.code, tt.code)
@@ -1019,7 +1109,7 @@ func TestSortOrder(t *testing.T) {
 	if !before(page, "Bravo", "Able") || !before(page, "<h3 class=\"grow\">Zed", "<h3 class=\"grow\">Alpha") {
 		t.Error("sources and sections should start as arranged")
 	}
-	if !strings.Contains(page, "data-move=") || !strings.Contains(page, `title="Move up"`) {
+	if !strings.Contains(page, "data-move=") || !strings.Contains(page, `value="up">Move up</button>`) {
 		t.Error("as arranged, sources can be dragged and sections moved")
 	}
 
@@ -1033,7 +1123,7 @@ func TestSortOrder(t *testing.T) {
 	if !before(page, "Able", "Bravo") || !before(page, "<h3 class=\"grow\">Alpha", "<h3 class=\"grow\">Zed") {
 		t.Error("sources and sections should be A–Z")
 	}
-	if strings.Contains(page, "data-move=") || strings.Contains(page, `title="Move up"`) {
+	if strings.Contains(page, "data-move=") || strings.Contains(page, `value="up">Move up</button>`) {
 		t.Error("kept A–Z, sources can't be dragged nor sections moved")
 	}
 	if !strings.Contains(page, "Sources are kept sorted.") {
@@ -1458,7 +1548,7 @@ func TestFilters(t *testing.T) {
 	// The Filters page lists every filter, starting with Hide YouTube Shorts.
 	contains("Filters page", get(t, h, "/settings/filters").body, `<a href="/settings/filters" class="current">Filters</a>`, "Hide YouTube Shorts",
 		`· off by default · not on anywhere`, `Hides stories whose link contains &#34;youtube.com/shorts/&#34;`,
-		`href="/settings/filters/`+shorts+`">Edit</a>`, `href="/settings/filters/new">+ Add filter</a>`)
+		`<a class="rowlink grow" href="/settings/filters/`+shorts+`">`, `href="/settings/filters/new">+ Add filter</a>`)
 	// Settings shows only the filters on by default, and links to the list.
 	contains("settings page", get(t, h, "/settings").body, `<h2 id="filters" data-toc>Filters</h2>`, "No filters are on by default.",
 		`href="/settings/filters">Manage filters</a>`)
@@ -1551,7 +1641,7 @@ func TestFilters(t *testing.T) {
 		t.Error("another source's page only shows filters that apply to it")
 	}
 	contains("another source's filters", get(t, h, otherPath+"/filters").body, `name="filter_`+top+`" value="inherit" checked`)
-	contains("Filters page", get(t, h, "/settings/filters").body, `Top 100 only <span class="meta">· off by default · on for 1 source</span>`)
+	contains("Filters page", get(t, h, "/settings/filters").body, `<span class="name">Top 100 only</span> <span class="meta">· off by default · on for 1 source</span>`)
 	edit := get(t, h, "/settings/filters/"+top).body
 	contains("filter page", edit, `Turned on for: <a href="`+nflPath+`#filters">NFL channel (in NFL)</a>`)
 	if strings.Contains(edit, "Turned off for") {
@@ -1682,6 +1772,19 @@ func TestTransferSources(t *testing.T) {
 	}
 	if r := post(t, h, path+"/sources/transfer", url.Values{"to": {"999"}, "all": {"1"}}); !strings.Contains(r.location, "err=That+feed+is+gone") {
 		t.Errorf("missing feed: %q", r.location)
+	}
+	// The ticked sources can be deleted instead, whatever feed is chosen.
+	toSrcs, _ := st.ListSources(ctx, to.ID)
+	if r := post(t, h, "/feeds/"+itoa(to.ID)+"/sources/transfer", url.Values{"action": {"delete"}}); !strings.Contains(r.location, "err=Tick+the+sources+to+delete+first.") {
+		t.Errorf("nothing ticked to delete: %q", r.location)
+	}
+	r = post(t, h, "/feeds/"+itoa(to.ID)+"/sources/transfer", url.Values{"to": {"new"}, "action": {"delete"},
+		"source": {itoa(toSrcs[0].ID), itoa(toSrcs[1].ID)}})
+	if message(r) != "Deleted 2 sources." || !strings.HasPrefix(r.location, "/feeds/"+itoa(to.ID)+"?") {
+		t.Errorf("delete: %q at %q", message(r), r.location)
+	}
+	if got, _ := st.ListSources(ctx, to.ID); len(got) != 0 {
+		t.Errorf("deleted sources still in the feed: %+v", got)
 	}
 }
 

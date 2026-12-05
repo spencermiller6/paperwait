@@ -433,6 +433,12 @@ CREATE TABLE admin_backup_codes (
 	code_hash TEXT NOT NULL,
 	PRIMARY KEY (admin_id, code_hash)
 );
+`}, {sql: `
+-- Saved stories are kept in an order of the account's choosing, within
+-- each folder, starting with the order they were saved in, newest first.
+ALTER TABLE saved ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+UPDATE saved SET position = 1 + (SELECT COUNT(*) FROM saved o WHERE o.user_id = saved.user_id
+	AND (o.saved_at > saved.saved_at OR (o.saved_at = saved.saved_at AND o.id > saved.id)));
 `}}
 
 // accountsOwnEverything gives everything an account: feeds (and with them

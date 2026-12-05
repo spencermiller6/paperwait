@@ -22,6 +22,8 @@
       <button name="action" value="copy" class="secondary">Copy</button>
 {{- if not $all}}
       <button name="action" value="move" class="secondary">Move</button>
+      <button name="action" value="delete" class="secondary" formnovalidate
+              onclick="return confirm('Delete the ticked sources and their stories?')">Delete</button>
 {{- end}}
     </div>
     <p class="hint">{{if $all}}A new feed gets this one's schedule and settings. {{end}}Copies keep their names,

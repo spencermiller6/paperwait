@@ -311,9 +311,9 @@ func (s *Server) moveSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var ids [3]int64
-	for i, name := range []string{"source", "section", "before"} {
+	for i, name := range []string{"item", "group", "before"} {
 		raw := r.FormValue(name)
-		if raw == "" && name != "source" {
+		if raw == "" && name != "item" {
 			continue
 		}
 		var err error
@@ -329,6 +329,11 @@ func (s *Server) moveSource(w http.ResponseWriter, r *http.Request) {
 		return
 	} else if err != nil {
 		s.Fail(w, err)
+		return
+	}
+	// From a source's menu, rather than dragging: back to the source.
+	if r.FormValue("back") == "feed" {
+		http.Redirect(w, r, site.FeedPath(f)+"#source-"+strconv.FormatInt(ids[0], 10), http.StatusSeeOther)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

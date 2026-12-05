@@ -61,6 +61,8 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /saved/folders/{id}/delete", s.deleteFolder)
 	mux.HandleFunc("POST /saved/folders/{id}/move", s.moveFolder)
 	mux.HandleFunc("POST /saved/{id}/remove", s.removeSaved)
+	mux.HandleFunc("POST /saved/move", s.moveSaved)
+	mux.HandleFunc("POST /saved/ticked", s.tickedSaved)
 	mux.HandleFunc("POST /stories/{id}/save", s.saveStory)
 }
 
@@ -552,6 +554,74 @@ func (s *Server) removeSaved(w http.ResponseWriter, r *http.Request) {
 	if err := s.Store(r).RemoveSaved(r.Context(), id); err != nil {
 		s.Fail(w, err)
 		return
+	}
+	http.Redirect(w, r, "/saved", http.StatusSeeOther)
+}
+
+// moveSaved puts a saved story dragged on the Saved page in its new place:
+// its folder, and the story it's now before, if any.
+func (s *Server) moveSaved(w http.ResponseWriter, r *http.Request) {
+	var ids [3]int64
+	for i, name := range []string{"item", "group", "before"} {
+		raw := r.FormValue(name)
+		if raw == "" && name == "before" {
+			continue
+		}
+		var err error
+		if ids[i], err = strconv.ParseInt(raw, 10, 64); err != nil {
+			http.Error(w, "bad "+name, http.StatusBadRequest)
+			return
+		}
+	}
+	err := s.Store(r).MoveSaved(r.Context(), ids[0], ids[1], ids[2])
+	if errors.Is(err, store.ErrNotFound) {
+		// Changed in another tab; the page reloads to show what's there now.
+		http.Error(w, "Saved stories changed; reload the page.", http.StatusConflict)
+		return
+	} else if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// tickedSaved moves the stories ticked on the Saved page to a folder, or
+// with action=remove removes them.
+func (s *Server) tickedSaved(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
+	var ids []int64
+	for _, raw := range r.PostForm["story"] {
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			http.Error(w, "bad story", http.StatusBadRequest)
+			return
+		}
+		ids = append(ids, id)
+	}
+	remove := r.PostFormValue("action") == "remove"
+	if len(ids) == 0 {
+		verb := "move"
+		if remove {
+			verb = "remove"
+		}
+		site.RedirectErr(w, r, "/saved", "Tick the stories to "+verb+" first.")
+		return
+	}
+	folder := strings.TrimSpace(r.PostFormValue("folder"))
+	for _, id := range ids {
+		var err error
+		if remove {
+			err = s.Store(r).RemoveSaved(r.Context(), id)
+		} else {
+			err = s.Store(r).FileSaved(r.Context(), id, folder)
+		}
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			s.Fail(w, err)
+			return
+		}
 	}
 	http.Redirect(w, r, "/saved", http.StatusSeeOther)
 }
