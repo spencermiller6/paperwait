@@ -77,8 +77,9 @@
           {{- if .Max}} · up to {{.Max}} per edition{{end -}}
         </div>
       </a>
+      <span class="pins">{{template "source-actions" (list $path . true)}}</span>
       <details class="menu">
-        <summary aria-label="More for {{.Name}}">⋯</summary>
+        <summary aria-label="More for {{.Name}}">{{icon "more"}}</summary>
         <div class="items">
 {{- if gt (len $opts) 1}}
           <form class="folders sections" method="post" data-swap action="{{$path}}/sources/move">
@@ -89,11 +90,7 @@
             <button name="group" value="{{.ID}}" aria-pressed="{{eq .ID $here}}">{{.Label}}</button>
 {{- end}}
           </form>
-{{- end}}
-          <form class="folders" method="post" data-swap action="{{$path}}/sources/{{.ID}}/delete"
-                onsubmit="return confirm({{printf "Delete %s?" .Name}})">
-            <button class="red">Delete source</button>
-          </form>
+{{- end}}{{template "source-actions" (list $path . false)}}
         </div>
       </details>
     </li>
@@ -107,20 +104,11 @@
   <section class="fsec" id="section-{{.ID}}" data-toc data-label="{{.Name}}">
     <div class="sechead">
       <h3 class="grow">{{.Name}} <span class="meta count">· {{.Count}} {{if eq .Count 1}}source{{else}}sources{{end}}</span></h3>
+      <span class="pins">{{template "section-actions" (list $path . true)}}</span>
       <details class="menu">
-        <summary aria-label="More for {{.Name}}">⋯</summary>
+        <summary aria-label="More for {{.Name}}">{{icon "more"}}</summary>
         <div class="items">
-          <a href="{{$path}}/sources/new?section={{.ID}}">Add source</a>
-{{- if and (not .Sorted) (not (and .First .Last))}}
-          <form class="folders" method="post" data-swap action="{{$sec}}/move">
-{{- if not .First}}
-            <button name="dir" value="up">Move up</button>
-{{- end}}
-{{- if not .Last}}
-            <button name="dir" value="down">Move down</button>
-{{- end}}
-          </form>
-{{- end}}
+{{- template "section-actions" (list $path . false "add")}}
           <form class="secform" method="post" data-swap action="{{$sec}}">
             <input type="text" name="name" value="{{.Name}}" aria-label="Name" required>
             <select name="parent" aria-label="Inside">
@@ -131,11 +119,7 @@
 {{- end}}
             </select>
             <button>Save</button>
-          </form>
-          <form class="folders" method="post" data-swap action="{{$sec}}/delete"
-                onsubmit="return confirm({{.DeleteConfirm}})">
-            <button class="red">Delete section</button>
-          </form>
+          </form>{{template "section-actions" (list $path . false "delete")}}
         </div>
       </details>
     </div>
@@ -147,3 +131,48 @@
   </section>
 {{- end}}
 {{- end}}
+
+{{- /* A source's actions that can be pinned, given (list path source pinned):
+       on its row when pinned is true, in its ⋯ menu otherwise. */}}
+{{define "source-actions"}}{{$path := index . 0}}{{$row := index . 2}}{{with index . 1}}
+{{- if eq (pinned "delete") $row}}
+          <form class="folders" method="post" data-swap action="{{$path}}/sources/{{.ID}}/delete"
+                onsubmit="return confirm({{printf "Delete %s?" .Name}})">
+            <button class="pin red" aria-label="Delete source" title="Delete source">{{icon "delete"}}<span class="label">Delete source</span></button>
+          </form>
+{{- end}}
+{{- end}}{{end}}
+
+{{- /* A section's actions that can be pinned, given (list path section pinned
+       [part]): on its heading when pinned is true, in its ⋯ menu otherwise.
+       In the menu they go either side of the section's name and place: part
+       "add" is Add source and moving, before it, and "delete" is Delete, after. */}}
+{{define "section-actions"}}{{$path := index . 0}}{{$row := index . 2}}
+{{- $part := ""}}{{if gt (len .) 3}}{{$part = index . 3}}{{end}}
+{{- with index . 1}}{{$sec := printf "%s/sections/%d" $path .ID}}
+{{- if ne $part "delete"}}
+{{- if eq (pinned "add") $row}}
+          <a class="pin" href="{{$path}}/sources/new?section={{.ID}}" aria-label="Add source" title="Add source">{{icon "add"}}<span class="label">Add source</span></a>
+{{- end}}
+{{- if and (eq (pinned "move") $row) (not .Sorted) (not (and .First .Last))}}
+          <form class="folders" method="post" data-swap action="{{$sec}}/move">
+{{- if not .First}}
+            <button class="pin" name="dir" value="up" aria-label="Move up" title="Move up">{{icon "up"}}<span class="label">Move up</span></button>
+{{- else if $row}}
+            <button type="button" class="pin" disabled aria-label="Move up" title="Already first">{{icon "up"}}</button>
+{{- end}}
+{{- if not .Last}}
+            <button class="pin" name="dir" value="down" aria-label="Move down" title="Move down">{{icon "down"}}<span class="label">Move down</span></button>
+{{- else if $row}}
+            <button type="button" class="pin" disabled aria-label="Move down" title="Already last">{{icon "down"}}</button>
+{{- end}}
+          </form>
+{{- end}}
+{{- end}}
+{{- if and (ne $part "add") (eq (pinned "delete") $row)}}
+          <form class="folders" method="post" data-swap action="{{$sec}}/delete"
+                onsubmit="return confirm({{.DeleteConfirm}})">
+            <button class="pin red" aria-label="Delete section" title="Delete section">{{icon "delete"}}<span class="label">Delete section</span></button>
+          </form>
+{{- end}}
+{{- end}}{{end}}

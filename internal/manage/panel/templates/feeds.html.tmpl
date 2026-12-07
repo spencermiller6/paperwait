@@ -25,15 +25,10 @@
       {{- if .Failing}}
       <a class="fail" href="/feeds/failing#feed-{{.ID}}">{{.Failing}} failing</a>
       {{- end}}
+      <span class="pins">{{template "feed-actions" (list . true)}}</span>
       <details class="menu">
-        <summary aria-label="More for {{.Name}}">⋯</summary>
-        <div class="items">
-          <a href="/feeds/{{.ID}}/settings">Settings</a>
-          <form class="folders" method="post" data-swap action="/feeds/{{.ID}}/delete"
-                onsubmit="return confirm({{printf "Delete %s, its %d sources and their stories? Its editions go with them." .Name .Sources}})">
-            <button class="red">Delete feed</button>
-          </form>
-        </div>
+        <summary aria-label="More for {{.Name}}">{{icon "more"}}</summary>
+        <div class="items">{{template "feed-actions" (list . false)}}</div>
       </details>
     </li>
 {{- end}}
@@ -50,3 +45,17 @@
   like a newspaper. Press <em>New feed</em> to make one.</p>
 {{- end}}
 {{end}}
+
+{{- /* A feed's actions that can be pinned, given (list feed pinned): on its
+       row when pinned is true, in its ⋯ menu otherwise. */}}
+{{define "feed-actions"}}{{$row := index . 1}}{{with index . 0}}
+{{- if eq (pinned "settings") $row}}
+          <a class="pin" href="/feeds/{{.ID}}/settings" aria-label="Settings" title="Settings">{{icon "settings"}}<span class="label">Settings</span></a>
+{{- end}}
+{{- if eq (pinned "delete") $row}}
+          <form class="folders" method="post" data-swap action="/feeds/{{.ID}}/delete"
+                onsubmit="return confirm({{printf "Delete %s, its %d sources and their stories? Its editions go with them." .Name .Sources}})">
+            <button class="pin red" aria-label="Delete feed" title="Delete feed">{{icon "delete"}}<span class="label">Delete feed</span></button>
+          </form>
+{{- end}}
+{{- end}}{{end}}

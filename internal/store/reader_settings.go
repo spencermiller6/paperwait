@@ -5,22 +5,24 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 )
 
 // Settings are an account's, and apply to every one of its feeds.
 type Settings struct {
-	MaxPerSection int    // the newest stories each section shows per edition; zero for every story
-	SkipEmpty     bool   // older and newer links skip editions with nothing in them
-	Theme         string // the web UI's theme: a built-in or imported one's slug, or "auto"
-	CustomCSS     string // added after the theme, to restyle anything
-	Motion        string // whether the web UI moves, such as its top bar sliding away: "auto", "on" or "off"
-	Links         string // where the web UI's links to its pages go: "bar" (the top bar) or "sidebar"
-	Home          string // the web UI's page the site's address opens: "editions", "saved", "feeds", "filters" or "settings"
-	Help          string // whether the web UI shows its help text, such as hints under fields: "show" or "hide"
-	DateOrder     string // the order dates are shown in: "mdy", "dmy" or "ymd"
-	Clock         string // how times are shown: "12" (3:04 PM) or "24" (15:04)
-	NewSaved      string // where a newly saved story goes in its folder: "top" or "bottom"
-	EmailTo       string // where feeds delivered by email are sent
+	MaxPerSection int      // the newest stories each section shows per edition; zero for every story
+	SkipEmpty     bool     // older and newer links skip editions with nothing in them
+	Theme         string   // the web UI's theme: a built-in or imported one's slug, or "auto"
+	CustomCSS     string   // added after the theme, to restyle anything
+	Motion        string   // whether the web UI moves, such as its top bar sliding away: "auto", "on" or "off"
+	Links         string   // where the web UI's links to its pages go: "bar" (the top bar) or "sidebar"
+	Home          string   // the web UI's page the site's address opens: "editions", "saved", "feeds", "filters" or "settings"
+	Help          string   // whether the web UI shows its help text, such as hints under fields: "show" or "hide"
+	DateOrder     string   // the order dates are shown in: "mdy", "dmy" or "ymd"
+	Clock         string   // how times are shown: "12" (3:04 PM) or "24" (15:04)
+	NewSaved      string   // where a newly saved story goes in its folder: "top" or "bottom"
+	Pinned        []string // the item actions shown on their items instead of in ⋯ menus, such as "delete"
+	EmailTo       string   // where feeds delivered by email are sent
 }
 
 // DefaultSettings are used for any setting that hasn't been saved.
@@ -81,6 +83,11 @@ func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
 			if value != "" {
 				out.NewSaved = value
 			}
+		case "pinned":
+			out.Pinned = nil
+			if value != "" {
+				out.Pinned = strings.Split(value, ",")
+			}
 		case "email_to":
 			out.EmailTo = value
 		}
@@ -111,6 +118,7 @@ func (s *Store) SaveSettings(ctx context.Context, set Settings) error {
 		"date_order":      set.DateOrder,
 		"clock":           set.Clock,
 		"new_saved":       set.NewSaved,
+		"pinned":          strings.Join(set.Pinned, ","),
 		"email_to":        set.EmailTo,
 	} {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO settings (user_id, key, value) VALUES (?, ?, ?)

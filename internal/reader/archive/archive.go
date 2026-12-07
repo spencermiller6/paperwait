@@ -6,6 +6,7 @@ package archive
 import (
 	"embed"
 	"errors"
+	"fmt"
 	"html/template"
 	"net/http"
 	"net/url"
@@ -438,6 +439,9 @@ type savedGroup struct {
 	Headed      bool
 	First, Last bool // in the order, so can't move up or down
 	Stories     []savedView
+	// DeleteConfirm asks before deleting the folder, saying where its
+	// stories go.
+	DeleteConfirm string
 }
 
 // savedView is one saved story on the Saved page.
@@ -468,13 +472,14 @@ func (s *Server) saved(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
-	names, _ := folderNames(folders)
+	names, unsorted := folderNames(folders)
 	groups := make([]savedGroup, len(folders))
 	byFolder := map[string]int{}
 	for i, f := range folders {
 		byFolder[f.Name] = i
 		groups[i] = savedGroup{Folder: f.Name, ID: f.ID, Default: f.Default, Headed: len(folders) > 1,
-			First: i == 0, Last: i == len(folders)-1}
+			First: i == 0, Last: i == len(folders)-1,
+			DeleteConfirm: fmt.Sprintf("Delete the %s folder? Its stories move to %s.", f.Name, unsorted)}
 	}
 	for _, st := range stories {
 		meta := st.SourceName

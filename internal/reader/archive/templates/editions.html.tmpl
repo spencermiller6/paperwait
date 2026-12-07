@@ -40,14 +40,10 @@
         <span class="grow muted">Latest {{.Date}}</span>
         <span class="meta">{{.Time}}</span>
       </a>
+      <span class="pins">{{template "latest-actions" (list . true)}}</span>
       <details class="menu">
-        <summary aria-label="More for {{.Feed}}">⋯</summary>
-        <div class="items">
-          <a href="{{.All}}">All editions</a>
-{{- if .Send}}
-          <form class="folders" method="post" data-swap action="{{.Send}}"><button>Email latest edition</button></form>
-{{- end}}
-        </div>
+        <summary aria-label="More for {{.Feed}}">{{icon "more"}}</summary>
+        <div class="items">{{template "latest-actions" (list . false)}}</div>
       </details>
     </li>
 {{- end}}
@@ -57,3 +53,16 @@
   <a href="/feeds">feeds</a> come out on their schedules.</p>
 {{- end}}
 {{end}}
+
+{{- /* A feed's latest edition's actions that can be pinned, given (list
+       latest pinned): on its row when pinned is true, in its ⋯ menu otherwise. */}}
+{{define "latest-actions"}}{{$row := index . 1}}{{with index . 0}}
+{{- if eq (pinned "editions") $row}}
+          <a class="pin" href="{{.All}}" aria-label="All editions" title="All editions">{{icon "editions"}}<span class="label">All editions</span></a>
+{{- end}}
+{{- if and .Send (eq (pinned "email") $row)}}
+          <form class="folders" method="post" data-swap action="{{.Send}}">
+            <button class="pin" aria-label="Email latest edition" title="Email latest edition">{{icon "email"}}<span class="label">Email latest edition</span></button>
+          </form>
+{{- end}}
+{{- end}}{{end}}

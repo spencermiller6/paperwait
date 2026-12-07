@@ -276,7 +276,7 @@ func TestEditions(t *testing.T) {
 	if r := get(t, h, path+"/editions"); parent(r) != "" {
 		t.Errorf("the feed's editions have a parent: %q", parent(r))
 	}
-	if r := get(t, h, "/editions"); !strings.Contains(r.body, `<a href="`+path+`/editions">All editions</a>`) {
+	if r := get(t, h, "/editions"); !strings.Contains(r.body, `<a class="pin" href="`+path+`/editions" aria-label="All editions"`) {
 		t.Errorf("the index should link to the feed's editions: %s", r.body)
 	}
 	if r := get(t, h, at(1)); !strings.Contains(r.body, "Nothing came in for this edition.") {
@@ -403,7 +403,7 @@ func TestFeedsPage(t *testing.T) {
 		`<div class="outline" data-move="/feeds/move">`,
 		`<li class="row" data-item="` + id(a) + `" id="feed-` + id(a) + `">`,
 		`<input type="checkbox" name="feed" value="` + id(a) + `" form="ticked"`,
-		`<a href="/feeds/` + id(a) + `/settings">Settings</a>`,
+		`<a class="pin" href="/feeds/` + id(a) + `/settings" aria-label="Settings"`,
 		`action="/feeds/` + id(a) + `/delete"`,
 		`action="/feeds/ticked" id="ticked"`,
 	} {
@@ -644,8 +644,13 @@ func TestSavedStories(t *testing.T) {
 	if r := post(t, h, "/saved/folders/"+unsorted+"/delete", nil); r.code != 404 {
 		t.Errorf("deleting the default folder: code=%d", r.code)
 	}
-	if r := get(t, h, "/saved"); strings.Count(r.body, "Delete folder") != 2 || !strings.Contains(r.body, "<h2>Unsorted</h2>") {
+	if r := get(t, h, "/saved"); strings.Count(r.body, `<span class="label">Delete folder</span>`) != 2 || !strings.Contains(r.body, "<h2>Unsorted</h2>") {
 		t.Errorf("every folder but the default should offer Delete: %s", r.body)
+	}
+	// Deleting a folder asks first; removing saved stories, an everyday step, doesn't.
+	if r := get(t, h, "/saved"); !strings.Contains(r.body, `onsubmit="return confirm(&#34;Delete the Reading folder? Its stories move to Unsorted.&#34;)"`) ||
+		strings.Contains(r.body, "confirm('Remove") {
+		t.Errorf("deleting a folder should ask, and removing ticked stories not: %s", r.body)
 	}
 	post(t, h, "/saved/folders/"+unsorted+"/rename", url.Values{"name": {"Inbox"}})
 	if r := post(t, h, "/saved/folders/"+unsorted+"/move", url.Values{"dir": {"down"}}); r.location != "/saved#folder-"+unsorted {
@@ -1262,7 +1267,7 @@ func TestSortOrder(t *testing.T) {
 	if !before(page, "Bravo", "Able") || !before(page, "<h3 class=\"grow\">Zed", "<h3 class=\"grow\">Alpha") {
 		t.Error("sources and sections should start as arranged")
 	}
-	if !strings.Contains(page, "data-move=") || !strings.Contains(page, `value="up">Move up</button>`) {
+	if !strings.Contains(page, "data-move=") || !strings.Contains(page, `<span class="label">Move up</span>`) {
 		t.Error("as arranged, sources can be dragged and sections moved")
 	}
 
@@ -1276,7 +1281,7 @@ func TestSortOrder(t *testing.T) {
 	if !before(page, "Able", "Bravo") || !before(page, "<h3 class=\"grow\">Alpha", "<h3 class=\"grow\">Zed") {
 		t.Error("sources and sections should be A–Z")
 	}
-	if strings.Contains(page, "data-move=") || strings.Contains(page, `value="up">Move up</button>`) {
+	if strings.Contains(page, "data-move=") || strings.Contains(page, `<span class="label">Move up</span>`) {
 		t.Error("kept A–Z, sources can't be dragged nor sections moved")
 	}
 	if !strings.Contains(page, "Sources are kept sorted.") {
@@ -1472,8 +1477,8 @@ func TestConfigFile(t *testing.T) {
 	if page := get(t, h, "/feeds/new").body; !strings.Contains(page, `will be imported when you create the feed.`) {
 		t.Error("a new feed's OPML import happens when it's created")
 	}
-	if n := strings.Count(settingsPage, `<button data-apply data-busy="Applying…">Apply</button>`); n != 11 {
-		t.Errorf("settings page has %d Apply buttons, want 11 (theme, theme file, CSS, motion, links, home page, help text, dates, editions, saved, configuration)", n)
+	if n := strings.Count(settingsPage, `<button data-apply data-busy="Applying…">Apply</button>`); n != 12 {
+		t.Errorf("settings page has %d Apply buttons, want 12 (theme, theme file, CSS, motion, links, home page, help text, dates, editions, saved, item actions, configuration)", n)
 	}
 	// No picker uses its old wording.
 	for _, path := range []string{"/settings", feedPath + "/settings", "/feeds/new"} {
@@ -2178,7 +2183,8 @@ func TestEmailLatest(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	s.handler = Handler(st, s.Builder, &deliver.Deliverer{Store: st, Modes: map[string]deliver.Mode{deliver.Email: mode}, Log: log}, log)
 	h := s.Handler()
-	if r := get(t, h, "/editions"); !strings.Contains(r.body, `action="`+send+`"><button>Email latest edition</button>`) {
+	if r := get(t, h, "/editions"); !strings.Contains(r.body, `action="`+send+`">
+            <button class="pin" aria-label="Email latest edition"`) {
 		t.Errorf("a web-only feed should offer to email its latest edition: %s", r.body)
 	}
 	if r := post(t, h, send, nil); message(r) != "Sent Morning's latest edition." || len(mode.editions) != 1 {
@@ -2187,5 +2193,105 @@ func TestEmailLatest(t *testing.T) {
 	// The Feeds page doesn't offer it: that's the Editions page's job.
 	if r := get(t, h, "/feeds"); strings.Contains(r.body, "Email latest edition") {
 		t.Error("the Feeds page offers to email the latest edition")
+	}
+}
+
+// Item actions sit in ⋯ menus until pinned in Settings, which shows each on
+// its items instead, on every page; a menu with nothing left is empty, and
+// the choice is backed up with the other settings.
+func TestPinnedActions(t *testing.T) {
+	ctx := context.Background()
+	s, st := newServer(t)
+	h := s.Handler()
+	f, _ := st.CreateFeed(ctx, "Alpha", "0 6 * * *", "UTC")
+	saved, _ := st.SaveLink(ctx, store.SavedLink{Link: "https://example.com/a", Title: "Kept", Site: "Ex"})
+	deleteFeed := `action="/feeds/` + itoa(f.ID) + `/delete"`
+	remove := `action="/saved/` + itoa(saved) + `/remove"`
+	// pinned says whether the page has the action on its item: before the
+	// item's ⋯ menu, rather than in it.
+	pinned := func(page, action, menu string) bool {
+		i, j := strings.Index(page, action), strings.Index(page, menu)
+		if i < 0 || j < 0 || strings.Count(page, action) != 1 {
+			t.Fatalf("%s should be on the page once, with the menu %s: %s", action, menu, page)
+		}
+		return i < j
+	}
+	feedMenu, savedMenu := `<summary aria-label="More for Alpha">`, `<summary aria-label="More for Kept">`
+
+	if set, _ := st.GetSettings(ctx); set.Pinned != nil {
+		t.Errorf("nothing should be pinned to start with: %q", set.Pinned)
+	}
+	if pinned(get(t, h, "/feeds").body, deleteFeed, feedMenu) || pinned(get(t, h, "/saved").body, remove, savedMenu) {
+		t.Error("unpinned, Delete and Remove should be in their menus")
+	}
+
+	r := post(t, h, "/settings/actions", url.Values{"pinned": {"remove", "delete", "bogus"}})
+	if message(r) != "Pinned to items: Delete, Remove." || r.location != "/settings?msg=Pinned+to+items%3A+Delete%2C+Remove.#actions" {
+		t.Errorf("pin: %q %q", message(r), r.location)
+	}
+	if set, _ := st.GetSettings(ctx); !slices.Equal(set.Pinned, []string{"delete", "remove"}) {
+		t.Errorf("pinned = %q, want only the known ones, in order", set.Pinned)
+	}
+	if page := get(t, h, "/settings").body; !strings.Contains(page, `name="pinned" value="delete" checked`) ||
+		strings.Contains(page, `name="pinned" value="move" checked`) {
+		t.Error("settings should tick the pinned actions only")
+	}
+	feeds := get(t, h, "/feeds").body
+	if !pinned(feeds, deleteFeed, feedMenu) || !strings.Contains(feeds, `<button class="pin red" aria-label="Delete feed" title="Delete feed"><svg class="icon"`) {
+		t.Errorf("pinned, Delete should be an icon on the feed's row: %s", feeds)
+	}
+	if !pinned(get(t, h, "/saved").body, remove, savedMenu) {
+		t.Error("pinned, Remove should be on the saved story")
+	}
+
+	// Pinning all of a row's actions leaves its menu empty, which the page hides.
+	post(t, h, "/settings/actions", url.Values{"pinned": {"delete", "settings"}})
+	if feeds := get(t, h, "/feeds").body; !strings.Contains(feeds, feedMenu+`<svg class="icon"`) || !strings.Contains(feeds, `</svg></summary>`+"\n        <div class=\"items\"></div>") {
+		t.Errorf("a menu with everything pinned should be empty: %s", feeds)
+	}
+
+	// Backed up with the other settings, and restored.
+	if r := get(t, h, "/settings/export?part=settings"); !strings.Contains(r.body, `"pinned": [`) {
+		t.Errorf("export should include the pinned actions: %s", r.body)
+	}
+	if r := postConfig(t, h, `{"version": 1, "settings": {"pinned": ["bogus"]}}`); !strings.Contains(message(r), "Settings: pinned should list only") {
+		t.Errorf("unknown pinned action: %q", message(r))
+	}
+	postConfig(t, h, `{"version": 1, "settings": {"maxPerSection": 2}}`)
+	if set, _ := st.GetSettings(ctx); len(set.Pinned) != 2 {
+		t.Errorf("a file without pinned actions should leave them: %q", set.Pinned)
+	}
+	postConfig(t, h, `{"version": 1, "settings": {"pinned": ["move"]}}`)
+	if set, _ := st.GetSettings(ctx); !slices.Equal(set.Pinned, []string{"move"}) {
+		t.Errorf("imported pinned = %q", set.Pinned)
+	}
+	// Pinned arrows keep their places on every heading, so they line up: the
+	// first folder's up and the last's down are there, greyed out.
+	post(t, h, "/saved/folders", url.Values{"name": {"Later"}})
+	post(t, h, "/saved/folders", url.Values{"name": {"Someday"}})
+	greyed := `<button type="button" class="pin" disabled`
+	if page := get(t, h, "/saved").body; strings.Count(page, greyed+` aria-label="Move up" title="Already first">`) != 1 ||
+		strings.Count(page, greyed+` aria-label="Move down" title="Already last">`) != 1 ||
+		strings.Count(page, `<span class="label">Move up</span>`) != 2 {
+		t.Errorf("three folders should have two arrows each, one greyed out at either end: %s", page)
+	}
+	// So is Delete on the default folder, which can't be deleted.
+	post(t, h, "/settings/actions", url.Values{"pinned": {"move", "delete"}})
+	if page := get(t, h, "/saved").body; !strings.Contains(page, greyed+` aria-label="Delete folder" title="Unsorted can&#39;t be deleted">`) ||
+		strings.Count(page, `<span class="label">Delete folder</span>`) != 2 {
+		t.Errorf("the default folder's Delete should be greyed out: %s", page)
+	}
+	post(t, h, "/settings/actions", nil)
+	if page := get(t, h, "/saved").body; strings.Contains(page, greyed) {
+		t.Error("menus need no greyed-out arrows")
+	}
+
+	// Unpinning them all puts everything back in the menus.
+	post(t, h, "/settings/actions", url.Values{"pinned": {"delete"}})
+	if r := post(t, h, "/settings/actions", nil); message(r) != "All item actions are now in ⋯ menus." {
+		t.Errorf("unpin all: %q", message(r))
+	}
+	if set, _ := st.GetSettings(ctx); set.Pinned != nil {
+		t.Errorf("unpinned = %q", set.Pinned)
 	}
 }
