@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -558,7 +559,7 @@ func TestStoryLimits(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
 	set, err := st.GetSettings(ctx)
-	if err != nil || set != DefaultSettings || set.MaxPerSection != 0 {
+	if err != nil || !reflect.DeepEqual(set, DefaultSettings) || set.MaxPerSection != 0 {
 		t.Fatalf("defaults, every story: %+v %v", set, err)
 	}
 	if err := st.SaveSettings(ctx, Settings{MaxPerSection: 7}); err != nil {
@@ -589,12 +590,17 @@ func TestThemeSettings(t *testing.T) {
 		t.Errorf("defaults: %+v", set)
 	}
 	saved := Settings{MaxPerSection: 5, SkipEmpty: true, Theme: "nord", CustomCSS: "body { margin: 0 }", Motion: "off", Links: "sidebar", Home: "saved", Help: "hide",
-		DateOrder: "ymd", Clock: "12", NewSaved: "bottom"}
+		DateOrder: "ymd", Clock: "12", NewSaved: "bottom", Pinned: []string{"delete", "remove"}}
 	if err := st.SaveSettings(ctx, saved); err != nil {
 		t.Fatal(err)
 	}
-	if set, _ := st.GetSettings(ctx); set != saved {
+	if set, _ := st.GetSettings(ctx); !reflect.DeepEqual(set, saved) {
 		t.Errorf("saved: %+v", set)
+	}
+	saved.Pinned = nil // unpinning them all
+	st.SaveSettings(ctx, saved)
+	if set, _ := st.GetSettings(ctx); set.Pinned != nil {
+		t.Errorf("unpinned: %+v", set)
 	}
 
 	nord := Theme{Slug: "nord", Name: "Nord", Author: "A", Variant: "dark", Palette: map[string]string{"base00": "#2e3440"}}

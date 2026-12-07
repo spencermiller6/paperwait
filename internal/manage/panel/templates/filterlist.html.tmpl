@@ -28,14 +28,10 @@
       <a class="rowlink grow" href="{{$base}}/{{.ID}}">
         <div><span class="name">{{.Name}}</span> <span class="meta{{if .Unused}} unused{{end}}">· {{.Summary}}</span></div>
       </a>
+      <span class="pins">{{template "filter-actions" (list . $base true)}}</span>
       <details class="menu">
         <summary aria-label="More for {{.Name}}">⋯</summary>
-        <div class="items">
-          <form class="folders" method="post" data-swap action="{{$base}}/{{.ID}}/delete"
-                onsubmit="return confirm({{printf "Delete the %s filter everywhere?" .Name}})">
-            <button class="red">Delete filter</button>
-          </form>
-        </div>
+        <div class="items">{{template "filter-actions" (list . $base false)}}</div>
       </details>
     </li>
 {{- end}}
@@ -44,3 +40,14 @@
 {{- end}}
   <div class="tablebar"><a class="button small secondary" href="{{$base}}/new">+ Add filter</a></div>
 {{end}}
+
+{{- /* A filter's actions that can be pinned, given (list filter base pinned):
+       on its row when pinned is true, in its ⋯ menu otherwise. */}}
+{{define "filter-actions"}}{{$base := index . 1}}{{$row := index . 2}}{{with index . 0}}
+{{- if eq (pinned "delete") $row}}
+          <form class="folders" method="post" data-swap action="{{$base}}/{{.ID}}/delete"
+                onsubmit="return confirm({{printf "Delete the %s filter everywhere?" .Name}})">
+            <button class="pin red" aria-label="Delete filter" title="Delete filter">{{icon "delete"}}<span class="label">Delete filter</span></button>
+          </form>
+{{- end}}
+{{- end}}{{end}}

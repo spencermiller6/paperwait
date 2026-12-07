@@ -156,6 +156,22 @@
                         border: 1px solid var(--rule-2); box-shadow: 0 2px 10px var(--shadow); }
   details.menu .items a { display: block; padding: 8px 12px; font: 14px var(--font-ui); color: var(--ink); text-decoration: none; white-space: nowrap; }
   details.menu .items a:hover { background: var(--tint); }
+  /* With all its actions pinned, a menu has nothing left to show. */
+  details.menu:not(:has(.items > *)) { display: none; }
+  /* Pinned actions: icons on an item instead of entries in its ⋯ menu. Each
+     action's button or link has both, its icon and its label, and shows the
+     one for where it is. */
+  .pins { display: flex; gap: 2px; align-self: center; }
+  .pins:empty { display: none; }
+  .pins form { display: flex; gap: 2px; margin: 0; }
+  /* An action a heading can't use, like an arrow first or last in the order,
+     shows greyed out, so the icons line up from one heading to the next. */
+  .pin:disabled:hover { color: var(--muted); }
+  .pin { display: inline-flex; padding: 4px; background: none; border: 0; border-radius: 0; color: var(--muted); line-height: 0; cursor: pointer; }
+  .pin:hover, .pin:focus-visible { color: var(--ink); background: none; }
+  .pin.red:hover, .pin.red:focus-visible { color: var(--danger); }
+  .pin:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  .pins .label, details.menu .icon { display: none; }
   /* A saved story's folder menu (reader's folders.html.tmpl), or a source's sections on the feed page, ticking the one it's in. */
   details.menu .items .label { margin: 0; padding: 8px 12px 2px; font: 11px var(--font-ui); text-transform: uppercase;
                                letter-spacing: 1px; color: var(--muted); }
@@ -338,6 +354,7 @@
     details.menu > summary { padding: 10px 10px; margin: -10px 0; }
     details.menu .items a, details.menu .items form.folders button { padding: 12px 14px; }
     .handle { padding: 12px 8px; }
+    .pin { padding: 10px 6px; }
     button.small, a.button.small, summary.button.small, label.button.small { padding: 8px 12px; }
   }
 </style>

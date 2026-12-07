@@ -84,10 +84,18 @@ couldn't tell from the code alone.
 - **Interfaces only where something varies.** Add one when there are two
   implementations or a test needs a stand-in (like `deliver.Mode`), not
   ahead of time. Go has no inheritance; share code by composition.
-- **Help text is marked `help`.** Hints, page introductions, empty-list
-  messages and labels beside icons (an edition's arrows) get `class="help"`,
-  so the Help and labels setting can hide them. Warnings about what an
+- **Help text is marked `help`.** Hints, page introductions and empty-list
+  messages get `class="help"`, so the Help and labels setting can hide them. Warnings about what an
   action does, and lines reporting state, don't.
+- **Item actions go in ⋯ menus, and can be pinned.** Each pinnable action in
+  `site.ItemActions` has one setting, which shows it as an icon on its items
+  instead, on every page it's on. An action can be pinned when one press does
+  it; ones that need more first, like typing a name or choosing a folder,
+  stay in the menu. A page writes an item's pinnable actions once, in a
+  template it calls for the row and again for the menu.
+- **Deleting asks first.** Every delete confirms, saying what goes with it,
+  wherever its button is. Removing a saved story is an everyday step, not a
+  delete, so it doesn't ask.
 - **Branches: `main` is releases, `develop` is work.** Commit to `develop`,
   never to `main`. Work that needs several commits goes on a
   `feature/<short-name>` branch cut from `develop`, merged back into

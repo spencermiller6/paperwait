@@ -13,15 +13,10 @@
         <div class="url">{{.URL}}</div>
         <div class="meta"><span class="fail">Failed{{if .LastFetch}} {{.LastFetch}}{{end}}: {{.Error}}</span></div>
       </a>
+      <span class="pins">{{template "failing-actions" (list . $feed true)}}</span>
       <details class="menu">
         <summary aria-label="More for {{.Name}}">⋯</summary>
-        <div class="items">
-          <form class="folders" method="post" data-swap action="{{$feed.Path}}/sources/{{.ID}}/delete"
-                onsubmit="return confirm({{printf "Delete %s from %s?" .Name $feed.Name}})">
-            <input type="hidden" name="back" value="failing">
-            <button class="red">Delete source</button>
-          </form>
-        </div>
+        <div class="items">{{template "failing-actions" (list . $feed false)}}</div>
       </details>
     </li>
 {{- end}}
@@ -31,3 +26,15 @@
   <p class="muted help" style="text-align:center">No sources are failing.</p>
 {{- end}}
 {{end}}
+
+{{- /* A failing source's actions that can be pinned, given (list source feed
+       pinned): on its row when pinned is true, in its ⋯ menu otherwise. */}}
+{{define "failing-actions"}}{{$feed := index . 1}}{{$row := index . 2}}{{with index . 0}}
+{{- if eq (pinned "delete") $row}}
+          <form class="folders" method="post" data-swap action="{{$feed.Path}}/sources/{{.ID}}/delete"
+                onsubmit="return confirm({{printf "Delete %s from %s?" .Name $feed.Name}})">
+            <input type="hidden" name="back" value="failing">
+            <button class="pin red" aria-label="Delete source" title="Delete source">{{icon "delete"}}<span class="label">Delete source</span></button>
+          </form>
+{{- end}}
+{{- end}}{{end}}

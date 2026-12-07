@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -44,6 +45,15 @@ var funcs = template.FuncMap{
 	// list bundles values to pass to a nested template, such as a feed's
 	// path along with one of its sections.
 	"list": func(vals ...any) []any { return vals },
+	// has says whether the list holds the value.
+	"has": func(list []string, v string) bool { return slices.Contains(list, v) },
+	// icon is the picture for one of ItemActions, shown on an item when the
+	// action is pinned.
+	"icon": func(action string) template.HTML { return icons[action] },
+	// pinned says whether the account shows the item action (one of
+	// ItemActions) on its items instead of in their ⋯ menus. Render sets it
+	// for each request.
+	"pinned": func(action string) bool { return false },
 }
 
 // Parse makes a page's template: the shared layout, with the named files
@@ -164,6 +174,46 @@ var Clocks = []Choice{{reader.Clock12, "12-hour"}, {reader.Clock24, "24-hour"}}
 // folder: first or last.
 var SavedPlaces = []Choice{{"top", "Top"}, {"bottom", "Bottom"}}
 
+// ItemActions are the actions on items (a feed, a source, a saved story...)
+// that can be pinned: shown on each item instead of in its ⋯ menu. One
+// setting places an action on every page it's on. An action can be pinned
+// when one press does it; ones that need more first, like typing a new name
+// or choosing a folder, stay in the menu.
+var ItemActions = []Choice{{"delete", "Delete"}, {"remove", "Remove"}, {"move", "Move up and down"},
+	{"settings", "Settings"}, {"editions", "All editions"}, {"email", "Email latest edition"}, {"add", "Add source"}}
+
+// icons are ItemActions' pictures (move has two, up and down), drawn in the
+// text colour.
+var icons = func() map[string]template.HTML {
+	paths := map[string]string{
+		"delete":   `<path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.5 7v4M9.5 7v4"/>`,
+		"remove":   `<path d="M4 4l8 8M12 4l-8 8"/>`,
+		"up":       `<path d="M8 13V3M4 7l4-4 4 4"/>`,
+		"down":     `<path d="M8 3v10M4 9l4 4 4-4"/>`,
+		"settings": `<path d="M2 4h12M2 12h12"/><circle cx="5" cy="4" r="1.8" fill="var(--paper)"/><circle cx="11" cy="12" r="1.8" fill="var(--paper)"/>`,
+		"editions": `<rect x="3.5" y="2" width="9" height="12"/><path d="M5.5 5h5M5.5 8h5M5.5 11h3"/>`,
+		"email":    `<rect x="1.5" y="3.5" width="13" height="9" rx="1"/><path d="M2 4.5l6 4.5 6-4.5"/>`,
+		"add":      `<path d="M8 3v10M3 8h10"/>`,
+	}
+	out := map[string]template.HTML{}
+	for name, path := range paths {
+		out[name] = template.HTML(`<svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"` +
+			` stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">` + path + `</svg>`)
+	}
+	return out
+}()
+
+// PinnedOnly keeps the pinned actions that are ItemActions, in their order.
+func PinnedOnly(pinned []string) []string {
+	var out []string
+	for _, c := range ItemActions {
+		if slices.Contains(pinned, c.Value) {
+			out = append(out, c.Value)
+		}
+	}
+	return out
+}
+
 // homePaths are the addresses of HomePages.
 var homePaths = map[string]string{"editions": "/editions", "saved": "/saved", "feeds": "/feeds",
 	"filters": "/settings/filters", "settings": "/settings"}
@@ -216,6 +266,14 @@ func (s *Site) Render(w http.ResponseWriter, r *http.Request, t *template.Templa
 	if p.Help == "" {
 		p.Help = set.Help
 	}
+	// Each request gets its own copy of the page, to know the account's pinned
+	// actions; the parsed original is never run, so it can always be copied.
+	t, err = t.Clone()
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	t.Funcs(template.FuncMap{"pinned": func(action string) bool { return slices.Contains(set.Pinned, action) }})
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := t.ExecuteTemplate(w, "layout", p); err != nil {
 		s.Log.Error("render", "page", t.Name(), "err", err)
