@@ -79,7 +79,7 @@
       </a>
       <span class="pins">{{template "source-actions" (list $path . true)}}</span>
       <details class="menu">
-        <summary aria-label="More for {{.Name}}">⋯</summary>
+        <summary aria-label="More for {{.Name}}">{{icon "more"}}</summary>
         <div class="items">
 {{- if gt (len $opts) 1}}
           <form class="folders sections" method="post" data-swap action="{{$path}}/sources/move">
@@ -106,7 +106,7 @@
       <h3 class="grow">{{.Name}} <span class="meta count">· {{.Count}} {{if eq .Count 1}}source{{else}}sources{{end}}</span></h3>
       <span class="pins">{{template "section-actions" (list $path . true)}}</span>
       <details class="menu">
-        <summary aria-label="More for {{.Name}}">⋯</summary>
+        <summary aria-label="More for {{.Name}}">{{icon "more"}}</summary>
         <div class="items">
 {{- template "section-actions" (list $path . false "add")}}
           <form class="secform" method="post" data-swap action="{{$sec}}">

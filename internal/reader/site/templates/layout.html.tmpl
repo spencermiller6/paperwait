@@ -148,7 +148,7 @@
   a.rowlink:hover .title, a.rowlink:hover .name { text-decoration: underline; }
   /* A ⋯ menu: more that can be done with a row. */
   details.menu { position: relative; }
-  details.menu > summary { list-style: none; cursor: pointer; padding: 0 6px; font: 18px/1 var(--font-ui); color: var(--muted); }
+  details.menu > summary { list-style: none; cursor: pointer; padding: 4px; line-height: 0; color: var(--muted); }
   details.menu > summary::-webkit-details-marker { display: none; }
   details.menu > summary:hover, details.menu[open] > summary { color: var(--ink); }
   details.menu > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
@@ -163,6 +163,8 @@
      one for where it is. */
   .pins { display: flex; gap: 2px; align-self: center; }
   .pins:empty { display: none; }
+  /* An item's ⋯ is centred on it, with its pinned actions, checkbox and handle. */
+  .pins + details.menu { align-self: center; }
   .pins form { display: flex; gap: 2px; margin: 0; }
   /* An action a heading can't use, like an arrow first or last in the order,
      shows greyed out, so the icons line up from one heading to the next. */
@@ -171,7 +173,7 @@
   .pin:hover, .pin:focus-visible { color: var(--ink); background: none; }
   .pin.red:hover, .pin.red:focus-visible { color: var(--danger); }
   .pin:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-  .pins .label, details.menu .icon { display: none; }
+  .pins .label, details.menu .items .icon { display: none; }
   /* A saved story's folder menu (reader's folders.html.tmpl), or a source's sections on the feed page, ticking the one it's in. */
   details.menu .items .label { margin: 0; padding: 8px 12px 2px; font: 11px var(--font-ui); text-transform: uppercase;
                                letter-spacing: 1px; color: var(--muted); }

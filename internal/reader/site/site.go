@@ -48,7 +48,7 @@ var funcs = template.FuncMap{
 	// has says whether the list holds the value.
 	"has": func(list []string, v string) bool { return slices.Contains(list, v) },
 	// icon is the picture for one of ItemActions, shown on an item when the
-	// action is pinned.
+	// action is pinned, or "more" for the ⋯ that opens an item's menu.
 	"icon": func(action string) template.HTML { return icons[action] },
 	// pinned says whether the account shows the item action (one of
 	// ItemActions) on its items instead of in their ⋯ menus. Render sets it
@@ -182,8 +182,8 @@ var SavedPlaces = []Choice{{"top", "Top"}, {"bottom", "Bottom"}}
 var ItemActions = []Choice{{"delete", "Delete"}, {"remove", "Remove"}, {"move", "Move up and down"},
 	{"settings", "Settings"}, {"editions", "All editions"}, {"email", "Email latest edition"}, {"add", "Add source"}}
 
-// icons are ItemActions' pictures (move has two, up and down), drawn in the
-// text colour.
+// icons are ItemActions' pictures (move has two, up and down), and more,
+// which opens an item's ⋯ menu, drawn in the text colour.
 var icons = func() map[string]template.HTML {
 	paths := map[string]string{
 		"delete":   `<path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.5 7v4M9.5 7v4"/>`,
@@ -194,6 +194,7 @@ var icons = func() map[string]template.HTML {
 		"editions": `<rect x="3.5" y="2" width="9" height="12"/><path d="M5.5 5h5M5.5 8h5M5.5 11h3"/>`,
 		"email":    `<rect x="1.5" y="3.5" width="13" height="9" rx="1"/><path d="M2 4.5l6 4.5 6-4.5"/>`,
 		"add":      `<path d="M8 3v10M3 8h10"/>`,
+		"more":     `<g fill="currentColor" stroke="none"><circle cx="3" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="13" cy="8" r="1.4"/></g>`,
 	}
 	out := map[string]template.HTML{}
 	for name, path := range paths {

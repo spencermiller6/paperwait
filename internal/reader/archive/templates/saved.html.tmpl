@@ -31,7 +31,7 @@
     <h2>{{.Folder}}</h2>
     <span class="pins">{{template "folder-actions" (list . true)}}</span>
     <details class="menu">
-      <summary aria-label="Change folder {{.Folder}}">⋯</summary>
+      <summary aria-label="Change folder {{.Folder}}">{{icon "more"}}</summary>
       <div class="items">
         <form class="newfolder" method="post" data-swap action="/saved/folders/{{.ID}}/rename">
           <input type="text" name="name" value="{{.Folder}}" aria-label="Folder name" required>
@@ -57,7 +57,7 @@
       </div>
       <span class="pins">{{template "story-actions" (list . true)}}</span>
       <details class="menu">
-        <summary aria-label="More for {{.Title}}">⋯</summary>
+        <summary aria-label="More for {{.Title}}">{{icon "more"}}</summary>
         <div class="items">{{.Menu}}{{template "story-actions" (list . false)}}</div>
       </details>
     </li>

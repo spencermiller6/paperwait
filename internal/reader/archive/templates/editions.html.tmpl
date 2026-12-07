@@ -42,7 +42,7 @@
       </a>
       <span class="pins">{{template "latest-actions" (list . true)}}</span>
       <details class="menu">
-        <summary aria-label="More for {{.Feed}}">⋯</summary>
+        <summary aria-label="More for {{.Feed}}">{{icon "more"}}</summary>
         <div class="items">{{template "latest-actions" (list . false)}}</div>
       </details>
     </li>

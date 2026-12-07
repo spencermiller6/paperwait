@@ -27,7 +27,7 @@
       {{- end}}
       <span class="pins">{{template "feed-actions" (list . true)}}</span>
       <details class="menu">
-        <summary aria-label="More for {{.Name}}">⋯</summary>
+        <summary aria-label="More for {{.Name}}">{{icon "more"}}</summary>
         <div class="items">{{template "feed-actions" (list . false)}}</div>
       </details>
     </li>

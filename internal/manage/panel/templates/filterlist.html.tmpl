@@ -30,7 +30,7 @@
       </a>
       <span class="pins">{{template "filter-actions" (list . $base true)}}</span>
       <details class="menu">
-        <summary aria-label="More for {{.Name}}">⋯</summary>
+        <summary aria-label="More for {{.Name}}">{{icon "more"}}</summary>
         <div class="items">{{template "filter-actions" (list . $base false)}}</div>
       </details>
     </li>

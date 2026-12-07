@@ -93,6 +93,10 @@ couldn't tell from the code alone.
   it; ones that need more first, like typing a name or choosing a folder,
   stay in the menu. A page writes an item's pinnable actions once, in a
   template it calls for the row and again for the menu.
+- **Picking up goes left, acting goes right.** Controls that pick an item up
+  without changing it (its checkbox, its drag handle) go before it; actions on
+  it go after, with pinned ones just left of its ⋯. All are centred on the
+  item, so titles line up and nothing that acts sits beside a checkbox.
 - **Deleting asks first.** Every delete confirms, saying what goes with it,
   wherever its button is. Removing a saved story is an everyday step, not a
   delete, so it doesn't ask.

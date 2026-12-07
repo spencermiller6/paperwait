@@ -2246,7 +2246,7 @@ func TestPinnedActions(t *testing.T) {
 
 	// Pinning all of a row's actions leaves its menu empty, which the page hides.
 	post(t, h, "/settings/actions", url.Values{"pinned": {"delete", "settings"}})
-	if feeds := get(t, h, "/feeds").body; !strings.Contains(feeds, feedMenu+"⋯</summary>\n        <div class=\"items\"></div>") {
+	if feeds := get(t, h, "/feeds").body; !strings.Contains(feeds, feedMenu+`<svg class="icon"`) || !strings.Contains(feeds, `</svg></summary>`+"\n        <div class=\"items\"></div>") {
 		t.Errorf("a menu with everything pinned should be empty: %s", feeds)
 	}
 

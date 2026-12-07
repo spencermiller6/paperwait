@@ -15,7 +15,7 @@
       </a>
       <span class="pins">{{template "failing-actions" (list . $feed true)}}</span>
       <details class="menu">
-        <summary aria-label="More for {{.Name}}">⋯</summary>
+        <summary aria-label="More for {{.Name}}">{{icon "more"}}</summary>
         <div class="items">{{template "failing-actions" (list . $feed false)}}</div>
       </details>
     </li>
