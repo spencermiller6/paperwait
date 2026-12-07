@@ -63,10 +63,12 @@
 {{- $path := index . 0}}{{$here := index . 1}}{{$opts := index . 3}}
   <ul class="rows" data-group="{{index . 1}}">
 {{- range index . 2}}<li class="row" data-item="{{.ID}}" id="source-{{.ID}}">
-      <input type="checkbox" name="source" value="{{.ID}}" form="transfer" aria-label="Select {{.Name}}" title="Select to copy or move">
-      <button type="button" class="handle" aria-label="Move {{.Name}}" title="Drag to move" hidden>
-        <svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 1.5h14M1 6h14M1 10.5h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-      </button>
+      <span class="pick">
+        <input type="checkbox" name="source" value="{{.ID}}" form="transfer" aria-label="Select {{.Name}}" title="Select to copy or move">
+        <button type="button" class="handle" aria-label="Move {{.Name}}" title="Drag to move" hidden>
+          <svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 1.5h14M1 6h14M1 10.5h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+      </span>
       <a class="rowlink grow" href="{{$path}}/sources/{{.ID}}">
         <div><span class="name">{{.Name}}</span>{{if .Author}} <span class="meta">· {{.Author}}</span>{{end}}</div>
         <div class="url">{{.URL}}</div>

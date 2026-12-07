@@ -66,6 +66,7 @@ type Settings struct {
 	DateOrder     string `json:"dateOrder,omitempty"` // "mdy", "dmy" or "ymd": the order dates are shown in
 	Clock         string `json:"clock,omitempty"`     // "12" or "24": how times are shown
 	NewSaved      string `json:"newSaved,omitempty"`  // "top" or "bottom": where a newly saved story goes
+	PickUp        string `json:"pickUp,omitempty"`    // "side" or "stack": how an item's checkbox and drag handle are laid out
 	// Pinned are the item actions shown on items instead of in ⋯ menus, such
 	// as "delete". Left out (null), they're left as they are; an empty list
 	// unpins them all, so it's always exported.
@@ -121,7 +122,7 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 	}
 	cfg.Settings = Settings{MaxPerSection: set.MaxPerSection, SkipEmpty: &set.SkipEmpty, Theme: set.Theme, CustomCSS: set.CustomCSS,
 		Motion: set.Motion, Links: set.Links, Home: set.Home, Help: set.Help, DateOrder: set.DateOrder, Clock: set.Clock,
-		NewSaved: set.NewSaved, Pinned: set.Pinned}
+		NewSaved: set.NewSaved, PickUp: set.PickUp, Pinned: set.Pinned}
 	if cfg.Settings.Pinned == nil {
 		cfg.Settings.Pinned = []string{}
 	}
@@ -289,6 +290,9 @@ func (cfg *Config) check() []string {
 	}
 	if _, ok := site.ChoiceName(site.SavedPlaces, cfg.Settings.NewSaved); cfg.Settings.NewSaved != "" && !ok {
 		fail(`settings: newSaved should be "top" or "bottom", or left out`)
+	}
+	if _, ok := site.ChoiceName(site.PickUpLayouts, cfg.Settings.PickUp); cfg.Settings.PickUp != "" && !ok {
+		fail(`settings: pickUp should be "side" or "stack", or left out`)
 	}
 	for _, a := range cfg.Settings.Pinned {
 		if _, ok := site.ChoiceName(site.ItemActions, a); !ok {
@@ -481,6 +485,9 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 	}
 	if cfg.Settings.NewSaved != "" {
 		set.NewSaved = cfg.Settings.NewSaved
+	}
+	if cfg.Settings.PickUp != "" {
+		set.PickUp = cfg.Settings.PickUp
 	}
 	if cfg.Settings.Pinned != nil {
 		set.Pinned = site.PinnedOnly(cfg.Settings.Pinned)

@@ -1,5 +1,5 @@
 {{define "layout"}}<!doctype html>
-<html lang="en" data-motion="{{.Motion}}" data-links="{{.Links}}" data-help="{{.Help}}">
+<html lang="en" data-motion="{{.Motion}}" data-links="{{.Links}}" data-help="{{.Help}}" data-pick-up="{{.PickUp}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -274,7 +274,11 @@
   .fsec:not(:has(> .fsec)) > .rows:empty + .empty { display: block; }
 
   /* Ticking sources to copy or move them. */
-  li.row > input[type=checkbox] { align-self: center; margin: 0; }
+  /* An item's checkbox and drag handle, side by side or stacked (the Item
+     actions setting). */
+  .pick { display: flex; gap: 12px; align-items: center; align-self: center; }
+  :root[data-pick-up=stack] .pick { flex-direction: column; gap: 4px; }
+  .pick > input[type=checkbox] { margin: 0; }
   form.transfer { margin-top: 16px; }
   form.transfer .inline input[type=text] { flex: 1; min-width: 0; width: auto; }
 

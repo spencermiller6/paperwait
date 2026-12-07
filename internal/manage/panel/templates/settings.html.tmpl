@@ -180,6 +180,23 @@
   </form>
 
   <h2 id="actions" data-toc>Item actions</h2>
+  <form method="post" action="/settings/pick-up" id="pick-up">
+    <fieldset class="picklist">
+      <legend>Checkbox and handle</legend>
+      <div class="inline">
+        <div class="segmented">
+{{- $pickUp := .PickUp}}
+{{- range .PickUps}}
+          <label><input type="radio" name="pick_up" value="{{.Value}}" {{if eq .Value $pickUp}}checked{{end}}><span>{{.Name}}</span></label>
+{{- end}}
+        </div>
+        <button data-apply data-busy="Applying…">Apply</button>
+      </div>
+    </fieldset>
+    <p class="hint help">The checkbox and drag handle before each feed, source and saved story: side by side, or stacked
+      one above the other, which leaves the item more width.</p>
+  </form>
+
   <form method="post" action="/settings/actions">
     <fieldset class="picklist">
       <legend>Show on items instead of in ⋯ menus</legend>

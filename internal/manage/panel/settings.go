@@ -101,9 +101,10 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		Clocks      []site.Choice
 		SavedPlaces []site.Choice
 		ItemActions []site.Choice
+		PickUps     []site.Choice
 	}{set, choices, template.CSS(theme.PreviewCSS(themes)), settingsFilters(filters), account.Email, account.TwoFactor,
 		backupCodes, site.Motions, site.LinkPlaces, site.HomePages, site.HelpChoices, site.DateOrders, site.Clocks,
-		site.SavedPlaces, site.ItemActions}
+		site.SavedPlaces, site.ItemActions, site.PickUpLayouts}
 	s.render(w, r, "settings", site.Page{Title: "Settings", Nav: "settings", Data: data})
 }
 
@@ -234,6 +235,21 @@ func (s *Server) chooseNewSaved(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	site.Redirect(w, r, "/settings#saved", fmt.Sprintf("Newly saved stories now go at the %s.", strings.ToLower(name)))
+}
+
+// choosePickUp sets how items' checkboxes and drag handles are laid out.
+func (s *Server) choosePickUp(w http.ResponseWriter, r *http.Request) {
+	layout := r.FormValue("pick_up")
+	name, ok := site.ChoiceName(site.PickUpLayouts, layout)
+	if !ok {
+		site.RedirectErr(w, r, "/settings#pick-up", "Choose Side by side or Stacked.")
+		return
+	}
+	if err := s.updateSettings(r, func(set *store.Settings) { set.PickUp = layout }); err != nil {
+		s.Fail(w, err)
+		return
+	}
+	site.Redirect(w, r, "/settings#pick-up", fmt.Sprintf("Checkboxes and handles set to %s.", strings.ToLower(name)))
 }
 
 // choosePinned sets which item actions show on items instead of in their ⋯

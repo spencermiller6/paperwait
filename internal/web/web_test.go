@@ -402,7 +402,7 @@ func TestFeedsPage(t *testing.T) {
 	for _, want := range []string{
 		`<div class="outline" data-move="/feeds/move">`,
 		`<li class="row" data-item="` + id(a) + `" id="feed-` + id(a) + `">`,
-		`<input type="checkbox" name="feed" value="` + id(a) + `" form="ticked"`,
+		`<span class="pick">` + "\n        " + `<input type="checkbox" name="feed" value="` + id(a) + `" form="ticked"`,
 		`<a class="pin" href="/feeds/` + id(a) + `/settings" aria-label="Settings"`,
 		`action="/feeds/` + id(a) + `/delete"`,
 		`action="/feeds/ticked" id="ticked"`,
@@ -1477,8 +1477,8 @@ func TestConfigFile(t *testing.T) {
 	if page := get(t, h, "/feeds/new").body; !strings.Contains(page, `will be imported when you create the feed.`) {
 		t.Error("a new feed's OPML import happens when it's created")
 	}
-	if n := strings.Count(settingsPage, `<button data-apply data-busy="Applying…">Apply</button>`); n != 12 {
-		t.Errorf("settings page has %d Apply buttons, want 12 (theme, theme file, CSS, motion, links, home page, help text, dates, editions, saved, item actions, configuration)", n)
+	if n := strings.Count(settingsPage, `<button data-apply data-busy="Applying…">Apply</button>`); n != 13 {
+		t.Errorf("settings page has %d Apply buttons, want 13 (theme, theme file, CSS, motion, links, home page, help text, dates, editions, saved, item actions, checkbox and handle, configuration)", n)
 	}
 	// No picker uses its old wording.
 	for _, path := range []string{"/settings", feedPath + "/settings", "/feeds/new"} {
@@ -1568,13 +1568,13 @@ func TestThemes(t *testing.T) {
 	}
 
 	// Motion is Automatic until chosen, and every page is told which.
-	if page := get(t, h, "/editions").body; !strings.Contains(page, `<html lang="en" data-motion="auto" data-links="bar" data-help="show">`) {
+	if page := get(t, h, "/editions").body; !strings.Contains(page, `<html lang="en" data-motion="auto" data-links="bar" data-help="show" data-pick-up="side">`) {
 		t.Error("motion should start Automatic")
 	}
 	if r := post(t, h, "/settings/motion", url.Values{"motion": {"off"}}); message(r) != "Motion set to Off." {
 		t.Errorf("motion: %q", message(r))
 	}
-	if page := get(t, h, "/feeds").body; !strings.Contains(page, `<html lang="en" data-motion="off" data-links="bar" data-help="show">`) {
+	if page := get(t, h, "/feeds").body; !strings.Contains(page, `<html lang="en" data-motion="off" data-links="bar" data-help="show" data-pick-up="side">`) {
 		t.Error("pages should know motion is off")
 	}
 	if page := get(t, h, "/settings").body; !strings.Contains(page, `value="off" checked`) {
@@ -1664,6 +1664,28 @@ func TestThemes(t *testing.T) {
 	}
 	if r := post(t, h, "/settings/saved", url.Values{"new_saved": {"middle"}}); message(r) != "Choose Top or Bottom." {
 		t.Errorf("unknown new saved: %q", message(r))
+	}
+
+	// Checkboxes and handles sit side by side until stacked, and every page is
+	// told which.
+	if page := get(t, h, "/settings").body; !strings.Contains(page, `name="pick_up" value="side" checked`) {
+		t.Error("settings should show checkboxes and handles side by side")
+	}
+	if r := post(t, h, "/settings/pick-up", url.Values{"pick_up": {"stack"}}); message(r) != "Checkboxes and handles set to stacked." {
+		t.Errorf("pick up: %q", message(r))
+	}
+	if page := get(t, h, "/saved").body; !strings.Contains(page, `data-pick-up="stack">`) {
+		t.Error("pages should know checkboxes and handles are stacked")
+	}
+	if r := post(t, h, "/settings/pick-up", url.Values{"pick_up": {"diagonal"}}); message(r) != "Choose Side by side or Stacked." {
+		t.Errorf("unknown layout: %q", message(r))
+	}
+	if r := postConfig(t, h, `{"version": 1, "settings": {"pickUp": "diagonal"}}`); !strings.Contains(message(r), `pickUp should be "side" or "stack"`) {
+		t.Errorf("unknown layout in a file: %q", message(r))
+	}
+	postConfig(t, h, `{"version": 1, "settings": {"pickUp": "side"}}`)
+	if set, _ := st.GetSettings(ctx); set.PickUp != "side" {
+		t.Errorf("imported layout = %q", set.PickUp)
 	}
 
 	// Import a Base16 scheme: it's added and chosen.

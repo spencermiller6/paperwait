@@ -121,6 +121,7 @@ type Page struct {
 	Motion    string       // the account's motion setting, one of Motions, unless set already
 	Links     string       // where the links to the site's pages go, one of LinkPlaces, unless set already
 	Help      string       // whether help text shows, one of HelpChoices, unless set already
+	PickUp    string       // how items' checkboxes and drag handles are laid out, one of PickUpLayouts, unless set already
 }
 
 // Pages are the pages listed in the sidebar under the current page's link,
@@ -215,6 +216,11 @@ func PinnedOnly(pinned []string) []string {
 	return out
 }
 
+// PickUpLayouts are the choices for how an item's checkbox and drag handle,
+// before it, are laid out: side by side, or stacked one above the other,
+// which leaves the item more width.
+var PickUpLayouts = []Choice{{"side", "Side by side"}, {"stack", "Stacked"}}
+
 // homePaths are the addresses of HomePages.
 var homePaths = map[string]string{"editions": "/editions", "saved": "/saved", "feeds": "/feeds",
 	"filters": "/settings/filters", "settings": "/settings"}
@@ -266,6 +272,9 @@ func (s *Site) Render(w http.ResponseWriter, r *http.Request, t *template.Templa
 	}
 	if p.Help == "" {
 		p.Help = set.Help
+	}
+	if p.PickUp == "" {
+		p.PickUp = set.PickUp
 	}
 	// Each request gets its own copy of the page, to know the account's pinned
 	// actions; the parsed original is never run, so it can always be copied.
