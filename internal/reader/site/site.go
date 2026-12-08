@@ -50,6 +50,8 @@ var funcs = template.FuncMap{
 	// icon is the picture for one of ItemActions, shown on an item when the
 	// action is pinned, or "more" for the ⋯ that opens an item's menu.
 	"icon": func(action string) template.HTML { return icons[action] },
+	// actionName is what to call one of ItemActions.
+	"actionName": func(action string) string { name, _ := ChoiceName(ItemActions, action); return name },
 	// pinned says whether the account shows the item action (one of
 	// ItemActions) on its items instead of in their ⋯ menus. Render sets it
 	// for each request.
@@ -121,7 +123,6 @@ type Page struct {
 	Motion    string       // the account's motion setting, one of Motions, unless set already
 	Links     string       // where the links to the site's pages go, one of LinkPlaces, unless set already
 	Help      string       // whether help text shows, one of HelpChoices, unless set already
-	PickUp    string       // how items' checkboxes and drag handles are laid out, one of PickUpLayouts, unless set already
 }
 
 // Pages are the pages listed in the sidebar under the current page's link,
@@ -177,11 +178,12 @@ var SavedPlaces = []Choice{{"top", "Top"}, {"bottom", "Bottom"}}
 
 // ItemActions are the actions on items (a feed, a source, a saved story...)
 // that can be pinned: shown on each item instead of in its ⋯ menu. One
-// setting places an action on every page it's on. An action can be pinned
-// when one press does it; ones that need more first, like typing a new name
-// or choosing a folder, stay in the menu.
-var ItemActions = []Choice{{"delete", "Delete"}, {"remove", "Remove"}, {"move", "Move up and down"},
-	{"settings", "Settings"}, {"editions", "All editions"}, {"email", "Email latest edition"}, {"add", "Add source"}}
+// setting places an action on every page it's on, and its name labels it
+// everywhere. Any action can be pinned: one that needs more than a press,
+// like choosing a folder, opens what it needs from its icon.
+var ItemActions = []Choice{{"delete", "Delete"}, {"remove", "Remove"}, {"rename", "Rename"}, {"folder", "Folder"},
+	{"section", "Section"}, {"move", "Move up and down"}, {"settings", "Settings"}, {"editions", "All editions"},
+	{"email", "Email latest edition"}, {"add", "Add source"}}
 
 // icons are ItemActions' pictures (move has two, up and down), and more,
 // which opens an item's ⋯ menu, drawn in the text colour.
@@ -195,6 +197,9 @@ var icons = func() map[string]template.HTML {
 		"editions": `<rect x="3.5" y="2" width="9" height="12"/><path d="M5.5 5h5M5.5 8h5M5.5 11h3"/>`,
 		"email":    `<rect x="1.5" y="3.5" width="13" height="9" rx="1"/><path d="M2 4.5l6 4.5 6-4.5"/>`,
 		"add":      `<path d="M8 3v10M3 8h10"/>`,
+		"rename":   `<path d="M10.5 2.5l3 3L5.5 13.5H2.5v-3z"/>`,
+		"folder":   `<path d="M1.5 3.5h4.5l1.5 2h7v7.5h-13z"/>`,
+		"section":  `<path d="M2 3.5h12M2 8h12M2 12.5h7M11.5 10.5l2 2-2 2"/>`,
 		"more":     `<g fill="currentColor" stroke="none"><circle cx="3" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="13" cy="8" r="1.4"/></g>`,
 	}
 	out := map[string]template.HTML{}
@@ -215,11 +220,6 @@ func PinnedOnly(pinned []string) []string {
 	}
 	return out
 }
-
-// PickUpLayouts are the choices for how an item's checkbox and drag handle,
-// before it, are laid out: side by side, or stacked one above the other,
-// which leaves the item more width.
-var PickUpLayouts = []Choice{{"side", "Side by side"}, {"stack", "Stacked"}}
 
 // homePaths are the addresses of HomePages.
 var homePaths = map[string]string{"editions": "/editions", "saved": "/saved", "feeds": "/feeds",
@@ -272,9 +272,6 @@ func (s *Site) Render(w http.ResponseWriter, r *http.Request, t *template.Templa
 	}
 	if p.Help == "" {
 		p.Help = set.Help
-	}
-	if p.PickUp == "" {
-		p.PickUp = set.PickUp
 	}
 	// Each request gets its own copy of the page, to know the account's pinned
 	// actions; the parsed original is never run, so it can always be copied.

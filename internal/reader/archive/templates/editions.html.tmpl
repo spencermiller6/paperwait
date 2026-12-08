@@ -54,15 +54,8 @@
 {{- end}}
 {{end}}
 
-{{- /* A feed's latest edition's actions that can be pinned, given (list
-       latest pinned): on its row when pinned is true, in its ⋯ menu otherwise. */}}
+{{- /* A feed's latest edition's actions, given (list latest row): see act-post. */}}
 {{define "latest-actions"}}{{$row := index . 1}}{{with index . 0}}
-{{- if eq (pinned "editions") $row}}
-          <a class="pin" href="{{.All}}" aria-label="All editions" title="All editions">{{icon "editions"}}<span class="label">All editions</span></a>
-{{- end}}
-{{- if and .Send (eq (pinned "email") $row)}}
-          <form class="folders" method="post" data-swap action="{{.Send}}">
-            <button class="pin" aria-label="Email latest edition" title="Email latest edition">{{icon "email"}}<span class="label">Email latest edition</span></button>
-          </form>
-{{- end}}
+{{- template "act-link" (list $row "editions" .All)}}
+{{- if .Send}}{{template "act-post" (list $row "email" .Send "")}}{{end}}
 {{- end}}{{end}}

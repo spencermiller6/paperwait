@@ -21,14 +21,13 @@ type Settings struct {
 	DateOrder     string   // the order dates are shown in: "mdy", "dmy" or "ymd"
 	Clock         string   // how times are shown: "12" (3:04 PM) or "24" (15:04)
 	NewSaved      string   // where a newly saved story goes in its folder: "top" or "bottom"
-	PickUp        string   // how an item's checkbox and drag handle are laid out: "side" (side by side) or "stack"
 	Pinned        []string // the item actions shown on their items instead of in ⋯ menus, such as "delete"
 	EmailTo       string   // where feeds delivered by email are sent
 }
 
 // DefaultSettings are used for any setting that hasn't been saved.
 var DefaultSettings = Settings{Theme: "auto", Motion: "auto", Links: "bar", Home: "editions", Help: "show",
-	DateOrder: "mdy", Clock: "24", NewSaved: "top", PickUp: "side"}
+	DateOrder: "mdy", Clock: "24", NewSaved: "top"}
 
 // GetSettings returns the account's saved settings, with defaults for the rest.
 func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
@@ -84,10 +83,6 @@ func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
 			if value != "" {
 				out.NewSaved = value
 			}
-		case "pick_up":
-			if value != "" {
-				out.PickUp = value
-			}
 		case "pinned":
 			out.Pinned = nil
 			if value != "" {
@@ -123,7 +118,6 @@ func (s *Store) SaveSettings(ctx context.Context, set Settings) error {
 		"date_order":      set.DateOrder,
 		"clock":           set.Clock,
 		"new_saved":       set.NewSaved,
-		"pick_up":         set.PickUp,
 		"pinned":          strings.Join(set.Pinned, ","),
 		"email_to":        set.EmailTo,
 	} {

@@ -27,14 +27,8 @@
 {{- end}}
 {{end}}
 
-{{- /* A failing source's actions that can be pinned, given (list source feed
-       pinned): on its row when pinned is true, in its ⋯ menu otherwise. */}}
+{{- /* A failing source's actions, given (list source feed row): see act-post. */}}
 {{define "failing-actions"}}{{$feed := index . 1}}{{$row := index . 2}}{{with index . 0}}
-{{- if eq (pinned "delete") $row}}
-          <form class="folders" method="post" data-swap action="{{$feed.Path}}/sources/{{.ID}}/delete"
-                onsubmit="return confirm({{printf "Delete %s from %s?" .Name $feed.Name}})">
-            <input type="hidden" name="back" value="failing">
-            <button class="pin red" aria-label="Delete source" title="Delete source">{{icon "delete"}}<span class="label">Delete source</span></button>
-          </form>
-{{- end}}
+{{- template "act-post" (list $row "delete" (printf "%s/sources/%d/delete?back=failing" $feed.Path .ID)
+      (printf "Delete %s from %s?" .Name $feed.Name))}}
 {{- end}}{{end}}

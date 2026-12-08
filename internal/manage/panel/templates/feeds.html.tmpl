@@ -12,12 +12,10 @@
   <ul class="rows" data-group="0">
 {{- range .Feeds}}
     <li class="row" data-item="{{.ID}}" id="feed-{{.ID}}">
-      <span class="pick">
-        <input type="checkbox" name="feed" value="{{.ID}}" form="ticked" aria-label="Select {{.Name}}" title="Select to delete">
-        <button type="button" class="handle" aria-label="Move {{.Name}}" title="Drag to move" hidden>
-          <svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 1.5h14M1 6h14M1 10.5h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-        </button>
-      </span>
+      <input type="checkbox" name="feed" value="{{.ID}}" form="ticked" aria-label="Select {{.Name}}" title="Select to delete">
+      <button type="button" class="handle" aria-label="Move {{.Name}}" title="Drag to move" hidden>
+        <svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 1.5h14M1 6h14M1 10.5h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
       <a class="rowlink grow" href="/feeds/{{.ID}}">
         <div class="title">{{.Name}}</div>
         <div class="meta">
@@ -48,16 +46,9 @@
 {{- end}}
 {{end}}
 
-{{- /* A feed's actions that can be pinned, given (list feed pinned): on its
-       row when pinned is true, in its ⋯ menu otherwise. */}}
+{{- /* A feed's actions, given (list feed row): see act-post. */}}
 {{define "feed-actions"}}{{$row := index . 1}}{{with index . 0}}
-{{- if eq (pinned "settings") $row}}
-          <a class="pin" href="/feeds/{{.ID}}/settings" aria-label="Settings" title="Settings">{{icon "settings"}}<span class="label">Settings</span></a>
-{{- end}}
-{{- if eq (pinned "delete") $row}}
-          <form class="folders" method="post" data-swap action="/feeds/{{.ID}}/delete"
-                onsubmit="return confirm({{printf "Delete %s, its %d sources and their stories? Its editions go with them." .Name .Sources}})">
-            <button class="pin red" aria-label="Delete feed" title="Delete feed">{{icon "delete"}}<span class="label">Delete feed</span></button>
-          </form>
-{{- end}}
+{{- template "act-link" (list $row "settings" (printf "/feeds/%d/settings" .ID))}}
+{{- template "act-post" (list $row "delete" (printf "/feeds/%d/delete" .ID)
+      (printf "Delete %s, its %d sources and their stories? Its editions go with them." .Name .Sources))}}
 {{- end}}{{end}}

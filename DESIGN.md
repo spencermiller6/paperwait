@@ -61,7 +61,8 @@ that presents, and management, which coordinates both.
   patterns and code before adding new machinery, and keep both small enough to
   maintain. Don't build features, options or edge-case handling nobody asked
   for: propose them first. When something's edge cases would cost more than
-  it's worth, say so; dropping it is still an option.
+  it's worth, say so; dropping it is still an option. Write each thing once:
+  when the same thing is needed a second time, share the first, don't copy it.
 
 ## Conventions
 
@@ -70,7 +71,9 @@ couldn't tell from the code alone.
 
 - **New pages copy an existing one.** Start a page's template from a similar
   existing page (the `.masthead` heading, sections marked `data-toc`, the form
-  layout), and compare the two in the browser before calling it done.
+  layout), and compare the two in the browser before calling it done. Copy
+  the layout, not shared pieces: an action, a control or anything else on
+  more than one page is drawn by one shared template that each page uses.
 - **One home per action.** Each action has one page it's done from; other
   pages may link to that page but don't repeat its buttons. Reading editions
   belongs to the Editions pages; Feeds and a feed's page are for managing.
@@ -87,12 +90,14 @@ couldn't tell from the code alone.
 - **Help text is marked `help`.** Hints, page introductions and empty-list
   messages get `class="help"`, so the Help and labels setting can hide them. Warnings about what an
   action does, and lines reporting state, don't.
-- **Item actions go in ⋯ menus, and can be pinned.** Each pinnable action in
-  `site.ItemActions` has one setting, which shows it as an icon on its items
-  instead, on every page it's on. An action can be pinned when one press does
-  it; ones that need more first, like typing a name or choosing a folder,
-  stay in the menu. A page writes an item's pinnable actions once, in a
-  template it calls for the row and again for the menu.
+- **Item actions go in ⋯ menus, and can be pinned.** Every action on an item
+  is one of `site.ItemActions`: one setting shows it as an icon on its items
+  instead, on every page, and one name labels it everywhere ("Delete", not
+  "Delete feed"; its confirm says what goes). The shared `act-*` templates in
+  the layout draw every action's button; a page only lists which actions its
+  items have. One that needs more than a press, like choosing a folder, opens
+  what it needs in a dialog in the middle of the screen, from its line in
+  the menu or its pinned icon.
 - **Picking up goes left, acting goes right.** Controls that pick an item up
   without changing it (its checkbox, its drag handle) go before it; actions on
   it go after, with pinned ones just left of its ⋯. All are centred on the

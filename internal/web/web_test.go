@@ -402,7 +402,7 @@ func TestFeedsPage(t *testing.T) {
 	for _, want := range []string{
 		`<div class="outline" data-move="/feeds/move">`,
 		`<li class="row" data-item="` + id(a) + `" id="feed-` + id(a) + `">`,
-		`<span class="pick">` + "\n        " + `<input type="checkbox" name="feed" value="` + id(a) + `" form="ticked"`,
+		`<input type="checkbox" name="feed" value="` + id(a) + `" form="ticked"`,
 		`<a class="pin" href="/feeds/` + id(a) + `/settings" aria-label="Settings"`,
 		`action="/feeds/` + id(a) + `/delete"`,
 		`action="/feeds/ticked" id="ticked"`,
@@ -644,7 +644,7 @@ func TestSavedStories(t *testing.T) {
 	if r := post(t, h, "/saved/folders/"+unsorted+"/delete", nil); r.code != 404 {
 		t.Errorf("deleting the default folder: code=%d", r.code)
 	}
-	if r := get(t, h, "/saved"); strings.Count(r.body, `<span class="label">Delete folder</span>`) != 2 || !strings.Contains(r.body, "<h2>Unsorted</h2>") {
+	if r := get(t, h, "/saved"); strings.Count(r.body, `<span class="act-name">Delete</span>`) != 2 || !strings.Contains(r.body, "<h2>Unsorted</h2>") {
 		t.Errorf("every folder but the default should offer Delete: %s", r.body)
 	}
 	// Deleting a folder asks first; removing saved stories, an everyday step, doesn't.
@@ -1267,7 +1267,7 @@ func TestSortOrder(t *testing.T) {
 	if !before(page, "Bravo", "Able") || !before(page, "<h3 class=\"grow\">Zed", "<h3 class=\"grow\">Alpha") {
 		t.Error("sources and sections should start as arranged")
 	}
-	if !strings.Contains(page, "data-move=") || !strings.Contains(page, `<span class="label">Move up</span>`) {
+	if !strings.Contains(page, "data-move=") || !strings.Contains(page, `<span class="act-name">Move up</span>`) {
 		t.Error("as arranged, sources can be dragged and sections moved")
 	}
 
@@ -1281,7 +1281,7 @@ func TestSortOrder(t *testing.T) {
 	if !before(page, "Able", "Bravo") || !before(page, "<h3 class=\"grow\">Alpha", "<h3 class=\"grow\">Zed") {
 		t.Error("sources and sections should be A–Z")
 	}
-	if strings.Contains(page, "data-move=") || strings.Contains(page, `<span class="label">Move up</span>`) {
+	if strings.Contains(page, "data-move=") || strings.Contains(page, `<span class="act-name">Move up</span>`) {
 		t.Error("kept A–Z, sources can't be dragged nor sections moved")
 	}
 	if !strings.Contains(page, "Sources are kept sorted.") {
@@ -1477,8 +1477,8 @@ func TestConfigFile(t *testing.T) {
 	if page := get(t, h, "/feeds/new").body; !strings.Contains(page, `will be imported when you create the feed.`) {
 		t.Error("a new feed's OPML import happens when it's created")
 	}
-	if n := strings.Count(settingsPage, `<button data-apply data-busy="Applying…">Apply</button>`); n != 13 {
-		t.Errorf("settings page has %d Apply buttons, want 13 (theme, theme file, CSS, motion, links, home page, help text, dates, editions, saved, item actions, checkbox and handle, configuration)", n)
+	if n := strings.Count(settingsPage, `<button data-apply data-busy="Applying…">Apply</button>`); n != 12 {
+		t.Errorf("settings page has %d Apply buttons, want 12 (theme, theme file, CSS, motion, links, home page, help text, dates, editions, saved, item actions, configuration)", n)
 	}
 	// No picker uses its old wording.
 	for _, path := range []string{"/settings", feedPath + "/settings", "/feeds/new"} {
@@ -1568,13 +1568,13 @@ func TestThemes(t *testing.T) {
 	}
 
 	// Motion is Automatic until chosen, and every page is told which.
-	if page := get(t, h, "/editions").body; !strings.Contains(page, `<html lang="en" data-motion="auto" data-links="bar" data-help="show" data-pick-up="side">`) {
+	if page := get(t, h, "/editions").body; !strings.Contains(page, `<html lang="en" data-motion="auto" data-links="bar" data-help="show">`) {
 		t.Error("motion should start Automatic")
 	}
 	if r := post(t, h, "/settings/motion", url.Values{"motion": {"off"}}); message(r) != "Motion set to Off." {
 		t.Errorf("motion: %q", message(r))
 	}
-	if page := get(t, h, "/feeds").body; !strings.Contains(page, `<html lang="en" data-motion="off" data-links="bar" data-help="show" data-pick-up="side">`) {
+	if page := get(t, h, "/feeds").body; !strings.Contains(page, `<html lang="en" data-motion="off" data-links="bar" data-help="show">`) {
 		t.Error("pages should know motion is off")
 	}
 	if page := get(t, h, "/settings").body; !strings.Contains(page, `value="off" checked`) {
@@ -1666,27 +1666,6 @@ func TestThemes(t *testing.T) {
 		t.Errorf("unknown new saved: %q", message(r))
 	}
 
-	// Checkboxes and handles sit side by side until stacked, and every page is
-	// told which.
-	if page := get(t, h, "/settings").body; !strings.Contains(page, `name="pick_up" value="side" checked`) {
-		t.Error("settings should show checkboxes and handles side by side")
-	}
-	if r := post(t, h, "/settings/pick-up", url.Values{"pick_up": {"stack"}}); message(r) != "Checkboxes and handles set to stacked." {
-		t.Errorf("pick up: %q", message(r))
-	}
-	if page := get(t, h, "/saved").body; !strings.Contains(page, `data-pick-up="stack">`) {
-		t.Error("pages should know checkboxes and handles are stacked")
-	}
-	if r := post(t, h, "/settings/pick-up", url.Values{"pick_up": {"diagonal"}}); message(r) != "Choose Side by side or Stacked." {
-		t.Errorf("unknown layout: %q", message(r))
-	}
-	if r := postConfig(t, h, `{"version": 1, "settings": {"pickUp": "diagonal"}}`); !strings.Contains(message(r), `pickUp should be "side" or "stack"`) {
-		t.Errorf("unknown layout in a file: %q", message(r))
-	}
-	postConfig(t, h, `{"version": 1, "settings": {"pickUp": "side"}}`)
-	if set, _ := st.GetSettings(ctx); set.PickUp != "side" {
-		t.Errorf("imported layout = %q", set.PickUp)
-	}
 
 	// Import a Base16 scheme: it's added and chosen.
 	if r := postUpload(t, h, "/settings/themes", nil, "scheme", "x.yaml", "base00: 123"); !strings.HasPrefix(message(r), "That isn't a theme paperwait can use: the scheme has no name") {
@@ -2115,7 +2094,7 @@ func TestFindFeed(t *testing.T) {
 	}
 	failing := get(t, h, "/feeds/failing").body
 	for _, want := range []string{`id="feed-` + itoa(f.ID) + `"`, site.URL + "/none", path + "/sources/" + itoa(none.ID) + `"`,
-		`action="` + path + "/sources/" + itoa(none.ID) + `/delete"`} {
+		`action="` + path + "/sources/" + itoa(none.ID) + `/delete?back=failing"`} {
 		if !strings.Contains(failing, want) {
 			t.Errorf("failing page should contain %q", want)
 		}
@@ -2124,7 +2103,7 @@ func TestFindFeed(t *testing.T) {
 	if strings.Contains(get(t, h, "/feeds/failing").body, rss.URL+"/a.xml") {
 		t.Error("a working source isn't failing")
 	}
-	r = post(t, h, path+"/sources/"+itoa(none.ID)+"/delete", url.Values{"back": {"failing"}})
+	r = post(t, h, path+"/sources/"+itoa(none.ID)+"/delete?back=failing", nil)
 	if !strings.HasPrefix(r.location, "/feeds/failing?") {
 		t.Errorf("delete from the failing page should go back there, went to %q", r.location)
 	}
@@ -2206,7 +2185,7 @@ func TestEmailLatest(t *testing.T) {
 	s.handler = Handler(st, s.Builder, &deliver.Deliverer{Store: st, Modes: map[string]deliver.Mode{deliver.Email: mode}, Log: log}, log)
 	h := s.Handler()
 	if r := get(t, h, "/editions"); !strings.Contains(r.body, `action="`+send+`">
-            <button class="pin" aria-label="Email latest edition"`) {
+  <button class="pin" aria-label="Email latest edition"`) {
 		t.Errorf("a web-only feed should offer to email its latest edition: %s", r.body)
 	}
 	if r := post(t, h, send, nil); message(r) != "Sent Morning's latest edition." || len(mode.editions) != 1 {
@@ -2247,6 +2226,37 @@ func TestPinnedActions(t *testing.T) {
 		t.Error("unpinned, Delete and Remove should be in their menus")
 	}
 
+	// Actions that need more than a press are a line in the menu, or pinned,
+	// an icon, that opens what they need in a dialog named for the item.
+	post(t, h, "/saved/folders", url.Values{"name": {"Reading"}})
+	news, _ := st.CreateSection(ctx, f.ID, 0, "News")
+	st.CreateSection(ctx, f.ID, 0, "Tech")
+	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://127.0.0.1:1/a", Title: "Wire", SectionID: news.ID})
+	feedPage := "/feeds/" + itoa(f.ID)
+	sourceMenu := `<summary aria-label="More for Wire">`
+	for _, tt := range []struct{ page, sub string }{
+		{"/saved", `<details class="sub" data-dialog="Kept"><summary>Folder</summary>`},
+		{"/saved", `<details class="sub" data-dialog="Reading"><summary>Rename</summary>`},
+		{feedPage, `<details class="sub" data-dialog="Wire"><summary>Section</summary>`},
+		{feedPage, `<details class="sub" data-dialog="News"><summary>Rename</summary>`},
+	} {
+		if page := get(t, h, tt.page).body; !strings.Contains(page, tt.sub) {
+			t.Errorf("%s should have %s in a menu: %s", tt.page, tt.sub, page)
+		}
+	}
+	post(t, h, "/settings/actions", url.Values{"pinned": {"folder", "section", "rename"}})
+	for _, tt := range []struct{ page, icon, menu string }{
+		{"/saved", `<details class="menu" data-dialog="Kept"><summary class="pin" aria-label="Folder"`, savedMenu},
+		{feedPage, `<details class="menu" data-dialog="Wire"><summary class="pin" aria-label="Section"`, sourceMenu},
+		{feedPage, `<details class="menu" data-dialog="News"><summary class="pin" aria-label="Rename"`, `<summary aria-label="More for News">`},
+	} {
+		page := get(t, h, tt.page).body
+		if i, j := strings.Index(page, tt.icon), strings.Index(page, tt.menu); i < 0 || i > j || strings.Contains(page, `<details class="sub"`) {
+			t.Errorf("pinned, %s should open from its icon, not the menu: %s", tt.icon, page)
+		}
+	}
+	post(t, h, "/settings/actions", nil)
+
 	r := post(t, h, "/settings/actions", url.Values{"pinned": {"remove", "delete", "bogus"}})
 	if message(r) != "Pinned to items: Delete, Remove." || r.location != "/settings?msg=Pinned+to+items%3A+Delete%2C+Remove.#actions" {
 		t.Errorf("pin: %q %q", message(r), r.location)
@@ -2259,7 +2269,7 @@ func TestPinnedActions(t *testing.T) {
 		t.Error("settings should tick the pinned actions only")
 	}
 	feeds := get(t, h, "/feeds").body
-	if !pinned(feeds, deleteFeed, feedMenu) || !strings.Contains(feeds, `<button class="pin red" aria-label="Delete feed" title="Delete feed"><svg class="icon"`) {
+	if !pinned(feeds, deleteFeed, feedMenu) || !strings.Contains(feeds, `<button class="pin red" aria-label="Delete" title="Delete"><svg class="icon"`) {
 		t.Errorf("pinned, Delete should be an icon on the feed's row: %s", feeds)
 	}
 	if !pinned(get(t, h, "/saved").body, remove, savedMenu) {
@@ -2287,20 +2297,20 @@ func TestPinnedActions(t *testing.T) {
 	if set, _ := st.GetSettings(ctx); !slices.Equal(set.Pinned, []string{"move"}) {
 		t.Errorf("imported pinned = %q", set.Pinned)
 	}
-	// Pinned arrows keep their places on every heading, so they line up: the
-	// first folder's up and the last's down are there, greyed out.
+	// Pinned arrows keep their places on every heading, so they line up: of
+	// the four folders now, the first's up and the last's down are greyed out.
 	post(t, h, "/saved/folders", url.Values{"name": {"Later"}})
 	post(t, h, "/saved/folders", url.Values{"name": {"Someday"}})
 	greyed := `<button type="button" class="pin" disabled`
 	if page := get(t, h, "/saved").body; strings.Count(page, greyed+` aria-label="Move up" title="Already first">`) != 1 ||
 		strings.Count(page, greyed+` aria-label="Move down" title="Already last">`) != 1 ||
-		strings.Count(page, `<span class="label">Move up</span>`) != 2 {
-		t.Errorf("three folders should have two arrows each, one greyed out at either end: %s", page)
+		strings.Count(page, `<span class="act-name">Move up</span>`) != 3 {
+		t.Errorf("four folders should have two arrows each, one greyed out at either end: %s", page)
 	}
 	// So is Delete on the default folder, which can't be deleted.
 	post(t, h, "/settings/actions", url.Values{"pinned": {"move", "delete"}})
-	if page := get(t, h, "/saved").body; !strings.Contains(page, greyed+` aria-label="Delete folder" title="Unsorted can&#39;t be deleted">`) ||
-		strings.Count(page, `<span class="label">Delete folder</span>`) != 2 {
+	if page := get(t, h, "/saved").body; !strings.Contains(page, greyed+` aria-label="Delete" title="Unsorted can&#39;t be deleted">`) ||
+		strings.Count(page, `<span class="act-name">Delete</span>`) != 3 {
 		t.Errorf("the default folder's Delete should be greyed out: %s", page)
 	}
 	post(t, h, "/settings/actions", nil)

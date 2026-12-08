@@ -32,24 +32,17 @@
     <span class="pins">{{template "folder-actions" (list . true)}}</span>
     <details class="menu">
       <summary aria-label="Change folder {{.Folder}}">{{icon "more"}}</summary>
-      <div class="items">
-        <form class="newfolder" method="post" data-swap action="/saved/folders/{{.ID}}/rename">
-          <input type="text" name="name" value="{{.Folder}}" aria-label="Folder name" required>
-          <button>Rename</button>
-        </form>{{template "folder-actions" (list . false)}}
-      </div>
+      <div class="items">{{template "folder-actions" (list . false)}}</div>
     </details>
   </div>
 {{- end}}
 {{- /* Empty means no whitespace either, so it can be a drop target styled with :empty. */}}
   <ul class="rows" data-group="{{.ID}}">
 {{- range .Stories}}<li class="row" data-item="{{.ID}}" id="saved-{{.ID}}">
-      <span class="pick">
-        <input type="checkbox" name="story" value="{{.ID}}" form="ticked" aria-label="Select {{.Title}}" title="Select to move or remove">
-        <button type="button" class="handle" aria-label="Move {{.Title}}" title="Drag to move" hidden>
-          <svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 1.5h14M1 6h14M1 10.5h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-        </button>
-      </span>
+      <input type="checkbox" name="story" value="{{.ID}}" form="ticked" aria-label="Select {{.Title}}" title="Select to move or remove">
+      <button type="button" class="handle" aria-label="Move {{.Title}}" title="Drag to move" hidden>
+        <svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 1.5h14M1 6h14M1 10.5h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
       <div class="grow">
         <div class="title">{{if .Link}}<a class="rowlink" href="{{.Link}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</div>
         <div class="meta">{{.Meta}}</div>
@@ -60,7 +53,7 @@
       <span class="pins">{{template "story-actions" (list . true)}}</span>
       <details class="menu">
         <summary aria-label="More for {{.Title}}">{{icon "more"}}</summary>
-        <div class="items">{{.Menu}}{{template "story-actions" (list . false)}}</div>
+        <div class="items">{{template "story-actions" (list . false)}}</div>
       </details>
     </li>
 {{- end}}</ul>
@@ -89,37 +82,20 @@
 {{- end}}
 {{end}}
 
-{{- /* A folder's actions that can be pinned, given (list folder pinned): on
-       its heading when pinned is true, in its ⋯ menu otherwise. */}}
+{{- /* A folder's actions, given (list folder row): see act-post. */}}
 {{define "folder-actions"}}{{$row := index . 1}}{{with index . 0}}
-{{- if and (eq (pinned "move") $row) (not (and .First .Last))}}
-        <form class="folders" method="post" data-swap action="/saved/folders/{{.ID}}/move">
-{{- if not .First}}
-          <button class="pin" name="dir" value="up" aria-label="Move up" title="Move up">{{icon "up"}}<span class="label">Move up</span></button>
-{{- else if $row}}
-          <button type="button" class="pin" disabled aria-label="Move up" title="Already first">{{icon "up"}}</button>
-{{- end}}
-{{- if not .Last}}
-          <button class="pin" name="dir" value="down" aria-label="Move down" title="Move down">{{icon "down"}}<span class="label">Move down</span></button>
-{{- else if $row}}
-          <button type="button" class="pin" disabled aria-label="Move down" title="Already last">{{icon "down"}}</button>
-{{- end}}
-        </form>
-{{- end}}
-{{- if and (eq (pinned "delete") $row) (not .Default)}}
-        <form class="folders" method="post" data-swap action="/saved/folders/{{.ID}}/delete" onsubmit="return confirm({{.DeleteConfirm}})">
-          <button class="pin red" aria-label="Delete folder" title="Delete folder">{{icon "delete"}}<span class="label">Delete folder</span></button>
-        </form>
-{{- else if and $row (pinned "delete")}}
-        <button type="button" class="pin" disabled aria-label="Delete folder" title="{{printf "%s can't be deleted" .Folder}}">{{icon "delete"}}</button>
-{{- end}}
+{{- if eq (pinned "rename") $row}}{{template "act-open" (list $row "rename" .Folder)}}
+<form class="newfolder" method="post" data-swap action="/saved/folders/{{.ID}}/rename">
+  <input type="text" name="name" value="{{.Folder}}" aria-label="Folder name" required>
+  <button>Rename</button>
+</form>{{template "act-close"}}{{end}}
+{{- template "act-move" (list $row (printf "/saved/folders/%d/move" .ID) .First .Last)}}
+{{- if .Default}}{{template "act-post" (list $row "delete" "" "" (printf "%s can't be deleted" .Folder))}}
+{{- else}}{{template "act-post" (list $row "delete" (printf "/saved/folders/%d/delete" .ID) .DeleteConfirm)}}{{end}}
 {{- end}}{{end}}
 
-{{- /* A saved story's actions that can be pinned, given (list story pinned). */}}
+{{- /* A saved story's actions, given (list story row). */}}
 {{define "story-actions"}}{{$row := index . 1}}{{with index . 0}}
-{{- if eq (pinned "remove") $row}}
-          <form class="folders" method="post" data-swap action="{{.Remove}}">
-            <button class="pin red" aria-label="Remove" title="Remove">{{icon "remove"}}<span class="label">Remove</span></button>
-          </form>
-{{- end}}
+{{- if eq (pinned "folder") $row}}{{template "act-open" (list $row "folder" .Title)}}{{.Menu}}{{template "act-close"}}{{end}}
+{{- template "act-post" (list $row "remove" .Remove "")}}
 {{- end}}{{end}}

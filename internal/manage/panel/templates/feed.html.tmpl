@@ -63,12 +63,10 @@
 {{- $path := index . 0}}{{$here := index . 1}}{{$opts := index . 3}}
   <ul class="rows" data-group="{{index . 1}}">
 {{- range index . 2}}<li class="row" data-item="{{.ID}}" id="source-{{.ID}}">
-      <span class="pick">
-        <input type="checkbox" name="source" value="{{.ID}}" form="transfer" aria-label="Select {{.Name}}" title="Select to copy or move">
-        <button type="button" class="handle" aria-label="Move {{.Name}}" title="Drag to move" hidden>
-          <svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 1.5h14M1 6h14M1 10.5h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-        </button>
-      </span>
+      <input type="checkbox" name="source" value="{{.ID}}" form="transfer" aria-label="Select {{.Name}}" title="Select to copy or move">
+      <button type="button" class="handle" aria-label="Move {{.Name}}" title="Drag to move" hidden>
+        <svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 1.5h14M1 6h14M1 10.5h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
       <a class="rowlink grow" href="{{$path}}/sources/{{.ID}}">
         <div><span class="name">{{.Name}}</span>{{if .Author}} <span class="meta">· {{.Author}}</span>{{end}}</div>
         <div class="url">{{.URL}}</div>
@@ -79,21 +77,10 @@
           {{- if .Max}} · up to {{.Max}} per edition{{end -}}
         </div>
       </a>
-      <span class="pins">{{template "source-actions" (list $path . true)}}</span>
+      <span class="pins">{{template "source-actions" (list $path . true $here $opts)}}</span>
       <details class="menu">
         <summary aria-label="More for {{.Name}}">{{icon "more"}}</summary>
-        <div class="items">
-{{- if gt (len $opts) 1}}
-          <form class="folders sections" method="post" data-swap action="{{$path}}/sources/move">
-            <input type="hidden" name="item" value="{{.ID}}">
-            <input type="hidden" name="back" value="feed">
-            <p class="label">Section</p>
-{{- range $opts}}
-            <button name="group" value="{{.ID}}" aria-pressed="{{eq .ID $here}}">{{.Label}}</button>
-{{- end}}
-          </form>
-{{- end}}{{template "source-actions" (list $path . false)}}
-        </div>
+        <div class="items">{{template "source-actions" (list $path . false $here $opts)}}</div>
       </details>
     </li>
 {{- end}}</ul>
@@ -109,20 +96,7 @@
       <span class="pins">{{template "section-actions" (list $path . true)}}</span>
       <details class="menu">
         <summary aria-label="More for {{.Name}}">{{icon "more"}}</summary>
-        <div class="items">
-{{- template "section-actions" (list $path . false "add")}}
-          <form class="secform" method="post" data-swap action="{{$sec}}">
-            <input type="text" name="name" value="{{.Name}}" aria-label="Name" required>
-            <select name="parent" aria-label="Inside">
-              <option value="">Top of the feed</option>
-{{- $parent := .ParentID}}
-{{- range .Parents}}
-              <option value="{{.ID}}" {{if eq .ID $parent}}selected{{end}}>Inside {{.Label}}</option>
-{{- end}}
-            </select>
-            <button>Save</button>
-          </form>{{template "section-actions" (list $path . false "delete")}}
-        </div>
+        <div class="items">{{template "section-actions" (list $path . false)}}</div>
       </details>
     </div>
 {{template "source-list" (list $path .ID .Sources $opts)}}
@@ -134,47 +108,37 @@
 {{- end}}
 {{- end}}
 
-{{- /* A source's actions that can be pinned, given (list path source pinned):
-       on its row when pinned is true, in its ⋯ menu otherwise. */}}
-{{define "source-actions"}}{{$path := index . 0}}{{$row := index . 2}}{{with index . 1}}
-{{- if eq (pinned "delete") $row}}
-          <form class="folders" method="post" data-swap action="{{$path}}/sources/{{.ID}}/delete"
-                onsubmit="return confirm({{printf "Delete %s?" .Name}})">
-            <button class="pin red" aria-label="Delete source" title="Delete source">{{icon "delete"}}<span class="label">Delete source</span></button>
-          </form>
+{{- /* A source's actions, given (list path source row section sections),
+       where section is the one it's in and sections every one to move it
+       to: see act-post. */}}
+{{define "source-actions"}}{{$path := index . 0}}{{$row := index . 2}}{{$here := index . 3}}{{$opts := index . 4}}{{with index . 1}}
+{{- if and (gt (len $opts) 1) (eq (pinned "section") $row)}}{{template "act-open" (list $row "section" .Name)}}
+<form class="folders sections" method="post" data-swap action="{{$path}}/sources/move">
+  <input type="hidden" name="item" value="{{.ID}}">
+  <input type="hidden" name="back" value="feed">
+  <p class="label">Section</p>
+{{- range $opts}}
+  <button name="group" value="{{.ID}}" aria-pressed="{{eq .ID $here}}">{{.Label}}</button>
 {{- end}}
+</form>{{template "act-close"}}{{end}}
+{{- template "act-post" (list $row "delete" (printf "%s/sources/%d/delete" $path .ID) (printf "Delete %s?" .Name))}}
 {{- end}}{{end}}
 
-{{- /* A section's actions that can be pinned, given (list path section pinned
-       [part]): on its heading when pinned is true, in its ⋯ menu otherwise.
-       In the menu they go either side of the section's name and place: part
-       "add" is Add source and moving, before it, and "delete" is Delete, after. */}}
-{{define "section-actions"}}{{$path := index . 0}}{{$row := index . 2}}
-{{- $part := ""}}{{if gt (len .) 3}}{{$part = index . 3}}{{end}}
-{{- with index . 1}}{{$sec := printf "%s/sections/%d" $path .ID}}
-{{- if ne $part "delete"}}
-{{- if eq (pinned "add") $row}}
-          <a class="pin" href="{{$path}}/sources/new?section={{.ID}}" aria-label="Add source" title="Add source">{{icon "add"}}<span class="label">Add source</span></a>
+{{- /* A section's actions, given (list path section row): see act-post. */}}
+{{define "section-actions"}}{{$path := index . 0}}{{$row := index . 2}}{{with index . 1}}{{$sec := printf "%s/sections/%d" $path .ID}}
+{{- template "act-link" (list $row "add" (printf "%s/sources/new?section=%d" $path .ID))}}
+{{- if not .Sorted}}{{template "act-move" (list $row (printf "%s/move" $sec) .First .Last)}}{{end}}
+{{- if eq (pinned "rename") $row}}{{template "act-open" (list $row "rename" .Name)}}
+<form class="secform" method="post" data-swap action="{{$sec}}">
+  <input type="text" name="name" value="{{.Name}}" aria-label="Name" required>
+  <select name="parent" aria-label="Inside">
+    <option value="">Top of the feed</option>
+{{- $parent := .ParentID}}
+{{- range .Parents}}
+    <option value="{{.ID}}" {{if eq .ID $parent}}selected{{end}}>Inside {{.Label}}</option>
 {{- end}}
-{{- if and (eq (pinned "move") $row) (not .Sorted) (not (and .First .Last))}}
-          <form class="folders" method="post" data-swap action="{{$sec}}/move">
-{{- if not .First}}
-            <button class="pin" name="dir" value="up" aria-label="Move up" title="Move up">{{icon "up"}}<span class="label">Move up</span></button>
-{{- else if $row}}
-            <button type="button" class="pin" disabled aria-label="Move up" title="Already first">{{icon "up"}}</button>
-{{- end}}
-{{- if not .Last}}
-            <button class="pin" name="dir" value="down" aria-label="Move down" title="Move down">{{icon "down"}}<span class="label">Move down</span></button>
-{{- else if $row}}
-            <button type="button" class="pin" disabled aria-label="Move down" title="Already last">{{icon "down"}}</button>
-{{- end}}
-          </form>
-{{- end}}
-{{- end}}
-{{- if and (ne $part "add") (eq (pinned "delete") $row)}}
-          <form class="folders" method="post" data-swap action="{{$sec}}/delete"
-                onsubmit="return confirm({{.DeleteConfirm}})">
-            <button class="pin red" aria-label="Delete section" title="Delete section">{{icon "delete"}}<span class="label">Delete section</span></button>
-          </form>
-{{- end}}
+  </select>
+  <button>Save</button>
+</form>{{template "act-close"}}{{end}}
+{{- template "act-post" (list $row "delete" (printf "%s/delete" $sec) .DeleteConfirm)}}
 {{- end}}{{end}}

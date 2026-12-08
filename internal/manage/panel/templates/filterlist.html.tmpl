@@ -41,13 +41,7 @@
   <div class="tablebar"><a class="button small secondary" href="{{$base}}/new">+ Add filter</a></div>
 {{end}}
 
-{{- /* A filter's actions that can be pinned, given (list filter base pinned):
-       on its row when pinned is true, in its ⋯ menu otherwise. */}}
+{{- /* A filter's actions, given (list filter base row): see act-post. */}}
 {{define "filter-actions"}}{{$base := index . 1}}{{$row := index . 2}}{{with index . 0}}
-{{- if eq (pinned "delete") $row}}
-          <form class="folders" method="post" data-swap action="{{$base}}/{{.ID}}/delete"
-                onsubmit="return confirm({{printf "Delete the %s filter everywhere?" .Name}})">
-            <button class="pin red" aria-label="Delete filter" title="Delete filter">{{icon "delete"}}<span class="label">Delete filter</span></button>
-          </form>
-{{- end}}
+{{- template "act-post" (list $row "delete" (printf "%s/%d/delete" $base .ID) (printf "Delete the %s filter everywhere?" .Name))}}
 {{- end}}{{end}}
