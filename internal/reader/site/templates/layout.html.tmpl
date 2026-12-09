@@ -138,7 +138,8 @@
 
   ul.rows { list-style: none; margin: 0; padding: 0; }
   ul.rows > li { border-bottom: 1px solid var(--rule); padding: 12px 0; }
-  .row { display: flex; gap: 12px; align-items: baseline; }
+  /* --gap is the space between an item's parts, which its ⋯ undoes after pinned actions. */
+  .row { --gap: 12px; display: flex; gap: var(--gap); align-items: baseline; }
   .grow { flex: 1; min-width: 0; }
   .title { font-size: 19px; }
   .meta { font: 12px var(--font-ui); color: var(--muted); }
@@ -182,8 +183,13 @@
      one for where it is. */
   .pins { display: flex; gap: 2px; align-self: center; }
   .pins:empty { display: none; }
-  /* An item's ⋯ is centred on it, with its pinned actions, checkbox and handle. */
+  /* An item's ⋯ is centred on it, with its pinned actions, checkbox and handle,
+     and as close to its pinned actions as they are to each other. */
   .pins + details.menu { align-self: center; }
+  .pins:not(:empty) + details.menu { margin-left: calc(2px - var(--gap)); }
+  /* A pinned action opening a dialog: a box of its own, not a line of text,
+     which would leave room below for descenders and stand taller than the rest. */
+  .pins > details.menu > summary.pin { display: flex; }
   .pins > form { display: flex; gap: 2px; margin: 0; }
   /* An action a heading can't use, like an arrow first or last in the order,
      shows greyed out, so the icons line up from one heading to the next. */
@@ -283,7 +289,7 @@
   .inline select.narrow { width: auto; max-width: 40%; }
   .fsec { margin: 20px 0 0; }
   .fsec .fsec { margin: 12px 0 0 6px; padding-left: 14px; border-left: 1px solid var(--rule-2); }
-  .sechead { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding-bottom: 4px; border-bottom: 1px solid var(--ink); }
+  .sechead { --gap: 6px; display: flex; flex-wrap: wrap; gap: var(--gap); align-items: center; padding-bottom: 4px; border-bottom: 1px solid var(--ink); }
   .fsec .fsec .sechead { border-bottom-color: var(--faint); }
   .sechead h3 { margin: 0; font-size: 19px; font-weight: normal; overflow-wrap: anywhere; }
   .fsec .fsec .sechead h3 { font-size: 17px; }

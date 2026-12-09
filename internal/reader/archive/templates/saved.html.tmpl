@@ -9,7 +9,7 @@
   .savedfolder > .empty { display: none; }
   .savedfolder > .rows:empty + .empty { display: block; }
   /* A folder's heading, with its menu at the end of its rule. */
-  .folderhead { display: flex; align-items: baseline; gap: 6px; margin: 32px 0 12px; border-bottom: 1px solid var(--faint); }
+  .folderhead { --gap: 6px; display: flex; align-items: baseline; gap: var(--gap); margin: 32px 0 12px; border-bottom: 1px solid var(--faint); }
   .folderhead h2 { flex: 1; margin: 0; border: 0; }
 </style>
   <div class="masthead"><h1>Saved</h1></div>
