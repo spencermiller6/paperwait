@@ -2,9 +2,8 @@
 <style>
   /* Coming back to a story scrolls to it, without marking it as the feed page does. */
   li.row:target { background: none; box-shadow: none; }
-  .savebar { display: grid; gap: 8px; margin-bottom: 16px; }
-  .inline input[type=text] { flex: 1; min-width: 0; }
-  .savebar button { min-width: 96px; }
+  /* Saving a link and making a folder: a button each, opening its form in the dialog (act-open). */
+  .savebar { display: flex; gap: 8px; margin-bottom: 16px; }
   /* An empty folder says so, while dragging too. */
   .savedfolder > .empty { display: none; }
   .savedfolder > .rows:empty + .empty { display: block; }
@@ -14,14 +13,18 @@
 </style>
   <div class="masthead"><h1>Saved</h1></div>
   <div class="savebar">
-    <form class="inline" method="post" data-swap action="/add/save">
-      <input type="url" name="url" placeholder="https://…" aria-label="Link to save" required>
-      <button class="secondary">Save link</button>
-    </form>
-    <form class="inline" method="post" data-swap action="/saved/folders">
-      <input type="text" name="name" placeholder="Folder name" aria-label="New folder" required>
-      <button class="secondary">New folder</button>
-    </form>
+    <details data-dialog=""><summary class="button secondary">Save link</summary><div class="items">
+      <form class="newfolder" method="post" data-swap action="/add/save">
+        <input type="url" name="url" placeholder="https://…" aria-label="Link to save" required>
+        <button>Save</button>
+      </form>
+    </div></details>
+    <details data-dialog=""><summary class="button secondary">New folder</summary><div class="items">
+      <form class="newfolder" method="post" data-swap action="/saved/folders">
+        <input type="text" name="name" placeholder="Folder name" aria-label="Folder name" required>
+        <button>Create</button>
+      </form>
+    </div></details>
   </div>
   <div class="outline" data-move="/saved/move">
 {{- range .}}

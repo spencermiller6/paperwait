@@ -97,7 +97,9 @@ couldn't tell from the code alone.
   the layout draw every action's button; a page only lists which actions its
   items have. One that needs more than a press, like choosing a folder, opens
   what it needs in a dialog in the middle of the screen, from its line in
-  the menu or its pinned icon. Select is the item's checkbox: pinned, it
+  the menu or its pinned icon. A page's own actions that need typing, like
+  Saved's Save link and New folder, are buttons opening their form in the
+  same dialog; it opens with nothing in it picked. Select is the item's checkbox: pinned, it
   always shows; otherwise Select in a ⋯ menu selects the item and shows every
   checkbox until none is selected. Forms acting on selected items show only
   while one is selected, pinned to the bottom of the window like the
