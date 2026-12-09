@@ -98,7 +98,7 @@ couldn't tell from the code alone.
   items have. One that needs more than a press, like choosing a folder, opens
   what it needs in a dialog in the middle of the screen, from its line in
   the menu or its pinned icon. A page's own actions that need typing, like
-  Saved's Save link and New folder, are buttons opening their form in the
+  Saved's Add story and New folder, are buttons opening their form in the
   same dialog; it opens with nothing in it picked. Select is the item's checkbox: pinned, it
   always shows; otherwise Select in a ⋯ menu selects the item and shows every
   checkbox until none is selected. Forms acting on selected items show only

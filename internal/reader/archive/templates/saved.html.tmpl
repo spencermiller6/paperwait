@@ -2,7 +2,7 @@
 <style>
   /* Coming back to a story scrolls to it, without marking it as the feed page does. */
   li.row:target { background: none; box-shadow: none; }
-  /* Saving a link and making a folder: a button each, opening its form in the dialog (act-open). */
+  /* Adding a story and making a folder: a button each, opening its form in the dialog (act-open). */
   .savebar { display: flex; gap: 8px; margin-bottom: 16px; }
   /* An empty folder says so, while dragging too. */
   .savedfolder > .empty { display: none; }
@@ -13,10 +13,15 @@
 </style>
   <div class="masthead"><h1>Saved</h1></div>
   <div class="savebar">
-    <details data-dialog=""><summary class="button secondary">Save link</summary><div class="items">
-      <form class="newfolder" method="post" data-swap action="/add/save">
-        <input type="url" name="url" placeholder="https://…" aria-label="Link to save" required>
-        <button>Save</button>
+    <details data-dialog=""><summary class="button secondary">Add story</summary><div class="items">
+      <form class="secform" method="post" data-swap action="/add/save">
+        <input type="url" name="url" placeholder="https://…" aria-label="Link to the story" required>
+        <select name="folder" aria-label="Folder">
+{{- range .}}
+          <option value="{{.Folder}}">{{.Folder}}</option>
+{{- end}}
+        </select>
+        <button>Add</button>
       </form>
     </div></details>
     <details data-dialog=""><summary class="button secondary">New folder</summary><div class="items">
@@ -63,7 +68,7 @@
 {{- if .Headed}}
   <p class="muted empty help">Nothing here yet.</p>
 {{- else}}
-  <p class="muted empty help" style="text-align:center">Nothing saved yet. Save a story from an edition, or a link here, to keep it here.</p>
+  <p class="muted empty help" style="text-align:center">Nothing saved yet. Save a story from an edition, or add one here, to keep it here.</p>
 {{- end}}
   </section>
 {{- end}}
