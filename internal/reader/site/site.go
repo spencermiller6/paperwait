@@ -8,6 +8,7 @@ import (
 	"context"
 	"embed"
 	"errors"
+	"fmt"
 	"html/template"
 	"io/fs"
 	"log/slog"
@@ -181,6 +182,10 @@ var Clocks = []Choice{{reader.Clock12, "12-hour"}, {reader.Clock24, "24-hour"}}
 // folder: first or last.
 var SavedPlaces = []Choice{{"top", "Top"}, {"bottom", "Bottom"}}
 
+// PickFolders are the choices for whether saving a story from an edition
+// opens its folder menu straight away.
+var PickFolders = []Choice{{"on", "On"}, {"off", "Off"}}
+
 // ItemActions are the actions on items (a feed, a source, a saved story...)
 // that can be pinned: shown on each item instead of in its ⋯ menu. One
 // setting places an action on every page it's on, and its name labels it
@@ -188,8 +193,9 @@ var SavedPlaces = []Choice{{"top", "Top"}, {"bottom", "Bottom"}}
 // like choosing a folder, opens what it needs from its icon. Select is the
 // item's checkbox, which stays left of it: pinned, it always shows;
 // otherwise Select in a ⋯ menu ticks the item and shows every checkbox,
-// until none is ticked.
-var ItemActions = []Choice{{"select", "Select"}, {"delete", "Delete"}, {"remove", "Remove"}, {"rename", "Rename"}, {"folder", "Folder"},
+// until none is ticked. Save, on a story in an edition, says where the
+// story stands: once it's saved, its folder.
+var ItemActions = []Choice{{"select", "Select"}, {"save", "Save"}, {"delete", "Delete"}, {"remove", "Remove"}, {"rename", "Rename"}, {"folder", "Folder"},
 	{"section", "Section"}, {"move", "Move up and down"}, {"settings", "Settings"}, {"editions", "All editions"},
 	{"email", "Email latest edition"}, {"add", "Add source"}}
 
@@ -207,6 +213,7 @@ var icons = func() map[string]template.HTML {
 		"add":      `<path d="M8 3v10M3 8h10"/>`,
 		"rename":   `<path d="M10.5 2.5l3 3L5.5 13.5H2.5v-3z"/>`,
 		"folder":   `<path d="M1.5 3.5h4.5l1.5 2h7v7.5h-13z"/>`,
+		"save":     `<path d="M4 2h8v12l-4-3-4 3z"/>`,
 		"section":  `<path d="M2 3.5h12M2 8h12M2 12.5h7M11.5 10.5l2 2-2 2"/>`,
 		"more":     `<g fill="currentColor" stroke="none"><circle cx="3" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="13" cy="8" r="1.4"/></g>`,
 	}
@@ -284,18 +291,42 @@ func (s *Site) Render(w http.ResponseWriter, r *http.Request, t *template.Templa
 	if p.Handles == "" {
 		p.Handles = set.Handles
 	}
-	// Each request gets its own copy of the page, to know the account's pinned
-	// actions; the parsed original is never run, so it can always be copied.
-	t, err = t.Clone()
+	t, err = forAccount(t, set)
 	if err != nil {
 		s.Fail(w, err)
 		return
 	}
-	t.Funcs(template.FuncMap{"pinned": func(action string) bool { return slices.Contains(set.Pinned, action) }})
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := t.ExecuteTemplate(w, "layout", p); err != nil {
 		s.Log.Error("render", "page", t.Name(), "err", err)
 	}
+}
+
+// forAccount returns a copy of the page t that knows the account's pinned
+// actions. The parsed original is never run, so it can always be copied.
+func forAccount(t *template.Template, set store.Settings) (*template.Template, error) {
+	t, err := t.Clone()
+	if err != nil {
+		return nil, err
+	}
+	return t.Funcs(template.FuncMap{"pinned": func(action string) bool { return slices.Contains(set.Pinned, action) }}), nil
+}
+
+// Drawer returns a function rendering the page t's templates on their own,
+// for an account with the settings set, to put in what the page shows, like
+// each story's actions in an edition.
+func Drawer(t *template.Template, set store.Settings) (func(name string, data any) (template.HTML, error), error) {
+	t, err := forAccount(t, set)
+	if err != nil {
+		return nil, err
+	}
+	return func(name string, data any) (template.HTML, error) {
+		var buf strings.Builder
+		if err := t.ExecuteTemplate(&buf, name, data); err != nil {
+			return "", fmt.Errorf("draw %s: %w", name, err)
+		}
+		return template.HTML(buf.String()), nil
+	}, nil
 }
 
 // Appearance returns the account's settings along with its imported themes,

@@ -21,6 +21,7 @@ type Settings struct {
 	DateOrder     string   // the order dates are shown in: "mdy", "dmy" or "ymd"
 	Clock         string   // how times are shown: "12" (3:04 PM) or "24" (15:04)
 	NewSaved      string   // where a newly saved story goes in its folder: "top" or "bottom"
+	PickFolder    string   // whether saving a story opens its folder menu: "on" or "off"
 	Handles       string   // whether items that can be dragged show their handles: "show" or "hide"
 	Pinned        []string // the item actions shown on their items instead of in ⋯ menus, such as "delete"
 	EmailTo       string   // where feeds delivered by email are sent
@@ -28,7 +29,7 @@ type Settings struct {
 
 // DefaultSettings are used for any setting that hasn't been saved.
 var DefaultSettings = Settings{Theme: "auto", Motion: "auto", Links: "bar", Home: "editions", Help: "show",
-	Handles: "show", DateOrder: "mdy", Clock: "24", NewSaved: "top"}
+	Handles: "show", DateOrder: "mdy", Clock: "24", NewSaved: "top", PickFolder: "off", Pinned: []string{"save"}}
 
 // GetSettings returns the account's saved settings, with defaults for the rest.
 func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
@@ -88,6 +89,10 @@ func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
 			if value != "" {
 				out.NewSaved = value
 			}
+		case "pick_folder":
+			if value != "" {
+				out.PickFolder = value
+			}
 		case "pinned":
 			out.Pinned = nil
 			if value != "" {
@@ -124,6 +129,7 @@ func (s *Store) SaveSettings(ctx context.Context, set Settings) error {
 		"date_order":      set.DateOrder,
 		"clock":           set.Clock,
 		"new_saved":       set.NewSaved,
+		"pick_folder":     set.PickFolder,
 		"pinned":          strings.Join(set.Pinned, ","),
 		"email_to":        set.EmailTo,
 	} {

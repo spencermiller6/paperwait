@@ -501,18 +501,27 @@ func TestSavedStories(t *testing.T) {
 	edition := "/feeds/" + itoa(f.ID) + "/editions/" + last.UTC().Format("2006-01-02T15:04Z")
 	save := "/stories/" + id + "/save?" + url.Values{"back": {edition}}.Encode()
 
-	// Each story in an edition has a Save button, which comes back to it,
-	// and once it's saved the button is hidden for its folder menu.
-	saveForm := `<form class="save" method="post" action="` + html.EscapeString(save) + `"`
-	isSaved := func(body string) bool { return strings.Contains(body, saveForm+" hidden>") }
-	if r := get(t, h, edition); !strings.Contains(r.body, saveForm+">") || isSaved(r.body) {
+	// Each story in an edition has Save, pinned to start with, which comes
+	// back to it. Once it's saved, Save opens its folder menu, and says
+	// where it is: just "Saved" while there's only the default folder.
+	saveButton := `<form class="folders" method="post" data-swap action="` + html.EscapeString(save) + `">` + "\n" +
+		`  <button class="pin" aria-label="Save"`
+	// state is where the edition says the story is saved; "" if it isn't.
+	state := func(body string) string {
+		_, rest, ok := strings.Cut(body, `<details class="menu" data-dialog="keeper"><summary class="pin on" aria-label="`)
+		label, _, _ := strings.Cut(rest, `"`)
+		return map[bool]string{true: label}[ok]
+	}
+	isSaved := func(body string) bool { return state(body) != "" }
+	if r := get(t, h, edition); !strings.Contains(r.body, saveButton) || isSaved(r.body) {
 		t.Errorf("the edition should have a Save button: %s", r.body)
 	}
 	if r := post(t, h, save, url.Values{"saved": {"1"}}); r.location != edition+"#story-"+id {
 		t.Errorf("save: code=%d location=%q", r.code, r.location)
 	}
 	post(t, h, save, url.Values{"saved": {"1"}}) // saving again changes nothing
-	if r := get(t, h, edition); !isSaved(r.body) || !strings.Contains(r.body, `<summary>Saved ▾</summary><div class="items">`+"\n"+
+	if r := get(t, h, edition); state(r.body) != "Saved" || strings.Contains(r.body, saveButton) ||
+		strings.Contains(r.body, `<span class="act-note">`) || !strings.Contains(r.body, `</svg></summary><div class="items">`+"\n"+
 		`<form class="folders" method="post" data-swap action="`+html.EscapeString(save)+`">`) {
 		t.Errorf("the edition should show it's saved: %s", r.body)
 	}
@@ -538,7 +547,7 @@ func TestSavedStories(t *testing.T) {
 	}
 	copyID := itoa(copied[0].ID)
 	otherEdition := "/feeds/" + itoa(other.ID) + "/editions/" + schedule.Prev(other.Schedule, other.Timezone, time.Now().Add(time.Second)).UTC().Format("2006-01-02T15:04Z")
-	if r := get(t, h, otherEdition); !strings.Contains(r.body, `" hidden>`) {
+	if r := get(t, h, otherEdition); state(r.body) != "Saved" {
 		t.Errorf("the copy should show it's saved: %s", r.body)
 	}
 	post(t, h, "/stories/"+copyID+"/save", url.Values{"saved": {"1"}})
@@ -557,10 +566,45 @@ func TestSavedStories(t *testing.T) {
 	if r := post(t, h, save, url.Values{"folder": {" Reading "}}); r.location != edition+"#story-"+id {
 		t.Errorf("file: code=%d location=%q", r.code, r.location)
 	}
-	if r := get(t, h, edition); !isSaved(r.body) || !strings.Contains(r.body, `value="Reading" aria-pressed="true">Reading</button>`) ||
+	if r := get(t, h, edition); state(r.body) != "Saved in Reading" || !strings.Contains(r.body, `<span class="act-note">Reading</span>`) ||
+		!strings.Contains(r.body, `value="Reading" aria-pressed="true">Reading</button>`) ||
 		!strings.Contains(r.body, `value="Unsorted" aria-pressed="false">Unsorted</button>`) || strings.Contains(r.body, ">None</button>") {
 		t.Errorf("the edition should show its folder: %s", r.body)
 	}
+	// Unpinned, Save is a line in the story's ⋯ menu saying the same, and
+	// the story's meta line says it too, so it shows without opening the menu.
+	post(t, h, "/settings", url.Values{"pinned": {""}})
+	if r := get(t, h, edition); isSaved(r.body) || !strings.Contains(r.body, " · Saved in Reading</p>") ||
+		!strings.Contains(r.body, `<details class="sub" data-dialog="keeper"><summary>Saved in Reading</summary>`) {
+		t.Errorf("unpinned, the edition should show its folder in the menu and meta line: %s", r.body)
+	}
+	post(t, h, "/settings", url.Values{"pinned": {"save"}})
+	if r := get(t, h, edition); strings.Contains(r.body, " · Saved") {
+		t.Errorf("pinned, Save should say where it is instead of the meta line: %s", r.body)
+	}
+
+	// With Choose a folder when saving on, saving a story with a press of
+	// Save comes back with its folder menu open; saving it into a folder, or
+	// saving it again, doesn't.
+	post(t, h, "/settings", url.Values{"pick_folder": {"on"}})
+	post(t, h, save, url.Values{"saved": {"0"}})
+	if r, want := post(t, h, save, nil), edition+"?pick="+id+"#story-"+id; r.location != want {
+		t.Errorf("save with the picker: location=%q, want %q", r.location, want)
+	}
+	if r := get(t, h, edition+"?pick="+id); !strings.Contains(r.body, `<details class="menu" data-dialog="keeper" open><summary class="pin on"`) {
+		t.Errorf("the edition should open the story's folder menu: %s", r.body)
+	}
+	if r := get(t, h, edition); strings.Contains(r.body, `data-dialog="keeper" open`) {
+		t.Errorf("only the story just saved should open its menu: %s", r.body)
+	}
+	if r := post(t, h, save, nil); r.location != edition+"#story-"+id {
+		t.Errorf("saving again shouldn't open the menu: location=%q", r.location)
+	}
+	post(t, h, save, url.Values{"saved": {"0"}})
+	if r := post(t, h, save, url.Values{"folder": {"Reading"}}); r.location != edition+"#story-"+id {
+		t.Errorf("saving into a folder shouldn't open the menu: location=%q", r.location)
+	}
+	post(t, h, "/settings", url.Values{"pick_folder": {"off"}})
 	if r := get(t, h, "/saved"); !strings.Contains(r.body, "<h2>Reading</h2>") {
 		t.Errorf("the saved page should show its folder: %s", r.body)
 	}
@@ -1665,6 +1709,19 @@ func TestThemes(t *testing.T) {
 	if r := post(t, h, "/settings", url.Values{"new_saved": {"middle"}}); message(r) != "Choose Top or Bottom." {
 		t.Errorf("unknown new saved: %q", message(r))
 	}
+	// Choosing a folder when saving is off until turned on.
+	if page := get(t, h, "/settings").body; !strings.Contains(page, `name="pick_folder" value="off" checked`) {
+		t.Error("settings should show choosing a folder when saving off")
+	}
+	if r := post(t, h, "/settings", url.Values{"pick_folder": {"on"}}); message(r) != "Settings applied." {
+		t.Errorf("pick folder: %q", message(r))
+	}
+	if set, _ := st.GetSettings(ctx); set.PickFolder != "on" {
+		t.Errorf("pick folder = %q", set.PickFolder)
+	}
+	if r := post(t, h, "/settings", url.Values{"pick_folder": {"maybe"}}); message(r) != "Choose On or Off for choosing a folder when saving." {
+		t.Errorf("unknown pick folder: %q", message(r))
+	}
 
 	// Import a Base16 scheme: it's added and chosen.
 	if r := postUpload(t, h, "/settings/themes", nil, "scheme", "x.yaml", "base00: 123"); !strings.HasPrefix(message(r), "That isn't a theme paperwait can use: the scheme has no name") {
@@ -2218,8 +2275,8 @@ func TestPinnedActions(t *testing.T) {
 	}
 	feedMenu, savedMenu := `<summary aria-label="More for Alpha">`, `<summary aria-label="More for Kept">`
 
-	if set, _ := st.GetSettings(ctx); set.Pinned != nil {
-		t.Errorf("nothing should be pinned to start with: %q", set.Pinned)
+	if set, _ := st.GetSettings(ctx); !slices.Equal(set.Pinned, []string{"save"}) {
+		t.Errorf("only Save should be pinned to start with: %q", set.Pinned)
 	}
 	if pinned(get(t, h, "/feeds").body, deleteFeed, feedMenu) || pinned(get(t, h, "/saved").body, remove, savedMenu) {
 		t.Error("unpinned, Delete and Remove should be in their menus")
@@ -2342,7 +2399,7 @@ func TestSettingsForm(t *testing.T) {
 	}
 	prefs := page[start:end]
 	for _, name := range []string{"theme", "custom_css", "css_file", "motion", "links", "home", "help", "date_order", "clock",
-		"max_per_section", "skip_empty", "email_to", "new_saved", "pinned", "handles"} {
+		"max_per_section", "skip_empty", "email_to", "new_saved", "pick_folder", "pinned", "handles"} {
 		if !strings.Contains(prefs, `name="`+name+`"`) {
 			t.Errorf("the settings form should have %s", name)
 		}

@@ -30,88 +30,31 @@
   .edition .headline a { color: var(--ink); text-decoration: none; }
   .edition .headline a:hover { text-decoration: underline; }
   .edition .meta { margin: 0 0 4px; }
-  .edition .save { display: inline; }
-  .edition .save button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
-  /* Once saved, the story's folder menu, opening from "Saved ▾". */
-  .edition details.saved { display: inline-block; }
-  .edition details.saved > summary { font: inherit; padding: 0; color: var(--ink); }
-  .edition details.saved .items { left: 0; right: auto; }
+  .edition .story > .row { --gap: 8px; }
+  .edition .story > .row > .headline { flex: 1; min-width: 0; }
   .edition .summary { margin: 0; font-size: 15px; color: var(--text-2); }
   .edition .nothing { margin: 40px 0; text-align: center; font-style: italic; color: var(--muted); }
 </style>
   <div class="edition">
 {{.Content}}
   </div>
-  <template id="folder-menu"><details class="menu saved"><summary>Saved ▾</summary><div class="items">{{.Menu}}</div></details></template>
-<script>
-// Saving a story, filing it in a folder and unsaving it don't leave the
-// page. Without JavaScript the forms post, and come back to the story. This
-// listens before the forms' own listeners, and stops them, so the layout
-// doesn't mark the form busy.
-const blankMenu = document.getElementById("folder-menu");
-// Folder names match ignoring case, as they do on the server.
-const same = (a, b) => a.toLowerCase() === b.toLowerCase();
-// mark ticks the folder a menu's story is in.
-const mark = (menu, folder) => {
-  for (const b of menu.querySelectorAll("form.folders button[name=folder]")) b.setAttribute("aria-pressed", same(b.value, folder));
-};
-// A story just saved is in the default folder, marked in the blank menu.
-const unsorted = blankMenu.content.querySelector("button[name=folder][aria-pressed=true]").value;
-// addFolder puts a new folder at the end of every menu that hasn't got it.
-const addFolder = name => {
-  const lists = [...document.querySelectorAll("form.folders"), ...blankMenu.content.querySelectorAll("form.folders")];
-  for (const list of lists.filter(l => l.querySelector("button[name=folder]"))) {
-    const buttons = [...list.querySelectorAll("button[name=folder]")];
-    if (buttons.some(b => same(b.value, name))) continue;
-    const b = document.createElement("button");
-    b.name = "folder";
-    b.value = b.textContent = name;
-    buttons[buttons.length - 1].after(b);
-  }
-};
-document.addEventListener("submit", e => {
-  const form = e.target, saving = form.closest(".saving");
-  if (!saving) return;
-  e.preventDefault();
-  e.stopPropagation();
-  const body = new FormData(form, e.submitter);
-  fetch(form.action, { method: "POST", body: new URLSearchParams(body), redirect: "manual" })
-    .then(res => {
-      if (res.type !== "opaqueredirect" && !res.ok) throw res;
-      const save = saving.querySelector("form.save");
-      let menu = saving.querySelector("details.saved");
-      if (form === save) {
-        if (!menu) {
-          menu = blankMenu.content.firstElementChild.cloneNode(true);
-          for (const f of menu.querySelectorAll("form")) f.action = save.action;
-          saving.append(menu);
-        }
-        save.hidden = true;
-        menu.hidden = false;
-        mark(menu, unsorted);
-        return;
-      }
-      menu.open = false;
-      if (body.get("saved") === "0") {
-        menu.hidden = true;
-        save.hidden = false;
-        return;
-      }
-      const folder = body.get("folder").trim();
-      if (form.classList.contains("newfolder")) {
-        addFolder(folder);
-        form.reset();
-      }
-      mark(menu, folder);
-    })
-    .catch(() => {
-      // Post it the ordinary way, with the button that was pressed.
-      if (e.submitter && e.submitter.name) {
-        const input = Object.assign(document.createElement("input"), { type: "hidden", name: e.submitter.name, value: e.submitter.value });
-        form.append(input);
-      }
-      form.submit();
-    });
-}, true);
-</script>
 {{end}}
+
+{{- /* A story's actions, beside its headline: its pinned ones, then its ⋯
+       menu. Given a storyActions. */}}
+{{define "story-actions"}}
+    <span class="pins">{{template "story-action" (list . true)}}</span>
+    <details class="menu">
+      <summary aria-label="More for {{.Title}}">{{icon "more"}}</summary>
+      <div class="items">{{template "story-action" (list . false)}}</div>
+    </details>
+{{- end}}
+
+{{- /* Save, given (list storyActions row): a press saves the story; once
+       it's saved, it opens its folder menu, and says where it is. Just
+       saved, with Choose a folder when saving on, the menu opens itself. */}}
+{{define "story-action"}}{{$row := index . 1}}{{with index . 0}}
+{{- if not .State}}{{template "act-post" (list $row "save" .Save "")}}
+{{- else if eq (pinned "save") $row}}{{template "act-open" (list $row "save" .Title .State .Folder .Pick)}}{{.Menu}}{{template "act-close"}}
+{{- end}}
+{{- end}}{{end}}

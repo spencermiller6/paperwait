@@ -445,6 +445,10 @@ UPDATE saved SET position = 1 + (SELECT COUNT(*) FROM saved o WHERE o.user_id = 
 ALTER TABLE feeds ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
 UPDATE feeds SET position = 1 + (SELECT COUNT(*) FROM feeds o WHERE o.user_id = feeds.user_id
 	AND (o.name < feeds.name OR (o.name = feeds.name AND o.id < feeds.id)));
+`}, {sql: `
+-- Save, new among the item actions, starts pinned, as an account that
+-- hasn't chosen yet has it.
+UPDATE settings SET value = CASE value WHEN '' THEN 'save' ELSE 'save,' || value END WHERE key = 'pinned';
 `}}
 
 // accountsOwnEverything gives everything an account: feeds (and with them

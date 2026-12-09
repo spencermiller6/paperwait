@@ -100,7 +100,10 @@ couldn't tell from the code alone.
   the menu or its pinned icon. Select is the item's checkbox: pinned, it
   always shows; otherwise Select in a ⋯ menu ticks the item and shows every
   checkbox until none is ticked. Forms acting on ticked items show only
-  while one is ticked.
+  while one is ticked. An action that's on for its item, like Save on a
+  saved story, says so where it is: its icon filled, with a note beside it
+  (the story's folder), or its menu line saying it ("Saved in Reading"),
+  repeated in the item's meta line so it shows without opening the menu.
 - **Picking up goes left, acting goes right.** Controls that pick an item up
   without changing it (its checkbox, its drag handle) go before it; actions on
   it go after, with pinned ones just left of its ⋯. All are centred on the

@@ -101,11 +101,12 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		DateOrders    []site.Choice
 		Clocks        []site.Choice
 		SavedPlaces   []site.Choice
+		PickFolders   []site.Choice
 		ItemActions   []site.Choice
 		HandleChoices []site.Choice
 	}{set, choices, template.CSS(theme.PreviewCSS(themes)), settingsFilters(filters), account.Email, account.TwoFactor,
 		backupCodes, site.Motions, site.LinkPlaces, site.HomePages, site.HelpChoices, site.DateOrders, site.Clocks,
-		site.SavedPlaces, site.ItemActions, site.HandleChoices}
+		site.SavedPlaces, site.PickFolders, site.ItemActions, site.HandleChoices}
 	s.render(w, r, "settings", site.Page{Title: "Settings", Nav: "settings", Data: data})
 }
 
@@ -219,6 +220,7 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 		{"date_order", site.DateOrders, &set.DateOrder, "dates", "Choose Month first, Day first or Year first."},
 		{"clock", site.Clocks, &set.Clock, "dates", "Choose 12-hour or 24-hour."},
 		{"new_saved", site.SavedPlaces, &set.NewSaved, "saved", "Choose Top or Bottom."},
+		{"pick_folder", site.PickFolders, &set.PickFolder, "saved", "Choose On or Off for choosing a folder when saving."},
 		{"handles", site.HandleChoices, &set.Handles, "actions", "Choose Show or Hide for drag handles."},
 	} {
 		if !r.Form.Has(c.field) {

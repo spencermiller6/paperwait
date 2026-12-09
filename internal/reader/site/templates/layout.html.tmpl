@@ -171,7 +171,9 @@
   dialog.act .head { display: flex; align-items: start; gap: 12px; padding: 12px 8px 8px 12px; border-bottom: 1px solid var(--rule); }
   dialog.act .head div { flex: 1; min-width: 0; }
   dialog.act .caption { margin: 0; font: 15px var(--font-ui); }
-  dialog.act .item { margin: 2px 0 0; font: 12px var(--font-ui); color: var(--muted); overflow-wrap: anywhere; }
+  /* The item's name, cut short so a long one, like a story's headline, doesn't widen the dialog. */
+  dialog.act .item { max-width: 25ch; margin: 2px 0 0; font: 12px var(--font-ui); color: var(--muted);
+                     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   dialog.act .head button { padding: 4px 8px; background: none; border: 0; color: var(--muted); font: 18px/1 var(--font-ui); }
   dialog.act .head button:hover { color: var(--ink); }
   dialog.act .items > :first-child { border-top: 0; }
@@ -199,6 +201,11 @@
   .pin.red:hover, .pin.red:focus-visible { color: var(--danger); }
   .pin:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
   .pins .act-name, :is(details.menu, dialog.act) .items .icon { display: none; }
+  /* An action that's on for its item, like Save on a saved story: its icon
+     filled, and a note beside it, like the folder it's in. */
+  .pin.on { color: var(--ink); }
+  .pin.on .icon { fill: currentColor; }
+  .pin .act-note { margin-left: 4px; font: 12px/16px var(--font-ui); white-space: nowrap; }
   /* A saved story's folder menu (reader's folders.html.tmpl), or a source's sections on the feed page, ticking the one it's in. */
   :is(details.menu, dialog.act) .items .label { margin: 0; padding: 8px 12px 2px; font: 11px var(--font-ui); text-transform: uppercase;
                                letter-spacing: 1px; color: var(--muted); }
@@ -695,7 +702,7 @@
     const details = summary.parentElement;
     actFrom = summary.nextElementSibling;
     act.querySelector(".caption").textContent = summary.ariaLabel || summary.textContent;
-    act.querySelector(".item").textContent = details.dataset.dialog;
+    Object.assign(act.querySelector(".item"), { textContent: details.dataset.dialog, title: details.dataset.dialog });
     act.querySelector(".items").replaceChildren(...actFrom.childNodes);
     summary.closest("details.menu[open]")?.removeAttribute("open");
     act.showModal();
@@ -1003,6 +1010,12 @@
         chosen.slice(1).forEach(o => (o.selected = false));
       }
     }
+    // An action drawn open (act-open), like the folder menu of a story just
+    // saved, opens in the dialog, as if pressed.
+    for (const d of root.querySelectorAll("details[data-dialog][open]")) {
+      d.open = false;
+      d.querySelector(":scope > summary").click();
+    }
   };
   setUp(document);
 </script>
@@ -1065,15 +1078,22 @@
 {{- end}}{{end}}
 
 {{- /* An action that needs more than a press, like choosing a folder or
-       typing a name, opened by (list row action item) and closed by
-       act-close around what it needs, where item is what the item's called:
-       an icon on the item, or a line in its ⋯ menu, that opens it in a
-       dialog in the middle of the screen (or in place, without JavaScript).
-       The caller checks it's pinned (pinned action == row). */}}
-{{define "act-open"}}{{$act := index . 1}}
+       typing a name, opened by (list row action item [state note [open]])
+       and closed by act-close around what it needs, where item is what the
+       item's called: an icon on the item, or a line in its ⋯ menu, that
+       opens it in a dialog in the middle of the screen (or in place,
+       without JavaScript). With a state, like "Saved in Reading", the action
+       is on for the item: the state labels it in place of the action's name,
+       and its icon is filled, with the note, if any, beside it. With open
+       true, it opens as the page loads, as if pressed. The caller checks
+       it's pinned (pinned action == row). */}}
+{{define "act-open"}}{{$act := index . 1}}{{$label := actionName $act}}{{$on := gt (len .) 3}}
+{{- $open := false}}{{if gt (len .) 5}}{{$open = index . 5}}{{end}}
+{{- if $on}}{{$label = index . 3}}{{end}}
 {{- if index . 0}}
-<details class="menu" data-dialog="{{index . 2}}"><summary class="pin" aria-label="{{actionName $act}}" title="{{actionName $act}}">{{icon $act}}</summary><div class="items">
+<details class="menu" data-dialog="{{index . 2}}"{{if $open}} open{{end}}><summary class="pin{{if $on}} on{{end}}" aria-label="{{$label}}" title="{{$label}}">{{icon $act}}
+{{- if and $on (gt (len .) 4)}}{{with index . 4}}<span class="act-note">{{.}}</span>{{end}}{{end}}</summary><div class="items">
 {{- else}}
-<details class="sub" data-dialog="{{index . 2}}"><summary>{{actionName $act}}</summary><div class="subitems">
+<details class="sub" data-dialog="{{index . 2}}"{{if $open}} open{{end}}><summary>{{$label}}</summary><div class="subitems">
 {{- end}}{{end}}
 {{define "act-close"}}</div></details>{{end}}

@@ -387,3 +387,34 @@ func TestMigrationAddsDefaultFolder(t *testing.T) {
 		t.Errorf("deleting the default folder: %v", err)
 	}
 }
+
+// Save, new among the item actions, starts pinned for accounts that chose
+// their pinned actions before it, as for those that haven't.
+func TestMigrationPinsSave(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "old.db")
+	db, err := sql.Open("sqlite", path+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	migrateTo(t, db, slices.IndexFunc(migrations, func(m migration) bool { return strings.Contains(m.sql, "Save, new among") }))
+	for _, q := range []string{
+		`INSERT INTO users (email, created_at) VALUES ('a@example.com', 0), ('b@example.com', 0), ('c@example.com', 0)`,
+		`INSERT INTO settings (user_id, key, value) VALUES (1, 'pinned', ''), (2, 'pinned', 'delete,remove'), (3, 'theme', 'auto')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	db.Close()
+	root, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	for user, want := range map[int64][]string{1: {"save"}, 2: {"save", "delete", "remove"}, 3: {"save"}} {
+		if set, _ := root.As(user).GetSettings(ctx); !slices.Equal(set.Pinned, want) {
+			t.Errorf("account %d pinned = %q, want %q", user, set.Pinned, want)
+		}
+	}
+}

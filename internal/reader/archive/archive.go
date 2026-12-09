@@ -359,11 +359,41 @@ func (s *Server) serveEdition(w http.ResponseWriter, r *http.Request, kind strin
 		s.Fail(w, err)
 		return
 	}
-	names, unsorted := folderNames(folders)
-	d.Saving(saved, names, func(id int64) string {
-		return "/stories/" + strconv.FormatInt(id, 10) + "/save?" + url.Values{"back": {r.URL.Path}}.Encode()
-	})
+	names, _ := folderNames(folders)
 	settings, err := s.Store(r).GetSettings(r.Context())
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	draw, err := site.Drawer(editionPage, settings)
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	err = d.Act(func(e reader.Entry) (template.HTML, string, error) {
+		a := storyActions{Title: e.Title,
+			Save: "/stories/" + strconv.FormatInt(e.ID, 10) + "/save?" + url.Values{"back": {r.URL.Path}}.Encode()}
+		folder, saved := saved[e.ID]
+		if saved {
+			a.Pick = r.URL.Query().Get("pick") == strconv.FormatInt(e.ID, 10)
+			a.State = "Saved"
+			// With only the default folder, which one isn't worth saying.
+			if len(names) > 1 {
+				a.State, a.Folder = "Saved in "+folder, folder
+			}
+			var err error
+			if a.Menu, err = (reader.FolderMenu{Action: a.Save, Current: folder, Folders: names, Unsave: true}).HTML(); err != nil {
+				return "", "", err
+			}
+		}
+		html, err := draw("story-actions", a)
+		// Pinned, Save says where the story is itself.
+		note := a.State
+		if slices.Contains(settings.Pinned, "save") {
+			note = ""
+		}
+		return html, note, err
+	})
 	if err != nil {
 		s.Fail(w, err)
 		return
@@ -400,13 +430,6 @@ func (s *Server) serveEdition(w http.ResponseWriter, r *http.Request, kind strin
 		s.Fail(w, err)
 		return
 	}
-	// The menu a story gets once it's saved, in the default folder, for the
-	// page's script to copy.
-	menu, err := reader.FolderMenu{Current: unsorted, Folders: names, Unsave: true}.HTML()
-	if err != nil {
-		s.Fail(w, err)
-		return
-	}
 	// The sidebar lists every feed's latest edition, with this one's
 	// sections under its feed.
 	latest, err := s.latestEditions(r)
@@ -415,7 +438,17 @@ func (s *Server) serveEdition(w http.ResponseWriter, r *http.Request, kind strin
 		return
 	}
 	s.Render(w, r, editionPage, site.Page{Title: d.Subject(), Nav: "editions", Sidebar: sidebarOf(latest, f.ID),
-		Data: struct{ Content, Menu template.HTML }{content, menu}})
+		Data: struct{ Content template.HTML }{content}})
+}
+
+// storyActions are what can be done with a story in an edition.
+type storyActions struct {
+	Title  string
+	Save   string        // where Save posts to
+	State  string        // where it stands once saved: "Saved", or "Saved in" its folder
+	Folder string        // the folder it's in, if there's more than one to be in
+	Menu   template.HTML // its folder menu, once saved
+	Pick   bool          // whether the menu opens as the page loads: it's just been saved
 }
 
 // folderNames returns the folders' names in order, and the default's.
@@ -688,6 +721,9 @@ func (s *Server) saveStory(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	// Saved with a press of Save, not into a folder, the story's folder menu
+	// can open as it comes back, as the settings say.
+	pick := false
 	if r.FormValue("saved") == "0" {
 		err = s.Store(r).UnsaveStory(r.Context(), id)
 	} else {
@@ -695,6 +731,11 @@ func (s *Server) saveStory(w http.ResponseWriter, r *http.Request) {
 		var added bool
 		if added, err = s.Store(r).SaveStory(r.Context(), id, folder); err == nil && !added && r.PostForm.Has("folder") {
 			err = s.Store(r).FileStory(r.Context(), id, folder)
+		}
+		if err == nil && added && !r.PostForm.Has("folder") {
+			var set store.Settings
+			set, err = s.Store(r).GetSettings(r.Context())
+			pick = set.PickFolder == "on"
 		}
 	}
 	if errors.Is(err, store.ErrNotFound) {
@@ -708,6 +749,13 @@ func (s *Server) saveStory(w http.ResponseWriter, r *http.Request) {
 	back := r.URL.Query().Get("back")
 	if !strings.HasPrefix(back, "/") || strings.HasPrefix(back, "//") || strings.HasPrefix(back, "/\\") {
 		back = "/saved"
+	}
+	if pick {
+		sep := "?"
+		if strings.Contains(back, "?") {
+			sep = "&"
+		}
+		back += sep + "pick=" + strconv.FormatInt(id, 10)
 	}
 	http.Redirect(w, r, back+"#story-"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 }

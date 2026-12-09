@@ -28,18 +28,14 @@
   <h5 class="source">{{if .Link}}<a href="{{.Link}}">{{.Source}}</a>{{else}}{{.Source}}{{end}}</h5>
 {{- range .Entries}}
   <div class="story" id="story-{{.ID}}">
+{{- if .Actions}}
+    <div class="row">
+{{- end}}
     <h6 class="headline">{{if .Link}}<a href="{{.Link}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</h6>
-{{- if .Save}}
-    <div class="meta">{{.Meta}} · <span class="saving">
-      <form class="save" method="post" action="{{.Save}}"{{if .Saved}} hidden{{end}}>
-        <input type="hidden" name="saved" value="1"><button>Save</button></form>
-{{- if .Saved}}
-      <details class="menu saved"><summary>Saved ▾</summary><div class="items">{{template "folders" .Menu}}</div></details>
+{{- with .Actions}}{{.}}
+    </div>
 {{- end}}
-    </span></div>
-{{- else}}
-    <p class="meta">{{.Meta}}</p>
-{{- end}}
+    <p class="meta">{{.Meta}}{{with .Note}} · {{.}}{{end}}</p>
 {{- if .Summary}}
     <p class="summary">{{.Summary}}</p>
 {{- end}}
