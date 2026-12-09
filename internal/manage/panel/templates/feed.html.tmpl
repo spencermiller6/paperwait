@@ -112,6 +112,7 @@
        where section is the one it's in and sections every one to move it
        to: see act-post. */}}
 {{define "source-actions"}}{{$path := index . 0}}{{$row := index . 2}}{{$here := index . 3}}{{$opts := index . 4}}{{with index . 1}}
+{{- template "act-select" (list $row)}}
 {{- if and (gt (len $opts) 1) (eq (pinned "section") $row)}}{{template "act-open" (list $row "section" .Name)}}
 <form class="folders sections" method="post" data-swap action="{{$path}}/sources/move">
   <input type="hidden" name="item" value="{{.ID}}">

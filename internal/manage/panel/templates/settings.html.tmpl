@@ -2,8 +2,10 @@
   <div class="masthead"><h1>Settings</h1><p>These apply across your feeds.</p></div>
   <style>{{.PreviewCSS}}</style>
 
+  {{- /* Every setting but the ones that act straight away (importing,
+         filters, the account) is one form, applied or cancelled at once. */}}
+  <form method="post" action="/settings" enctype="multipart/form-data" id="prefs">
   <h2 id="appearance" data-toc>Appearance</h2>
-  <form method="post" action="/settings/theme">
     <fieldset class="picklist">
       <legend>Theme</legend>
 {{- range .Themes}}
@@ -18,109 +20,77 @@
 {{- end}}
     </fieldset>
     <p class="hint help">Choosing a theme previews it here; Apply uses it everywhere.</p>
-    <div class="submit"><button data-apply data-busy="Applying…">Apply</button></div>
-  </form>
-{{- range .Themes}}{{if .Imported}}
-  <form method="post" action="/settings/themes/{{.Slug}}/delete" id="delete-theme-{{.Slug}}"
-        onsubmit="return confirm({{printf "Delete the %s theme?" .Name}})"></form>
-{{- end}}{{end}}
 
-  <form method="post" action="/settings/themes" enctype="multipart/form-data">
     <label for="scheme-file">Theme file</label>
     <div class="inline">
       <input type="file" id="scheme-file" name="scheme" accept=".yaml,.yml,application/yaml,text/yaml" required
-             data-picker="Import">
-      <button data-apply data-busy="Applying…">Apply</button>
+             data-picker="Import" form="theme-file">
+      <button data-apply data-busy="Importing…" form="theme-file">Import</button>
     </div>
     <p class="hint help">A Base16 or Base24 .yaml scheme, such as Nord or Gruvbox from the
       <a href="https://github.com/tinted-theming/schemes" rel="noreferrer">Tinted Theming collection</a>.
       Importing one with the same name replaces it.</p>
-  </form>
 
-  <form method="post" action="/settings/css" enctype="multipart/form-data" id="css">
-    <label for="custom_css">Custom CSS</label>
+    <label for="custom_css" id="css">Custom CSS</label>
     <textarea id="custom_css" name="custom_css" rows="8" spellcheck="false"
               placeholder=":root { --font-body: &quot;Iowan Old Style&quot;, serif; }">{{.CustomCSS}}</textarea>
     <div class="inline">
       <input type="file" id="css-file" name="css_file" accept=".css,text/css" aria-label="Import a CSS file into the box"
              data-picker="Import" data-load-into="custom_css">
-      <button data-apply data-busy="Applying…">Apply</button>
     </div>
     <p class="hint help">Added after the theme, so it can override anything, including the variables <code>--paper</code>,
       <code>--ink</code>, <code>--primary</code>, <code>--link</code>, <code>--font-body</code> and <code>--font-ui</code>.
       Import replaces the box with a .css file.</p>
     <p class="hint">CSS can load things from other websites, so only add CSS you trust.</p>
-  </form>
 
-  <form method="post" action="/settings/motion" id="motion">
-    <fieldset class="picklist">
+    <fieldset class="picklist" id="motion">
       <legend>Motion</legend>
-      <div class="inline">
-        <div class="segmented">
+      <div class="segmented">
 {{- $motion := .Motion}}
 {{- range .Motions}}
-          <label><input type="radio" name="motion" value="{{.Value}}" {{if eq .Value $motion}}checked{{end}}><span>{{.Name}}</span></label>
+        <label><input type="radio" name="motion" value="{{.Value}}" {{if eq .Value $motion}}checked{{end}}><span>{{.Name}}</span></label>
 {{- end}}
-        </div>
-        <button data-apply data-busy="Applying…">Apply</button>
       </div>
     </fieldset>
     <p class="hint help">With motion on, the bar at the top slides away while you scroll down and comes back when you
       scroll up. Off keeps it in place. Automatic is on unless your device is set to reduce motion.</p>
-  </form>
 
-  <form method="post" action="/settings/links" id="links">
-    <fieldset class="picklist">
+    <fieldset class="picklist" id="links">
       <legend>Links</legend>
-      <div class="inline">
-        <div class="segmented">
+      <div class="segmented">
 {{- $links := .Links}}
 {{- range .LinkPlaces}}
-          <label><input type="radio" name="links" value="{{.Value}}" {{if eq .Value $links}}checked{{end}}><span>{{.Name}}</span></label>
+        <label><input type="radio" name="links" value="{{.Value}}" {{if eq .Value $links}}checked{{end}}><span>{{.Name}}</span></label>
 {{- end}}
-        </div>
-        <button data-apply data-busy="Applying…">Apply</button>
       </div>
     </fieldset>
     <p class="hint help">Where the links to Editions, Saved, Feeds, Filters and Settings go. In the sidebar, the page
       you're on lists its sections under its link, and the top bar keeps only ☰ and the name.</p>
-  </form>
 
-  <form method="post" action="/settings/home" id="home">
-    <fieldset class="picklist">
+    <fieldset class="picklist" id="home">
       <legend>Home page</legend>
-      <div class="inline">
-        <div class="segmented">
+      <div class="segmented">
 {{- $home := .Home}}
 {{- range .HomePages}}
-          <label><input type="radio" name="home" value="{{.Value}}" {{if eq .Value $home}}checked{{end}}><span>{{.Name}}</span></label>
+        <label><input type="radio" name="home" value="{{.Value}}" {{if eq .Value $home}}checked{{end}}><span>{{.Name}}</span></label>
 {{- end}}
-        </div>
-        <button data-apply data-busy="Applying…">Apply</button>
       </div>
     </fieldset>
     <p class="hint help">The page that opens when you visit the site's address, or tap its name in the top bar.</p>
-  </form>
 
-  <form method="post" action="/settings/help" id="help">
-    <fieldset class="picklist">
+    <fieldset class="picklist" id="help">
       <legend>Help and labels</legend>
-      <div class="inline">
-        <div class="segmented">
+      <div class="segmented">
 {{- $help := .Help}}
 {{- range .HelpChoices}}
-          <label><input type="radio" name="help" value="{{.Value}}" {{if eq .Value $help}}checked{{end}}><span>{{.Name}}</span></label>
+        <label><input type="radio" name="help" value="{{.Value}}" {{if eq .Value $help}}checked{{end}}><span>{{.Name}}</span></label>
 {{- end}}
-        </div>
-        <button data-apply data-busy="Applying…">Apply</button>
       </div>
     </fieldset>
     <p class="hint help">Hints like this one, introductions to pages, what an empty list could hold, and the dates beside an
       edition's arrows. Hide them once you know your way around; warnings about what a button does still show.</p>
-  </form>
 
-  <form method="post" action="/settings/dates" id="dates">
-    <fieldset class="picklist">
+    <fieldset class="picklist" id="dates">
       <legend>Dates and times</legend>
       <div class="inline">
         <div class="segmented">
@@ -135,54 +105,47 @@
           <label><input type="radio" name="clock" value="{{.Value}}" {{if eq .Value $clock}}checked{{end}}><span>{{.Name}}</span></label>
 {{- end}}
         </div>
-        <button data-apply data-busy="Applying…">Apply</button>
       </div>
     </fieldset>
     <p class="hint help">Month first shows December 5, 2026; day first, 5 December 2026; year first, 2026-12-05.
       Times show as 3:04 PM or 15:04, on the site and in emailed editions.</p>
-  </form>
 
-  <form method="post" action="/settings">
-    <h2 id="editions" data-toc>Editions</h2>
+  <h2 id="editions" data-toc>Editions</h2>
     <label for="max_per_section">Stories per section</label>
     <input type="number" id="max_per_section" name="max_per_section" value="{{if .MaxPerSection}}{{.MaxPerSection}}{{end}}" min="1" max="100" class="short"
            placeholder="Every story">
     <p class="hint help">Each section of an edition shows its newest stories, up to this many; sections inside it count
       their own. Empty shows every story. Sources can also cap their own, so a busy one can't crowd out the rest.</p>
+    {{- /* Sent even when unticked, so applying knows to turn it off. */}}
+    <input type="hidden" name="skip_empty" value="">
     <label class="check"><input type="checkbox" name="skip_empty" value="on" {{if .SkipEmpty}}checked{{end}}> Skip empty editions</label>
     <p class="hint help">Older and newer links go past editions, sections and sources with nothing in them, looking up
       to a year away.</p>
 
-    <h2 id="email" data-toc>Email</h2>
+  <h2 id="email" data-toc>Email</h2>
     <label for="email_to">Email editions to</label>
     <input type="email" id="email_to" name="email_to" value="{{.EmailTo}}" placeholder="you@example.com">
     <p class="hint help">Feeds delivered by email send each edition here as its block ends. Sending also needs the
       server's <code>PAPERWAIT_SMTP_</code> settings (see <code>paperwait help</code>).</p>
-    <div class="formactions"><button data-apply data-busy="Applying…">Apply</button></div>
-  </form>
 
   <h2 id="saved" data-toc>Saved</h2>
-  <form method="post" action="/settings/saved">
     <fieldset class="picklist">
       <legend>Newly saved stories go at the</legend>
-      <div class="inline">
-        <div class="segmented">
+      <div class="segmented">
 {{- $newSaved := .NewSaved}}
 {{- range .SavedPlaces}}
-          <label><input type="radio" name="new_saved" value="{{.Value}}" {{if eq .Value $newSaved}}checked{{end}}><span>{{.Name}}</span></label>
+        <label><input type="radio" name="new_saved" value="{{.Value}}" {{if eq .Value $newSaved}}checked{{end}}><span>{{.Name}}</span></label>
 {{- end}}
-        </div>
-        <button data-apply data-busy="Applying…">Apply</button>
       </div>
     </fieldset>
     <p class="hint help">Where a story or link you save goes in its folder. Moving a story to another folder still puts
       it at the top there.</p>
-  </form>
 
   <h2 id="actions" data-toc>Item actions</h2>
-  <form method="post" action="/settings/actions">
     <fieldset class="picklist">
       <legend>Show on items instead of in ⋯ menus</legend>
+      {{- /* Sent even with none ticked, so applying knows to unpin them all. */}}
+      <input type="hidden" name="pinned" value="">
 {{- $pinned := .Pinned}}
 {{- range .ItemActions}}
       <label class="check"><input type="checkbox" name="pinned" value="{{.Value}}" {{if has $pinned .Value}}checked{{end}}> {{.Name}}</label>
@@ -190,9 +153,30 @@
     </fieldset>
     <p class="hint help">A pinned action shows as an icon on each feed, source, filter, section, folder or saved story it
       applies to, on every page. Ones that need more than a press, like renaming or choosing a folder, open from their
-      icon.</p>
-    <div class="submit"><button data-apply data-busy="Applying…">Apply</button></div>
+      icon. Pinned, Select shows a checkbox beside every feed, source and saved story, to act on several at once; in
+      ⋯ menus, it ticks one and shows the checkboxes until none is ticked.</p>
+
+    <fieldset class="picklist">
+      <legend>Drag handles</legend>
+      <div class="segmented">
+{{- $handles := .Handles}}
+{{- range .HandleChoices}}
+        <label><input type="radio" name="handles" value="{{.Value}}" {{if eq .Value $handles}}checked{{end}}><span>{{.Name}}</span></label>
+{{- end}}
+      </div>
+    </fieldset>
+    <p class="hint help">A ☰ beside each feed, source and saved story, to drag it to another place.</p>
+
+    <div class="applybar">
+      <button type="reset" class="secondary">Cancel</button>
+      <button data-busy="Applying…">Apply</button>
+    </div>
   </form>
+  <form method="post" action="/settings/themes" enctype="multipart/form-data" id="theme-file"></form>
+{{- range .Themes}}{{if .Imported}}
+  <form method="post" action="/settings/themes/{{.Slug}}/delete" id="delete-theme-{{.Slug}}"
+        onsubmit="return confirm({{printf "Delete the %s theme?" .Name}})"></form>
+{{- end}}{{end}}
 
   <h2 id="filters" data-toc>Filters</h2>
   <p class="hint help">Filters hide stories from editions, or show only some. Ones on by default apply everywhere, and
@@ -209,7 +193,7 @@
     <div class="inline">
       <input type="file" id="config-file" name="config" accept=".json,application/json" required
              data-picker="Import">
-      <button data-apply data-busy="Applying…">Apply</button>
+      <button data-apply data-busy="Importing…">Import</button>
       <a class="button secondary" href="/settings/export">Export everything</a>
       <a class="button secondary" href="/settings/export?part=settings">Export settings only</a>
     </div>

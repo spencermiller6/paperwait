@@ -3,7 +3,7 @@
        feeds, where to come back to ("" for the feed page, or "settings") and
        whether it's for every source rather than the ticked ones. */}}
 {{- $path := index . 0}}{{$all := index . 3}}
-  <form method="post" action="{{$path}}/sources/transfer" id="{{if $all}}transfer-all{{else}}transfer{{end}}" class="transfer">
+  <form method="post" action="{{$path}}/sources/transfer" id="{{if $all}}transfer-all{{else}}transfer{{end}}" class="transfer"{{if not $all}} data-ticked{{end}}>
 {{- if index . 2}}
     <input type="hidden" name="back" value="{{index . 2}}">
 {{- end}}

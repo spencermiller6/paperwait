@@ -306,7 +306,7 @@ func TestEditions(t *testing.T) {
 		t.Errorf("a source's edition: code=%d %s", r.code, r.body)
 	}
 	// Skipping empty editions, older and newer go past the empty block.
-	if r := post(t, h, "/settings", url.Values{"skip_empty": {"on"}}); message(r) != "Saved." {
+	if r := post(t, h, "/settings", url.Values{"skip_empty": {"on"}}); message(r) != "Settings applied." {
 		t.Fatalf("save settings: %q", message(r))
 	}
 	if page := get(t, h, "/settings").body; !strings.Contains(page, `name="skip_empty" value="on" checked`) {
@@ -1313,7 +1313,7 @@ func TestStoryLimits(t *testing.T) {
 			t.Errorf("%q: %q", bad, message(r))
 		}
 	}
-	if r := post(t, h, "/settings", url.Values{"max_per_section": {"6"}}); message(r) != "Saved." {
+	if r := post(t, h, "/settings", url.Values{"max_per_section": {"6"}}); message(r) != "Settings applied." {
 		t.Fatalf("save settings: %q", message(r))
 	}
 	if page := get(t, h, "/settings").body; !strings.Contains(page, `name="max_per_section" value="6"`) {
@@ -1440,17 +1440,17 @@ func TestConfigFile(t *testing.T) {
 		t.Errorf("the original's source shouldn't be: %+v", srcs)
 	}
 	settingsPage := get(t, h, "/settings").body
-	// Import, then Apply, then the Exports, in that order.
+	// The file picker, then Import, then the Exports, in that order.
 	if !strings.Contains(settingsPage, `data-picker="Import">
-      <button data-apply data-busy="Applying…">Apply</button>
+      <button data-apply data-busy="Importing…">Import</button>
       <a class="button secondary" href="/settings/export">Export everything</a>
       <a class="button secondary" href="/settings/export?part=settings">Export settings only</a>`) {
-		t.Error("settings page should offer Import, Apply and both Exports together")
+		t.Error("settings page should offer Import and both Exports together")
 	}
 	// With JavaScript, file inputs become buttons that all say Import, each
-	// under a label saying what kind of file it takes; Apply sends the file,
-	// except for CSS, which Import loads into the box. Every settings form is
-	// applied with an Apply button.
+	// under a label saying what kind of file it takes; a second Import sends
+	// the file, except for CSS, which Import loads into the box, to be applied
+	// with the other settings.
 	for _, want := range []string{
 		`<h2 id="config" data-toc>Backup and restore</h2>`,
 		`<label for="config-file">Configuration file (.json)</label>`,
@@ -1458,10 +1458,10 @@ func TestConfigFile(t *testing.T) {
              data-picker="Import">`,
 		`<label for="scheme-file">Theme file</label>`,
 		`id="scheme-file" name="scheme" accept=".yaml,.yml,application/yaml,text/yaml" required
-             data-picker="Import">
-      <button data-apply data-busy="Applying…">Apply</button>`,
+             data-picker="Import" form="theme-file">
+      <button data-apply data-busy="Importing…" form="theme-file">Import</button>`,
 		`data-picker="Import" data-load-into="custom_css">
-      <button data-apply data-busy="Applying…">Apply</button>`,
+    </div>`,
 	} {
 		if !strings.Contains(settingsPage, want) {
 			t.Errorf("settings page should contain %q", want)
@@ -1477,8 +1477,8 @@ func TestConfigFile(t *testing.T) {
 	if page := get(t, h, "/feeds/new").body; !strings.Contains(page, `will be imported when you create the feed.`) {
 		t.Error("a new feed's OPML import happens when it's created")
 	}
-	if n := strings.Count(settingsPage, `<button data-apply data-busy="Applying…">Apply</button>`); n != 12 {
-		t.Errorf("settings page has %d Apply buttons, want 12 (theme, theme file, CSS, motion, links, home page, help text, dates, editions, saved, item actions, configuration)", n)
+	if n := strings.Count(settingsPage, `>Apply</button>`); n != 1 {
+		t.Errorf("settings page has %d Apply buttons, want 1, for every setting at once", n)
 	}
 	// No picker uses its old wording.
 	for _, path := range []string{"/settings", feedPath + "/settings", "/feeds/new"} {
@@ -1557,35 +1557,35 @@ func TestThemes(t *testing.T) {
 		}
 	}
 
-	if r := post(t, h, "/settings/theme", url.Values{"theme": {"dracula"}}); message(r) != "Theme set to Dracula." {
+	if r := post(t, h, "/settings", url.Values{"theme": {"dracula"}}); message(r) != "Settings applied." {
 		t.Errorf("choose: %q", message(r))
 	}
 	if page := get(t, h, "/editions").body; !strings.Contains(page, "<style>:root { color-scheme: dark; --page: #21222c;") || strings.Contains(page, "@media (prefers") {
 		t.Error("pages should use Dracula")
 	}
-	if r := post(t, h, "/settings/theme", url.Values{"theme": {"nope"}}); message(r) != "That theme no longer exists." {
+	if r := post(t, h, "/settings", url.Values{"theme": {"nope"}}); message(r) != "That theme no longer exists." {
 		t.Errorf("unknown theme: %q", message(r))
 	}
 
 	// Motion is Automatic until chosen, and every page is told which.
-	if page := get(t, h, "/editions").body; !strings.Contains(page, `<html lang="en" data-motion="auto" data-links="bar" data-help="show">`) {
+	if page := get(t, h, "/editions").body; !strings.Contains(page, `<html lang="en" data-motion="auto" data-links="bar" data-help="show" data-handles="show">`) {
 		t.Error("motion should start Automatic")
 	}
-	if r := post(t, h, "/settings/motion", url.Values{"motion": {"off"}}); message(r) != "Motion set to Off." {
+	if r := post(t, h, "/settings", url.Values{"motion": {"off"}}); message(r) != "Settings applied." {
 		t.Errorf("motion: %q", message(r))
 	}
-	if page := get(t, h, "/feeds").body; !strings.Contains(page, `<html lang="en" data-motion="off" data-links="bar" data-help="show">`) {
+	if page := get(t, h, "/feeds").body; !strings.Contains(page, `<html lang="en" data-motion="off" data-links="bar" data-help="show" data-handles="show">`) {
 		t.Error("pages should know motion is off")
 	}
 	if page := get(t, h, "/settings").body; !strings.Contains(page, `value="off" checked`) {
 		t.Error("settings should show motion off")
 	}
-	if r := post(t, h, "/settings/motion", url.Values{"motion": {"fast"}}); message(r) != "Choose Automatic, On or Off." {
+	if r := post(t, h, "/settings", url.Values{"motion": {"fast"}}); message(r) != "Choose Automatic, On or Off." {
 		t.Errorf("unknown motion: %q", message(r))
 	}
 
 	// The links go in the top bar until moved to the sidebar.
-	if r := post(t, h, "/settings/links", url.Values{"links": {"sidebar"}}); message(r) != "Links moved to the sidebar." {
+	if r := post(t, h, "/settings", url.Values{"links": {"sidebar"}}); message(r) != "Settings applied." {
 		t.Errorf("links: %q", message(r))
 	}
 	if page := get(t, h, "/feeds").body; !strings.Contains(page, `data-links="sidebar"`) {
@@ -1594,7 +1594,7 @@ func TestThemes(t *testing.T) {
 	if page := get(t, h, "/settings").body; !strings.Contains(page, `value="sidebar" checked`) {
 		t.Error("settings should show the links in the sidebar")
 	}
-	if r := post(t, h, "/settings/links", url.Values{"links": {"footer"}}); message(r) != "Choose Top bar or Sidebar." {
+	if r := post(t, h, "/settings", url.Values{"links": {"footer"}}); message(r) != "Choose Top bar or Sidebar." {
 		t.Errorf("unknown links: %q", message(r))
 	}
 
@@ -1603,14 +1603,14 @@ func TestThemes(t *testing.T) {
 	if page := get(t, h, "/feeds/new").body; !strings.Contains(page, `<p class="hint help">Every edition can be read here.`) {
 		t.Error("help text should be marked")
 	}
-	if r := post(t, h, "/settings/help", url.Values{"help": {"hide"}}); message(r) != "Help and labels set to Hide." {
+	if r := post(t, h, "/settings", url.Values{"help": {"hide"}}); message(r) != "Settings applied." {
 		t.Errorf("help: %q", message(r))
 	}
 	if page := get(t, h, "/settings").body; !strings.Contains(page, `data-help="hide"`) || !strings.Contains(page, `value="hide" checked`) ||
 		!strings.Contains(page, `<p class="hint">CSS can load things from other websites, so only add CSS you trust.</p>`) {
 		t.Error("settings should show help text hidden, but not the CSS warning")
 	}
-	if r := post(t, h, "/settings/help", url.Values{"help": {"some"}}); message(r) != "Choose Show or Hide." {
+	if r := post(t, h, "/settings", url.Values{"help": {"some"}}); message(r) != "Choose Show or Hide." {
 		t.Errorf("unknown help: %q", message(r))
 	}
 
@@ -1618,7 +1618,7 @@ func TestThemes(t *testing.T) {
 	if r := get(t, h, "/"); r.code != http.StatusSeeOther || r.location != "/editions" {
 		t.Errorf("home: %d %q", r.code, r.location)
 	}
-	if r := post(t, h, "/settings/home", url.Values{"home": {"filters"}}); message(r) != "Home page set to Filters." {
+	if r := post(t, h, "/settings", url.Values{"home": {"filters"}}); message(r) != "Settings applied." {
 		t.Errorf("home page: %q", message(r))
 	}
 	if r := get(t, h, "/"); r.code != http.StatusSeeOther || r.location != "/settings/filters" {
@@ -1627,7 +1627,7 @@ func TestThemes(t *testing.T) {
 	if page := get(t, h, "/settings").body; !strings.Contains(page, `value="filters" checked`) {
 		t.Error("settings should show Filters as the home page")
 	}
-	if r := post(t, h, "/settings/home", url.Values{"home": {"add"}}); message(r) != "Choose Editions, Saved, Feeds, Filters or Settings." {
+	if r := post(t, h, "/settings", url.Values{"home": {"add"}}); message(r) != "Choose Editions, Saved, Feeds, Filters or Settings." {
 		t.Errorf("unknown home page: %q", message(r))
 	}
 
@@ -1636,7 +1636,7 @@ func TestThemes(t *testing.T) {
 	if page := get(t, h, "/feeds").body; !strings.Contains(page, "Daily at 18:30") {
 		t.Error("the feeds page should show times on the 24-hour clock by default")
 	}
-	if r := post(t, h, "/settings/dates", url.Values{"date_order": {"dmy"}, "clock": {"12"}}); message(r) != "Dates set to day first, times to 12-hour." {
+	if r := post(t, h, "/settings", url.Values{"date_order": {"dmy"}, "clock": {"12"}}); message(r) != "Settings applied." {
 		t.Errorf("dates: %q", message(r))
 	}
 	if page := get(t, h, "/feeds").body; !strings.Contains(page, "Daily at 6:30 PM") {
@@ -1645,10 +1645,10 @@ func TestThemes(t *testing.T) {
 	if page := get(t, h, "/settings").body; !strings.Contains(page, `value="dmy" checked`) || !strings.Contains(page, `value="12" checked`) {
 		t.Error("settings should show day first and 12-hour chosen")
 	}
-	if r := post(t, h, "/settings/dates", url.Values{"date_order": {"myd"}, "clock": {"12"}}); message(r) != "Choose Month first, Day first or Year first." {
+	if r := post(t, h, "/settings", url.Values{"date_order": {"myd"}, "clock": {"12"}}); message(r) != "Choose Month first, Day first or Year first." {
 		t.Errorf("unknown date order: %q", message(r))
 	}
-	if r := post(t, h, "/settings/dates", url.Values{"date_order": {"mdy"}, "clock": {"13"}}); message(r) != "Choose 12-hour or 24-hour." {
+	if r := post(t, h, "/settings", url.Values{"date_order": {"mdy"}, "clock": {"13"}}); message(r) != "Choose 12-hour or 24-hour." {
 		t.Errorf("unknown clock: %q", message(r))
 	}
 
@@ -1656,16 +1656,15 @@ func TestThemes(t *testing.T) {
 	if page := get(t, h, "/settings").body; !strings.Contains(page, `name="new_saved" value="top" checked`) {
 		t.Error("settings should show newly saved stories going at the top")
 	}
-	if r := post(t, h, "/settings/saved", url.Values{"new_saved": {"bottom"}}); message(r) != "Newly saved stories now go at the bottom." {
+	if r := post(t, h, "/settings", url.Values{"new_saved": {"bottom"}}); message(r) != "Settings applied." {
 		t.Errorf("new saved: %q", message(r))
 	}
 	if set, _ := st.GetSettings(ctx); set.NewSaved != "bottom" {
 		t.Errorf("new saved = %q", set.NewSaved)
 	}
-	if r := post(t, h, "/settings/saved", url.Values{"new_saved": {"middle"}}); message(r) != "Choose Top or Bottom." {
+	if r := post(t, h, "/settings", url.Values{"new_saved": {"middle"}}); message(r) != "Choose Top or Bottom." {
 		t.Errorf("unknown new saved: %q", message(r))
 	}
-
 
 	// Import a Base16 scheme: it's added and chosen.
 	if r := postUpload(t, h, "/settings/themes", nil, "scheme", "x.yaml", "base00: 123"); !strings.HasPrefix(message(r), "That isn't a theme paperwait can use: the scheme has no name") {
@@ -1703,21 +1702,21 @@ func TestThemes(t *testing.T) {
 	}
 
 	// Custom CSS goes after everything else, from the box or a file.
-	if r := postUpload(t, h, "/settings/css", url.Values{"custom_css": {":root { --ink: #123456; }\r\n"}}, "", "", ""); message(r) != "Custom CSS applied." {
+	if r := postUpload(t, h, "/settings", url.Values{"custom_css": {":root { --ink: #123456; }\r\n"}}, "", "", ""); message(r) != "Settings applied." {
 		t.Errorf("save css: %q", message(r))
 	}
 	page = get(t, h, "/editions").body
 	if i, j := strings.Index(page, "--font-ui: Helvetica"), strings.Index(page, "<style>:root { --ink: #123456; }</style>"); i < 0 || j < i {
 		t.Error("custom CSS should come after the main stylesheet")
 	}
-	postUpload(t, h, "/settings/css", url.Values{"custom_css": {"ignored"}}, "css_file", "my.css", `a::after { content: "</b>" }`)
+	postUpload(t, h, "/settings", url.Values{"custom_css": {"ignored"}}, "css_file", "my.css", `a::after { content: "</b>" }`)
 	if page := get(t, h, "/editions").body; !strings.Contains(page, `<style>a::after { content: "<\/b>" }</style>`) {
 		t.Error("a file should replace the box, with </ kept inside the style element")
 	}
-	if r := postUpload(t, h, "/settings/css", url.Values{"custom_css": {"</STYLE><script>"}}, "", "", ""); message(r) != "The CSS can't contain </style>." {
+	if r := postUpload(t, h, "/settings", url.Values{"custom_css": {"</STYLE><script>"}}, "", "", ""); message(r) != "The CSS can't contain </style>." {
 		t.Errorf("style break-out: %q", message(r))
 	}
-	if r := postUpload(t, h, "/settings/css", url.Values{"custom_css": {"  "}}, "", "", ""); message(r) != "Custom CSS removed." {
+	if r := postUpload(t, h, "/settings", url.Values{"custom_css": {"  "}}, "", "", ""); message(r) != "Settings applied." {
 		t.Errorf("clear css: %q", message(r))
 	}
 	// Changing appearance leaves other settings alone.
@@ -2244,7 +2243,7 @@ func TestPinnedActions(t *testing.T) {
 			t.Errorf("%s should have %s in a menu: %s", tt.page, tt.sub, page)
 		}
 	}
-	post(t, h, "/settings/actions", url.Values{"pinned": {"folder", "section", "rename"}})
+	post(t, h, "/settings", url.Values{"pinned": {"folder", "section", "rename"}})
 	for _, tt := range []struct{ page, icon, menu string }{
 		{"/saved", `<details class="menu" data-dialog="Kept"><summary class="pin" aria-label="Folder"`, savedMenu},
 		{feedPage, `<details class="menu" data-dialog="Wire"><summary class="pin" aria-label="Section"`, sourceMenu},
@@ -2255,10 +2254,10 @@ func TestPinnedActions(t *testing.T) {
 			t.Errorf("pinned, %s should open from its icon, not the menu: %s", tt.icon, page)
 		}
 	}
-	post(t, h, "/settings/actions", nil)
+	post(t, h, "/settings", url.Values{"pinned": {""}})
 
-	r := post(t, h, "/settings/actions", url.Values{"pinned": {"remove", "delete", "bogus"}})
-	if message(r) != "Pinned to items: Delete, Remove." || r.location != "/settings?msg=Pinned+to+items%3A+Delete%2C+Remove.#actions" {
+	r := post(t, h, "/settings", url.Values{"pinned": {"remove", "delete", "bogus"}})
+	if message(r) != "Settings applied." || r.location != "/settings?msg=Settings+applied." {
 		t.Errorf("pin: %q %q", message(r), r.location)
 	}
 	if set, _ := st.GetSettings(ctx); !slices.Equal(set.Pinned, []string{"delete", "remove"}) {
@@ -2277,7 +2276,7 @@ func TestPinnedActions(t *testing.T) {
 	}
 
 	// Pinning all of a row's actions leaves its menu empty, which the page hides.
-	post(t, h, "/settings/actions", url.Values{"pinned": {"delete", "settings"}})
+	post(t, h, "/settings", url.Values{"pinned": {"select", "delete", "settings"}})
 	if feeds := get(t, h, "/feeds").body; !strings.Contains(feeds, feedMenu+`<svg class="icon"`) || !strings.Contains(feeds, `</svg></summary>`+"\n        <div class=\"items\"></div>") {
 		t.Errorf("a menu with everything pinned should be empty: %s", feeds)
 	}
@@ -2290,7 +2289,7 @@ func TestPinnedActions(t *testing.T) {
 		t.Errorf("unknown pinned action: %q", message(r))
 	}
 	postConfig(t, h, `{"version": 1, "settings": {"maxPerSection": 2}}`)
-	if set, _ := st.GetSettings(ctx); len(set.Pinned) != 2 {
+	if set, _ := st.GetSettings(ctx); len(set.Pinned) != 3 {
 		t.Errorf("a file without pinned actions should leave them: %q", set.Pinned)
 	}
 	postConfig(t, h, `{"version": 1, "settings": {"pinned": ["move"]}}`)
@@ -2308,22 +2307,115 @@ func TestPinnedActions(t *testing.T) {
 		t.Errorf("four folders should have two arrows each, one greyed out at either end: %s", page)
 	}
 	// So is Delete on the default folder, which can't be deleted.
-	post(t, h, "/settings/actions", url.Values{"pinned": {"move", "delete"}})
+	post(t, h, "/settings", url.Values{"pinned": {"move", "delete"}})
 	if page := get(t, h, "/saved").body; !strings.Contains(page, greyed+` aria-label="Delete" title="Unsorted can&#39;t be deleted">`) ||
 		strings.Count(page, `<span class="act-name">Delete</span>`) != 3 {
 		t.Errorf("the default folder's Delete should be greyed out: %s", page)
 	}
-	post(t, h, "/settings/actions", nil)
+	post(t, h, "/settings", url.Values{"pinned": {""}})
 	if page := get(t, h, "/saved").body; strings.Contains(page, greyed) {
 		t.Error("menus need no greyed-out arrows")
 	}
 
 	// Unpinning them all puts everything back in the menus.
-	post(t, h, "/settings/actions", url.Values{"pinned": {"delete"}})
-	if r := post(t, h, "/settings/actions", nil); message(r) != "All item actions are now in ⋯ menus." {
+	post(t, h, "/settings", url.Values{"pinned": {"delete"}})
+	if r := post(t, h, "/settings", url.Values{"pinned": {""}}); message(r) != "Settings applied." {
 		t.Errorf("unpin all: %q", message(r))
 	}
 	if set, _ := st.GetSettings(ctx); set.Pinned != nil {
 		t.Errorf("unpinned = %q", set.Pinned)
+	}
+}
+
+// Every setting but the ones acting straight away is one form, with one
+// Cancel and Apply for them all. Applying checks everything first, so one
+// wrong value changes nothing, and leaves out what isn't sent.
+func TestSettingsForm(t *testing.T) {
+	ctx := context.Background()
+	s, st := newServer(t)
+	h := s.Handler()
+
+	page := get(t, h, "/settings").body
+	start, end := strings.Index(page, `<form method="post" action="/settings" enctype="multipart/form-data" id="prefs">`), strings.Index(page, `<h2 id="filters" data-toc>Filters</h2>`)
+	if start < 0 || end < start {
+		t.Fatalf("settings page should start with one form of settings, before Filters: %s", page)
+	}
+	prefs := page[start:end]
+	for _, name := range []string{"theme", "custom_css", "css_file", "motion", "links", "home", "help", "date_order", "clock",
+		"max_per_section", "skip_empty", "email_to", "new_saved", "pinned", "handles"} {
+		if !strings.Contains(prefs, `name="`+name+`"`) {
+			t.Errorf("the settings form should have %s", name)
+		}
+	}
+	if !strings.Contains(prefs, `<div class="applybar">
+      <button type="reset" class="secondary">Cancel</button>
+      <button data-busy="Applying…">Apply</button>
+    </div>
+  </form>`) {
+		t.Error("the settings form should end with Cancel and Apply")
+	}
+
+	r := post(t, h, "/settings", url.Values{"motion": {"off"}, "help": {"some"}})
+	if message(r) != "Choose Show or Hide." {
+		t.Errorf("bad help: %q", message(r))
+	}
+	if set, _ := st.GetSettings(ctx); set.Motion != "auto" {
+		t.Error("a wrong setting should leave the others as they were")
+	}
+
+	// Ticking skip_empty sends it twice, empty and on; unticked, only empty.
+	post(t, h, "/settings", url.Values{"skip_empty": {"", "on"}})
+	if set, _ := st.GetSettings(ctx); !set.SkipEmpty {
+		t.Error("skip_empty should be on")
+	}
+	post(t, h, "/settings", url.Values{"skip_empty": {""}})
+	if set, _ := st.GetSettings(ctx); set.SkipEmpty {
+		t.Error("skip_empty should be off")
+	}
+
+	// Drag handles show until hidden, and pages are told which.
+	if r := post(t, h, "/settings", url.Values{"handles": {"some"}}); message(r) != "Choose Show or Hide for drag handles." {
+		t.Errorf("bad handles: %q", message(r))
+	}
+	post(t, h, "/settings", url.Values{"handles": {"hide"}})
+	if page := get(t, h, "/feeds").body; !strings.Contains(page, `data-handles="hide">`) {
+		t.Error("pages should know drag handles are hidden")
+	}
+	if r := get(t, h, "/settings/export?part=settings"); !strings.Contains(r.body, `"handles": "hide"`) {
+		t.Errorf("export should include drag handles: %s", r.body)
+	}
+}
+
+// Select is an item action: pinned, every item's checkbox shows; in ⋯
+// menus, Select ticks one and the page shows the checkboxes. Bars acting on
+// ticked items are marked, for the page to show only while one is ticked.
+func TestSelect(t *testing.T) {
+	ctx := context.Background()
+	s, st := newServer(t)
+	h := s.Handler()
+	f, _ := st.CreateFeed(ctx, "Alpha", "0 6 * * *", "UTC")
+	st.CreateFeed(ctx, "Beta", "0 6 * * *", "UTC")
+	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://127.0.0.1:1/a", Title: "Wire"})
+	st.SaveLink(ctx, store.SavedLink{Link: "https://example.com/a", Title: "Kept", Site: "Ex"})
+	selectEntry := `<button type="button" class="act-select" hidden>Select</button>`
+	for _, tt := range []struct{ page, menu, bar string }{
+		{"/feeds", `<summary aria-label="More for Alpha">`, `id="ticked" class="transfer" data-ticked>`},
+		{"/feeds/" + itoa(f.ID), `<summary aria-label="More for Wire">`, `id="transfer" class="transfer" data-ticked>`},
+		{"/saved", `<summary aria-label="More for Kept">`, `id="ticked" class="transfer" data-ticked>`},
+	} {
+		page := get(t, h, tt.page).body
+		if i := strings.Index(page, tt.menu); i < 0 || !strings.Contains(page[i:], selectEntry) {
+			t.Errorf("%s: Select should be in the item's menu", tt.page)
+		}
+		if !strings.Contains(page, tt.bar) {
+			t.Errorf("%s: the bar for ticked items should be marked", tt.page)
+		}
+	}
+	if page := get(t, h, "/feeds/"+itoa(f.ID)+"/settings").body; strings.Contains(page, `class="transfer" data-ticked`) || !strings.Contains(page, `id="transfer-all" class="transfer">`) {
+		t.Error("copying every source doesn't act on ticked ones")
+	}
+	post(t, h, "/settings", url.Values{"pinned": {"select"}})
+	if page := get(t, h, "/feeds").body; strings.Contains(page, `class="act-select"`) || !strings.Contains(page, `name="feed" value="`+itoa(f.ID)+`"`) {
+		t.Error("pinned, Select should leave the menus, with the checkboxes still there")
 	}
 }

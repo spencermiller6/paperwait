@@ -123,6 +123,7 @@ type Page struct {
 	Motion    string       // the account's motion setting, one of Motions, unless set already
 	Links     string       // where the links to the site's pages go, one of LinkPlaces, unless set already
 	Help      string       // whether help text shows, one of HelpChoices, unless set already
+	Handles   string       // whether drag handles show, one of HandleChoices, unless set already
 }
 
 // Pages are the pages listed in the sidebar under the current page's link,
@@ -161,6 +162,10 @@ var LinkPlaces = []Choice{{"bar", "Top bar"}, {"sidebar", "Sidebar"}}
 // them with the class help.
 var HelpChoices = []Choice{{"show", "Show"}, {"hide", "Hide"}}
 
+// HandleChoices are the choices for whether items that can be dragged into
+// another place show their ☰ handles.
+var HandleChoices = []Choice{{"show", "Show"}, {"hide", "Hide"}}
+
 // HomePages are the choices for the page the site's address opens: any of
 // the pages the top bar or sidebar links to.
 var HomePages = []Choice{{"editions", "Editions"}, {"saved", "Saved"}, {"feeds", "Feeds"},
@@ -180,8 +185,11 @@ var SavedPlaces = []Choice{{"top", "Top"}, {"bottom", "Bottom"}}
 // that can be pinned: shown on each item instead of in its ⋯ menu. One
 // setting places an action on every page it's on, and its name labels it
 // everywhere. Any action can be pinned: one that needs more than a press,
-// like choosing a folder, opens what it needs from its icon.
-var ItemActions = []Choice{{"delete", "Delete"}, {"remove", "Remove"}, {"rename", "Rename"}, {"folder", "Folder"},
+// like choosing a folder, opens what it needs from its icon. Select is the
+// item's checkbox, which stays left of it: pinned, it always shows;
+// otherwise Select in a ⋯ menu ticks the item and shows every checkbox,
+// until none is ticked.
+var ItemActions = []Choice{{"select", "Select"}, {"delete", "Delete"}, {"remove", "Remove"}, {"rename", "Rename"}, {"folder", "Folder"},
 	{"section", "Section"}, {"move", "Move up and down"}, {"settings", "Settings"}, {"editions", "All editions"},
 	{"email", "Email latest edition"}, {"add", "Add source"}}
 
@@ -272,6 +280,9 @@ func (s *Site) Render(w http.ResponseWriter, r *http.Request, t *template.Templa
 	}
 	if p.Help == "" {
 		p.Help = set.Help
+	}
+	if p.Handles == "" {
+		p.Handles = set.Handles
 	}
 	// Each request gets its own copy of the page, to know the account's pinned
 	// actions; the parsed original is never run, so it can always be copied.

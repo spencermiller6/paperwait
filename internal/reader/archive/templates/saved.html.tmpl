@@ -67,7 +67,7 @@
   </div>
 {{- $any := false}}{{range .}}{{if .Stories}}{{$any = true}}{{end}}{{end}}
 {{- if $any}}
-  <form method="post" data-swap action="/saved/ticked" id="ticked" class="transfer">
+  <form method="post" data-swap action="/saved/ticked" id="ticked" class="transfer" data-ticked>
     <label for="ticked-folder">Ticked stories</label>
     <div class="inline">
       <select id="ticked-folder" name="folder" class="narrow">
@@ -96,6 +96,7 @@
 
 {{- /* A saved story's actions, given (list story row). */}}
 {{define "story-actions"}}{{$row := index . 1}}{{with index . 0}}
+{{- template "act-select" (list $row)}}
 {{- if eq (pinned "folder") $row}}{{template "act-open" (list $row "folder" .Title)}}{{.Menu}}{{template "act-close"}}{{end}}
 {{- template "act-post" (list $row "remove" .Remove "")}}
 {{- end}}{{end}}

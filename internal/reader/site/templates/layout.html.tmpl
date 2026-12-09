@@ -1,5 +1,5 @@
 {{define "layout"}}<!doctype html>
-<html lang="en" data-motion="{{.Motion}}" data-links="{{.Links}}" data-help="{{.Help}}">
+<html lang="en" data-motion="{{.Motion}}" data-links="{{.Links}}" data-help="{{.Help}}" data-handles="{{.Handles}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -176,7 +176,7 @@
   dialog.act .items > :first-child { border-top: 0; }
   :is(details.sub, dialog.act) .label { display: none; }
   /* With all its actions pinned, a menu has nothing left to show. */
-  details.menu:not([data-dialog], :has(.items > *)) { display: none; }
+  details.menu:not([data-dialog], :has(.items > :not([hidden]))) { display: none; }
   /* Pinned actions: icons on an item instead of entries in its ⋯ menu. Each
      action's button or link has both, its icon and its label, and shows the
      one for where it is. */
@@ -196,9 +196,9 @@
   /* A saved story's folder menu (reader's folders.html.tmpl), or a source's sections on the feed page, ticking the one it's in. */
   :is(details.menu, dialog.act) .items .label { margin: 0; padding: 8px 12px 2px; font: 11px var(--font-ui); text-transform: uppercase;
                                letter-spacing: 1px; color: var(--muted); }
-  :is(details.menu, dialog.act) .items form.folders button { display: block; width: 100%; text-align: left; padding: 8px 12px; font: 14px var(--font-ui);
+  :is(details.menu, dialog.act) .items :is(form.folders button, button.act-select) { display: block; width: 100%; text-align: left; padding: 8px 12px; font: 14px var(--font-ui);
           color: var(--ink); background: none; border: 0; white-space: nowrap; text-decoration: none; }
-  :is(details.menu, dialog.act) .items form.folders button:hover { background: var(--tint); }
+  :is(details.menu, dialog.act) .items :is(form.folders button, button.act-select):hover { background: var(--tint); }
   :is(details.menu, dialog.act) .items form.folders button:is([name=folder], [name=group])::before { content: ""; display: inline-block; width: 1.2em; }
   :is(details.menu, dialog.act) .items form.folders button[aria-pressed=true]::before { content: "✓"; }
   :is(details.menu, dialog.act) .items form.folders button.red { color: var(--danger); }
@@ -292,7 +292,7 @@
   .fsec > .empty { display: none; }
   .fsec:not(:has(> .fsec)) > .rows:empty + .empty { display: block; }
 
-  /* Ticking sources to copy or move them. */
+  /* Ticking items to act on them all at once. */
   li.row > input[type=checkbox] { align-self: center; margin: 0; }
   form.transfer { margin-top: 16px; }
   form.transfer .inline input[type=text] { flex: 1; min-width: 0; width: auto; }
@@ -337,6 +337,10 @@
              border: 1px solid var(--field-border); background: var(--field); color: var(--ink); border-radius: 0; resize: vertical; }
   textarea + .inline { margin-top: 8px; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 8px; }
+  /* Cancel and Apply for a form of many settings: at the bottom of the
+     window while the form is on screen, once something has changed. */
+  .applybar { position: sticky; bottom: 0; z-index: 2; display: flex; gap: 8px; justify-content: flex-end;
+              margin-top: 28px; padding: 12px 0; background: var(--paper); border-top: 1px solid var(--rule); }
   .submit { margin-top: 12px; }
 
   @media (max-width: 520px) {
@@ -726,6 +730,30 @@
         }
       });
     }
+    // Ticking items (their checkboxes, li.row > input) to act on them all at
+    // once: a form marked data-ticked, acting on its ticked items, shows only
+    // while one is ticked. With Select (an item action) not pinned, the
+    // checkboxes are hidden until Select in an item's ⋯ menu ticks it, and
+    // hide again once none is ticked. Without JavaScript they all show.
+    const ticks = [...root.querySelectorAll("li.row > input[type=checkbox]")];
+    const selects = root.querySelectorAll("button.act-select");
+    const ticked = () => {
+      const any = ticks.some(t => t.checked);
+      for (const bar of root.querySelectorAll("form[data-ticked]")) bar.hidden = !ticks.some(t => t.checked && t.form === bar);
+      if (selects.length) for (const t of ticks) t.hidden = !any;
+    };
+    for (const t of ticks) t.addEventListener("change", ticked);
+    for (const b of selects) {
+      b.hidden = false;
+      b.addEventListener("click", () => {
+        const t = b.closest("li.row").querySelector(":scope > input[type=checkbox]");
+        t.checked = true;
+        b.closest("details.menu").open = false;
+        ticked();
+        t.focus();
+      });
+    }
+    ticked();
     // Copying or moving sources asks for a name only when making a new feed.
     for (const menu of root.querySelectorAll("select[data-new-feed]")) {
       const name = menu.parentElement.querySelector("input[name=name]");
@@ -737,13 +765,15 @@
     // page's stories in their folders), drag a row by its handle to reorder
     // it or move it to another list (ul.rows[data-group]); the row follows
     // the pointer and the new place is posted to data-move on release. The
-    // handles also take the up and down arrow keys. Without JavaScript the
-    // handles stay hidden.
+    // handles also take the up and down arrow keys. Without JavaScript, or
+    // with the account's Drag handles setting on Hide, the handles stay hidden.
     const outline = root.querySelector(".outline[data-move]");
     if (outline) {
-      const hint = root.querySelector(".drag-hint");
-      if (hint) hint.hidden = false;
-      for (const h of outline.querySelectorAll(".handle")) h.hidden = false;
+      if (document.documentElement.dataset.handles !== "hide") {
+        const hint = root.querySelector(".drag-hint");
+        if (hint) hint.hidden = false;
+        for (const h of outline.querySelectorAll(".handle")) h.hidden = false;
+      }
 
       // Where a row is: its list's group, and the row after it.
       const place = row => [row.parentElement.dataset.group, row.nextElementSibling?.dataset.item || ""];
@@ -849,6 +879,7 @@
       status.setAttribute("aria-live", "polite");
       input.classList.add("picker");
       input.after(button, status);
+      input.form?.addEventListener("reset", () => (status.textContent = ""));
       input.addEventListener("change", async () => {
         const file = input.files[0];
         status.textContent = file ? (input.dataset.chosen || "{file}").replace("{file}", file.name) : "";
@@ -872,19 +903,35 @@
         input.dispatchEvent(new Event("change", { bubbles: true }));
       });
     }
-    // An Apply button (data-apply) is greyed out until something in its form
-    // changes, such as a file being imported or a theme chosen, so it shows
-    // when there's something to apply. Applying reloads the page, which greys
-    // it out again. Without JavaScript it's always available.
+    // A button marked data-apply is greyed out until something in its form
+    // changes, such as a file being chosen, so it shows when there's something
+    // to send. Sending reloads the page, which greys it out again. Its form's
+    // fields may be anywhere on the page (their form attribute). Without
+    // JavaScript it's always available.
     for (const apply of root.querySelectorAll("button[data-apply]")) {
       apply.disabled = true;
       const ready = () => { if (!apply.form.classList.contains("busy")) apply.disabled = false; };
-      apply.form.addEventListener("input", ready);
-      apply.form.addEventListener("change", ready);
+      for (const el of apply.form.elements) {
+        el.addEventListener("input", ready);
+        el.addEventListener("change", ready);
+      }
     }
-    // Choosing a theme on the settings page previews it straight away.
+    // A form's Cancel and Apply bar (.applybar) shows once something in the
+    // form changes; Cancel puts every field back as it was, and hides it
+    // again. Without JavaScript it always shows.
+    for (const bar of root.querySelectorAll("form .applybar")) {
+      const form = bar.closest("form");
+      bar.hidden = true;
+      const changed = e => { if (e.target.form === form) bar.hidden = false; };
+      form.addEventListener("input", changed);
+      form.addEventListener("change", changed);
+      form.addEventListener("reset", () => { bar.hidden = true; });
+    }
+    // Choosing a theme on the settings page previews it straight away, until
+    // it's cancelled.
     for (const radio of root.querySelectorAll("input[name=theme]")) {
       radio.addEventListener("change", () => (document.documentElement.dataset.preview = radio.value));
+      radio.form.addEventListener("reset", () => delete document.documentElement.dataset.preview);
     }
     // Copy buttons (data-copy) put their text on the clipboard. Where the
     // browser doesn't allow that, such as over plain HTTP, they stay hidden.
@@ -977,6 +1024,14 @@
   <button class="pin{{if or (eq $act "delete") (eq $act "remove")}} red{{end}}" aria-label="{{actionName $act}}" title="{{actionName $act}}">{{icon $act}}<span class="act-name">{{actionName $act}}</span></button>
 </form>
 {{- end}}
+{{- end}}{{end}}
+
+{{- /* Select, given (list row): an entry in the ⋯ menu ticking the item's
+       checkbox, which is drawn left of the item. Pinned, the checkbox always
+       shows, so this draws nothing. Hidden until JavaScript sets it up. */}}
+{{define "act-select"}}
+{{- if and (not (index . 0)) (not (pinned "select"))}}
+<button type="button" class="act-select" hidden>{{actionName "select"}}</button>
 {{- end}}{{end}}
 
 {{- /* An action that goes to a page, given (list row action address). */}}

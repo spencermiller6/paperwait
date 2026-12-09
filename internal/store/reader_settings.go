@@ -21,13 +21,14 @@ type Settings struct {
 	DateOrder     string   // the order dates are shown in: "mdy", "dmy" or "ymd"
 	Clock         string   // how times are shown: "12" (3:04 PM) or "24" (15:04)
 	NewSaved      string   // where a newly saved story goes in its folder: "top" or "bottom"
+	Handles       string   // whether items that can be dragged show their handles: "show" or "hide"
 	Pinned        []string // the item actions shown on their items instead of in ⋯ menus, such as "delete"
 	EmailTo       string   // where feeds delivered by email are sent
 }
 
 // DefaultSettings are used for any setting that hasn't been saved.
 var DefaultSettings = Settings{Theme: "auto", Motion: "auto", Links: "bar", Home: "editions", Help: "show",
-	DateOrder: "mdy", Clock: "24", NewSaved: "top"}
+	Handles: "show", DateOrder: "mdy", Clock: "24", NewSaved: "top"}
 
 // GetSettings returns the account's saved settings, with defaults for the rest.
 func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
@@ -70,6 +71,10 @@ func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
 		case "help":
 			if value != "" {
 				out.Help = value
+			}
+		case "handles":
+			if value != "" {
+				out.Handles = value
 			}
 		case "date_order":
 			if value != "" {
@@ -115,6 +120,7 @@ func (s *Store) SaveSettings(ctx context.Context, set Settings) error {
 		"links":           set.Links,
 		"home":            set.Home,
 		"help":            set.Help,
+		"handles":         set.Handles,
 		"date_order":      set.DateOrder,
 		"clock":           set.Clock,
 		"new_saved":       set.NewSaved,

@@ -97,11 +97,19 @@ couldn't tell from the code alone.
   the layout draw every action's button; a page only lists which actions its
   items have. One that needs more than a press, like choosing a folder, opens
   what it needs in a dialog in the middle of the screen, from its line in
-  the menu or its pinned icon.
+  the menu or its pinned icon. Select is the item's checkbox: pinned, it
+  always shows; otherwise Select in a ⋯ menu ticks the item and shows every
+  checkbox until none is ticked. Forms acting on ticked items show only
+  while one is ticked.
 - **Picking up goes left, acting goes right.** Controls that pick an item up
   without changing it (its checkbox, its drag handle) go before it; actions on
   it go after, with pinned ones just left of its ⋯. All are centred on the
   item, so titles line up and nothing that acts sits beside a checkbox.
+  Drag handles have their own Show/Hide setting.
+- **Settings apply together.** The settings page is one form with one Cancel
+  and Apply, shown once something changes; applying checks every value
+  first, so one wrong value changes nothing. Only things that act straight
+  away (imports, filters, the account) have their own buttons.
 - **Deleting asks first.** Every delete confirms, saying what goes with it,
   wherever its button is. Removing a saved story is an everyday step, not a
   delete, so it doesn't ask.

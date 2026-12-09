@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -87,23 +88,24 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	data := struct {
 		store.Settings
-		Themes      []themeChoice
-		PreviewCSS  template.CSS
-		Filters     filtersPanel
-		Account     string // the email the account logs in with
-		TwoFactor   bool   // whether logging in to it needs a code
-		BackupCodes int    // how many backup codes it has left
-		Motions     []site.Choice
-		LinkPlaces  []site.Choice
-		HomePages   []site.Choice
-		HelpChoices []site.Choice
-		DateOrders  []site.Choice
-		Clocks      []site.Choice
-		SavedPlaces []site.Choice
-		ItemActions []site.Choice
+		Themes        []themeChoice
+		PreviewCSS    template.CSS
+		Filters       filtersPanel
+		Account       string // the email the account logs in with
+		TwoFactor     bool   // whether logging in to it needs a code
+		BackupCodes   int    // how many backup codes it has left
+		Motions       []site.Choice
+		LinkPlaces    []site.Choice
+		HomePages     []site.Choice
+		HelpChoices   []site.Choice
+		DateOrders    []site.Choice
+		Clocks        []site.Choice
+		SavedPlaces   []site.Choice
+		ItemActions   []site.Choice
+		HandleChoices []site.Choice
 	}{set, choices, template.CSS(theme.PreviewCSS(themes)), settingsFilters(filters), account.Email, account.TwoFactor,
 		backupCodes, site.Motions, site.LinkPlaces, site.HomePages, site.HelpChoices, site.DateOrders, site.Clocks,
-		site.SavedPlaces, site.ItemActions}
+		site.SavedPlaces, site.ItemActions, site.HandleChoices}
 	s.render(w, r, "settings", site.Page{Title: "Settings", Nav: "settings", Data: data})
 }
 
@@ -116,148 +118,6 @@ func (s *Server) updateSettings(r *http.Request, change func(*store.Settings)) e
 	}
 	change(&set)
 	return st.SaveSettings(ctx, set)
-}
-
-func (s *Server) chooseTheme(w http.ResponseWriter, r *http.Request) {
-	_, themes, err := s.Appearance(r)
-	if err != nil {
-		s.Fail(w, err)
-		return
-	}
-	slug := r.FormValue("theme")
-	t, ok := theme.Find(slug, themes)
-	if !ok && slug != theme.Auto {
-		site.RedirectErr(w, r, "/settings#appearance", "That theme no longer exists.")
-		return
-	}
-	if err := s.updateSettings(r, func(set *store.Settings) { set.Theme = slug }); err != nil {
-		s.Fail(w, err)
-		return
-	}
-	name := "Automatic"
-	if ok {
-		name = t.Name
-	}
-	site.Redirect(w, r, "/settings#appearance", fmt.Sprintf("Theme set to %s.", name))
-}
-
-// chooseMotion sets whether the UI moves, such as the top bar sliding away.
-func (s *Server) chooseMotion(w http.ResponseWriter, r *http.Request) {
-	motion := r.FormValue("motion")
-	name, ok := site.ChoiceName(site.Motions, motion)
-	if !ok {
-		site.RedirectErr(w, r, "/settings#motion", "Choose Automatic, On or Off.")
-		return
-	}
-	if err := s.updateSettings(r, func(set *store.Settings) { set.Motion = motion }); err != nil {
-		s.Fail(w, err)
-		return
-	}
-	site.Redirect(w, r, "/settings#motion", fmt.Sprintf("Motion set to %s.", name))
-}
-
-// chooseHelp sets whether pages show their help text.
-func (s *Server) chooseHelp(w http.ResponseWriter, r *http.Request) {
-	help := r.FormValue("help")
-	name, ok := site.ChoiceName(site.HelpChoices, help)
-	if !ok {
-		site.RedirectErr(w, r, "/settings#help", "Choose Show or Hide.")
-		return
-	}
-	if err := s.updateSettings(r, func(set *store.Settings) { set.Help = help }); err != nil {
-		s.Fail(w, err)
-		return
-	}
-	site.Redirect(w, r, "/settings#help", fmt.Sprintf("Help and labels set to %s.", name))
-}
-
-// chooseLinks sets where the links to the site's pages go.
-func (s *Server) chooseLinks(w http.ResponseWriter, r *http.Request) {
-	links := r.FormValue("links")
-	name, ok := site.ChoiceName(site.LinkPlaces, links)
-	if !ok {
-		site.RedirectErr(w, r, "/settings#links", "Choose Top bar or Sidebar.")
-		return
-	}
-	if err := s.updateSettings(r, func(set *store.Settings) { set.Links = links }); err != nil {
-		s.Fail(w, err)
-		return
-	}
-	site.Redirect(w, r, "/settings#links", fmt.Sprintf("Links moved to the %s.", strings.ToLower(name)))
-}
-
-// chooseHome sets the page the site's address opens.
-func (s *Server) chooseHome(w http.ResponseWriter, r *http.Request) {
-	home := r.FormValue("home")
-	name, ok := site.ChoiceName(site.HomePages, home)
-	if !ok {
-		site.RedirectErr(w, r, "/settings#home", "Choose Editions, Saved, Feeds, Filters or Settings.")
-		return
-	}
-	if err := s.updateSettings(r, func(set *store.Settings) { set.Home = home }); err != nil {
-		s.Fail(w, err)
-		return
-	}
-	site.Redirect(w, r, "/settings#home", fmt.Sprintf("Home page set to %s.", name))
-}
-
-// chooseDates sets the order dates are shown in, and the clock times are.
-func (s *Server) chooseDates(w http.ResponseWriter, r *http.Request) {
-	order, clock := r.FormValue("date_order"), r.FormValue("clock")
-	orderName, ok := site.ChoiceName(site.DateOrders, order)
-	if !ok {
-		site.RedirectErr(w, r, "/settings#dates", "Choose Month first, Day first or Year first.")
-		return
-	}
-	clockName, ok := site.ChoiceName(site.Clocks, clock)
-	if !ok {
-		site.RedirectErr(w, r, "/settings#dates", "Choose 12-hour or 24-hour.")
-		return
-	}
-	if err := s.updateSettings(r, func(set *store.Settings) { set.DateOrder, set.Clock = order, clock }); err != nil {
-		s.Fail(w, err)
-		return
-	}
-	site.Redirect(w, r, "/settings#dates", fmt.Sprintf("Dates set to %s, times to %s.", strings.ToLower(orderName), clockName))
-}
-
-// chooseNewSaved sets where a newly saved story goes in its folder.
-func (s *Server) chooseNewSaved(w http.ResponseWriter, r *http.Request) {
-	place := r.FormValue("new_saved")
-	name, ok := site.ChoiceName(site.SavedPlaces, place)
-	if !ok {
-		site.RedirectErr(w, r, "/settings#saved", "Choose Top or Bottom.")
-		return
-	}
-	if err := s.updateSettings(r, func(set *store.Settings) { set.NewSaved = place }); err != nil {
-		s.Fail(w, err)
-		return
-	}
-	site.Redirect(w, r, "/settings#saved", fmt.Sprintf("Newly saved stories now go at the %s.", strings.ToLower(name)))
-}
-
-// choosePinned sets which item actions show on items instead of in their ⋯
-// menus.
-func (s *Server) choosePinned(w http.ResponseWriter, r *http.Request) {
-	if err := r.ParseForm(); err != nil {
-		site.RedirectErr(w, r, "/settings#actions", "Couldn't read the form.")
-		return
-	}
-	pinned := site.PinnedOnly(r.Form["pinned"])
-	if err := s.updateSettings(r, func(set *store.Settings) { set.Pinned = pinned }); err != nil {
-		s.Fail(w, err)
-		return
-	}
-	msg := "All item actions are now in ⋯ menus."
-	if len(pinned) > 0 {
-		var names []string
-		for _, a := range pinned {
-			name, _ := site.ChoiceName(site.ItemActions, a)
-			names = append(names, name)
-		}
-		msg = fmt.Sprintf("Pinned to items: %s.", strings.Join(names, ", "))
-	}
-	site.Redirect(w, r, "/settings#actions", msg)
 }
 
 // importTheme adds a Base16 or Base24 scheme file as a theme and switches to
@@ -303,64 +163,103 @@ func (s *Server) deleteTheme(w http.ResponseWriter, r *http.Request) {
 	site.Redirect(w, r, "/settings#appearance", "Theme deleted.")
 }
 
-// saveCustomCSS stores the user's own CSS, from the text box or, if one was
-// chosen, a file, which replaces it.
-func (s *Server) saveCustomCSS(w http.ResponseWriter, r *http.Request) {
+// saveSettings applies the settings page's form. Every setting it sends is
+// checked first, so if any is wrong, nothing changes; one it leaves out stays
+// as it is. Custom CSS comes from its box or, if one was chosen, a file,
+// which replaces it.
+func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
+	fail := func(anchor, msg string) { site.RedirectErr(w, r, "/settings#"+anchor, msg) }
 	r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
-	if err := r.ParseMultipartForm(maxUpload); err != nil {
-		site.RedirectErr(w, r, "/settings#css", "Couldn't read the form: "+err.Error())
+	if err := r.ParseMultipartForm(maxUpload); err != nil && !errors.Is(err, http.ErrNotMultipart) {
+		fail("appearance", "Couldn't read the form: "+err.Error())
 		return
 	}
-	css := r.FormValue("custom_css")
-	if file, _, err := r.FormFile("css_file"); err == nil {
+	set, themes, err := s.Appearance(r)
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	if r.Form.Has("theme") {
+		slug := r.FormValue("theme")
+		if _, ok := theme.Find(slug, themes); !ok && slug != theme.Auto {
+			fail("appearance", "That theme no longer exists.")
+			return
+		}
+		set.Theme = slug
+	}
+	file, _, err := r.FormFile("css_file")
+	if err == nil {
 		body, err := io.ReadAll(file)
 		file.Close()
 		if err != nil {
-			site.RedirectErr(w, r, "/settings#css", "Couldn't read the file: "+err.Error())
+			fail("css", "Couldn't read the file: "+err.Error())
 			return
 		}
-		css = string(body)
+		r.Form.Set("custom_css", string(body))
 	}
-	css = strings.TrimSpace(strings.ReplaceAll(css, "\r\n", "\n"))
-	if err := theme.CheckCSS(css); err != nil {
-		site.RedirectErr(w, r, "/settings#css", capitalize(err.Error())+".")
-		return
+	if r.Form.Has("custom_css") {
+		css := strings.TrimSpace(strings.ReplaceAll(r.FormValue("custom_css"), "\r\n", "\n"))
+		if err := theme.CheckCSS(css); err != nil {
+			fail("css", capitalize(err.Error())+".")
+			return
+		}
+		set.CustomCSS = css
 	}
-	if err := s.updateSettings(r, func(set *store.Settings) { set.CustomCSS = css }); err != nil {
-		s.Fail(w, err)
-		return
+	for _, c := range []struct {
+		field   string
+		choices []site.Choice
+		to      *string
+		anchor  string // where on the page the setting is
+		problem string
+	}{
+		{"motion", site.Motions, &set.Motion, "motion", "Choose Automatic, On or Off."},
+		{"links", site.LinkPlaces, &set.Links, "links", "Choose Top bar or Sidebar."},
+		{"home", site.HomePages, &set.Home, "home", "Choose Editions, Saved, Feeds, Filters or Settings."},
+		{"help", site.HelpChoices, &set.Help, "help", "Choose Show or Hide."},
+		{"date_order", site.DateOrders, &set.DateOrder, "dates", "Choose Month first, Day first or Year first."},
+		{"clock", site.Clocks, &set.Clock, "dates", "Choose 12-hour or 24-hour."},
+		{"new_saved", site.SavedPlaces, &set.NewSaved, "saved", "Choose Top or Bottom."},
+		{"handles", site.HandleChoices, &set.Handles, "actions", "Choose Show or Hide for drag handles."},
+	} {
+		if !r.Form.Has(c.field) {
+			continue
+		}
+		v := r.FormValue(c.field)
+		if _, ok := site.ChoiceName(c.choices, v); !ok {
+			fail(c.anchor, c.problem)
+			return
+		}
+		*c.to = v
 	}
-	msg := "Custom CSS applied."
-	if css == "" {
-		msg = "Custom CSS removed."
+	if r.Form.Has("max_per_section") {
+		n, err := parseLimit(r.FormValue("max_per_section"), "stories per section")
+		if err != nil {
+			fail("editions", capitalize(err.Error())+".")
+			return
+		}
+		set.MaxPerSection = n
 	}
-	site.Redirect(w, r, "/settings#css", msg)
-}
-
-func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
-	n, err := parseLimit(r.FormValue("max_per_section"), "stories per section")
-	if err != nil {
-		site.RedirectErr(w, r, "/settings", capitalize(err.Error())+".")
-		return
+	// A checkbox sends nothing when unticked, so the page also sends an
+	// empty value for skip_empty and pinned, to say they're there.
+	if r.Form.Has("skip_empty") {
+		set.SkipEmpty = slices.Contains(r.Form["skip_empty"], "on")
 	}
-	set, err := s.Store(r).GetSettings(r.Context())
-	if err != nil {
-		s.Fail(w, err)
-		return
+	if r.Form.Has("email_to") {
+		emailTo, err := deliver.Recipient(r.FormValue("email_to"))
+		if err != nil {
+			fail("email", capitalize(err.Error())+".")
+			return
+		}
+		set.EmailTo = emailTo
 	}
-	emailTo, err := deliver.Recipient(r.FormValue("email_to"))
-	if err != nil {
-		site.RedirectErr(w, r, "/settings#email", capitalize(err.Error())+".")
-		return
+	if r.Form.Has("pinned") {
+		set.Pinned = site.PinnedOnly(r.Form["pinned"])
 	}
-	set.MaxPerSection = n
-	set.SkipEmpty = r.FormValue("skip_empty") != ""
-	set.EmailTo = emailTo
 	if err := s.Store(r).SaveSettings(r.Context(), set); err != nil {
 		s.Fail(w, err)
 		return
 	}
-	site.Redirect(w, r, "/settings", "Saved.")
+	site.Redirect(w, r, "/settings", "Settings applied.")
 }
 
 // exportConfig downloads the whole setup as a JSON file.

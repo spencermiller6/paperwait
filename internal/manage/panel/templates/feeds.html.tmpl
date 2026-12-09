@@ -34,7 +34,7 @@
 {{- end}}
   </ul>
   </div>
-  <form method="post" data-swap action="/feeds/ticked" id="ticked" class="transfer">
+  <form method="post" data-swap action="/feeds/ticked" id="ticked" class="transfer" data-ticked>
     <label>Ticked feeds</label>
     <div class="inline">
       <button class="secondary" onclick="return confirm('Delete the ticked feeds, their sources and their stories? Their editions go with them.')">Delete</button>
@@ -48,6 +48,7 @@
 
 {{- /* A feed's actions, given (list feed row): see act-post. */}}
 {{define "feed-actions"}}{{$row := index . 1}}{{with index . 0}}
+{{- template "act-select" (list $row)}}
 {{- template "act-link" (list $row "settings" (printf "/feeds/%d/settings" .ID))}}
 {{- template "act-post" (list $row "delete" (printf "/feeds/%d/delete" .ID)
       (printf "Delete %s, its %d sources and their stories? Its editions go with them." .Name .Sources))}}
