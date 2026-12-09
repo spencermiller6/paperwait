@@ -350,10 +350,13 @@
              border: 1px solid var(--field-border); background: var(--field); color: var(--ink); border-radius: 0; resize: vertical; }
   textarea + .inline { margin-top: 8px; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 8px; }
-  /* Cancel and Apply for a form of many settings: at the bottom of the
-     window while the form is on screen, once something has changed. */
-  .applybar { position: sticky; bottom: 0; z-index: 2; display: flex; gap: 8px; justify-content: flex-end;
-              margin-top: 28px; padding: 12px 0; background: var(--paper); border-top: 1px solid var(--rule); }
+  /* Bars that show only once there's something to act on: pinned to the
+     bottom of the window while their page is on screen. Cancel and Apply for
+     a form of many settings, once something has changed, and a form acting
+     on selected items, while one is selected. */
+  .applybar, form[data-ticked] { position: sticky; bottom: 0; z-index: 2; padding: 12px 0;
+              background: var(--paper); border-top: 1px solid var(--rule); }
+  .applybar { display: flex; gap: 8px; justify-content: flex-end; margin-top: 28px; }
   .submit { margin-top: 12px; }
 
   @media (max-width: 520px) {

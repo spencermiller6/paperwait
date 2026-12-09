@@ -98,9 +98,11 @@ couldn't tell from the code alone.
   items have. One that needs more than a press, like choosing a folder, opens
   what it needs in a dialog in the middle of the screen, from its line in
   the menu or its pinned icon. Select is the item's checkbox: pinned, it
-  always shows; otherwise Select in a ⋯ menu ticks the item and shows every
-  checkbox until none is ticked. Forms acting on ticked items show only
-  while one is ticked. An action that's on for its item, like Save on a
+  always shows; otherwise Select in a ⋯ menu selects the item and shows every
+  checkbox until none is selected. Forms acting on selected items show only
+  while one is selected, pinned to the bottom of the window like the
+  settings page's Cancel and Apply. The site says "selected", never
+  "ticked". An action that's on for its item, like Save on a
   saved story, says so where it is: its icon filled, with a note beside it
   (the story's folder), or its menu line saying it ("Saved in Reading"),
   repeated in the item's meta line so it shows without opening the menu.

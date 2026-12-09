@@ -470,7 +470,7 @@ func TestFeedsPage(t *testing.T) {
 	}
 
 	// Ticked feeds are deleted.
-	if r := post(t, h, "/feeds/ticked", nil); message(r) != "Tick the feeds to delete first." {
+	if r := post(t, h, "/feeds/ticked", nil); message(r) != "Select the feeds to delete first." {
 		t.Errorf("deleting none: %q", message(r))
 	}
 	if r := post(t, h, "/feeds/ticked", url.Values{"feed": {id(a), id(c)}}); message(r) != "Deleted Alpha, Charlie." || r.location[:6] != "/feeds" {
@@ -800,7 +800,7 @@ func TestSavedOrder(t *testing.T) {
 	}
 
 	// The ticked stories move to a folder, first there, or are removed.
-	if r := post(t, h, "/saved/ticked", url.Values{"action": {"move"}, "folder": {"Later"}}); message(r) != "Tick the stories to move first." {
+	if r := post(t, h, "/saved/ticked", url.Values{"action": {"move"}, "folder": {"Later"}}); message(r) != "Select the stories to move first." {
 		t.Errorf("nothing ticked: %q", message(r))
 	}
 	if r := post(t, h, "/saved/ticked", url.Values{"story": {ids["b"]}, "action": {"move"}, "folder": {"Later"}}); r.location != "/saved" {
@@ -2027,7 +2027,7 @@ func TestTransferSources(t *testing.T) {
 		t.Error("settings should offer copying every source")
 	}
 
-	if r := post(t, h, path+"/sources/transfer", url.Values{"to": {itoa(to.ID)}, "action": {"move"}}); !strings.Contains(r.location, "err=Tick+the+sources+to+move+first.") {
+	if r := post(t, h, path+"/sources/transfer", url.Values{"to": {itoa(to.ID)}, "action": {"move"}}); !strings.Contains(r.location, "err=Select+the+sources+to+move+first.") {
 		t.Errorf("nothing ticked: %q", r.location)
 	}
 	r = post(t, h, path+"/sources/transfer", url.Values{"to": {itoa(to.ID)}, "action": {"copy"},
@@ -2061,7 +2061,7 @@ func TestTransferSources(t *testing.T) {
 	}
 	// The ticked sources can be deleted instead, whatever feed is chosen.
 	toSrcs, _ := st.ListSources(ctx, to.ID)
-	if r := post(t, h, "/feeds/"+itoa(to.ID)+"/sources/transfer", url.Values{"action": {"delete"}}); !strings.Contains(r.location, "err=Tick+the+sources+to+delete+first.") {
+	if r := post(t, h, "/feeds/"+itoa(to.ID)+"/sources/transfer", url.Values{"action": {"delete"}}); !strings.Contains(r.location, "err=Select+the+sources+to+delete+first.") {
 		t.Errorf("nothing ticked to delete: %q", r.location)
 	}
 	r = post(t, h, "/feeds/"+itoa(to.ID)+"/sources/transfer", url.Values{"to": {"new"}, "action": {"delete"},

@@ -370,7 +370,7 @@ func (s *Server) deleteTicked(w http.ResponseWriter, r *http.Request) {
 		names, leftovers = append(names, f.Name), append(leftovers, left...)
 	}
 	if len(names) == 0 {
-		site.RedirectErr(w, r, "/feeds", "Tick the feeds to delete first.")
+		site.RedirectErr(w, r, "/feeds", "Select the feeds to delete first.")
 		return
 	}
 	site.Redirect(w, r, "/feeds", deletedFeeds(strings.Join(names, ", "), leftovers))

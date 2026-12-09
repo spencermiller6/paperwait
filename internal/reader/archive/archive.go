@@ -693,7 +693,7 @@ func (s *Server) tickedSaved(w http.ResponseWriter, r *http.Request) {
 		if remove {
 			verb = "remove"
 		}
-		site.RedirectErr(w, r, "/saved", "Tick the stories to "+verb+" first.")
+		site.RedirectErr(w, r, "/saved", "Select the stories to "+verb+" first.")
 		return
 	}
 	folder := strings.TrimSpace(r.PostFormValue("folder"))

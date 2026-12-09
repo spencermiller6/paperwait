@@ -68,7 +68,7 @@
 {{- $any := false}}{{range .}}{{if .Stories}}{{$any = true}}{{end}}{{end}}
 {{- if $any}}
   <form method="post" data-swap action="/saved/ticked" id="ticked" class="transfer" data-ticked>
-    <label for="ticked-folder">Ticked stories</label>
+    <label for="ticked-folder">Selected stories</label>
     <div class="inline">
       <select id="ticked-folder" name="folder" class="narrow">
 {{- range .}}

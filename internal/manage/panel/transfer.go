@@ -65,7 +65,7 @@ func (s *Server) transferSources(w http.ResponseWriter, r *http.Request) {
 			ids = append(ids, id)
 		}
 		if len(ids) == 0 {
-			site.RedirectErr(w, r, back, fmt.Sprintf("Tick the sources to %s first.", verb))
+			site.RedirectErr(w, r, back, fmt.Sprintf("Select the sources to %s first.", verb))
 			return
 		}
 	}
