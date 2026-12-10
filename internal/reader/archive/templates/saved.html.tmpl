@@ -15,7 +15,7 @@
   <div class="savebar">
     <details data-dialog=""><summary class="button secondary">Add story</summary><div class="items">
       <form class="secform" method="post" data-swap action="/add/save">
-        <input type="url" name="url" placeholder="https://…" aria-label="Link to the story" required>
+        <input type="url" name="url" placeholder="https://…" aria-label="Link to the story" required autofocus>
         <select name="folder" aria-label="Folder">
 {{- range .}}
           <option value="{{.Folder}}">{{.Folder}}</option>
@@ -26,7 +26,7 @@
     </div></details>
     <details data-dialog=""><summary class="button secondary">New folder</summary><div class="items">
       <form class="newfolder" method="post" data-swap action="/saved/folders">
-        <input type="text" name="name" placeholder="Folder name" aria-label="Folder name" required>
+        <input type="text" name="name" placeholder="Folder name" aria-label="Folder name" required autofocus>
         <button>Create</button>
       </form>
     </div></details>
@@ -94,7 +94,7 @@
 {{define "folder-actions"}}{{$row := index . 1}}{{with index . 0}}
 {{- if eq (pinned "rename") $row}}{{template "act-open" (list $row "rename" .Folder)}}
 <form class="newfolder" method="post" data-swap action="/saved/folders/{{.ID}}/rename">
-  <input type="text" name="name" value="{{.Folder}}" aria-label="Folder name" required>
+  <input type="text" name="name" value="{{.Folder}}" aria-label="Folder name" required autofocus>
   <button>Rename</button>
 </form>{{template "act-close"}}{{end}}
 {{- template "act-move" (list $row (printf "/saved/folders/%d/move" .ID) .First .Last)}}

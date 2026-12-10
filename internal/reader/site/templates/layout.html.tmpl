@@ -23,15 +23,18 @@
            border: 1px solid var(--rule-2); }
   /* The top bar: the site's links, and a ☰ opening the Sections sidebar on
      pages with sections. With JavaScript it stays at the top of the window. */
-  header.bar { position: relative; margin: -12px -36px 8px; padding: 12px 36px 10px; background: var(--paper); }
+  /* Its items are stacked and centred, so the ☰ (placed absolutely, at
+     its static position) is centred on them, whatever the bar's padding. */
+  header.bar { position: relative; display: flex; flex-direction: column; justify-content: center;
+               margin: -12px -36px 8px; padding: 12px 36px 10px; background: var(--paper); }
   header.bar.pinned { position: sticky; top: 0; z-index: 3; }
   header.bar.scrolled { box-shadow: 0 2px 8px var(--shadow); }
   nav.site { display: flex; flex-wrap: wrap; gap: 4px 20px; justify-content: center;
              font: 12px var(--font-ui); text-transform: uppercase; letter-spacing: 2px; }
   nav.site a { color: var(--muted); text-decoration: none; }
   nav.site a.current, nav.site a:hover { color: var(--ink); }
-  button.open-sections { position: absolute; left: 6px; top: 50%; transform: translateY(-50%);
-                         padding: 6px 8px; background: none; border: 0; color: var(--muted); font: 18px/1 var(--font-ui); }
+  button.open-sections { position: absolute; left: 6px; padding: 6px 8px; background: none; border: 0; color: var(--muted); }
+  button.open-sections .icon { display: block; width: 22px; height: 22px; }
   button.open-sections:hover { color: var(--ink); }
   button.open-sections:focus-visible, dialog.sections button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
   /* The Sections sidebar, from the left. */
@@ -374,15 +377,15 @@
     .paper { border: 0; }
     nav.site { gap: 4px 8px; font-size: 11px; letter-spacing: .5px; }
     button.open-sections { left: 2px; padding: 6px; }
+    /* The links keep clear of the ☰ (up to 40px wide on a touch screen),
+       on both sides so they stay centred. */
+    header.bar:has(.open-sections:not([hidden])) nav.site { padding: 0 28px; }
     /* Phones zoom in on a field with text under 16px when it's tapped. */
     input[type=text], input[type=url], input[type=number], input[type=password], input[type=email],
     input[type=time], select, textarea, :is(details.menu, dialog.act) .items form.newfolder input, :is(details.menu, dialog.act) .items form.secform input, :is(details.menu, dialog.act) .items form.secform select { font-size: 16px; }
   }
   /* Focused after a form replaces it (data-swap), only to keep the place for the keyboard. */
   .content:focus { outline: none; }
-  @media (max-width: 359px) {
-    header.bar:has(.open-sections:not([hidden])) nav.site { padding: 0 20px; }
-  }
   /* On touch screens, bigger targets for the small controls. */
   @media (pointer: coarse) {
     nav.site { row-gap: 0; }
@@ -422,7 +425,7 @@
   {{- end}}
   </nav>
   <a class="name" href="/">{{or .SiteName name}}</a>
-  <button type="button" class="open-sections" aria-label="Sections" aria-haspopup="dialog" hidden>☰</button>
+  <button type="button" class="open-sections" aria-label="Sections" aria-haspopup="dialog" hidden>{{icon "menu"}}</button>
   </header>
   <dialog class="sections" aria-label="Sections" tabindex="-1">
     <div class="head"><span class="caption">Sections</span> <button type="button" aria-label="Close">✕</button></div>
@@ -710,7 +713,9 @@
     act.querySelector(".items").replaceChildren(...actFrom.childNodes);
     summary.closest("details.menu[open]")?.removeAttribute("open");
     act.showModal();
-    act.focus(); // rather than ✕, which would show as picked
+    // Its field to type in (autofocus), if any; else the dialog itself,
+    // rather than ✕, which would show as picked.
+    (act.querySelector(".items [autofocus]") ?? act).focus();
   });
   act.addEventListener("close", () => {
     actFrom?.replaceChildren(...act.querySelector(".items").childNodes);

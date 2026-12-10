@@ -199,8 +199,9 @@ var ItemActions = []Choice{{"select", "Select"}, {"save", "Save"}, {"delete", "D
 	{"section", "Section"}, {"move", "Move up and down"}, {"settings", "Settings"}, {"editions", "All editions"},
 	{"email", "Email latest edition"}, {"add", "Add source"}}
 
-// icons are ItemActions' pictures (move has two, up and down), and more,
-// which opens an item's ⋯ menu, drawn in the text colour.
+// icons are ItemActions' pictures (move has two, up and down), more,
+// which opens an item's ⋯ menu, and menu, the top bar's ☰, drawn in the
+// text colour.
 var icons = func() map[string]template.HTML {
 	paths := map[string]string{
 		"delete":   `<path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.5 7v4M9.5 7v4"/>`,
@@ -215,6 +216,7 @@ var icons = func() map[string]template.HTML {
 		"folder":   `<path d="M1.5 3.5h4.5l1.5 2h7v7.5h-13z"/>`,
 		"save":     `<path d="M4 2h8v12l-4-3-4 3z"/>`,
 		"section":  `<path d="M2 3.5h12M2 8h12M2 12.5h7M11.5 10.5l2 2-2 2"/>`,
+		"menu":     `<path d="M2 4h12M2 8h12M2 12h12"/>`,
 		"more":     `<g fill="currentColor" stroke="none"><circle cx="3" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="13" cy="8" r="1.4"/></g>`,
 	}
 	out := map[string]template.HTML{}
