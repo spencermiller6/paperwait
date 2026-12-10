@@ -622,8 +622,15 @@
   // Coming back with the browser's back button restores the page as it was
   // left. A form sent before leaving would still be disabled, so then the
   // page loads afresh; otherwise it stays as it was, without a reload's jump.
+  // iOS's home-screen app restores it at the wrong place, so it goes back
+  // to where it was left, now and again a frame later in case iOS moves it.
+  let leftAt = 0;
+  addEventListener("pagehide", () => { leftAt = scrollY; });
   addEventListener("pageshow", e => {
-    if (e.persisted && document.querySelector("form.busy")) location.reload();
+    if (!e.persisted) return;
+    if (document.querySelector("form.busy")) return location.reload();
+    scrollTo(0, leftAt);
+    requestAnimationFrame(() => scrollTo(0, leftAt));
   });
   // Fetching and publishing can take a while; show that something is
   // happening. A form whose own confirm() was turned down isn't sent.
