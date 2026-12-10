@@ -117,6 +117,12 @@ couldn't tell from the code alone.
   and Apply, shown once something changes; applying checks every value
   first, so one wrong value changes nothing. Only things that act straight
   away (imports, filters, the account) have their own buttons.
+- **New UI follows the reader's settings.** The settings in `store.Settings`,
+  all on the settings page, shape the whole site. Anything new is checked
+  against them: animations only under Motion (the `moving` class), hints
+  under Help, item actions through `site.ItemActions`, and so on. When a
+  change alters what a setting does, the setting's description on the
+  settings page changes with it.
 - **Deleting asks first.** Every delete confirms, saying what goes with it,
   wherever its button is. Removing a saved story is an everyday step, not a
   delete, so it doesn't ask.

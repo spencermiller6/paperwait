@@ -22,14 +22,10 @@
   .paper { max-width: 720px; margin: 0 auto; background: var(--paper); padding: 24px 36px 32px;
            border: 1px solid var(--rule-2); }
   /* The top bar: the site's links, and a ☰ opening the Sections sidebar on
-     pages with sections. With JavaScript it stays at the top of the window;
-     with motion, it slides away while scrolling down and back while
-     scrolling up. */
+     pages with sections. With JavaScript it stays at the top of the window. */
   header.bar { position: relative; margin: -12px -36px 8px; padding: 12px 36px 10px; background: var(--paper); }
   header.bar.pinned { position: sticky; top: 0; z-index: 3; }
   header.bar.scrolled { box-shadow: 0 2px 8px var(--shadow); }
-  header.bar.away { transform: translateY(-110%); }
-  .moving header.bar { transition: transform .2s ease; }
   nav.site { display: flex; flex-wrap: wrap; gap: 4px 20px; justify-content: center;
              font: 12px var(--font-ui); text-transform: uppercase; letter-spacing: 2px; }
   nav.site a { color: var(--muted); text-decoration: none; }
@@ -469,21 +465,16 @@
   // Builds the lists of the page's sections, below; again after a form replaces the page.
   let listSections = () => {};
   // The top bar stays at the top of the window. With motion (the account's
-  // setting, or on Automatic, unless the device reduces motion) it's out of
-  // the way while scrolling down and back on scrolling up.
+  // setting, or on Automatic, unless the device reduces motion) the
+  // Sections sidebar slides in as it opens.
   const bar = document.querySelector("header.bar");
   if (bar) {
     const setting = document.documentElement.dataset.motion;
     const moving = setting === "on" || (setting !== "off" && !matchMedia("(prefers-reduced-motion: reduce)").matches);
     document.documentElement.classList.toggle("moving", moving);
     bar.classList.add("pinned");
-    let last = scrollY;
     addEventListener("scroll", () => {
-      const y = scrollY;
-      bar.classList.toggle("scrolled", y > bar.offsetHeight);
-      if (!moving || Math.abs(y - last) < 8) return;
-      bar.classList.toggle("away", y > last && y > bar.offsetHeight);
-      last = y;
+      bar.classList.toggle("scrolled", scrollY > bar.offsetHeight);
     }, { passive: true });
 
     // Pages mark their sections with data-toc (a level, or nested in another
@@ -550,30 +541,16 @@
         a.textContent = el.dataset.label || el.textContent.trim();
         for (const box of secs) box.append(a.cloneNode(true));
       }
-      aimed = null;
       chosen = current = -1;
       track();
     };
 
-    // A section below lands at the top of the window, since the bar slides
-    // away going down; one above lands under the bar, which comes back.
-    // The section jumped to is the one being read until the reader scrolls
-    // for themselves, even if the page can't scroll far enough to bring its
-    // heading to the top.
-    let aimed = null, chosen = -1;
+    // A section jumped to lands under the bar. It's the one being read
+    // until the reader scrolls for themselves, even if the page can't
+    // scroll far enough to bring its heading to the top.
+    let chosen = -1;
     const aim = a => {
-      const target = document.getElementById(a.hash.slice(1));
-      if (aimed) aimed.style.scrollMarginTop = "";
-      aimed = target;
-      // The bar goes away only if the page will scroll down to it: one
-      // that can't scroll (as far as the scroll handler notices) would
-      // leave a gap where the bar was, with nothing to bring it back.
-      const room = document.documentElement.scrollHeight - innerHeight - scrollY;
-      if (moving && target.getBoundingClientRect().top > bar.offsetHeight && room >= 8) {
-        target.style.scrollMarginTop = "12px";
-        bar.classList.add("away");
-      }
-      chosen = marked.indexOf(target);
+      chosen = marked.indexOf(document.getElementById(a.hash.slice(1)));
       requestAnimationFrame(track);
     };
     for (const type of ["wheel", "touchmove", "keydown", "mousedown"]) {
@@ -614,7 +591,7 @@
       queued = false;
       if (!sectioned) return;
       // Just past where a jump puts a heading: its scroll margin, which depends on the screen.
-      const margin = parseFloat(getComputedStyle(marked.find(el => el !== aimed)).scrollMarginTop) || 0;
+      const margin = parseFloat(getComputedStyle(marked[0]).scrollMarginTop) || 0;
       const top = margin + 8;
       const span = Math.min(innerHeight, document.documentElement.scrollHeight - innerHeight);
       const left = document.documentElement.scrollHeight - innerHeight - scrollY;

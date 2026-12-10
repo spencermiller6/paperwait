@@ -141,9 +141,9 @@ type PageLink struct {
 	Here bool // the one the page belongs to, which its sections go under
 }
 
-// Motions are the choices for whether the UI moves, such as the top bar
-// sliding away while scrolling down. Automatic moves unless the device is
-// set to reduce motion. Without motion the top bar stays put.
+// Motions are the choices for whether the UI moves, such as the Sections
+// sidebar sliding in as it opens. Automatic moves unless the device is set
+// to reduce motion.
 var Motions = []Choice{{"auto", "Automatic"}, {"on", "On"}, {"off", "Off"}}
 
 // A Choice is one of a setting's values, and what to call it.
