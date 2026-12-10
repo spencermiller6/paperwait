@@ -22,7 +22,7 @@ var templates embed.FS
 var pages = map[string]*template.Template{}
 
 func init() {
-	for _, name := range []string{"feeds", "failing", "feed", "feedform", "source", "email", "settings", "filter", "filterlist", "add"} {
+	for _, name := range []string{"feeds", "failing", "feed", "feedform", "source", "email", "settings", "account", "filter", "filterlist", "add"} {
 		pages[name] = site.Parse(name, templates, "templates/schedule.html.tmpl", "templates/filters.html.tmpl",
 			"templates/transfer.html.tmpl", "templates/"+name+".html.tmpl")
 	}
@@ -38,10 +38,11 @@ type Server struct {
 func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /settings", s.settingsPage)
 	mux.HandleFunc("POST /settings", s.saveSettings)
-	mux.HandleFunc("GET /settings/export", s.exportConfig)
-	mux.HandleFunc("POST /settings/import", s.importConfig)
 	mux.HandleFunc("POST /settings/themes", s.importTheme)
 	mux.HandleFunc("POST /settings/themes/{slug}/delete", s.deleteTheme)
+	mux.HandleFunc("GET /account", s.accountPage)
+	mux.HandleFunc("GET /account/export", s.exportConfig)
+	mux.HandleFunc("POST /account/import", s.importConfig)
 	// Every filter, and a feed's or source's choices about them.
 	for _, base := range []string{"/settings/filters", "/feeds/{id}/filters", "/feeds/{id}/sources/{sid}/filters"} {
 		mux.HandleFunc("GET "+base, s.filtersPage)

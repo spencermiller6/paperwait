@@ -71,11 +71,27 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	for i := range choices {
 		choices[i].Checked = choices[i].Slug == set.Theme
 	}
-	filters, err := s.Store(r).ListFilters(r.Context())
-	if err != nil {
-		s.Fail(w, err)
-		return
-	}
+	data := struct {
+		store.Settings
+		Themes        []themeChoice
+		PreviewCSS    template.CSS
+		Motions       []site.Choice
+		LinkPlaces    []site.Choice
+		HomePages     []site.Choice
+		HelpChoices   []site.Choice
+		DateOrders    []site.Choice
+		Clocks        []site.Choice
+		SavedPlaces   []site.Choice
+		PickFolders   []site.Choice
+		ItemActions   []site.Choice
+		HandleChoices []site.Choice
+	}{set, choices, template.CSS(theme.PreviewCSS(themes)), site.Motions, site.LinkPlaces, site.HomePages, site.HelpChoices, site.DateOrders, site.Clocks,
+		site.SavedPlaces, site.PickFolders, site.ItemActions, site.HandleChoices}
+	s.render(w, r, "settings", site.Page{Title: "Settings", Nav: "settings", Data: data})
+}
+
+// accountPage shows the account's login, two-factor login and backups.
+func (s *Server) accountPage(w http.ResponseWriter, r *http.Request) {
 	account, err := s.Accounts().GetAccount(r.Context(), site.AccountOf(r.Context()))
 	if err != nil {
 		s.Fail(w, err)
@@ -87,27 +103,11 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data := struct {
-		store.Settings
-		Themes        []themeChoice
-		PreviewCSS    template.CSS
-		Filters       filtersPanel
-		Account       string // the email the account logs in with
-		TwoFactor     bool   // whether logging in to it needs a code
-		BackupCodes   int    // how many backup codes it has left
-		Motions       []site.Choice
-		LinkPlaces    []site.Choice
-		HomePages     []site.Choice
-		HelpChoices   []site.Choice
-		DateOrders    []site.Choice
-		Clocks        []site.Choice
-		SavedPlaces   []site.Choice
-		PickFolders   []site.Choice
-		ItemActions   []site.Choice
-		HandleChoices []site.Choice
-	}{set, choices, template.CSS(theme.PreviewCSS(themes)), settingsFilters(filters), account.Email, account.TwoFactor,
-		backupCodes, site.Motions, site.LinkPlaces, site.HomePages, site.HelpChoices, site.DateOrders, site.Clocks,
-		site.SavedPlaces, site.PickFolders, site.ItemActions, site.HandleChoices}
-	s.render(w, r, "settings", site.Page{Title: "Settings", Nav: "settings", Data: data})
+		Account     string // the email the account logs in with
+		TwoFactor   bool   // whether logging in to it needs a code
+		BackupCodes int    // how many backup codes it has left
+	}{account.Email, account.TwoFactor, backupCodes}
+	s.render(w, r, "account", site.Page{Title: "Account", Nav: "account", Data: data})
 }
 
 // updateSettings changes some settings and saves them all.
@@ -264,7 +264,6 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 	site.Redirect(w, r, "/settings", "Settings applied.")
 }
 
-// exportConfig downloads the whole setup as a JSON file.
 // exportConfig downloads the whole setup, or with ?part=settings, only the
 // settings, themes, filters and fields.
 func (s *Server) exportConfig(w http.ResponseWriter, r *http.Request) {
@@ -293,16 +292,16 @@ func (s *Server) importConfig(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
 	file, _, err := r.FormFile("config")
 	if errors.Is(err, http.ErrMissingFile) {
-		site.RedirectErr(w, r, "/settings#config", "Choose a configuration file to import.")
+		site.RedirectErr(w, r, "/account#config", "Choose a configuration file to import.")
 		return
 	} else if err != nil {
-		site.RedirectErr(w, r, "/settings#config", "Couldn't read the upload: "+err.Error())
+		site.RedirectErr(w, r, "/account#config", "Couldn't read the upload: "+err.Error())
 		return
 	}
 	defer file.Close()
 	cfg, err := config.Read(file)
 	if err != nil {
-		site.RedirectErr(w, r, "/settings#config", "Nothing was imported. "+capitalize(err.Error())+".")
+		site.RedirectErr(w, r, "/account#config", "Nothing was imported. "+capitalize(err.Error())+".")
 		return
 	}
 	before, err := s.Store(r).ListAllSources(r.Context())
@@ -316,5 +315,5 @@ func (s *Server) importConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.fetchAdded(r, before)
-	site.RedirectWarn(w, r, "/settings#config", "Imported: "+res.String()+".", cfg.Warning())
+	site.RedirectWarn(w, r, "/account#config", "Imported: "+res.String()+".", cfg.Warning())
 }

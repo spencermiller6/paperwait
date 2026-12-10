@@ -5,7 +5,7 @@
   <p>Scan this QR code with the app, or type the key under it into the app.</p>
   <p><img class="qr" src="{{.QR}}" width="240" height="240" alt="QR code for two-factor login"></p>
   <p class="hint">Key: <code>{{.Secret}}</code></p>
-  <form method="post" action="/settings/account/two-factor">
+  <form method="post" action="/account/two-factor">
     <input type="hidden" name="secret" value="{{.Secret}}">
     <input type="text" name="username" value="{{.Email}}" autocomplete="username" hidden>
     <label for="code">Code the app shows</label>

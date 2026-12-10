@@ -54,7 +54,7 @@
     <h2>Sources</h2>
     <label for="opml">OPML file (optional)</label>
     <div class="inline">
-      <input type="file" id="opml" name="opml" accept=".opml,.xml,text/xml,text/x-opml" data-picker="Import"
+      <input type="file" id="opml" name="opml" accept=".opml,.xml,text/xml,text/x-opml" data-picker="Choose file"
              data-chosen="{file} will be imported when you {{if .Editing}}save{{else}}create the feed{{end}}.">
 {{- if .Editing}}
       <a class="button secondary" href="{{.Cancel}}/opml">Export</a>

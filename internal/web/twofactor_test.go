@@ -36,11 +36,11 @@ func TestTwoFactorLogin(t *testing.T) {
 	ctx := context.Background()
 	elsewhere := logIn(t, s.handler, "me@example.com", testPassword)
 
-	r, _ := as(t, s.handler, "GET", "/settings", s.session, nil)
-	if !strings.Contains(r.body, "Two-factor login is off") || !strings.Contains(r.body, `href="/settings/account/two-factor"`) {
-		t.Fatal("settings doesn't offer to turn two-factor login on")
+	r, _ := as(t, s.handler, "GET", "/account", s.session, nil)
+	if !strings.Contains(r.body, "Two-factor login is off") || !strings.Contains(r.body, `href="/account/two-factor"`) {
+		t.Fatal("the Account page doesn't offer to turn two-factor login on")
 	}
-	r, _ = as(t, s.handler, "GET", "/settings/account/two-factor", s.session, nil)
+	r, _ = as(t, s.handler, "GET", "/account/two-factor", s.session, nil)
 	m := regexp.MustCompile(`name="secret" value="([A-Z2-7]+)"`).FindStringSubmatch(r.body)
 	if m == nil || !strings.Contains(r.body, `src="data:image/png;base64,`) {
 		t.Fatalf("setup page: got %d without a secret and QR code", r.code)
@@ -48,7 +48,7 @@ func TestTwoFactorLogin(t *testing.T) {
 	secret := m[1]
 	now := time.Now()
 	turnOn := func(code, pw string) response {
-		r, _ := as(t, s.handler, "POST", "/settings/account/two-factor", s.session,
+		r, _ := as(t, s.handler, "POST", "/account/two-factor", s.session,
 			url.Values{"secret": {secret}, "code": {code}, "current_password": {pw}})
 		return r
 	}
@@ -115,10 +115,10 @@ func TestTwoFactorLogin(t *testing.T) {
 	if _, set := backupLogin(backups[0]); set["paperwait_session"] != "" {
 		t.Fatal("a backup code logged in twice")
 	}
-	if r, _ := as(t, s.handler, "GET", "/settings", s.session, nil); !strings.Contains(r.body, "You have 9 backup codes left") {
-		t.Fatal("settings doesn't count the backup codes left")
+	if r, _ := as(t, s.handler, "GET", "/account", s.session, nil); !strings.Contains(r.body, "You have 9 backup codes left") {
+		t.Fatal("the Account page doesn't count the backup codes left")
 	}
-	r, _ = as(t, s.handler, "POST", "/settings/account/two-factor/backup-codes", s.session,
+	r, _ = as(t, s.handler, "POST", "/account/two-factor/backup-codes", s.session,
 		url.Values{"code": {backups[1]}, "current_password": {testPassword}})
 	fresh := backupCodesIn(r.body)
 	if len(fresh) != twofactor.BackupCodes {
@@ -140,7 +140,7 @@ func TestTwoFactorLogin(t *testing.T) {
 
 	// Turning it off needs the password and a code.
 	off := func(c, pw string) response {
-		r, _ := as(t, s.handler, "POST", "/settings/account/two-factor/off", s.session,
+		r, _ := as(t, s.handler, "POST", "/account/two-factor/off", s.session,
 			url.Values{"code": {c}, "current_password": {pw}})
 		return r
 	}

@@ -82,16 +82,16 @@ menu, open `/add?url=…&title=…`: it saves the page for later, in a folder if
 you name one, or asks which feed and section, then opens that feed's form with
 the address filled in, or makes an email source named after the title. On Android, installing paperwait from Chrome (Add to home screen) puts it in
 the share menu, which opens that page with the shared link. Every page needs
-logging in with an account's email and password. Settings › Account changes
+logging in with an account's email and password. The Account page changes
 them (either needs the current password) and logs out. A new password signs
 out the account's other browsers; `paperwait user passwd EMAIL` sets one from the
 CLI and signs out all of them. An account without a password, such as the
 `owner` account an upgrade makes (below), can't log in until it's given one.
-Settings › Account also turns on two-factor login: after the password, logging
+The Account page also turns on two-factor login: after the password, logging
 in asks for a code from an authenticator app on your phone. Turning it on signs
 out your other browsers and shows 10 backup codes, each good once in place of a
-code from the app; keep them somewhere safe, as they aren't shown again. Settings
-› Account counts the ones left and makes new ones. If you lose your phone and
+code from the app; keep them somewhere safe, as they aren't shown again. The
+Account page counts the ones left and makes new ones. If you lose your phone and
 your backup codes, an admin turns two-factor login off for you (`paperwait user
 2fa-off EMAIL`, or on the admin site).
 
@@ -157,7 +157,7 @@ edition that was already emailed.
 
 Upgrading from before accounts puts everything there was into one account
 called `owner`, with the password that was set, if any, and browsers stay
-logged in. Change its email under Settings › Account, or give it a password
+logged in. Change its email on the Account page, or give it a password
 first with `paperwait user passwd owner`.
 
 The service starts on boot and restarts if it crashes. On the server:

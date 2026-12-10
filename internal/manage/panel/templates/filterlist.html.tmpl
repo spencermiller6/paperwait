@@ -5,7 +5,7 @@
   </div>
 
 {{- if .Scope.Feed.ID}}
-  <p class="hint help">Default follows {{if .Scope.Source.ID}}{{.Scope.Feed.Name}}{{else}}<a href="/settings/filters">Settings</a>,
+  <p class="hint help">Default follows {{if .Scope.Source.ID}}{{.Scope.Feed.Name}}{{else}}<a href="/settings/filters">Filters</a>,
     and each source can still choose for itself{{end}}. Filters added here are shared with every feed and source.</p>
   <form method="post" action="{{$base}}/choices">
 {{- if .Choices}}

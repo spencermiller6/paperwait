@@ -2,8 +2,9 @@
   <div class="masthead"><h1>Settings</h1><p>These apply across your feeds.</p></div>
   <style>{{.PreviewCSS}}</style>
 
-  {{- /* Every setting but the ones that act straight away (importing,
-         filters, the account) is one form, applied or cancelled at once. */}}
+  {{- /* Every setting is one form, applied or cancelled at once. Things
+         that act straight away live on other pages, but for importing a
+         theme, which only adds a choice to the form. */}}
   <form method="post" action="/settings" enctype="multipart/form-data" id="prefs">
   <h2 id="appearance" data-toc>Appearance</h2>
     <fieldset class="picklist">
@@ -24,7 +25,7 @@
     <label for="scheme-file">Theme file</label>
     <div class="inline">
       <input type="file" id="scheme-file" name="scheme" accept=".yaml,.yml,application/yaml,text/yaml" required
-             data-picker="Import" form="theme-file">
+             data-picker="Choose file" form="theme-file">
       <button data-apply data-busy="Importing…" form="theme-file">Import</button>
     </div>
     <p class="hint help">A Base16 or Base24 .yaml scheme, such as Nord or Gruvbox from the
@@ -64,7 +65,7 @@
 {{- end}}
       </div>
     </fieldset>
-    <p class="hint help">Where the links to Editions, Saved, Feeds, Filters and Settings go. In the sidebar, the page
+    <p class="hint help">Where the links to Editions, Saved, Feeds, Filters, Settings and Account go. In the sidebar, the page
       you're on lists its sections under its link, and the top bar keeps only ☰ and the name.</p>
 
     <fieldset class="picklist" id="home">
@@ -188,80 +189,6 @@
   <form method="post" action="/settings/themes/{{.Slug}}/delete" id="delete-theme-{{.Slug}}"
         onsubmit="return confirm({{printf "Delete the %s theme?" .Name}})"></form>
 {{- end}}{{end}}
-
-  <h2 id="filters" data-toc>Filters</h2>
-  <p class="hint help">Filters hide stories from editions, or show only some. Ones on by default apply everywhere, and
-    any feed or source can turn a filter on or off for itself.</p>
-{{template "filters-panel" .Filters}}
-
-  <h2 id="config" data-toc>Backup and restore</h2>
-  <p class="hint help">Everything is your settings, imported themes and filters, plus every feed with its
-    schedule, sections and sources, as one JSON file. Settings only leaves out the feeds, to share how {{name}} looks
-    and works without your subscriptions. Fetched stories and past editions are never included.</p>
-
-  <form method="post" action="/settings/import" enctype="multipart/form-data">
-    <label for="config-file">Configuration file (.json)</label>
-    <div class="inline">
-      <input type="file" id="config-file" name="config" accept=".json,application/json" required
-             data-picker="Import">
-      <button data-apply data-busy="Importing…">Import</button>
-      <a class="button secondary" href="/settings/export">Export everything</a>
-      <a class="button secondary" href="/settings/export?part=settings">Export settings only</a>
-    </div>
-    <p class="hint help">Restoring adds or updates what's in the file, matching feeds and sections by name and sources by
-      URL, so a renamed section is added as a new one. Nothing is deleted, and if the file has an error, nothing
-      changes.</p>
-  </form>
-
-  <h2 id="account" data-toc>Account</h2>
-  <p class="hint">You log in as <strong>{{.Account}}</strong>. Your feeds, settings and saved stories are your own.</p>
-  <form method="post" action="/settings/account/email">
-    <label for="account-email">Email</label>
-    <input type="email" id="account-email" name="email" value="{{.Account}}" autocomplete="username" required>
-    <label for="email-current">Current password</label>
-    <input type="password" id="email-current" name="current_password" autocomplete="current-password" required>
-    <div class="submit"><button data-busy="Changing…">Change email</button></div>
-  </form>
-  <form method="post" action="/settings/account/password">
-    <input type="text" name="username" value="{{.Account}}" autocomplete="username" hidden>
-    <label for="password-current">Current password</label>
-    <input type="password" id="password-current" name="current_password" autocomplete="current-password" required>
-    <label for="new-password">New password</label>
-    <input type="password" id="new-password" name="new_password" autocomplete="new-password" required maxlength="72">
-    <label for="new-password-again">New password again</label>
-    <input type="password" id="new-password-again" name="again" autocomplete="new-password" required maxlength="72">
-    <p class="hint">Changing the password signs out your other browsers.</p>
-    <div class="submit"><button data-busy="Changing…">Change password</button></div>
-  </form>
-  {{- if .TwoFactor}}
-  <p class="hint">Two-factor login is on: logging in asks for a code from your authenticator app, or one of your
-    backup codes. You have {{.BackupCodes}} backup {{if eq .BackupCodes 1}}code{{else}}codes{{end}} left.</p>
-  <form method="post" action="/settings/account/two-factor/backup-codes">
-    <input type="text" name="username" value="{{.Account}}" autocomplete="username" hidden>
-    <label for="codes-current">Current password</label>
-    <input type="password" id="codes-current" name="current_password" autocomplete="current-password" required>
-    <label for="codes-code">Code from your app</label>
-    <input type="text" autocapitalize="none" spellcheck="false" maxlength="12" id="codes-code" name="code" autocomplete="one-time-code" required>
-    <p class="hint">New backup codes replace the old ones.</p>
-    <div class="submit"><button class="secondary" data-busy="Making…">Make new backup codes</button></div>
-  </form>
-  <form method="post" action="/settings/account/two-factor/off">
-    <input type="text" name="username" value="{{.Account}}" autocomplete="username" hidden>
-    <label for="off-current">Current password</label>
-    <input type="password" id="off-current" name="current_password" autocomplete="current-password" required>
-    <label for="off-code">Code from your app, or a backup code</label>
-    <input type="text" autocapitalize="none" spellcheck="false" maxlength="12" id="off-code" name="code" autocomplete="one-time-code" required>
-    <div class="submit"><button class="secondary" data-busy="Turning off…">Turn off two-factor login</button></div>
-  </form>
-  {{- else}}
-  <p class="hint">Two-factor login is off. With it on, logging in also asks for a code from an authenticator app on
-    your phone.</p>
-  <p><a href="/settings/account/two-factor">Turn on two-factor login</a></p>
-  {{- end}}
-  <form method="post" action="/logout">
-    <p class="hint">Logging out signs out this browser only.</p>
-    <div class="submit"><button class="secondary">Log out</button></div>
-  </form>
 
   <h2 id="about" data-toc>About</h2>
   <p class="hint">{{name}} is copyright © 2026 Spencer Miller. It's free software: you can redistribute it and change

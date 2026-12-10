@@ -1,0 +1,74 @@
+{{define "content"}}
+  <div class="masthead"><h1>Account</h1><p>Your login, and backups of everything here.</p></div>
+
+  <h2 id="login" data-toc>Login</h2>
+  <p class="hint">You log in as <strong>{{.Account}}</strong>. Your feeds, settings and saved stories are your own.</p>
+  <form method="post" action="/account/email">
+    <label for="account-email">Email</label>
+    <input type="email" id="account-email" name="email" value="{{.Account}}" autocomplete="username" required>
+    <label for="email-current">Current password</label>
+    <input type="password" id="email-current" name="current_password" autocomplete="current-password" required>
+    <div class="submit"><button data-busy="Changing…">Change email</button></div>
+  </form>
+  <form method="post" action="/account/password">
+    <input type="text" name="username" value="{{.Account}}" autocomplete="username" hidden>
+    <label for="password-current">Current password</label>
+    <input type="password" id="password-current" name="current_password" autocomplete="current-password" required>
+    <label for="new-password">New password</label>
+    <input type="password" id="new-password" name="new_password" autocomplete="new-password" required maxlength="72">
+    <label for="new-password-again">New password again</label>
+    <input type="password" id="new-password-again" name="again" autocomplete="new-password" required maxlength="72">
+    <p class="hint">Changing the password signs out your other browsers.</p>
+    <div class="submit"><button data-busy="Changing…">Change password</button></div>
+  </form>
+  <form method="post" action="/logout">
+    <p class="hint">Logging out signs out this browser only.</p>
+    <div class="submit"><button class="secondary">Log out</button></div>
+  </form>
+
+  <h2 id="two-factor" data-toc>Two-factor login</h2>
+  {{- if .TwoFactor}}
+  <p class="hint">Two-factor login is on: logging in asks for a code from your authenticator app, or one of your
+    backup codes. You have {{.BackupCodes}} backup {{if eq .BackupCodes 1}}code{{else}}codes{{end}} left.</p>
+  <form method="post" action="/account/two-factor/backup-codes">
+    <input type="text" name="username" value="{{.Account}}" autocomplete="username" hidden>
+    <label for="codes-current">Current password</label>
+    <input type="password" id="codes-current" name="current_password" autocomplete="current-password" required>
+    <label for="codes-code">Code from your app</label>
+    <input type="text" autocapitalize="none" spellcheck="false" maxlength="12" id="codes-code" name="code" autocomplete="one-time-code" required>
+    <p class="hint">New backup codes replace the old ones.</p>
+    <div class="submit"><button class="secondary" data-busy="Making…">Make new backup codes</button></div>
+  </form>
+  <form method="post" action="/account/two-factor/off">
+    <input type="text" name="username" value="{{.Account}}" autocomplete="username" hidden>
+    <label for="off-current">Current password</label>
+    <input type="password" id="off-current" name="current_password" autocomplete="current-password" required>
+    <label for="off-code">Code from your app, or a backup code</label>
+    <input type="text" autocapitalize="none" spellcheck="false" maxlength="12" id="off-code" name="code" autocomplete="one-time-code" required>
+    <div class="submit"><button class="secondary" data-busy="Turning off…">Turn off two-factor login</button></div>
+  </form>
+  {{- else}}
+  <p class="hint">Two-factor login is off. With it on, logging in also asks for a code from an authenticator app on
+    your phone.</p>
+  <p><a href="/account/two-factor">Turn on two-factor login</a></p>
+  {{- end}}
+
+  <h2 id="config" data-toc>Backup and restore</h2>
+  <p class="hint help">Everything is your settings, imported themes and filters, plus every feed with its
+    schedule, sections and sources, as one JSON file. Settings only leaves out the feeds, to share how {{name}} looks
+    and works without your subscriptions. Fetched stories and past editions are never included.</p>
+
+  <form method="post" action="/account/import" enctype="multipart/form-data">
+    <label for="config-file">Configuration file (.json)</label>
+    <div class="inline">
+      <input type="file" id="config-file" name="config" accept=".json,application/json" required
+             data-picker="Choose file">
+      <button data-apply data-busy="Importing…">Import</button>
+      <a class="button secondary" href="/account/export">Export everything</a>
+      <a class="button secondary" href="/account/export?part=settings">Export settings only</a>
+    </div>
+    <p class="hint help">Restoring adds or updates what's in the file, matching feeds and sections by name and sources by
+      URL, so a renamed section is added as a new one. Nothing is deleted, and if the file has an error, nothing
+      changes.</p>
+  </form>
+{{end}}

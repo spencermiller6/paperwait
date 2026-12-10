@@ -1410,7 +1410,7 @@ func postConfig(t *testing.T, h http.Handler, body string) response {
 		io.WriteString(fw, body)
 	}
 	mw.Close()
-	req := httptest.NewRequest("POST", "/settings/import", &buf)
+	req := httptest.NewRequest("POST", "/account/import", &buf)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	return do(t, h, req)
 }
@@ -1423,7 +1423,7 @@ func TestConfigFile(t *testing.T) {
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a/feed", Title: "A"})
 
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", "/settings/export", nil))
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/account/export", nil))
 	if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Disposition"), `attachment; filename="paperwait-`) ||
 		!strings.Contains(rec.Body.String(), `"url": "http://a/feed"`) {
 		t.Fatalf("export: %d %v\n%s", rec.Code, rec.Header(), rec.Body)
@@ -1432,7 +1432,7 @@ func TestConfigFile(t *testing.T) {
 
 	// Settings only leaves the feeds out, and importing it says so.
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", "/settings/export?part=settings", nil))
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/account/export?part=settings", nil))
 	settingsOnly := rec.Body.String()
 	if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Disposition"), `attachment; filename="paperwait-settings-`) ||
 		!strings.Contains(settingsOnly, `"settings"`) || !strings.Contains(settingsOnly, `"name": "Hide YouTube Shorts"`) ||
@@ -1483,26 +1483,32 @@ func TestConfigFile(t *testing.T) {
 	if srcs, _ := st.ListSources(ctx, m.ID); len(srcs) != 1 || !srcs[0].LastFetchedAt.IsZero() {
 		t.Errorf("the original's source shouldn't be: %+v", srcs)
 	}
-	settingsPage := get(t, h, "/settings").body
+	settingsPage, accountPage := get(t, h, "/settings").body, get(t, h, "/account").body
 	// The file picker, then Import, then the Exports, in that order.
-	if !strings.Contains(settingsPage, `data-picker="Import">
+	if !strings.Contains(accountPage, `data-picker="Choose file">
       <button data-apply data-busy="Importing…">Import</button>
-      <a class="button secondary" href="/settings/export">Export everything</a>
-      <a class="button secondary" href="/settings/export?part=settings">Export settings only</a>`) {
-		t.Error("settings page should offer Import and both Exports together")
+      <a class="button secondary" href="/account/export">Export everything</a>
+      <a class="button secondary" href="/account/export?part=settings">Export settings only</a>`) {
+		t.Error("the Account page should offer Import and both Exports together")
 	}
-	// With JavaScript, file inputs become buttons that all say Import, each
-	// under a label saying what kind of file it takes; a second Import sends
-	// the file, except for CSS, which Import loads into the box, to be applied
-	// with the other settings.
+	// With JavaScript, file inputs become buttons, each under a label saying
+	// what kind of file it takes. Where Import sends the file, the button
+	// that picks it says Choose file; for CSS, Import loads the file into the
+	// box, to be applied with the other settings.
 	for _, want := range []string{
 		`<h2 id="config" data-toc>Backup and restore</h2>`,
 		`<label for="config-file">Configuration file (.json)</label>`,
 		`id="config-file" name="config" accept=".json,application/json" required
-             data-picker="Import">`,
+             data-picker="Choose file">`,
+	} {
+		if !strings.Contains(accountPage, want) {
+			t.Errorf("the Account page should contain %q", want)
+		}
+	}
+	for _, want := range []string{
 		`<label for="scheme-file">Theme file</label>`,
 		`id="scheme-file" name="scheme" accept=".yaml,.yml,application/yaml,text/yaml" required
-             data-picker="Import" form="theme-file">
+             data-picker="Choose file" form="theme-file">
       <button data-apply data-busy="Importing…" form="theme-file">Import</button>`,
 		`data-picker="Import" data-load-into="custom_css">
     </div>`,
@@ -1513,10 +1519,10 @@ func TestConfigFile(t *testing.T) {
 	}
 	feedPath := "/feeds/" + itoa(f.ID)
 	if page := get(t, h, feedPath+"/settings").body; !strings.Contains(page, `<label for="opml">OPML file (optional)</label>`) ||
-		!strings.Contains(page, `data-picker="Import"
+		!strings.Contains(page, `data-picker="Choose file"
              data-chosen="{file} will be imported when you save.">
       <a class="button secondary" href="`+feedPath+`/opml">Export</a>`) {
-		t.Error("feed settings should offer Import and Export for OPML")
+		t.Error("feed settings should offer Choose file and Export for OPML")
 	}
 	if page := get(t, h, "/feeds/new").body; !strings.Contains(page, `will be imported when you create the feed.`) {
 		t.Error("a new feed's OPML import happens when it's created")
@@ -1815,9 +1821,10 @@ func TestFilters(t *testing.T) {
 	contains("Filters page", get(t, h, "/settings/filters").body, `<a href="/settings/filters" class="current">Filters</a>`, "Hide YouTube Shorts",
 		`· off by default · not on anywhere`,
 		`<a class="rowlink grow" href="/settings/filters/`+shorts+`">`, `href="/settings/filters/new">+ Add filter</a>`)
-	// Settings shows only the filters on by default, and links to the list.
-	contains("settings page", get(t, h, "/settings").body, `<h2 id="filters" data-toc>Filters</h2>`, "No filters are on by default.",
-		`href="/settings/filters">Manage filters</a>`)
+	// Settings leaves filters to the Filters page.
+	if page := get(t, h, "/settings").body; strings.Contains(page, `<h2 id="filters"`) {
+		t.Error("the settings page shouldn't have a Filters section")
+	}
 
 	// Switch it on for everything.
 	contains("filter page", get(t, h, "/settings/filters/"+shorts).body, `<h1>Hide YouTube Shorts</h1>`, `<a href="/settings/filters" rel="up">Filters</a>`,
@@ -1828,8 +1835,6 @@ func TestFilters(t *testing.T) {
 	if r := post(t, h, "/settings/filters/"+shorts, shortsForm); message(r) != "Saved the Hide YouTube Shorts filter." || r.location != "/settings/filters/"+shorts+"?msg=Saved+the+Hide+YouTube+Shorts+filter." {
 		t.Errorf("save: %q %s", message(r), r.location)
 	}
-
-	contains("settings page", get(t, h, "/settings").body, `On by default: <a href="/settings/filters/`+shorts+`">Hide YouTube Shorts</a></p>`)
 
 	// Problems come back on the form.
 	for _, tt := range []struct {
@@ -1870,9 +1875,9 @@ func TestFilters(t *testing.T) {
 	// A feed's page lets it choose about the filters on there by default,
 	// and links to its own list of filters, for the rest.
 	contains("feed settings", get(t, h, path+"/settings").body, `name="filter_`+shorts+`" value="inherit" checked`,
-		"Default (on)", "On by default, from Settings", `href="`+path+`/filters">Manage filters</a>`)
+		"Default (on)", "On by default, from Filters", `href="`+path+`/filters">Manage filters</a>`)
 	contains("feed's filters", get(t, h, path+"/filters").body, `<h1>Filters</h1>`, `<a href="`+path+`" rel="up">NFL</a>`, `<title>Filters for NFL · paperwait</title>`,
-		`action="`+path+`/filters/choices"`, `name="filter_`+shorts+`" value="inherit" checked`, "Default (on)", "On by default, from Settings",
+		`action="`+path+`/filters/choices"`, `name="filter_`+shorts+`" value="inherit" checked`, "Default (on)", "On by default, from Filters",
 		`href="`+path+`/filters/new">+ Add filter</a>`)
 	if r := post(t, h, path+"/filters/choices", url.Values{"filter_" + shorts: {"off"}}); r.location != path+"/filters?msg=Saved+the+filters+for+NFL." {
 		t.Errorf("saving the feed's choices: %s", r.location)
@@ -2339,7 +2344,7 @@ func TestPinnedActions(t *testing.T) {
 	}
 
 	// Backed up with the other settings, and restored.
-	if r := get(t, h, "/settings/export?part=settings"); !strings.Contains(r.body, `"pinned": [`) {
+	if r := get(t, h, "/account/export?part=settings"); !strings.Contains(r.body, `"pinned": [`) {
 		t.Errorf("export should include the pinned actions: %s", r.body)
 	}
 	if r := postConfig(t, h, `{"version": 1, "settings": {"pinned": ["bogus"]}}`); !strings.Contains(message(r), "Settings: pinned should list only") {
@@ -2393,9 +2398,9 @@ func TestSettingsForm(t *testing.T) {
 	h := s.Handler()
 
 	page := get(t, h, "/settings").body
-	start, end := strings.Index(page, `<form method="post" action="/settings" enctype="multipart/form-data" id="prefs">`), strings.Index(page, `<h2 id="filters" data-toc>Filters</h2>`)
+	start, end := strings.Index(page, `<form method="post" action="/settings" enctype="multipart/form-data" id="prefs">`), strings.Index(page, `<h2 id="about" data-toc>About</h2>`)
 	if start < 0 || end < start {
-		t.Fatalf("settings page should start with one form of settings, before Filters: %s", page)
+		t.Fatalf("settings page should start with one form of settings, before About: %s", page)
 	}
 	prefs := page[start:end]
 	for _, name := range []string{"theme", "custom_css", "css_file", "motion", "links", "home", "help", "date_order", "clock",
@@ -2438,7 +2443,7 @@ func TestSettingsForm(t *testing.T) {
 	if page := get(t, h, "/feeds").body; !strings.Contains(page, `data-handles="hide">`) {
 		t.Error("pages should know drag handles are hidden")
 	}
-	if r := get(t, h, "/settings/export?part=settings"); !strings.Contains(r.body, `"handles": "hide"`) {
+	if r := get(t, h, "/account/export?part=settings"); !strings.Contains(r.body, `"handles": "hide"`) {
 		t.Errorf("export should include drag handles: %s", r.body)
 	}
 }

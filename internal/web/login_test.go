@@ -82,9 +82,9 @@ func TestLogin(t *testing.T) {
 	if r, _ = as(t, h, "GET", "/feeds", session, nil); r.code != http.StatusOK {
 		t.Fatalf("signed in: got %d, want 200", r.code)
 	}
-	if r, _ = as(t, h, "GET", "/settings", session, nil); !strings.Contains(r.body, "Log out") ||
-		!strings.Contains(r.body, "<strong>me@example.com</strong>") {
-		t.Fatal("settings doesn't offer Log out, or show the account's email")
+	if r, _ = as(t, h, "GET", "/account", session, nil); !strings.Contains(r.body, "Log out") ||
+		!strings.Contains(r.body, "<strong>me@example.com</strong>") || !strings.Contains(r.body, `<a href="/account" class="current">Account</a>`) {
+		t.Fatal("the Account page doesn't offer Log out, show the account's email, or mark its link current")
 	}
 	if r, _ = as(t, h, "GET", "/login?next=/saved", session, nil); r.location != "/saved" {
 		t.Fatalf("login page while signed in: got to %q, want /saved", r.location)
@@ -157,7 +157,7 @@ func TestAccountsKeepApart(t *testing.T) {
 
 	otherAccount := addAccount(t, st, "other@example.com", "pw2")
 	other := logIn(t, s.handler, "other@example.com", "pw2")
-	for _, path := range []string{"/editions", "/feeds", "/feeds/failing", "/settings", "/settings/filters", "/saved", "/settings/export"} {
+	for _, path := range []string{"/editions", "/feeds", "/feeds/failing", "/settings", "/settings/filters", "/saved", "/account", "/account/export"} {
 		r, _ := as(t, s.handler, "GET", path, other, nil)
 		if r.code != http.StatusOK {
 			t.Fatalf("%s: got %d, want 200", path, r.code)
@@ -208,7 +208,7 @@ func TestChangePassword(t *testing.T) {
 	s, _ := newServer(t)
 	elsewhere := logIn(t, s.handler, "me@example.com", testPassword)
 	change := func(current, pw, again string) response {
-		r, _ := as(t, s.handler, "POST", "/settings/account/password", s.session,
+		r, _ := as(t, s.handler, "POST", "/account/password", s.session,
 			url.Values{"current_password": {current}, "new_password": {pw}, "again": {again}})
 		return r
 	}
@@ -237,7 +237,7 @@ func TestChangeEmail(t *testing.T) {
 	s, st := newServer(t)
 	addAccount(t, st, "taken@example.com", "pw2")
 	change := func(email, current string) response {
-		r, _ := as(t, s.handler, "POST", "/settings/account/email", s.session,
+		r, _ := as(t, s.handler, "POST", "/account/email", s.session,
 			url.Values{"email": {email}, "current_password": {current}})
 		return r
 	}

@@ -1,9 +1,8 @@
-{{/* Filters on the settings page, a feed's settings page or a source's
-     page. A feed or source shows the ones that apply to it or that it turns
-     on or off itself, each with a Default/On/Off choice posted with the
-     page's form as filter_<id>; the rest are on its own list of filters.
-     Settings names the ones on by default. The links aren't form controls,
-     so the panel can sit inside the page's form. */}}
+{{/* Filters on a feed's settings page or a source's page: the ones that
+     apply to it or that it turns on or off itself, each with a
+     Default/On/Off choice posted with the page's form as filter_<id>; the
+     rest are on its own list of filters. The links aren't form controls, so
+     the panel can sit inside the page's form. */}}
 {{define "filters-panel"}}
 {{- $list := .List}}
 {{- if .Choices}}
@@ -11,12 +10,8 @@
 {{- range .Choices}}{{template "filter-choice" (list . $list)}}{{end}}
     </div>
 {{- end}}
-{{- if .Defaults}}
-    <p class="uses">On by default:
-      {{- range $i, $c := .Defaults}}{{if $i}},{{end}} <a href="{{$list}}/{{$c.ID}}">{{$c.Name}}</a>{{end}}</p>
-{{- end}}
-{{- if not (or .Choices .Defaults)}}
-    <p class="hint help">{{if .Settings}}No filters are on by default.{{else}}No filters apply here.{{end}}</p>
+{{- if not .Choices}}
+    <p class="hint help">No filters apply here.</p>
 {{- end}}
 {{- if $list}}
     <div class="tablebar"><a class="button small secondary" href="{{$list}}">Manage filters</a></div>

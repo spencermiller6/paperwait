@@ -103,12 +103,12 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /login", s.logIn)
 	mux.HandleFunc("POST /login/code", s.logInCode)
 	mux.HandleFunc("POST /logout", s.logOut)
-	mux.HandleFunc("POST /settings/account/email", s.changeEmail)
-	mux.HandleFunc("POST /settings/account/password", s.changePassword)
-	mux.HandleFunc("GET /settings/account/two-factor", s.twoFactorPage)
-	mux.HandleFunc("POST /settings/account/two-factor", s.turnOnTwoFactor)
-	mux.HandleFunc("POST /settings/account/two-factor/off", s.turnOffTwoFactor)
-	mux.HandleFunc("POST /settings/account/two-factor/backup-codes", s.newBackupCodes)
+	mux.HandleFunc("POST /account/email", s.changeEmail)
+	mux.HandleFunc("POST /account/password", s.changePassword)
+	mux.HandleFunc("GET /account/two-factor", s.twoFactorPage)
+	mux.HandleFunc("POST /account/two-factor", s.turnOnTwoFactor)
+	mux.HandleFunc("POST /account/two-factor/off", s.turnOffTwoFactor)
+	mux.HandleFunc("POST /account/two-factor/backup-codes", s.newBackupCodes)
 }
 
 // Gate sends a browser that isn't signed in to the login page, which brings
@@ -264,9 +264,9 @@ func (s *Server) logInCode(w http.ResponseWriter, r *http.Request) {
 func backupNotice(left int) string {
 	switch left {
 	case 0:
-		return "You used your last backup code. Make new ones under Settings › Account."
+		return "You used your last backup code. Make new ones on the Account page."
 	case 1:
-		return "You used a backup code; 1 is left. Make new ones under Settings › Account."
+		return "You used a backup code; 1 is left. Make new ones on the Account page."
 	}
 	return fmt.Sprintf("You used a backup code; %d are left.", left)
 }
@@ -346,7 +346,7 @@ func (s *Server) logOut(w http.ResponseWriter, r *http.Request) {
 }
 
 // accountPage is where the account forms are, and come back to.
-const accountPage = "/settings#account"
+const accountPage = "/account"
 
 // checkCurrent reports whether the form's current_password is the signed-in
 // account's, redirecting back with a problem and returning false if it isn't.
@@ -474,8 +474,8 @@ func (s *Server) twoFactorPage(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
-	s.Render(w, r, setupPage, site.Page{Title: "Two-factor login", Nav: "settings",
-		Parent: &site.Link{URL: accountPage, Label: "Settings"}, Data: struct {
+	s.Render(w, r, setupPage, site.Page{Title: "Two-factor login", Nav: "account",
+		Parent: &site.Link{URL: accountPage, Label: "Account"}, Data: struct {
 			Secret string
 			QR     template.URL
 			Email  string
@@ -486,7 +486,7 @@ func (s *Server) twoFactorPage(w http.ResponseWriter, r *http.Request) {
 // and the current password show it's been set up, and signs out the
 // account's other browsers. It shows the account's new backup codes.
 func (s *Server) turnOnTwoFactor(w http.ResponseWriter, r *http.Request) {
-	const back = "/settings/account/two-factor"
+	const back = "/account/two-factor"
 	secret := r.FormValue("secret")
 	step, err := twofactor.Check(secret, r.FormValue("code"), 0, time.Now())
 	if twofactor.Wrong(err) {
@@ -527,8 +527,8 @@ func (s *Server) newBackupCodes(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) renderBackupCodes(w http.ResponseWriter, r *http.Request, notice string, codes []string) {
-	s.Render(w, r, codesPage, site.Page{Title: "Backup codes", Nav: "settings",
-		Parent: &site.Link{URL: accountPage, Label: "Settings"}, Data: struct {
+	s.Render(w, r, codesPage, site.Page{Title: "Backup codes", Nav: "account",
+		Parent: &site.Link{URL: accountPage, Label: "Account"}, Data: struct {
 			Notice string
 			Codes  []string
 		}{notice, codes}})

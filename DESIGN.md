@@ -77,6 +77,8 @@ couldn't tell from the code alone.
 - **One home per action.** Each action has one page it's done from; other
   pages may link to that page but don't repeat its buttons. Reading editions
   belongs to the Editions pages; Feeds and a feed's page are for managing.
+  A page doesn't repeat another page's contents as a section either; it
+  links to that page.
 - **The CLI covers what's needed without a browser:** accounts, admins,
   recovery, backups (`config` and OPML), and feeds and sources. Reading and
   the site's look are web only; `config export`/`import` scripts the rest.
@@ -115,8 +117,16 @@ couldn't tell from the code alone.
   Drag handles have their own Show/Hide setting.
 - **Settings apply together.** The settings page is one form with one Cancel
   and Apply, shown once something changes; applying checks every value
-  first, so one wrong value changes nothing. Only things that act straight
-  away (imports, filters, the account) have their own buttons.
+  first, so one wrong value changes nothing. Anything that acts straight
+  away, with its own button, lives on another page: the login and backups
+  on Account, filters on Filters. The one exception is importing a theme,
+  which only adds a choice to the form. About sits below the form, as it
+  has nothing to change.
+- **File buttons say what they do.** When choosing a file and sending it
+  are separate steps, the button that picks it says "Choose file" and only
+  the one that sends it names the action ("Import", or the form's Save).
+  When picking the file is the whole action, like loading a .css file into
+  its box, its one button names it.
 - **New UI follows the reader's settings.** The settings in `store.Settings`,
   all on the settings page, shape the whole site. Anything new is checked
   against them: animations only under Motion (the `moving` class), hints

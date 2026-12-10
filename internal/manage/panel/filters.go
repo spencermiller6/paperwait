@@ -30,7 +30,7 @@ type filterScope struct {
 	Source store.Source // zero unless a source's
 	Base   string       // the list: Base+"/new", Base+"/{fid}"
 	Owner  string       // the page it belongs to, at its filters
-	Where  string       // "Settings", or the feed's or source's name
+	Where  string       // "Filters", or the feed's or source's name
 	Nav    string       // which nav link is current
 	Parent *site.Link   // the list's parent: the feed or source, or none for Filters
 }
@@ -47,7 +47,7 @@ func (sc filterScope) Title() string {
 // writing a 404 and returning false if that feed or source doesn't exist.
 func (s *Server) scopeFromPath(w http.ResponseWriter, r *http.Request) (filterScope, bool) {
 	if r.PathValue("id") == "" {
-		return filterScope{Base: "/settings/filters", Owner: "/settings#filters", Where: "Settings", Nav: "filters"}, true
+		return filterScope{Base: "/settings/filters", Owner: "/settings/filters", Where: "Filters", Nav: "filters"}, true
 	}
 	if r.PathValue("sid") == "" {
 		f, ok := s.FeedFromPath(w, r)
@@ -357,7 +357,7 @@ type filterChoice struct {
 	store.Filter
 	Choice  string // "inherit", "on" or "off"
 	Default bool   // whether "inherit" means on
-	From    string // where the default comes from, such as "Settings"
+	From    string // where the default comes from, such as "Filters"
 }
 
 // On reports whether the filter is on there, by its choice or default.
@@ -368,27 +368,12 @@ func (c filterChoice) On() bool {
 	return c.Choice == "on"
 }
 
-// filtersPanel is what the settings page, or a feed's or source's page,
-// shows about filters. A feed's or source's shows the ones that apply to it
-// or that it turns on or off itself, each of which it can change there; the
-// rest are on its own list of filters. The settings page names the ones on
-// by default.
+// filtersPanel is what a feed's or source's page shows about filters: the
+// ones that apply to it or that it turns on or off itself, each of which it
+// can change there; the rest are on its own list of filters.
 type filtersPanel struct {
-	Choices  []filterChoice
-	Defaults []filterChoice
-	List     string // URL of its list of filters; empty before it's saved
-	Settings bool   // the settings page's, which has only defaults
-}
-
-// settingsFilters builds the settings page's panel: the filters on by default.
-func settingsFilters(filters []store.Filter) filtersPanel {
-	p := filtersPanel{List: "/settings/filters", Settings: true}
-	for _, fl := range filters {
-		if fl.Enabled {
-			p.Defaults = append(p.Defaults, choiceOf(fl, nil, nil, ""))
-		}
-	}
-	return p
+	Choices []filterChoice
+	List    string // URL of its list of filters; empty before it's saved
 }
 
 // feedFilters builds a feed's panel. A feed not created yet (ID zero) has no
@@ -426,7 +411,7 @@ func (p *filtersPanel) add(filters []store.Filter, own, above store.Choices, fro
 // the level above's choices (the feed's, for a source) or nil, and from
 // names it.
 func choiceOf(f store.Filter, own, above store.Choices, from string) filterChoice {
-	c := filterChoice{Filter: f, Choice: "inherit", Default: f.Enabled, From: "Settings"}
+	c := filterChoice{Filter: f, Choice: "inherit", Default: f.Enabled, From: "Filters"}
 	if on, ok := above[f.ID]; ok {
 		c.Default, c.From = on, from
 	}
