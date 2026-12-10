@@ -641,9 +641,11 @@
       if (!menu.contains(e.target)) menu.open = false;
     }
   });
-  // Coming back with the browser's back button can restore a disabled page.
+  // Coming back with the browser's back button restores the page as it was
+  // left. A form sent before leaving would still be disabled, so then the
+  // page loads afresh; otherwise it stays as it was, without a reload's jump.
   addEventListener("pageshow", e => {
-    if (e.persisted) location.reload();
+    if (e.persisted && document.querySelector("form.busy")) location.reload();
   });
   // Fetching and publishing can take a while; show that something is
   // happening. A form whose own confirm() was turned down isn't sent.
