@@ -624,9 +624,19 @@
   // page loads afresh; otherwise it stays as it was, without a reload's jump.
   // iOS's home-screen app restores it at the wrong place, so it goes back
   // to where it was left, now and again a frame later in case iOS moves it.
-  let leftAt = 0;
-  addEventListener("pagehide", () => { leftAt = scrollY; });
+  // Where it was left is noted when a link to another page is tapped, since
+  // iOS can move the page before it's hidden; leaving any other way (going
+  // back or forward), when it's hidden.
+  let leftAt = 0, tapped = false;
+  document.addEventListener("click", e => {
+    const a = e.target.closest("a[href]");
+    if (!a || (a.origin + a.pathname + a.search === location.origin + location.pathname + location.search && a.hash)) return;
+    leftAt = scrollY;
+    tapped = true;
+  }, true);
+  addEventListener("pagehide", () => { if (!tapped) leftAt = scrollY; });
   addEventListener("pageshow", e => {
+    tapped = false;
     if (!e.persisted) return;
     if (document.querySelector("form.busy")) return location.reload();
     scrollTo(0, leftAt);
