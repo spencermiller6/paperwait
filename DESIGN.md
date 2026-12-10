@@ -79,6 +79,10 @@ couldn't tell from the code alone.
   belongs to the Editions pages; Feeds and a feed's page are for managing.
   A page doesn't repeat another page's contents as a section either; it
   links to that page.
+- **The web edition is the email's.** An edition on the web shows what its
+  email does; it adds only what email can't do (story actions, arrows to the
+  editions either side), never other views of its stories. Seeing more of a
+  section or source is set up in the feed.
 - **The CLI covers what's needed without a browser:** accounts, admins,
   recovery, backups (`config` and OPML), and feeds and sources. Reading and
   the site's look are web only; `config export`/`import` scripts the rest.

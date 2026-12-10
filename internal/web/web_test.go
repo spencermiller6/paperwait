@@ -285,25 +285,13 @@ func TestEditions(t *testing.T) {
 	// It shows the feed as it is now: a section added since shows at once.
 	news, _ := st.CreateSection(ctx, f.ID, 0, "News")
 	st.MoveSource(ctx, f.ID, srcs[0].ID, news.ID, 0)
-	if r := get(t, h, at(0)); !strings.Contains(r.body, ">News</a></h2>") {
+	if r := get(t, h, at(0)); !strings.Contains(r.body, `data-toc="1">News</h2>`) {
 		t.Errorf("the edition should show the new section: %s", r.body)
 	}
-	// Its headings open that section's or source's stories in the block, with
-	// links to the same either side, and its date back to the whole edition.
-	wire := "/sources/" + itoa(srcs[0].ID)
-	if r := get(t, h, at(0)); !strings.Contains(r.body, `href="`+at(0)+wire+`">Wire</a>`) ||
-		!strings.Contains(r.body, `href="`+at(0)+"/sections/"+itoa(news.ID)+`">News</a>`) {
-		t.Errorf("the edition's headings should link: %s", r.body)
-	}
-	if r := get(t, h, at(0)+"/sections/"+itoa(news.ID)); r.code != 200 || !strings.Contains(r.body, "latest story") ||
-		!strings.Contains(r.body, ">News</h2>") || !strings.Contains(r.body, `href="`+at(0)+wire+`"`) ||
-		!strings.Contains(r.body, `<span class="date"><a href="`+at(0)+`" rel="up">`) ||
-		!strings.Contains(r.body, "<title>Morning &lt;Post&gt; — News — ") {
-		t.Errorf("a section's edition: code=%d %s", r.code, r.body)
-	}
-	if r := get(t, h, at(1)+wire); r.code != 200 || !strings.Contains(r.body, "Nothing came in from Wire for this edition.") ||
-		!strings.Contains(r.body, `href="`+at(2)+wire+`" rel="prev"`) || !strings.Contains(r.body, `href="`+at(0)+wire+`" rel="next"`) {
-		t.Errorf("a source's edition: code=%d %s", r.code, r.body)
+	// Its headings are plain, as in the email: there are no pages of one
+	// section's or source's stories.
+	if r := get(t, h, at(0)); !strings.Contains(r.body, `<h5 class="source">Wire</h5>`) {
+		t.Errorf("the edition's headings shouldn't link: %s", r.body)
 	}
 	// Skipping empty editions, older and newer go past the empty block.
 	if r := post(t, h, "/settings", url.Values{"skip_empty": {"on"}}); message(r) != "Settings applied." {
@@ -315,13 +303,13 @@ func TestEditions(t *testing.T) {
 	if r := get(t, h, at(0)); !strings.Contains(r.body, `href="`+at(2)+`" rel="prev"`) {
 		t.Errorf("older should skip the empty edition: %s", r.body)
 	}
-	if r := get(t, h, at(2)+wire); !strings.Contains(r.body, `href="`+at(0)+wire+`" rel="next"`) || strings.Contains(r.body, `rel="prev"`) {
+	if r := get(t, h, at(2)); !strings.Contains(r.body, `href="`+at(0)+`" rel="next"`) || strings.Contains(r.body, `rel="prev"`) {
 		t.Errorf("newer should skip the empty block: %s", r.body)
 	}
 	post(t, h, "/settings", url.Values{})
 
 	for _, p := range []string{"/nope", "/feeds/999", "/feeds/abc", "/editions/1", at(3), at(-1), path + "/editions/x",
-		at(0) + "/sources/999", at(0) + "/sections/999", at(0) + "/sections/x", at(3) + wire,
+		at(0) + "/sources/" + itoa(srcs[0].ID), at(0) + "/sections/" + itoa(news.ID),
 		path + "/editions/" + end(0).Add(time.Hour).UTC().Format("2006-01-02T15:04Z")} {
 		if r := get(t, h, p); r.code != 404 {
 			t.Errorf("%s: code=%d, want 404", p, r.code)

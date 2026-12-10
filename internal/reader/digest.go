@@ -51,7 +51,6 @@ type Entry struct {
 type SourceGroup struct {
 	ID      int64
 	Source  string
-	Link    string // where its heading links to, if anywhere
 	Entries []Entry
 }
 
@@ -61,7 +60,6 @@ type SourceGroup struct {
 type Section struct {
 	ID       int64
 	Name     string
-	Link     string // where its heading links to, if anywhere
 	Level    int
 	Sources  []SourceGroup
 	Sections []Section
@@ -70,7 +68,6 @@ type Section struct {
 // Digest is a single edition of a feed.
 type Digest struct {
 	Feed      store.Feed
-	Part      string // the section or source it's an edition of, if only one
 	Date      string
 	Period    store.Period // when the stories in it were published
 	Body      Section
@@ -78,8 +75,8 @@ type Digest struct {
 	dates     Dates // how its stories' times are shown
 
 	// On the web: where the masthead links, and the editions either side.
-	feedLink, dateLink string
-	older, newer       *Step
+	feedLink     string
+	older, newer *Step
 }
 
 // A Step is a link to the edition before or after one.
@@ -88,38 +85,19 @@ type Step struct {
 	Label string // "Tue Oct 20, 06:00"
 }
 
-// Around sets, for the web, where the masthead links: feed for the feed's
-// name, and date for the date line ("" for none, as in email). Older and
-// newer are the editions either side, nil if there's none; they show as
-// arrows either side of the date.
-func (d *Digest) Around(feed, date string, older, newer *Step) {
-	d.feedLink, d.dateLink, d.older, d.newer = feed, date, older, newer
+// Around sets, for the web, where the feed's name in the masthead links.
+// Older and newer are the editions either side, nil if there's none; they
+// show as arrows either side of the date.
+func (d *Digest) Around(feed string, older, newer *Step) {
+	d.feedLink, d.older, d.newer = feed, older, newer
 }
 
 // Count is how many stories the edition has.
 func (d *Digest) Count() int { return d.itemCount }
 
-// A Part is one section or source of a feed, to make an edition of just
-// that: every story it has in the block, with no caps. A section's includes
-// the sections inside it.
-type Part struct {
-	SectionID int64
-	SourceID  int64
-}
-
 // Build collects the stories of feed's block ending at blockEnd into a
 // Digest, dated by it.
 func Build(ctx context.Context, st *store.Store, feed store.Feed, blockEnd time.Time) (*Digest, error) {
-	return build(ctx, st, feed, blockEnd, Part{})
-}
-
-// BuildPart is Build for one part of the feed. It returns store.ErrNotFound
-// if the feed has no such section or source.
-func BuildPart(ctx context.Context, st *store.Store, feed store.Feed, blockEnd time.Time, part Part) (*Digest, error) {
-	return build(ctx, st, feed, blockEnd, part)
-}
-
-func build(ctx context.Context, st *store.Store, feed store.Feed, blockEnd time.Time, part Part) (*Digest, error) {
 	period := builder.Block(feed, blockEnd)
 	loc, err := time.LoadLocation(feed.Timezone)
 	if err != nil {
@@ -135,38 +113,15 @@ func build(ctx context.Context, st *store.Store, feed store.Feed, blockEnd time.
 		Period: period,
 		dates:  DatesOf(in.settings),
 	}
-	if part == (Part{}) {
-		d.Body = d.section(in.outline, 0, in.bySource, in.settings.MaxPerSection, loc)
-		return d, nil
-	}
-	// One part has every story, with no caps.
-	node, name, err := in.part(part)
-	if err != nil {
-		return nil, err
-	}
-	node.Walk(func(n *store.Outline, _ int) { clearCaps(n) })
-	clearCaps(node)
-	d.Part = name
-	if part.SectionID != 0 {
-		d.Body.Sections = []Section{d.section(node, 1, in.bySource, 0, loc)}
-	} else {
-		d.Body = d.section(node, 0, in.bySource, 0, loc)
-	}
+	d.Body = d.section(in.outline, 0, in.bySource, in.settings.MaxPerSection, loc)
 	return d, nil
 }
 
-// clearCaps takes away the caps of a section's own sources.
-func clearCaps(n *store.Outline) {
-	for i := range n.Sources {
-		n.Sources[i].MaxPerSource = 0
-	}
-}
-
 // Nearest returns the end of the nearest block before the one ending at
-// blockEnd, or after it unless older, in which the feed (or just one part of
-// it, unless part is zero) has a story the filters let through. It looks up
-// to a year away, and returns zero if there's none in that time.
-func Nearest(ctx context.Context, st *store.Store, feed store.Feed, blockEnd time.Time, part Part, older bool) (time.Time, error) {
+// blockEnd, or after it unless older, in which the feed has a story the
+// filters let through. It looks up to a year away, and returns zero if
+// there's none in that time.
+func Nearest(ctx context.Context, st *store.Store, feed store.Feed, blockEnd time.Time, older bool) (time.Time, error) {
 	period := store.Period{Start: blockEnd, End: blockEnd.AddDate(1, 0, 0)}
 	if older {
 		start := builder.Block(feed, blockEnd).Start
@@ -177,11 +132,6 @@ func Nearest(ctx context.Context, st *store.Store, feed store.Feed, blockEnd tim
 		return time.Time{}, err
 	}
 	node := in.outline
-	if part != (Part{}) {
-		if node, _, err = in.part(part); err != nil {
-			return time.Time{}, err
-		}
-	}
 	var nearest time.Time
 	consider := func(n *store.Outline) {
 		for _, src := range n.Sources {
@@ -256,48 +206,6 @@ func load(ctx context.Context, st *store.Store, feed store.Feed, period store.Pe
 		in.bySource[src.ID] = kept
 	}
 	return in, nil
-}
-
-// part finds a part of the feed in its outline, as a section with what's
-// inside it or a source on its own, and names it. It returns
-// store.ErrNotFound if the feed has no such section or source.
-func (in *stories) part(part Part) (*store.Outline, string, error) {
-	var found *store.Outline
-	name := ""
-	check := func(n *store.Outline) {
-		if part.SectionID != 0 && n.Section.ID == part.SectionID {
-			found, name = n, n.Section.Name
-		}
-		for i, src := range n.Sources {
-			if part.SourceID != 0 && src.ID == part.SourceID {
-				found, name = &store.Outline{Sources: n.Sources[i : i+1]}, src.DisplayName()
-			}
-		}
-	}
-	check(in.outline)
-	in.outline.Walk(func(n *store.Outline, _ int) { check(n) })
-	if found == nil {
-		return nil, "", fmt.Errorf("part %+v: %w", part, store.ErrNotFound)
-	}
-	return found, name, nil
-}
-
-// Link sets where the headings link to: section and source give the
-// address for a section's or a source's ID, or "" for none.
-func (d *Digest) Link(section, source func(id int64) string) {
-	var walk func(s *Section)
-	walk = func(s *Section) {
-		if s.Level > 0 {
-			s.Link = section(s.ID)
-		}
-		for i := range s.Sources {
-			s.Sources[i].Link = source(s.Sources[i].ID)
-		}
-		for i := range s.Sections {
-			walk(&s.Sections[i])
-		}
-	}
-	walk(&d.Body)
 }
 
 // Act gives each story what can be done with it, beside its headline, and a
@@ -397,9 +305,6 @@ func (d *Digest) meta(it store.Item, loc *time.Location) string {
 
 // Subject is the title used for the email subject line and HTML <title>.
 func (d *Digest) Subject() string {
-	if d.Part != "" {
-		return fmt.Sprintf("%s — %s — %s", d.Feed.Name, d.Part, d.Date)
-	}
 	return fmt.Sprintf("%s — %s", d.Feed.Name, d.Date)
 }
 
@@ -414,18 +319,17 @@ type Rendered struct {
 // view is what the digest's templates receive.
 type view struct {
 	Feed    string
-	Part    string
 	Subject string
 	Date    string
 	Count   int
 	Body    Section
 
-	FeedLink, DateLink string
-	Older, Newer       *Step
+	FeedLink     string
+	Older, Newer *Step
 }
 
 func (d *Digest) view() view {
-	return view{d.Feed.Name, d.Part, d.Subject(), d.Date, d.itemCount, d.Body, d.feedLink, d.dateLink, d.older, d.newer}
+	return view{d.Feed.Name, d.Subject(), d.Date, d.itemCount, d.Body, d.feedLink, d.older, d.newer}
 }
 
 // Render renders the digest as a whole page, for email.

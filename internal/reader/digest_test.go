@@ -2,7 +2,6 @@ package reader
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"path/filepath"
 	"regexp"
@@ -195,51 +194,6 @@ func TestSectionCapsCountSeparately(t *testing.T) {
 	}
 }
 
-func TestBuildPart(t *testing.T) {
-	ctx := context.Background()
-	st, _ := openAccount(ctx, filepath.Join(t.TempDir(), "test.db"))
-	defer st.Close()
-	st.SaveSettings(ctx, store.Settings{MaxPerSection: 1})
-	feed, _ := st.CreateFeed(ctx, "F", "", "UTC")
-	secs, _ := st.ListSections(ctx, feed.ID)
-	inner, _ := st.CreateSection(ctx, feed.ID, secs[0].ID, "Inner")
-	other, _ := st.CreateSection(ctx, feed.ID, 0, "Other")
-	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://a", Title: "A", MaxPerSource: 1})
-	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://b", Title: "B", SectionID: inner.ID})
-	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://c", Title: "C", SectionID: other.ID})
-	srcs, _ := st.ListSources(ctx, feed.ID)
-	now := time.Now()
-	for _, src := range srcs {
-		st.UpsertItems(ctx, src.ID, []store.NewItem{
-			{GUID: "1", Title: "1", PublishedAt: now},
-			{GUID: "2", Title: "2", PublishedAt: now.Add(-time.Minute)},
-		})
-	}
-	groups := func(part Part) string {
-		d, err := BuildPart(ctx, st, feed, now, part)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var got []string
-		for _, g := range allGroups(d) {
-			got = append(got, fmt.Sprintf("%s:%d", g.Source, len(g.Entries)))
-		}
-		return d.Part + " " + strings.Join(got, ",")
-	}
-	// No caps, a source's own included; a section has the ones inside it.
-	if got := groups(Part{SectionID: secs[0].ID}); got != "General A:2,B:2" {
-		t.Errorf("section: %q", got)
-	}
-	if got := groups(Part{SourceID: srcs[0].ID}); got != "A A:2" {
-		t.Errorf("source: %q", got)
-	}
-	for _, part := range []Part{{SectionID: 999}, {SourceID: 999}} {
-		if _, err := BuildPart(ctx, st, feed, now, part); !errors.Is(err, store.ErrNotFound) {
-			t.Errorf("%+v: %v", part, err)
-		}
-	}
-}
-
 func TestNearest(t *testing.T) {
 	ctx := context.Background()
 	st, _ := openAccount(ctx, filepath.Join(t.TempDir(), "test.db"))
@@ -264,8 +218,8 @@ func TestNearest(t *testing.T) {
 	st.SaveFilter(ctx, shorts)
 	st.UpsertItems(ctx, srcs[1].ID, []store.NewItem{{GUID: "5", Title: "short", Link: "https://www.youtube.com/shorts/x", PublishedAt: end.Add(-day - time.Hour)}})
 
-	near := func(part Part, older bool) string {
-		at, err := Nearest(ctx, st, feed, end, part, older)
+	near := func(older bool) string {
+		at, err := Nearest(ctx, st, feed, end, older)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -274,22 +228,9 @@ func TestNearest(t *testing.T) {
 		}
 		return fmt.Sprint(int(end.Sub(at) / day))
 	}
-	for _, tt := range []struct {
-		part         Part
-		older, newer string
-	}{
-		{Part{}, "2", "-5"},
-		{Part{SourceID: srcs[0].ID}, "3", "-5"},
-		// B's Short, a day back, is filtered out; its story over a year back is too far.
-		{Part{SourceID: srcs[1].ID}, "2", "none"},
-		{Part{SectionID: other.ID}, "2", "none"},
-	} {
-		if got := near(tt.part, true) + " " + near(tt.part, false); got != tt.older+" "+tt.newer {
-			t.Errorf("%+v: got %s, want %s %s", tt.part, got, tt.older, tt.newer)
-		}
-	}
-	if _, err := Nearest(ctx, st, feed, end, Part{SourceID: 999}, true); !errors.Is(err, store.ErrNotFound) {
-		t.Errorf("missing source: %v", err)
+	// B's Short, a day back, is filtered out, so the older is 2 days back.
+	if got := near(true) + " " + near(false); got != "2 -5" {
+		t.Errorf("got %s, want 2 -5", got)
 	}
 }
 
