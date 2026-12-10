@@ -2296,7 +2296,7 @@ func TestPinnedActions(t *testing.T) {
 	feedPage := "/feeds/" + itoa(f.ID)
 	sourceMenu := `<summary aria-label="More for Wire">`
 	for _, tt := range []struct{ page, sub string }{
-		{"/saved", `<details class="sub" data-dialog="Kept"><summary>Folder</summary>`},
+		{"/saved", `<details class="sub" data-dialog="Kept"><summary>Move to folder</summary>`},
 		{"/saved", `<details class="sub" data-dialog="Reading"><summary>Rename</summary>`},
 		{feedPage, `<details class="sub" data-dialog="Wire"><summary>Section</summary>`},
 		{feedPage, `<details class="sub" data-dialog="News"><summary>Rename</summary>`},
@@ -2307,7 +2307,7 @@ func TestPinnedActions(t *testing.T) {
 	}
 	post(t, h, "/settings", url.Values{"pinned": {"folder", "section", "rename"}})
 	for _, tt := range []struct{ page, icon, menu string }{
-		{"/saved", `<details class="menu" data-dialog="Kept"><summary class="pin" aria-label="Folder"`, savedMenu},
+		{"/saved", `<details class="menu" data-dialog="Kept"><summary class="pin" aria-label="Move to folder"`, savedMenu},
 		{feedPage, `<details class="menu" data-dialog="Wire"><summary class="pin" aria-label="Section"`, sourceMenu},
 		{feedPage, `<details class="menu" data-dialog="News"><summary class="pin" aria-label="Rename"`, `<summary aria-label="More for News">`},
 	} {

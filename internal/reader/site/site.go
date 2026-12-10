@@ -195,7 +195,7 @@ var PickFolders = []Choice{{"on", "On"}, {"off", "Off"}}
 // otherwise Select in a ⋯ menu ticks the item and shows every checkbox,
 // until none is ticked. Save, on a story in an edition, says where the
 // story stands: once it's saved, its folder.
-var ItemActions = []Choice{{"select", "Select"}, {"save", "Save"}, {"delete", "Delete"}, {"remove", "Remove"}, {"rename", "Rename"}, {"folder", "Folder"},
+var ItemActions = []Choice{{"select", "Select"}, {"save", "Save"}, {"delete", "Delete"}, {"remove", "Remove"}, {"rename", "Rename"}, {"folder", "Move to folder"},
 	{"section", "Section"}, {"move", "Move up and down"}, {"settings", "Settings"}, {"editions", "All editions"},
 	{"email", "Email latest edition"}, {"add", "Add source"}}
 
