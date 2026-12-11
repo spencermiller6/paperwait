@@ -2,11 +2,12 @@
 <style>
   /* The edition's content is the email's (reader's edition.html.tmpl), here
      in the site's theme instead of the email's fixed colours. */
-  /* The editions either side sit in the date line: arrows beside the date,
-     with their dates too unless the Help and labels setting hides them. */
+  /* The editions either side sit in the date line: arrows at either end, so
+     they stay put whatever the date's width, with their dates too unless the
+     Help and labels setting hides them. */
   .edition .steps { display: grid; grid-template-columns: 1fr auto 1fr; gap: 16px; align-items: baseline; }
-  .edition .steps .older { justify-self: end; }
-  .edition .steps .newer { justify-self: start; }
+  .edition .steps .older { justify-self: start; }
+  .edition .steps .newer { justify-self: end; }
   .edition .steps .older a, .edition .steps .newer a { color: var(--muted); font-size: 18px; line-height: 1; text-decoration: none; }
   .edition .steps .help { font-size: 13px; }
   .edition .steps .older a:hover, .edition .steps .newer a:hover { color: var(--ink); }

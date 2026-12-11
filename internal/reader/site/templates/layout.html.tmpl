@@ -397,6 +397,9 @@
     [id] { scroll-margin-top: 72px; }
     details.menu > summary { padding: 10px 10px; margin: -10px 0; }
     :is(details.menu, dialog.act) .items a, :is(details.menu, dialog.act) .items :is(form.folders button, button.act-select), :is(details.menu, dialog.act) .items details.sub > summary { padding: 12px 14px; }
+    /* A menu line drawn by an action's shared template is also a .pin: it keeps
+       inside the menu, without the pinned icon's negative margin below. */
+    :is(details.menu, dialog.act) .items .pin { margin: 0; }
     .handle { padding: 12px 8px; }
     .pin, details.menu > summary.pin { padding: 10px 6px; margin: -10px 0; }
     button.small, a.button.small, summary.button.small, label.button.small { padding: 8px 12px; }
