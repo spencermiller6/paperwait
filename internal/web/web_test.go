@@ -1605,21 +1605,9 @@ func TestThemes(t *testing.T) {
 		t.Errorf("unknown theme: %q", message(r))
 	}
 
-	// Motion is Automatic until chosen, and every page is told which.
-	if page := get(t, h, "/editions").body; !strings.Contains(page, `<html lang="en" data-motion="auto" data-links="bar" data-help="show" data-handles="show">`) {
-		t.Error("motion should start Automatic")
-	}
-	if r := post(t, h, "/settings", url.Values{"motion": {"off"}}); message(r) != "Settings applied." {
-		t.Errorf("motion: %q", message(r))
-	}
-	if page := get(t, h, "/feeds").body; !strings.Contains(page, `<html lang="en" data-motion="off" data-links="bar" data-help="show" data-handles="show">`) {
-		t.Error("pages should know motion is off")
-	}
-	if page := get(t, h, "/settings").body; !strings.Contains(page, `value="off" checked`) {
-		t.Error("settings should show motion off")
-	}
-	if r := post(t, h, "/settings", url.Values{"motion": {"fast"}}); message(r) != "Choose Automatic, On or Off." {
-		t.Errorf("unknown motion: %q", message(r))
+	// Every page is told the settings its script follows.
+	if page := get(t, h, "/editions").body; !strings.Contains(page, `<html lang="en" data-links="bar" data-help="show" data-handles="show">`) {
+		t.Error("pages should know the links, help and handles settings")
 	}
 
 	// The links go in the top bar until moved to the sidebar.
@@ -2391,7 +2379,7 @@ func TestSettingsForm(t *testing.T) {
 		t.Fatalf("settings page should start with one form of settings, before About: %s", page)
 	}
 	prefs := page[start:end]
-	for _, name := range []string{"theme", "custom_css", "css_file", "motion", "links", "home", "help", "date_order", "clock",
+	for _, name := range []string{"theme", "custom_css", "css_file", "links", "home", "help", "date_order", "clock",
 		"max_per_section", "skip_empty", "email_to", "new_saved", "pick_folder", "pinned", "handles"} {
 		if !strings.Contains(prefs, `name="`+name+`"`) {
 			t.Errorf("the settings form should have %s", name)
@@ -2405,11 +2393,11 @@ func TestSettingsForm(t *testing.T) {
 		t.Error("the settings form should end with Cancel and Apply")
 	}
 
-	r := post(t, h, "/settings", url.Values{"motion": {"off"}, "help": {"some"}})
+	r := post(t, h, "/settings", url.Values{"links": {"sidebar"}, "help": {"some"}})
 	if message(r) != "Choose Show or Hide." {
 		t.Errorf("bad help: %q", message(r))
 	}
-	if set, _ := st.GetSettings(ctx); set.Motion != "auto" {
+	if set, _ := st.GetSettings(ctx); set.Links != "bar" {
 		t.Error("a wrong setting should leave the others as they were")
 	}
 

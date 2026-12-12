@@ -59,7 +59,6 @@ type Settings struct {
 	SkipEmpty     *bool  `json:"skipEmpty,omitempty"`     // older and newer links skip empty editions
 	Theme         string `json:"theme,omitempty"`         // "auto", a built-in theme or one of Themes, by its slug
 	CustomCSS     string `json:"customCss,omitempty"`
-	Motion        string `json:"motion,omitempty"`    // "auto", "on" or "off": whether the web UI moves
 	Links         string `json:"links,omitempty"`     // "bar" or "sidebar": where the links to the web UI's pages go
 	Home          string `json:"home,omitempty"`      // "editions", "saved", "feeds", "filters" or "settings": the page the site's address opens
 	Help          string `json:"help,omitempty"`      // "show" or "hide": whether the web UI shows its help text
@@ -122,7 +121,7 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 		return cfg, err
 	}
 	cfg.Settings = Settings{MaxPerSection: set.MaxPerSection, SkipEmpty: &set.SkipEmpty, Theme: set.Theme, CustomCSS: set.CustomCSS,
-		Motion: set.Motion, Links: set.Links, Home: set.Home, Help: set.Help, Handles: set.Handles, DateOrder: set.DateOrder, Clock: set.Clock,
+		Links: set.Links, Home: set.Home, Help: set.Help, Handles: set.Handles, DateOrder: set.DateOrder, Clock: set.Clock,
 		NewSaved: set.NewSaved, PickFolder: set.PickFolder, Pinned: set.Pinned}
 	if cfg.Settings.Pinned == nil {
 		cfg.Settings.Pinned = []string{}
@@ -270,9 +269,6 @@ func (cfg *Config) check() []string {
 	limit("settings", "maxPerSection", cfg.Settings.MaxPerSection)
 	if err := theme.CheckCSS(cfg.Settings.CustomCSS); err != nil {
 		fail("settings: %v", err)
-	}
-	if _, ok := site.ChoiceName(site.Motions, cfg.Settings.Motion); cfg.Settings.Motion != "" && !ok {
-		fail(`settings: motion should be "auto", "on" or "off", or left out`)
 	}
 	if _, ok := site.ChoiceName(site.LinkPlaces, cfg.Settings.Links); cfg.Settings.Links != "" && !ok {
 		fail(`settings: links should be "bar" or "sidebar", or left out`)
@@ -472,9 +468,6 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 	}
 	if cfg.Settings.CustomCSS != "" {
 		set.CustomCSS = cfg.Settings.CustomCSS
-	}
-	if cfg.Settings.Motion != "" {
-		set.Motion = cfg.Settings.Motion
 	}
 	if cfg.Settings.Links != "" {
 		set.Links = cfg.Settings.Links

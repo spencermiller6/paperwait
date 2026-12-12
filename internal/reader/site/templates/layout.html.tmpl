@@ -1,5 +1,5 @@
 {{define "layout"}}<!doctype html>
-<html lang="en" data-motion="{{.Motion}}" data-links="{{.Links}}" data-help="{{.Help}}" data-handles="{{.Handles}}">
+<html lang="en" data-links="{{.Links}}" data-help="{{.Help}}" data-handles="{{.Handles}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -40,8 +40,6 @@
   /* The Sections sidebar, from the left, filling the screen. */
   dialog.sections { margin: 0; padding: 0; width: 100vw; height: 100dvh; max-height: none; max-width: none;
                     border: 0; background: var(--paper); color: var(--ink); overflow-y: auto; overscroll-behavior: contain; }
-  .moving dialog.sections[open] { animation: slide-in .2s ease; }
-  @keyframes slide-in { from { transform: translateX(-100%); } }
   html:has(dialog.sections[open]) { overflow: hidden; }
   /* Its top row holds only ✕, placed as it opens right where the ☰ that opened it is. */
   dialog.sections .head { position: sticky; top: 0; z-index: 1; background: var(--paper); display: flex; padding: 6px 0;
@@ -474,14 +472,9 @@
 <script>
   // Builds the lists of the page's sections, below; again after a form replaces the page.
   let listSections = () => {};
-  // The top bar stays at the top of the window. With motion (the account's
-  // setting, or on Automatic, unless the device reduces motion) the
-  // Sections sidebar slides in as it opens.
+  // The top bar stays at the top of the window.
   const bar = document.querySelector("header.bar");
   if (bar) {
-    const setting = document.documentElement.dataset.motion;
-    const moving = setting === "on" || (setting !== "off" && !matchMedia("(prefers-reduced-motion: reduce)").matches);
-    document.documentElement.classList.toggle("moving", moving);
     bar.classList.add("pinned");
     addEventListener("scroll", () => {
       bar.classList.toggle("scrolled", scrollY > bar.offsetHeight);

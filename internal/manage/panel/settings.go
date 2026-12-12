@@ -75,7 +75,6 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		store.Settings
 		Themes        []themeChoice
 		PreviewCSS    template.CSS
-		Motions       []site.Choice
 		LinkPlaces    []site.Choice
 		HomePages     []site.Choice
 		HelpChoices   []site.Choice
@@ -85,7 +84,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		PickFolders   []site.Choice
 		ItemActions   []site.Choice
 		HandleChoices []site.Choice
-	}{set, choices, template.CSS(theme.PreviewCSS(themes)), site.Motions, site.LinkPlaces, site.HomePages, site.HelpChoices, site.DateOrders, site.Clocks,
+	}{set, choices, template.CSS(theme.PreviewCSS(themes)), site.LinkPlaces, site.HomePages, site.HelpChoices, site.DateOrders, site.Clocks,
 		site.SavedPlaces, site.PickFolders, site.ItemActions, site.HandleChoices}
 	s.render(w, r, "settings", site.Page{Title: "Settings", Nav: "settings", Data: data})
 }
@@ -213,7 +212,6 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 		anchor  string // where on the page the setting is
 		problem string
 	}{
-		{"motion", site.Motions, &set.Motion, "motion", "Choose Automatic, On or Off."},
 		{"links", site.LinkPlaces, &set.Links, "links", "Choose Top bar or Sidebar."},
 		{"home", site.HomePages, &set.Home, "home", "Choose Editions, Saved, Feeds, Filters or Settings."},
 		{"help", site.HelpChoices, &set.Help, "help", "Choose Show or Hide."},

@@ -44,18 +44,6 @@
       Import replaces the box with a .css file.</p>
     <p class="hint">CSS can load things from other websites, so only add CSS you trust.</p>
 
-    <fieldset class="picklist" id="motion">
-      <legend>Motion</legend>
-      <div class="segmented">
-{{- $motion := .Motion}}
-{{- range .Motions}}
-        <label><input type="radio" name="motion" value="{{.Value}}" {{if eq .Value $motion}}checked{{end}}><span>{{.Name}}</span></label>
-{{- end}}
-      </div>
-    </fieldset>
-    <p class="hint help">With motion on, the Sections sidebar slides in from the left as it opens. Off opens it in
-      place. Automatic is on unless your device is set to reduce motion.</p>
-
     <fieldset class="picklist" id="links">
       <legend>Links</legend>
       <div class="segmented">

@@ -133,8 +133,7 @@ couldn't tell from the code alone.
   its box, its one button names it.
 - **New UI follows the reader's settings.** The settings in `store.Settings`,
   all on the settings page, shape the whole site. Anything new is checked
-  against them: animations only under Motion (the `moving` class), hints
-  under Help, item actions through `site.ItemActions`, and so on. When a
+  against them: hints under Help, item actions through `site.ItemActions`, and so on. When a
   change alters what a setting does, the setting's description on the
   settings page changes with it.
 - **Deleting asks first.** Every delete confirms, saying what goes with it,

@@ -14,7 +14,6 @@ type Settings struct {
 	SkipEmpty     bool     // older and newer links skip editions with nothing in them
 	Theme         string   // the web UI's theme: a built-in or imported one's slug, or "auto"
 	CustomCSS     string   // added after the theme, to restyle anything
-	Motion        string   // whether the web UI moves, such as its sidebar sliding in: "auto", "on" or "off"
 	Links         string   // where the web UI's links to its pages go: "bar" (the top bar) or "sidebar"
 	Home          string   // the web UI's page the site's address opens: "editions", "saved", "feeds", "filters" or "settings"
 	Help          string   // whether the web UI shows its help text, such as hints under fields: "show" or "hide"
@@ -28,7 +27,7 @@ type Settings struct {
 }
 
 // DefaultSettings are used for any setting that hasn't been saved.
-var DefaultSettings = Settings{Theme: "auto", Motion: "auto", Links: "bar", Home: "editions", Help: "show",
+var DefaultSettings = Settings{Theme: "auto", Links: "bar", Home: "editions", Help: "show",
 	Handles: "show", DateOrder: "mdy", Clock: "24", NewSaved: "top", PickFolder: "off", Pinned: []string{"save"}}
 
 // GetSettings returns the account's saved settings, with defaults for the rest.
@@ -57,10 +56,6 @@ func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
 			}
 		case "custom_css":
 			out.CustomCSS = value
-		case "motion":
-			if value != "" {
-				out.Motion = value
-			}
 		case "links":
 			if value != "" {
 				out.Links = value
@@ -121,7 +116,6 @@ func (s *Store) SaveSettings(ctx context.Context, set Settings) error {
 		"skip_empty":      map[bool]string{true: "1", false: "0"}[set.SkipEmpty],
 		"theme":           set.Theme,
 		"custom_css":      set.CustomCSS,
-		"motion":          set.Motion,
 		"links":           set.Links,
 		"home":            set.Home,
 		"help":            set.Help,

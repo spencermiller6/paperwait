@@ -121,7 +121,6 @@ type Page struct {
 
 	ThemeCSS  template.CSS // the chosen theme's colours
 	CustomCSS template.CSS // the user's own CSS, after everything else
-	Motion    string       // the account's motion setting, one of Motions, unless set already
 	Links     string       // where the links to the site's pages go, one of LinkPlaces, unless set already
 	Help      string       // whether help text shows, one of HelpChoices, unless set already
 	Handles   string       // whether drag handles show, one of HandleChoices, unless set already
@@ -140,11 +139,6 @@ type PageLink struct {
 	Name string
 	Here bool // the one the page belongs to, which its sections go under
 }
-
-// Motions are the choices for whether the UI moves, such as the Sections
-// sidebar sliding in as it opens. Automatic moves unless the device is set
-// to reduce motion.
-var Motions = []Choice{{"auto", "Automatic"}, {"on", "On"}, {"off", "Off"}}
 
 // A Choice is one of a setting's values, and what to call it.
 type Choice struct {
@@ -281,9 +275,6 @@ func (s *Site) Render(w http.ResponseWriter, r *http.Request, t *template.Templa
 	}
 	p.ThemeCSS = template.CSS(theme.CSS(set.Theme, themes))
 	p.CustomCSS = template.CSS(SafeCSS(set.CustomCSS))
-	if p.Motion == "" {
-		p.Motion = set.Motion
-	}
 	if p.Links == "" {
 		p.Links = set.Links
 	}
