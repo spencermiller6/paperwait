@@ -16,7 +16,13 @@ bin/paperwait -user you@example.com latest Morning -open   # open the latest edi
 Everything belongs to an account: its feeds, sources, filters, saved stories,
 themes and settings are its own, and nothing is shared between accounts. The CLI
 adds and removes accounts (`user add`, `user list`, `user passwd`, `user 2fa-off`,
-`user rm`), and so does the admin site (below); there's no signing up on the web.
+`user suspend`, `user resume`, `user rm`), and so do the admin site and the admin
+API (below); paperwait has no sign-up page of its own. A suspended account's feeds
+aren't fetched and no editions are sent; logging in to it shows only its Account
+page, saying it's suspended, where it can still change its login and download its
+backup and each feed's OPML, but not restore a backup. Its browsers stay signed
+in and nothing is deleted. Resuming it picks its feeds up at their next block,
+with no editions for the ones it missed.
 Commands about feeds work on one account's, named with `-user EMAIL`.
 
 `run` fetches each feed's sources as each block of its schedule ends, and serves
@@ -87,6 +93,11 @@ them (either needs the current password) and logs out. A new password signs
 out the account's other browsers; `paperwait user passwd EMAIL` sets one from the
 CLI and signs out all of them. An account without a password, such as the
 `owner` account an upgrade makes (below), can't log in until it's given one.
+With email set up and `PAPERWAIT_URL` set to the web UI's public address (such as
+`https://paperwait.example.com`), the login page offers Forgot password: it emails
+the account a link to set a new password, which works once, for a day, and signs
+out all its browsers. It says the same whether or not there's an account for the
+email, and sends one link per account every 5 minutes at most.
 The Account page also turns on two-factor login: after the password, logging
 in asks for a code from an authenticator app on your phone. Turning it on signs
 out your other browsers and shows 10 backup codes, each good once in place of a
@@ -97,8 +108,8 @@ your backup codes, an admin turns two-factor login off for you (`paperwait user
 
 ## The admin site
 Admins manage accounts on a web UI of their own, apart from the one accounts
-use: list them, add them, set their passwords, turn off their two-factor login
-and delete them. An admin isn't an account and has no feeds; it's made from the
+use: list them, add them, set their passwords, turn off their two-factor login,
+suspend and resume them, and delete them. An admin isn't an account and has no feeds; it's made from the
 CLI only, and always logs in with its name, its password and a code from an
 authenticator app, or one of its backup codes:
 
@@ -119,6 +130,36 @@ the address and the account, so `journalctl -u paperwait-admin` shows who did
 what.
 `admin serve` is its own process, so it can run only while you need it, and the
 account site and scheduler keep going whatever it does.
+
+## The admin API
+The admin API lets a program manage accounts, such as a hosted service's sign-up
+page: it adds them, looks them up, suspends and resumes them, and deletes them, calling the same code as the
+CLI and the admin site. Each program gets a token of its own, made from the CLI:
+
+```sh
+bin/paperwait api token add signup   # prints the token once; keep it now
+bin/paperwait api serve              # the API, at http://localhost:8091 (change it with -addr)
+```
+
+Requests send the token as `Authorization: Bearer TOKEN`, and speak JSON:
+
+- `POST /accounts` with `{"email": "…"}` adds an account with no password and
+  emails it a link to set one (as Forgot password does), so `api serve` needs the
+  SMTP settings and `PAPERWAIT_URL`. It answers 201 and the account, 409 if
+  there's one with the email already, or 500 if the email couldn't be sent, which
+  leaves no account behind, so it can be tried again.
+- `GET /accounts/{id}` answers the account.
+- `POST /accounts/{id}/suspend` and `POST /accounts/{id}/resume` suspend it and
+  resume it, and answer the account. Either is fine to repeat.
+- `DELETE /accounts/{id}` deletes it with everything it has, and answers
+  `{"leftovers": […]}`: the pages where any email sources it couldn't delete can be
+  deleted by hand.
+
+An account is `{"id", "email", "has_password", "two_factor", "suspended",
+"created_at"}`, and a
+failure is `{"error": "…"}`. Each change is logged as `api action`, with the
+token's name and the account. `api token list` lists the tokens, and `api token rm
+NAME` deletes one, so what used it can't any more.
 
 Run `bin/paperwait help` for all commands. Data is in `~/.local/share/paperwait`.
 
@@ -185,7 +226,13 @@ The service starts on boot and restarts if it crashes. On the server:
   `stop` it after). It's on the server's `localhost:8090`: reach it with `ssh -L
   8090:localhost:8090 host`, or give it its own site in your web server, such as
   `admin.example.com`, so it has its own cookies
-- failed logins (a wrong password or code, on either site) are logged as `login
+- the admin API is a third service, `deploy/paperwait-api.service`, also installed
+  but not started. Put `PAPERWAIT_URL=https://…` (the web UI's public address) in
+  `/etc/paperwait/url.env`, which both services read; add a token with `sudo -u
+  paperwait paperwait -db /var/lib/paperwait/paperwait.db api token add NAME`;
+  then `sudo systemctl enable --now paperwait-api`. It listens on the server's
+  `localhost:8091` only, for programs on the same server
+- failed logins (a wrong password or code, on either site, or a wrong API token) are logged as `login
   failed` with the address they came from. If fail2ban is installed, the deploy
   adds a jail (`deploy/fail2ban`) banning an address from the web ports for an hour
   after 5 in 10 minutes. Behind a web server, the address is taken from the

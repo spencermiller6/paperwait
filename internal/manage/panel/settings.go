@@ -101,11 +101,22 @@ func (s *Server) accountPage(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
+	// A suspended account can't reach its feeds' pages, so its feeds'
+	// OPML downloads are here instead.
+	var feeds []store.Feed
+	if account.Suspended {
+		if feeds, err = s.Store(r).ListFeeds(r.Context()); err != nil {
+			s.Fail(w, err)
+			return
+		}
+	}
 	data := struct {
-		Account     string // the email the account logs in with
-		TwoFactor   bool   // whether logging in to it needs a code
-		BackupCodes int    // how many backup codes it has left
-	}{account.Email, account.TwoFactor, backupCodes}
+		Account     string       // the email the account logs in with
+		TwoFactor   bool         // whether logging in to it needs a code
+		BackupCodes int          // how many backup codes it has left
+		Suspended   bool         // whether it's suspended
+		Feeds       []store.Feed // its feeds, to download as OPML, while it's suspended
+	}{account.Email, account.TwoFactor, backupCodes, account.Suspended, feeds}
 	s.render(w, r, "account", site.Page{Title: "Account", Nav: "account", Data: data})
 }
 

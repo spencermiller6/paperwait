@@ -16,8 +16,9 @@ that presents, and management, which coordinates both.
 - `internal/reader` – rendering a block of a feed into an edition; `archive`
   (the reading pages), `deliver` (sending editions as blocks end, by email or
   any mode added later), `site` (the frame every page shares) and `theme` below it
-- `internal/manage` – `panel` (the settings pages), `config` (backups) and
-  `opml` (import and export)
+- `internal/manage` – `panel` (the settings pages), `config` (backups),
+  `opml` (import and export), `login`, `accounts` (what admins do to
+  accounts), `admin` (the admin site) and `api` (the admin API)
 - `internal/store` – the SQLite database, its queries in files named for the
   part that owns them
 - `internal/web` – puts the reader's and management's pages together in one site
@@ -43,6 +44,8 @@ that presents, and management, which coordinates both.
   its rules and steps (checking input, storing, fetching) are one builder or
   reader function they both call, like `builder.AddSource`. The CLI and the
   web only read the input and show the result, so the two can't drift apart.
+  The admin API is one more front end of the same kind: what it does to
+  accounts is the `accounts` functions the CLI and the admin site call.
 - **The schedule defines editions.** An edition is one block of the feed's
   schedule: the stories published between two runs. Not "everything since
   you last looked", and there's no publishing early on demand.
@@ -52,10 +55,13 @@ that presents, and management, which coordinates both.
   build machinery for catching up after long downtime.
 - **Accounts keep apart.** Each account is its own paperwait: its feeds, filters,
   saved stories and settings are its own, and nothing is shared between
-  accounts. Accounts are made by an admin, from the CLI or the admin site,
-  never signed up for on the web. Admins aren't accounts: they're made from
-  the CLI only, and log in to the admin site, a separate process with its own
-  login, two-factor always, and sessions that end after a fixed time.
+  accounts. Accounts are made by an admin, from the CLI or the admin site, or
+  by a program holding an API token, through the admin API; paperwait has no
+  sign-up page of its own. An admin can suspend an account: its feeds stop,
+  and it can only reach its Account page, to take its data away; nothing is
+  deleted. Admins aren't accounts: they're made from the CLI only, and log in
+  to the admin site, a separate process with its own login, two-factor
+  always, and sessions that end after a fixed time.
   Sharing between accounts comes later, if at all.
 - **Build what's asked, in patterns that last.** Reuse the project's existing
   patterns and code before adding new machinery, and keep both small enough to

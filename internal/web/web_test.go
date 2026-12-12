@@ -109,7 +109,7 @@ func newServerAt(t *testing.T, path string) (*testServer, *store.Store, *sql.DB)
 	t.Cleanup(func() { db.Close() })
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	p := &builder.Builder{Store: st, Fetcher: fetch.New(), Log: log}
-	s := &testServer{handler: Handler(st, p, nil, log), Builder: p, st: st}
+	s := &testServer{handler: Handler(st, p, nil, nil, log), Builder: p, st: st}
 	setPassword(t, st, st.Account(), testPassword)
 	s.session = logIn(t, s.handler, "me@example.com", testPassword)
 	return s, st, db
@@ -2226,7 +2226,7 @@ func TestEmailLatest(t *testing.T) {
 	// With it set up, any feed's latest edition can be emailed.
 	mode := &emailed{}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	s.handler = Handler(st, s.Builder, &deliver.Deliverer{Store: st, Modes: map[string]deliver.Mode{deliver.Email: mode}, Log: log}, log)
+	s.handler = Handler(st, s.Builder, &deliver.Deliverer{Store: st, Modes: map[string]deliver.Mode{deliver.Email: mode}, Log: log}, nil, log)
 	h := s.Handler()
 	if r := get(t, h, "/editions"); !strings.Contains(r.body, `action="`+send+`">
   <button class="pin" aria-label="Email latest edition"`) {

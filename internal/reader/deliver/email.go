@@ -61,38 +61,49 @@ func (e *EmailMode) Send(ctx context.Context, st *store.Store, edition reader.Re
 	if set.EmailTo == "" {
 		return errors.New("there's no address to email editions to")
 	}
-	from := cmp.Or(e.SMTP.From, e.SMTP.Username)
-	msg, err := message(from, set.EmailTo, edition, time.Now())
+	return e.SMTP.send(ctx, set.EmailTo, edition.Subject, edition.Text, edition.HTML)
+}
+
+// Mail emails text, with the subject, to the address.
+func (s SMTP) Mail(ctx context.Context, to, subject, text string) error {
+	return s.send(ctx, to, subject, text, "")
+}
+
+// send emails the text, and the HTML as an alternative to it unless it's
+// empty, to the address.
+func (s SMTP) send(ctx context.Context, to, subject, text, html string) error {
+	from := cmp.Or(s.From, s.Username)
+	msg, err := message(from, to, subject, text, html, time.Now())
 	if err != nil {
 		return err
 	}
-	return e.send(ctx, from, set.EmailTo, msg)
+	return s.transmit(ctx, from, to, msg)
 }
 
-// send hands msg to the server, upgrading to TLS first when it offers it,
+// transmit hands msg to the server, upgrading to TLS first when it offers it,
 // which logging in requires.
-func (e *EmailMode) send(ctx context.Context, from, to string, msg []byte) error {
+func (s SMTP) transmit(ctx context.Context, from, to string, msg []byte) error {
 	ctx, cancel := context.WithTimeout(ctx, smtpTimeout)
 	defer cancel()
-	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(e.SMTP.Host, cmp.Or(e.SMTP.Port, "587")))
+	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(s.Host, cmp.Or(s.Port, "587")))
 	if err != nil {
 		return err
 	}
 	deadline, _ := ctx.Deadline()
 	conn.SetDeadline(deadline)
-	c, err := smtp.NewClient(conn, e.SMTP.Host)
+	c, err := smtp.NewClient(conn, s.Host)
 	if err != nil {
 		conn.Close()
 		return err
 	}
 	defer c.Close()
 	if ok, _ := c.Extension("STARTTLS"); ok {
-		if err := c.StartTLS(&tls.Config{ServerName: e.SMTP.Host}); err != nil {
+		if err := c.StartTLS(&tls.Config{ServerName: s.Host}); err != nil {
 			return err
 		}
 	}
-	if e.SMTP.Username != "" {
-		if err := c.Auth(smtp.PlainAuth("", e.SMTP.Username, e.SMTP.Password, e.SMTP.Host)); err != nil {
+	if s.Username != "" {
+		if err := c.Auth(smtp.PlainAuth("", s.Username, s.Password, s.Host)); err != nil {
 			return err
 		}
 	}
@@ -115,16 +126,15 @@ func (e *EmailMode) send(ctx context.Context, from, to string, msg []byte) error
 	return c.Quit()
 }
 
-// message is the edition as an email, its HTML with the plain text as an
-// alternative.
-func message(from, to string, edition reader.Rendered, now time.Time) ([]byte, error) {
+// message is an email of the text, with the HTML, if any, as an alternative.
+func message(from, to, subject, text, html string, now time.Time) ([]byte, error) {
 	var out bytes.Buffer
 	body := multipart.NewWriter(&out)
 	domain := from[strings.LastIndex(from, "@")+1:]
 	header := []string{
 		"From: " + from,
 		"To: " + to,
-		"Subject: " + mime.QEncoding.Encode("utf-8", edition.Subject),
+		"Subject: " + mime.QEncoding.Encode("utf-8", subject),
 		"Date: " + now.Format(time.RFC1123Z),
 		fmt.Sprintf("Message-ID: <%d.%s@%s>", now.UnixNano(), rand.Text(), domain),
 		"MIME-Version: 1.0",
@@ -133,9 +143,12 @@ func message(from, to string, edition reader.Rendered, now time.Time) ([]byte, e
 	out.WriteString(strings.Join(header, "\r\n") + "\r\n\r\n")
 	// Plain text first: mail programs show the last part they can.
 	for _, part := range []struct{ kind, content string }{
-		{"text/plain", edition.Text},
-		{"text/html", edition.HTML},
+		{"text/plain", text},
+		{"text/html", html},
 	} {
+		if part.content == "" {
+			continue
+		}
 		w, err := body.CreatePart(textproto.MIMEHeader{
 			"Content-Type":              {part.kind + "; charset=utf-8"},
 			"Content-Transfer-Encoding": {"quoted-printable"},

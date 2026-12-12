@@ -59,7 +59,7 @@ func TestMigrationMakesOwner(t *testing.T) {
 	if hash, _ := root.PasswordHash(ctx, owner); string(hash) != "HASH" {
 		t.Errorf("password hash: %q", hash)
 	}
-	if id, _ := root.SessionAccount(ctx, "TOKEN"); id != owner {
+	if id, _, _ := root.SessionAccount(ctx, "TOKEN"); id != owner {
 		t.Errorf("the signed-in browser is signed in to %d, want the owner", id)
 	}
 	st := root.As(owner)
@@ -144,7 +144,7 @@ func TestAccounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	for token, want := range map[string]int64{"one": a.ID, "two": 0, "b's": b.ID} {
-		if got, _ := root.SessionAccount(ctx, token); got != want {
+		if got, _, _ := root.SessionAccount(ctx, token); got != want {
 			t.Errorf("session %s after a's new password: account %d, want %d", token, got, want)
 		}
 	}
@@ -209,7 +209,7 @@ func TestAccounts(t *testing.T) {
 	if all, _ := root.ListFeeds(ctx); len(all) != 1 || all[0].UserID != b.ID {
 		t.Errorf("feeds after deleting a: %+v", all)
 	}
-	if got, _ := root.SessionAccount(ctx, "one"); got != 0 {
+	if got, _, _ := root.SessionAccount(ctx, "one"); got != 0 {
 		t.Error("a's session outlived it")
 	}
 }

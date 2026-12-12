@@ -4,8 +4,9 @@
 // feeds are laid out and read (sections, filters, settings and
 // themes). transfer.go copies and moves sources with both sides' settings,
 // for management, manage_accounts.go keeps the accounts, their
-// passwords, two-factor secrets and sessions, and manage_admins.go keeps the
-// admins who manage them, apart from any account. Some tables still hold
+// passwords, two-factor secrets, sessions and password links,
+// manage_admins.go keeps the admins who manage them, apart from any account,
+// and manage_api.go the tokens programs use the admin API with. Some tables still hold
 // both sides' columns, such as a source's section beside its URL.
 //
 // Everything belongs to an account: its feeds (and with them their

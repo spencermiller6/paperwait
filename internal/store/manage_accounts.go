@@ -22,15 +22,16 @@ type Account struct {
 	Email       string
 	HasPassword bool // false until one is set; it can't log in without one
 	TwoFactor   bool // whether logging in also needs a code
+	Suspended   bool // its feeds aren't fetched, and it can only get its backups
 	CreatedAt   time.Time
 }
 
-const accountCols = `id, email, password_hash != '', totp_secret != '', created_at`
+const accountCols = `id, email, password_hash != '', totp_secret != '', suspended, created_at`
 
 func scanAccount(sc interface{ Scan(...any) error }) (Account, error) {
 	var a Account
 	var created int64
-	err := sc.Scan(&a.ID, &a.Email, &a.HasPassword, &a.TwoFactor, &created)
+	err := sc.Scan(&a.ID, &a.Email, &a.HasPassword, &a.TwoFactor, &a.Suspended, &created)
 	a.CreatedAt = time.Unix(created, 0)
 	return a, err
 }
@@ -103,7 +104,7 @@ func (s *Store) FindAccount(ctx context.Context, email string) (Account, []byte,
 	row := s.db.QueryRowContext(ctx, `SELECT `+accountCols+`, password_hash FROM users WHERE email = ? COLLATE NOCASE`, email)
 	var a Account
 	var created int64
-	err := row.Scan(&a.ID, &a.Email, &a.HasPassword, &a.TwoFactor, &created, &hash)
+	err := row.Scan(&a.ID, &a.Email, &a.HasPassword, &a.TwoFactor, &a.Suspended, &created, &hash)
 	a.CreatedAt = time.Unix(created, 0)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Account{}, nil, fmt.Errorf("account %q: %w", email, ErrNotFound)
@@ -136,6 +137,15 @@ func (s *Store) SetPassword(ctx context.Context, id int64, hash []byte, keep str
 		return err
 	}
 	defer tx.Rollback()
+	if err := setPassword(ctx, tx, id, hash, keep); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// setPassword is SetPassword in tx. It also drops the account's password
+// link, if it has one, as the password it was for is set.
+func setPassword(ctx context.Context, tx *sql.Tx, id int64, hash []byte, keep string) error {
 	res, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = ? WHERE id = ?`, string(hash), id)
 	if err != nil {
 		return err
@@ -146,10 +156,61 @@ func (s *Store) SetPassword(ctx context.Context, id int64, hash []byte, keep str
 	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ? AND token_hash != ?`, id, keep); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM pending_logins WHERE user_id = ?`, id); err != nil {
-		return err
+	for _, table := range []string{"pending_logins", "password_links"} {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE user_id = ?`, id); err != nil {
+			return err
+		}
 	}
-	return tx.Commit()
+	return nil
+}
+
+// AddPasswordLink records a password link for the account, by its token's
+// hash, replacing any it had, unless it has one made after since: then it
+// adds none and returns false.
+func (s *Store) AddPasswordLink(ctx context.Context, account int64, tokenHash string, since time.Time) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `INSERT INTO password_links (user_id, token_hash, created_at) VALUES (?, ?, ?)
+		ON CONFLICT (user_id) DO UPDATE SET token_hash = excluded.token_hash, created_at = excluded.created_at
+		WHERE password_links.created_at <= ?`, account, tokenHash, time.Now().Unix(), since.Unix())
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+// UsePasswordLink sets the password of the account whose link has the
+// token's hash, if it was made after since, signing out all its browsers,
+// and returns the account, or zero if there's no such link. The link is
+// used up, and older ones are deleted.
+func (s *Store) UsePasswordLink(ctx context.Context, tokenHash string, since time.Time, hash []byte) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM password_links WHERE created_at <= ?`, since.Unix()); err != nil {
+		return 0, err
+	}
+	var id int64
+	err = tx.QueryRowContext(ctx, `SELECT user_id FROM password_links WHERE token_hash = ?`, tokenHash).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, tx.Commit()
+	} else if err != nil {
+		return 0, err
+	}
+	if err := setPassword(ctx, tx, id, hash, ""); err != nil {
+		return 0, err
+	}
+	return id, tx.Commit()
+}
+
+// PasswordLinkValid reports whether there's a password link with the
+// token's hash made after since.
+func (s *Store) PasswordLinkValid(ctx context.Context, tokenHash string, since time.Time) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM password_links WHERE token_hash = ? AND created_at > ?`,
+		tokenHash, since.Unix()).Scan(&n)
+	return n > 0, err
 }
 
 // SetEmail changes the email the account logs in with. Another account with
@@ -158,6 +219,18 @@ func (s *Store) SetEmail(ctx context.Context, id int64, email string) error {
 	res, err := s.db.ExecContext(ctx, `UPDATE users SET email = ? WHERE id = ?`, email, id)
 	if err != nil {
 		return accountErr(err, email)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("account %d: %w", id, ErrNotFound)
+	}
+	return nil
+}
+
+// SetSuspended suspends the account, or resumes it. Nobody is signed out.
+func (s *Store) SetSuspended(ctx context.Context, id int64, suspended bool) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE users SET suspended = ? WHERE id = ?`, suspended, id)
+	if err != nil {
+		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return fmt.Errorf("account %d: %w", id, ErrNotFound)
@@ -185,14 +258,14 @@ func (s *Store) AddSession(ctx context.Context, account int64, tokenHash string)
 }
 
 // SessionAccount returns the account the browser with the token's hash is
-// signed in to, or zero if it isn't.
-func (s *Store) SessionAccount(ctx context.Context, tokenHash string) (int64, error) {
-	var id int64
-	err := s.db.QueryRowContext(ctx, `SELECT user_id FROM sessions WHERE token_hash = ?`, tokenHash).Scan(&id)
+// signed in to, or zero if it isn't, and whether it's suspended.
+func (s *Store) SessionAccount(ctx context.Context, tokenHash string) (id int64, suspended bool, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT s.user_id, u.suspended FROM sessions s JOIN users u ON u.id = s.user_id
+		WHERE s.token_hash = ?`, tokenHash).Scan(&id, &suspended)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, nil
+		return 0, false, nil
 	}
-	return id, err
+	return id, suspended, err
 }
 
 // DeleteSession signs out the browser with the token's hash.

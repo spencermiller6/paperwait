@@ -197,7 +197,7 @@ func TestAccounts(t *testing.T) {
 	if _, hash, _ := st.FindAccount(ctx, "a@example.com"); bcrypt.CompareHashAndPassword(hash, []byte("new")) != nil {
 		t.Fatal("the password didn't change")
 	}
-	if id, _ := st.SessionAccount(ctx, "browser"); id != 0 {
+	if id, _, _ := st.SessionAccount(ctx, "browser"); id != 0 {
 		t.Fatal("the account's browser is still signed in")
 	}
 
@@ -212,6 +212,34 @@ func TestAccounts(t *testing.T) {
 	}
 	if n, _ := st.BackupCodesLeft(ctx, acc.ID); n != 0 {
 		t.Fatalf("%d backup codes are left after turning it off", n)
+	}
+
+	// Suspending keeps the account's browsers signed in; resuming undoes it.
+	if err := st.AddSession(ctx, acc.ID, "browser"); err != nil {
+		t.Fatal(err)
+	}
+	if r := do(t, h, "POST", page+"/suspend", session, url.Values{}); r.location != page+"?msg=Suspended+a%40example.com.#suspend" {
+		t.Fatalf("suspending: got to %q", r.location)
+	}
+	if acc, _ := st.GetAccount(ctx, acc.ID); !acc.Suspended {
+		t.Fatal("the account isn't suspended")
+	}
+	if id, _, _ := st.SessionAccount(ctx, "browser"); id != acc.ID {
+		t.Fatal("suspending signed the account's browser out")
+	}
+	if r := do(t, h, "GET", "/", session, nil); !strings.Contains(r.body, "· suspended") {
+		t.Fatal("the list doesn't show it's suspended")
+	}
+	if r := do(t, h, "GET", page, session, nil); !strings.Contains(r.body, `action="`+page+`/resume"`) ||
+		strings.Contains(r.body, `action="`+page+`/suspend"`) {
+		t.Fatal("the account page doesn't offer Resume alone")
+	}
+	do(t, h, "POST", page+"/resume", session, url.Values{})
+	if acc, _ := st.GetAccount(ctx, acc.ID); acc.Suspended {
+		t.Fatal("the account is still suspended")
+	}
+	if r := do(t, h, "GET", page, session, nil); !strings.Contains(r.body, `action="`+page+`/suspend"`) {
+		t.Fatal("the account page doesn't offer Suspend once resumed")
 	}
 
 	if _, err := st.As(acc.ID).CreateFeed(ctx, "Morning", "0 6 * * *", "UTC"); err != nil {

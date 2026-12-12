@@ -20,7 +20,7 @@ import (
 
 func (a *app) userCmd(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: paperwait user add|list|passwd|2fa-off|rm ...")
+		return errors.New("usage: paperwait user add|list|passwd|2fa-off|suspend|resume|rm ...")
 	}
 	sub, args := args[0], args[1:]
 	switch sub {
@@ -69,6 +69,9 @@ func (a *app) userCmd(ctx context.Context, args []string) error {
 			if !acc.HasPassword {
 				note = "  (no password: can't log in)"
 			}
+			if acc.Suspended {
+				note += "  (suspended)"
+			}
 			fmt.Fprintf(tw, "%s\t%d\t%s%s\n", acc.Email, len(feeds), acc.CreatedAt.Format("2006-01-02"), note)
 		}
 		return tw.Flush()
@@ -106,6 +109,35 @@ func (a *app) userCmd(ctx context.Context, args []string) error {
 			return err
 		}
 		fmt.Printf("two-factor login is off for %s; it logs in with its password alone\n", acc.Email)
+		return nil
+
+	case "suspend", "resume":
+		if err := needArgs(args, 1, "user "+sub+" EMAIL"); err != nil {
+			return err
+		}
+		acc, err := a.account(ctx, args[0])
+		if err != nil {
+			return err
+		}
+		if sub == "suspend" {
+			if acc.Suspended {
+				fmt.Printf("%s is already suspended\n", acc.Email)
+				return nil
+			}
+			if err := accounts.Suspend(ctx, a.root, acc.ID); err != nil {
+				return err
+			}
+			fmt.Printf("suspended %s: its feeds aren't fetched, and logging in shows only its backups\n", acc.Email)
+			return nil
+		}
+		if !acc.Suspended {
+			fmt.Printf("%s isn't suspended\n", acc.Email)
+			return nil
+		}
+		if err := accounts.Resume(ctx, a.root, acc.ID); err != nil {
+			return err
+		}
+		fmt.Printf("resumed %s: its feeds pick up at their next block\n", acc.Email)
 		return nil
 
 	case "rm":

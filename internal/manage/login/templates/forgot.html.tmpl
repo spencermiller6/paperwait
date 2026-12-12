@@ -1,0 +1,12 @@
+{{define "content"}}
+  <div class="masthead"><h1>{{name}}</h1></div>
+  <form method="post" action="/login/forgot">
+    <label for="email">Email</label>
+    <input type="text" inputmode="email" autocapitalize="none" spellcheck="false" id="email" name="email" value="{{.Email}}" autocomplete="username" required autofocus>
+    <p class="hint">We'll email it a link to set a new password. The link works once, for a day.</p>
+    <div class="formactions">
+      <button data-busy="Sending…">Send link</button>
+      <a class="button secondary" href="/login">Cancel</a>
+    </div>
+  </form>
+{{end}}

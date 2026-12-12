@@ -255,6 +255,21 @@ func TestUserCommands(t *testing.T) {
 	if _, err := cli(t, db, "", "user", "2fa-off", me); err == nil || !strings.Contains(err.Error(), "doesn't have two-factor") {
 		t.Errorf("2fa-off without it on: %v", err)
 	}
+	if out, err := cli(t, db, "", "user", "suspend", me); err != nil || !strings.HasPrefix(out, "suspended "+me) {
+		t.Errorf("user suspend: %q, %v", out, err)
+	}
+	if out, _ := cli(t, db, "", "user", "suspend", me); out != me+" is already suspended\n" {
+		t.Errorf("suspending again: %q", out)
+	}
+	if out, _ := cli(t, db, "", "user", "list"); !strings.Contains(out, "(suspended)") {
+		t.Errorf("user list doesn't show it's suspended: %q", out)
+	}
+	if out, err := cli(t, db, "", "user", "resume", me); err != nil || !strings.HasPrefix(out, "resumed "+me) {
+		t.Errorf("user resume: %q, %v", out, err)
+	}
+	if out, _ := cli(t, db, "", "user", "list"); strings.Contains(out, "(suspended)") {
+		t.Errorf("user list still shows it's suspended: %q", out)
+	}
 	if _, err := cli(t, db, "", "user", "rm", "nobody@example.com"); err == nil || !strings.Contains(err.Error(), "no account") {
 		t.Errorf("user rm of no account: %v", err)
 	}
@@ -268,5 +283,47 @@ func TestUserCommands(t *testing.T) {
 	}
 	if out, _ := cli(t, db, "", "user", "list"); strings.Contains(out, me) {
 		t.Errorf("user rm left it: %s", out)
+	}
+}
+
+func TestAPICommands(t *testing.T) {
+	db := newDB(t)
+	token, err := cli(t, db, "", "api", "token", "add", "signup")
+	if err != nil || len(strings.TrimSpace(token)) < 40 {
+		t.Fatalf("api token add: %q, %v", token, err)
+	}
+	if _, err := cli(t, db, "", "api", "token", "add", "SignUp"); err == nil || !strings.Contains(err.Error(), "already") {
+		t.Errorf("adding the name again: %v", err)
+	}
+	if _, err := cli(t, db, "", "api", "token", "add", "two words"); err == nil || !strings.Contains(err.Error(), "spaces") {
+		t.Errorf("a name with a space: %v", err)
+	}
+	if out, err := cli(t, db, "", "api", "token", "list"); err != nil || !strings.Contains(out, "signup") || strings.Contains(out, strings.TrimSpace(token)) {
+		t.Errorf("api token list: %q, %v; want the name and not the token", out, err)
+	}
+
+	// The API needs somewhere to point links at, and a way to send them.
+	t.Setenv("PAPERWAIT_URL", "")
+	t.Setenv("PAPERWAIT_SMTP_HOST", "")
+	if _, err := cli(t, db, "", "api", "serve"); err == nil || !strings.Contains(err.Error(), "PAPERWAIT_URL") {
+		t.Errorf("api serve without them: %v", err)
+	}
+	t.Setenv("PAPERWAIT_URL", "paperwait.example.com")
+	t.Setenv("PAPERWAIT_SMTP_HOST", "mail.example.com")
+	if _, err := cli(t, db, "", "api", "serve"); err == nil || !strings.Contains(err.Error(), "such as https://") {
+		t.Errorf("api serve with an address that isn't a URL: %v", err)
+	}
+
+	if _, err := cli(t, db, "", "api", "token", "rm", "nothing"); err == nil || !strings.Contains(err.Error(), "no API token") {
+		t.Errorf("rm of no token: %v", err)
+	}
+	if _, err := cli(t, db, "wrong\n", "api", "token", "rm", "signup"); err == nil || !strings.Contains(err.Error(), "nothing was deleted") {
+		t.Errorf("rm, wrong name: %v", err)
+	}
+	if out, err := cli(t, db, "SIGNUP\n", "api", "token", "rm", "signup"); err != nil || out != "deleted API token signup\n" {
+		t.Errorf("api token rm: %q, %v", out, err)
+	}
+	if out, _ := cli(t, db, "", "api", "token", "list"); strings.Contains(out, "signup") {
+		t.Errorf("rm left it: %q", out)
 	}
 }

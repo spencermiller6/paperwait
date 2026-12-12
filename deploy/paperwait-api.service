@@ -1,0 +1,39 @@
+[Unit]
+Description=paperwait admin API (lets a program, such as a hosted sign-up, manage accounts)
+# After paperwait, so on boot it starts second (opening the database at
+# the same time is safe too: they take turns applying database changes).
+After=network-online.target paperwait.service
+Wants=network-online.target
+
+[Service]
+User=paperwait
+Group=paperwait
+# The same database as paperwait.service, in /var/lib/paperwait.
+StateDirectory=paperwait
+Environment=XDG_DATA_HOME=/var/lib
+# Adding an account emails it a link to set its password, so it needs the
+# SMTP settings and PAPERWAIT_URL=https://… (the web UI's public address)
+# as paperwait.service has them.
+EnvironmentFile=-/etc/paperwait/smtp.env
+EnvironmentFile=-/etc/paperwait/url.env
+# Deleting an account deletes its email sources' addresses, so it needs
+# PAPERWAIT_KTN as paperwait.service has it.
+EnvironmentFile=-/etc/paperwait/ktn.env
+# Listens on the server's localhost only: whatever uses it runs on the
+# same server. Each request needs a token from `paperwait api token add`.
+ExecStart=/usr/local/bin/paperwait api serve -addr localhost:8091
+Restart=on-failure
+RestartSec=10
+
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

@@ -29,6 +29,9 @@ Accounts:
                                                 browsers
   user 2fa-off EMAIL                            turn off an account's two-factor login, such as
                                                 after its owner loses their phone
+  user suspend EMAIL                            stop fetching an account's feeds; logging in to it
+                                                shows only that it's suspended, and its backups
+  user resume EMAIL                             undo suspend; its feeds pick up at their next block
   user rm EMAIL                                 delete an account and everything it has,
                                                 after typing its email again
 
@@ -45,6 +48,15 @@ Admins, who manage accounts on the admin site (they aren't accounts):
   admin serve [-addr localhost:8090]            serve the admin site, where admins add, change
                                                 and delete accounts; logging in takes the name,
                                                 password and a code, and lasts 15 minutes
+
+API tokens, which let a program (such as a hosted sign-up) manage accounts through the admin API:
+  api token add NAME                            add a token, printing it once
+  api token list
+  api token rm NAME
+  api serve [-addr localhost:8091]              serve the admin API, which adds, looks up, suspends,
+                                                resumes and deletes accounts; adding one emails
+                                                it a link to set its password, so it needs
+                                                $PAPERWAIT_URL and SMTP
 
 Every command below works on one account's feeds and settings, so it needs
 -user EMAIL, such as "paperwait -user you@example.com feed list".
@@ -82,6 +94,8 @@ Schedules are standard 5-field cron expressions, evaluated in the feed's timezon
 Email goes to the address under each account's Settings in the web UI, through the SMTP server in
 $PAPERWAIT_SMTP_HOST, $PAPERWAIT_SMTP_PORT (587), $PAPERWAIT_SMTP_USER, $PAPERWAIT_SMTP_PASS and
 $PAPERWAIT_SMTP_FROM (the user, unless set).
+With SMTP and $PAPERWAIT_URL, the web UI's public address (such as https://paperwait.example.com),
+the login page offers Forgot password, which emails a link to set a new one.
 Find feed also asks the RSSHub server at $PAPERWAIT_RSSHUB, if set, for feeds of sites without good ones.
 Email sources are made at the Kill the Newsletter server at $PAPERWAIT_KTN, if set,
 such as https://kill-the-newsletter.com.
@@ -133,7 +147,7 @@ func run(args []string) error {
 
 	cmd, cmdArgs := rest[0], rest[1:]
 	switch cmd {
-	case "user", "admin", "run":
+	case "user", "admin", "api", "run":
 		if *user != "" {
 			return fmt.Errorf("%s works on every account, so it doesn't take -user", cmd)
 		}
@@ -154,6 +168,8 @@ func run(args []string) error {
 		return a.userCmd(ctx, cmdArgs)
 	case "admin":
 		return a.adminCmd(ctx, cmdArgs)
+	case "api":
+		return a.apiCmd(ctx, cmdArgs)
 	case "feed":
 		return a.feedCmd(ctx, cmdArgs)
 	case "source":

@@ -188,7 +188,7 @@ func TestSend(t *testing.T) {
 
 func TestMessage(t *testing.T) {
 	ed := reader.Rendered{Subject: "Morning — Sunday", HTML: "<p>" + strings.Repeat("long ", 300) + "</p>", Text: "Morning\n= plain"}
-	raw, err := message("me@example.com", "you@example.org", ed, time.Date(2026, 10, 25, 6, 0, 0, 0, time.UTC))
+	raw, err := message("me@example.com", "you@example.org", ed.Subject, ed.Text, ed.HTML, time.Date(2026, 10, 25, 6, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
 	}

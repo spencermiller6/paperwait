@@ -5,6 +5,9 @@
   {{- if not .HasPassword}}
   <p class="hint">It has no password, so it can't log in until it's given one.</p>
   {{- end}}
+  {{- if .Suspended}}
+  <p class="hint">It's suspended (<a href="#suspend">below</a>).</p>
+  {{- end}}
 
   <h2 id="password" data-toc>Password</h2>
   <form method="post" action="{{.Path}}/password">
@@ -26,6 +29,21 @@
   </form>
   {{- else}}
   <p class="hint">It's off. Only they can turn it on, in their Settings.</p>
+  {{- end}}
+
+  <h2 id="suspend" data-toc>Suspend</h2>
+  {{- if .Suspended}}
+  <form method="post" action="{{.Path}}/resume">
+    <p class="hint">It's suspended: its feeds aren't fetched and no editions are sent, and logging in shows only
+      that it's suspended, with its backups. Resuming it picks its feeds up at their next block.</p>
+    <div class="submit"><button class="secondary" data-busy="Resuming…">Resume account</button></div>
+  </form>
+  {{- else}}
+  <form method="post" action="{{.Path}}/suspend">
+    <p class="hint">Suspending it stops fetching its feeds and sending its editions, and logging in shows only that
+      it's suspended, with its backups. Nothing is deleted, and it can be resumed.</p>
+    <div class="submit"><button class="secondary" data-busy="Suspending…">Suspend account</button></div>
+  </form>
   {{- end}}
 
   <h2 id="delete" data-toc>Delete</h2>
