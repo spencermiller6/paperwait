@@ -1,5 +1,9 @@
 {{define "content"}}
   <div class="masthead"><h1>Account</h1><p>Your login, and backups of everything here.</p></div>
+  {{- if .Suspended}}
+  <p class="warning" role="status">This account is suspended: its feeds aren't fetched and no editions are sent,
+    and the rest of {{name}} is closed to it. Everything in it is kept, and you can download it below.</p>
+  {{- end}}
 
   <h2 id="login" data-toc>Login</h2>
   <p class="hint">You log in as <strong>{{.Account}}</strong>. Your feeds, settings and saved stories are your own.</p>
@@ -53,7 +57,7 @@
   <p><a href="/account/two-factor">Turn on two-factor login</a></p>
   {{- end}}
 
-  <h2 id="config" data-toc>Backup and restore</h2>
+  <h2 id="config" data-toc>Backup{{if not .Suspended}} and restore{{end}}</h2>
   <label>Back up</label>
   <div class="inline wraps">
     <a class="button secondary" href="/account/export">Export everything</a>
@@ -63,6 +67,17 @@
     schedule, sections and sources, as one JSON file. Settings only leaves out the feeds, to share how {{name}} looks
     and works without your subscriptions. Fetched stories and past editions are never included.</p>
 
+{{- if .Suspended}}
+  {{- if .Feeds}}
+  <label>Feeds as OPML</label>
+  <div class="inline wraps">
+    {{- range .Feeds}}
+    <a class="button secondary" href="/feeds/{{.ID}}/opml">{{.Name}}</a>
+    {{- end}}
+  </div>
+  <p class="hint help">OPML is a list of a feed's sources that other feed readers can import.</p>
+  {{- end}}
+{{- else}}
   <form method="post" action="/account/import" enctype="multipart/form-data">
     <label for="config-file">Restore from a backup (.json)</label>
     <div class="inline wraps">
@@ -74,4 +89,5 @@
       URL, so a renamed section is added as a new one. Nothing is deleted, and if the file has an error, nothing
       changes.</p>
   </form>
+{{- end}}
 {{end}}

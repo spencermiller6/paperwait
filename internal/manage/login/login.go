@@ -22,6 +22,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -138,15 +139,20 @@ func (s *Server) Register(mux *http.ServeMux) {
 
 // Gate sends a browser that isn't signed in to the login page, which brings
 // it back to where it was going, and marks the requests of one that is with
-// its account (see site.WithAccount).
+// its account (see site.WithAccount). A suspended account only reaches
+// what suspendedMay allows; the rest sends it to its Account page.
 func (s *Server) Gate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		account, err := s.signedIn(r)
+		account, suspended, err := s.signedIn(r)
 		if err != nil {
 			s.Fail(w, err)
 			return
 		}
 		if account != 0 {
+			if suspended && !suspendedMay(r) {
+				http.Redirect(w, r, accountPage, http.StatusSeeOther)
+				return
+			}
 			r = r.WithContext(site.WithAccount(r.Context(), account))
 		} else if r.URL.Path != "/login" && !strings.HasPrefix(r.URL.Path, "/login/") {
 			http.Redirect(w, r, "/login?"+url.Values{"next": {r.URL.RequestURI()}}.Encode(), http.StatusSeeOther)
@@ -156,11 +162,31 @@ func (s *Server) Gate(next http.Handler) http.Handler {
 	})
 }
 
-// signedIn returns the account r's browser is signed in to, or zero.
-func (s *Server) signedIn(r *http.Request) (int64, error) {
+// opmlPath is a feed's OPML download.
+var opmlPath = regexp.MustCompile(`^/feeds/[0-9]+/opml$`)
+
+// suspendedMay reports whether a suspended account may make request r: to
+// its Account page and what's on it (its login, two-factor login, backups
+// and logging out, but not restoring a backup), and its feeds' OPML.
+func suspendedMay(r *http.Request) bool {
+	p := r.URL.Path
+	switch {
+	case p == accountPage, p == "/logout", strings.HasPrefix(p, "/login"):
+		return true
+	case p == accountPage+"/import":
+		return false
+	case strings.HasPrefix(p, accountPage+"/"):
+		return true
+	}
+	return r.Method == http.MethodGet && opmlPath.MatchString(p)
+}
+
+// signedIn returns the account r's browser is signed in to, or zero, and
+// whether it's suspended.
+func (s *Server) signedIn(r *http.Request) (int64, bool, error) {
 	c, err := r.Cookie(cookie)
 	if err != nil {
-		return 0, nil
+		return 0, false, nil
 	}
 	return s.Accounts().SessionAccount(r.Context(), TokenHash(c.Value))
 }

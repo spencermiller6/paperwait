@@ -57,9 +57,11 @@ that presents, and management, which coordinates both.
   saved stories and settings are its own, and nothing is shared between
   accounts. Accounts are made by an admin, from the CLI or the admin site, or
   by a program holding an API token, through the admin API; paperwait has no
-  sign-up page of its own. Admins aren't accounts: they're made from
-  the CLI only, and log in to the admin site, a separate process with its own
-  login, two-factor always, and sessions that end after a fixed time.
+  sign-up page of its own. An admin can suspend an account: its feeds stop,
+  and it can only reach its Account page, to take its data away; nothing is
+  deleted. Admins aren't accounts: they're made from the CLI only, and log in
+  to the admin site, a separate process with its own login, two-factor
+  always, and sessions that end after a fixed time.
   Sharing between accounts comes later, if at all.
 - **Build what's asked, in patterns that last.** Reuse the project's existing
   patterns and code before adding new machinery, and keep both small enough to

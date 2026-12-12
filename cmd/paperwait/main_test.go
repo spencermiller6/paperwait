@@ -255,6 +255,21 @@ func TestUserCommands(t *testing.T) {
 	if _, err := cli(t, db, "", "user", "2fa-off", me); err == nil || !strings.Contains(err.Error(), "doesn't have two-factor") {
 		t.Errorf("2fa-off without it on: %v", err)
 	}
+	if out, err := cli(t, db, "", "user", "suspend", me); err != nil || !strings.HasPrefix(out, "suspended "+me) {
+		t.Errorf("user suspend: %q, %v", out, err)
+	}
+	if out, _ := cli(t, db, "", "user", "suspend", me); out != me+" is already suspended\n" {
+		t.Errorf("suspending again: %q", out)
+	}
+	if out, _ := cli(t, db, "", "user", "list"); !strings.Contains(out, "(suspended)") {
+		t.Errorf("user list doesn't show it's suspended: %q", out)
+	}
+	if out, err := cli(t, db, "", "user", "resume", me); err != nil || !strings.HasPrefix(out, "resumed "+me) {
+		t.Errorf("user resume: %q, %v", out, err)
+	}
+	if out, _ := cli(t, db, "", "user", "list"); strings.Contains(out, "(suspended)") {
+		t.Errorf("user list still shows it's suspended: %q", out)
+	}
 	if _, err := cli(t, db, "", "user", "rm", "nobody@example.com"); err == nil || !strings.Contains(err.Error(), "no account") {
 		t.Errorf("user rm of no account: %v", err)
 	}

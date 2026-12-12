@@ -16,8 +16,13 @@ bin/paperwait -user you@example.com latest Morning -open   # open the latest edi
 Everything belongs to an account: its feeds, sources, filters, saved stories,
 themes and settings are its own, and nothing is shared between accounts. The CLI
 adds and removes accounts (`user add`, `user list`, `user passwd`, `user 2fa-off`,
-`user rm`), and so do the admin site and the admin API (below); paperwait has no
-sign-up page of its own.
+`user suspend`, `user resume`, `user rm`), and so do the admin site and the admin
+API (below); paperwait has no sign-up page of its own. A suspended account's feeds
+aren't fetched and no editions are sent; logging in to it shows only its Account
+page, saying it's suspended, where it can still change its login and download its
+backup and each feed's OPML, but not restore a backup. Its browsers stay signed
+in and nothing is deleted. Resuming it picks its feeds up at their next block,
+with no editions for the ones it missed.
 Commands about feeds work on one account's, named with `-user EMAIL`.
 
 `run` fetches each feed's sources as each block of its schedule ends, and serves
@@ -103,8 +108,8 @@ your backup codes, an admin turns two-factor login off for you (`paperwait user
 
 ## The admin site
 Admins manage accounts on a web UI of their own, apart from the one accounts
-use: list them, add them, set their passwords, turn off their two-factor login
-and delete them. An admin isn't an account and has no feeds; it's made from the
+use: list them, add them, set their passwords, turn off their two-factor login,
+suspend and resume them, and delete them. An admin isn't an account and has no feeds; it's made from the
 CLI only, and always logs in with its name, its password and a code from an
 authenticator app, or one of its backup codes:
 
@@ -128,7 +133,7 @@ account site and scheduler keep going whatever it does.
 
 ## The admin API
 The admin API lets a program manage accounts, such as a hosted service's sign-up
-page: it adds them, looks them up and deletes them, calling the same code as the
+page: it adds them, looks them up, suspends and resumes them, and deletes them, calling the same code as the
 CLI and the admin site. Each program gets a token of its own, made from the CLI:
 
 ```sh
@@ -144,11 +149,14 @@ Requests send the token as `Authorization: Bearer TOKEN`, and speak JSON:
   there's one with the email already, or 500 if the email couldn't be sent, which
   leaves no account behind, so it can be tried again.
 - `GET /accounts/{id}` answers the account.
+- `POST /accounts/{id}/suspend` and `POST /accounts/{id}/resume` suspend it and
+  resume it, and answer the account. Either is fine to repeat.
 - `DELETE /accounts/{id}` deletes it with everything it has, and answers
   `{"leftovers": […]}`: the pages where any email sources it couldn't delete can be
   deleted by hand.
 
-An account is `{"id", "email", "has_password", "two_factor", "created_at"}`, and a
+An account is `{"id", "email", "has_password", "two_factor", "suspended",
+"created_at"}`, and a
 failure is `{"error": "…"}`. Each change is logged as `api action`, with the
 token's name and the account. `api token list` lists the tokens, and `api token rm
 NAME` deletes one, so what used it can't any more.

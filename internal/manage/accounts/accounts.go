@@ -1,6 +1,6 @@
 // Package accounts is what admins do to accounts, from the CLI, the admin
 // site or the admin API: adding them, setting their passwords, turning off
-// their two-factor login and deleting them.
+// their two-factor login, suspending them and deleting them.
 package accounts
 
 import (
@@ -71,6 +71,18 @@ func SetPassword(ctx context.Context, st *store.Store, id int64, password string
 // its owner can't get codes any more.
 func TurnOffTwoFactor(ctx context.Context, st *store.Store, id int64) error {
 	return st.SetTOTPSecret(ctx, id, "", 0, nil, "")
+}
+
+// Suspend suspends the account: its feeds aren't fetched and its editions
+// aren't sent, and logging in to it shows only that it's suspended, with
+// its backups. Its browsers stay signed in, and nothing it has is deleted.
+func Suspend(ctx context.Context, st *store.Store, id int64) error {
+	return st.SetSuspended(ctx, id, true)
+}
+
+// Resume undoes Suspend. Its feeds pick up at their next block.
+func Resume(ctx context.Context, st *store.Store, id int64) error {
+	return st.SetSuspended(ctx, id, false)
 }
 
 // Delete deletes the account with everything it has. Its feeds are deleted

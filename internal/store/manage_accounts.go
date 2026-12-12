@@ -22,15 +22,16 @@ type Account struct {
 	Email       string
 	HasPassword bool // false until one is set; it can't log in without one
 	TwoFactor   bool // whether logging in also needs a code
+	Suspended   bool // its feeds aren't fetched, and it can only get its backups
 	CreatedAt   time.Time
 }
 
-const accountCols = `id, email, password_hash != '', totp_secret != '', created_at`
+const accountCols = `id, email, password_hash != '', totp_secret != '', suspended, created_at`
 
 func scanAccount(sc interface{ Scan(...any) error }) (Account, error) {
 	var a Account
 	var created int64
-	err := sc.Scan(&a.ID, &a.Email, &a.HasPassword, &a.TwoFactor, &created)
+	err := sc.Scan(&a.ID, &a.Email, &a.HasPassword, &a.TwoFactor, &a.Suspended, &created)
 	a.CreatedAt = time.Unix(created, 0)
 	return a, err
 }
@@ -103,7 +104,7 @@ func (s *Store) FindAccount(ctx context.Context, email string) (Account, []byte,
 	row := s.db.QueryRowContext(ctx, `SELECT `+accountCols+`, password_hash FROM users WHERE email = ? COLLATE NOCASE`, email)
 	var a Account
 	var created int64
-	err := row.Scan(&a.ID, &a.Email, &a.HasPassword, &a.TwoFactor, &created, &hash)
+	err := row.Scan(&a.ID, &a.Email, &a.HasPassword, &a.TwoFactor, &a.Suspended, &created, &hash)
 	a.CreatedAt = time.Unix(created, 0)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Account{}, nil, fmt.Errorf("account %q: %w", email, ErrNotFound)
@@ -225,6 +226,18 @@ func (s *Store) SetEmail(ctx context.Context, id int64, email string) error {
 	return nil
 }
 
+// SetSuspended suspends the account, or resumes it. Nobody is signed out.
+func (s *Store) SetSuspended(ctx context.Context, id int64, suspended bool) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE users SET suspended = ? WHERE id = ?`, suspended, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("account %d: %w", id, ErrNotFound)
+	}
+	return nil
+}
+
 // DeleteAccount deletes the account and everything that's its own.
 func (s *Store) DeleteAccount(ctx context.Context, id int64) error {
 	res, err := s.db.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, id)
@@ -245,14 +258,14 @@ func (s *Store) AddSession(ctx context.Context, account int64, tokenHash string)
 }
 
 // SessionAccount returns the account the browser with the token's hash is
-// signed in to, or zero if it isn't.
-func (s *Store) SessionAccount(ctx context.Context, tokenHash string) (int64, error) {
-	var id int64
-	err := s.db.QueryRowContext(ctx, `SELECT user_id FROM sessions WHERE token_hash = ?`, tokenHash).Scan(&id)
+// signed in to, or zero if it isn't, and whether it's suspended.
+func (s *Store) SessionAccount(ctx context.Context, tokenHash string) (id int64, suspended bool, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT s.user_id, u.suspended FROM sessions s JOIN users u ON u.id = s.user_id
+		WHERE s.token_hash = ?`, tokenHash).Scan(&id, &suspended)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, nil
+		return 0, false, nil
 	}
-	return id, err
+	return id, suspended, err
 }
 
 // DeleteSession signs out the browser with the token's hash.

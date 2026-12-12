@@ -29,6 +29,9 @@ Accounts:
                                                 browsers
   user 2fa-off EMAIL                            turn off an account's two-factor login, such as
                                                 after its owner loses their phone
+  user suspend EMAIL                            stop fetching an account's feeds; logging in to it
+                                                shows only that it's suspended, and its backups
+  user resume EMAIL                             undo suspend; its feeds pick up at their next block
   user rm EMAIL                                 delete an account and everything it has,
                                                 after typing its email again
 
@@ -50,9 +53,10 @@ API tokens, which let a program (such as a hosted sign-up) manage accounts throu
   api token add NAME                            add a token, printing it once
   api token list
   api token rm NAME
-  api serve [-addr localhost:8091]              serve the admin API, which adds, looks up and deletes
-                                                accounts; adding one emails it a link to set its
-                                                password, so it needs $PAPERWAIT_URL and SMTP
+  api serve [-addr localhost:8091]              serve the admin API, which adds, looks up, suspends,
+                                                resumes and deletes accounts; adding one emails
+                                                it a link to set its password, so it needs
+                                                $PAPERWAIT_URL and SMTP
 
 Every command below works on one account's feeds and settings, so it needs
 -user EMAIL, such as "paperwait -user you@example.com feed list".

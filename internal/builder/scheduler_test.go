@@ -52,4 +52,24 @@ func TestFetchAsBlocksEnd(t *testing.T) {
 	if len(announced) != 2 || !announced[0].Equal(day(22)) || !announced[1].Equal(day(23)) {
 		t.Errorf("announced %v", announced)
 	}
+
+	// A suspended account's feeds aren't fetched or announced, and once it's
+	// resumed they pick up at the next block, not the ones missed.
+	if err := st.SetSuspended(ctx, st.Account(), true); err != nil {
+		t.Fatal(err)
+	}
+	before := fetchedAt()
+	s.fetch(ctx, day(24).Add(5*time.Second))
+	s.fetch(ctx, day(25).Add(5*time.Second))
+	if err := st.SetSuspended(ctx, st.Account(), false); err != nil {
+		t.Fatal(err)
+	}
+	s.fetch(ctx, day(25).Add(time.Hour))
+	if !fetchedAt().Equal(before) || len(announced) != 2 {
+		t.Errorf("suspended or just resumed: fetched at %v, was %v; announced %v", fetchedAt(), before, announced)
+	}
+	s.fetch(ctx, day(26).Add(5*time.Second))
+	if len(announced) != 3 || !announced[2].Equal(day(26)) {
+		t.Errorf("resumed, at the next block: announced %v", announced)
+	}
 }

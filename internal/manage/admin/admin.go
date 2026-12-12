@@ -73,6 +73,8 @@ func Handler(st *store.Store, b *builder.Builder, log *slog.Logger) http.Handler
 	mux.HandleFunc("GET /accounts/{id}", s.account)
 	mux.HandleFunc("POST /accounts/{id}/password", s.setPassword)
 	mux.HandleFunc("POST /accounts/{id}/two-factor/off", s.turnOffTwoFactor)
+	mux.HandleFunc("POST /accounts/{id}/suspend", s.suspend)
+	mux.HandleFunc("POST /accounts/{id}/resume", s.resume)
 	mux.HandleFunc("POST /accounts/{id}/delete", s.deleteAccount)
 	mux.HandleFunc("GET /me", s.me)
 	mux.HandleFunc("POST /me/backup-codes", s.newBackupCodes)
@@ -370,6 +372,32 @@ func (s *Server) turnOffTwoFactor(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, "turn off two-factor login", "account", acc.Email)
 	site.Redirect(w, r, path(acc), "Two-factor login is off for "+acc.Email+".")
+}
+
+func (s *Server) suspend(w http.ResponseWriter, r *http.Request) {
+	acc, ok := s.accountFromPath(w, r)
+	if !ok {
+		return
+	}
+	if err := accounts.Suspend(r.Context(), s.Accounts(), acc.ID); err != nil {
+		s.Fail(w, err)
+		return
+	}
+	s.audit(r, "suspend account", "account", acc.Email)
+	site.Redirect(w, r, path(acc)+"#suspend", "Suspended "+acc.Email+".")
+}
+
+func (s *Server) resume(w http.ResponseWriter, r *http.Request) {
+	acc, ok := s.accountFromPath(w, r)
+	if !ok {
+		return
+	}
+	if err := accounts.Resume(r.Context(), s.Accounts(), acc.ID); err != nil {
+		s.Fail(w, err)
+		return
+	}
+	s.audit(r, "resume account", "account", acc.Email)
+	site.Redirect(w, r, path(acc)+"#suspend", "Resumed "+acc.Email+".")
 }
 
 func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {

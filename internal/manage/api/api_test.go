@@ -166,3 +166,30 @@ func TestDeleteAccount(t *testing.T) {
 		t.Errorf("unknown call: got %d, want 404", r.code)
 	}
 }
+
+func TestSuspendAccount(t *testing.T) {
+	h, st, _ := setup(t)
+	ctx := context.Background()
+	acc, err := st.AddAccount(ctx, "late@example.com", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/accounts/" + strconv.FormatInt(acc.ID, 10)
+	if r := call(t, h, "GET", path, bearer, ""); r.body["suspended"] != false {
+		t.Fatalf("new account: %v, want suspended false", r.body)
+	}
+	// Each can be called again, as a retried call would be.
+	for _, step := range []struct {
+		call string
+		want bool
+	}{{"suspend", true}, {"suspend", true}, {"resume", false}, {"resume", false}} {
+		r := call(t, h, "POST", path+"/"+step.call, bearer, "")
+		got, _ := st.GetAccount(ctx, acc.ID)
+		if r.code != http.StatusOK || r.body["suspended"] != step.want || got.Suspended != step.want {
+			t.Errorf("%s: got %d %v, stored %v; want suspended %v", step.call, r.code, r.body, got.Suspended, step.want)
+		}
+	}
+	if r := call(t, h, "POST", "/accounts/999/suspend", bearer, ""); r.code != http.StatusNotFound {
+		t.Errorf("suspending no account: got %d, want 404", r.code)
+	}
+}

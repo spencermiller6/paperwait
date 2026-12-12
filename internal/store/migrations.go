@@ -467,6 +467,10 @@ CREATE TABLE password_links (
 	token_hash TEXT NOT NULL UNIQUE,
 	created_at INTEGER NOT NULL
 );
+`}, {sql: `
+-- A suspended account's feeds aren't fetched and its editions aren't sent;
+-- logging in to it shows only that it's suspended, and its backups.
+ALTER TABLE users ADD COLUMN suspended INTEGER NOT NULL DEFAULT 0;
 `}}
 
 // accountsOwnEverything gives everything an account: feeds (and with them

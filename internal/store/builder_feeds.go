@@ -22,15 +22,16 @@ type Feed struct {
 	SortSections SortOrder
 	CreatedAt    time.Time
 	SourceCount  int
+	Suspended    bool // its account is suspended, so it isn't fetched
 }
 
 const feedCols = `f.id, f.user_id, f.name, f.schedule, f.timezone, f.sort_sources, f.sort_sections, f.created_at,
-	(SELECT COUNT(*) FROM sources WHERE feed_id = f.id)`
+	(SELECT COUNT(*) FROM sources WHERE feed_id = f.id), (SELECT suspended FROM users WHERE id = f.user_id)`
 
 func scanFeed(sc interface{ Scan(...any) error }) (Feed, error) {
 	var f Feed
 	var created int64
-	err := sc.Scan(&f.ID, &f.UserID, &f.Name, &f.Schedule, &f.Timezone, &f.SortSources, &f.SortSections, &created, &f.SourceCount)
+	err := sc.Scan(&f.ID, &f.UserID, &f.Name, &f.Schedule, &f.Timezone, &f.SortSources, &f.SortSections, &created, &f.SourceCount, &f.Suspended)
 	f.CreatedAt = time.Unix(created, 0)
 	return f, err
 }

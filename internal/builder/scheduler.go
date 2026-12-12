@@ -60,7 +60,7 @@ type Scheduler struct {
 // Run blocks until ctx is cancelled. When a block of a feed's schedule
 // ends, or as soon as paperwait is running again after missing it, the feed's
 // sources are fetched, so the block's stories are stored for reading, and
-// the block is announced.
+// the block is announced. Feeds of suspended accounts are skipped.
 // Feeds are re-read every tick, so changes made through the CLI take effect
 // without a restart.
 func (s *Scheduler) Run(ctx context.Context) error {
@@ -97,6 +97,13 @@ func (s *Scheduler) fetch(ctx context.Context, now time.Time) {
 			s.fetched[f.ID] = time.Time{}
 		}
 		if end.IsZero() || (seen && fetched.Equal(end)) {
+			continue
+		}
+		// A suspended account's blocks pass unfetched, so when it's
+		// resumed its feeds pick up at their next block, not the last
+		// one missed.
+		if f.Suspended {
+			s.fetched[f.ID] = end
 			continue
 		}
 		// Fetched either way: a failure is logged rather than retried every tick.

@@ -7,11 +7,14 @@
 //	POST   /accounts       {"email": "…"}  makes an account with no password and
 //	                                       emails it a link to set one: 201 and the account
 //	GET    /accounts/{id}                  200 and the account
+//	POST   /accounts/{id}/suspend          suspends it, if it isn't already: 200 and the account
+//	POST   /accounts/{id}/resume           resumes it, if it's suspended: 200 and the account
 //	DELETE /accounts/{id}                  deletes it with everything it has: 200 and
 //	                                       {"leftovers": […]}, the pages where email
 //	                                       sources it couldn't delete can be deleted by hand
 //
-// An account is {"id", "email", "has_password", "two_factor", "created_at"}.
+// An account is {"id", "email", "has_password", "two_factor", "suspended",
+// "created_at"}.
 // Failures are a 4xx or 5xx status and {"error": "…"}.
 package api
 
@@ -52,6 +55,8 @@ func Handler(st *store.Store, b *builder.Builder, links *login.Links, log *slog.
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /accounts", s.addAccount)
 	mux.HandleFunc("GET /accounts/{id}", s.getAccount)
+	mux.HandleFunc("POST /accounts/{id}/suspend", s.setSuspended(true))
+	mux.HandleFunc("POST /accounts/{id}/resume", s.setSuspended(false))
 	mux.HandleFunc("DELETE /accounts/{id}", s.deleteAccount)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusNotFound, problem{"there's no such API call"})
@@ -96,11 +101,12 @@ type account struct {
 	Email       string    `json:"email"`
 	HasPassword bool      `json:"has_password"`
 	TwoFactor   bool      `json:"two_factor"`
+	Suspended   bool      `json:"suspended"`
 	CreatedAt   time.Time `json:"created_at"`
 }
 
 func accountOf(a store.Account) account {
-	return account{ID: a.ID, Email: a.Email, HasPassword: a.HasPassword, TwoFactor: a.TwoFactor, CreatedAt: a.CreatedAt.UTC()}
+	return account{ID: a.ID, Email: a.Email, HasPassword: a.HasPassword, TwoFactor: a.TwoFactor, Suspended: a.Suspended, CreatedAt: a.CreatedAt.UTC()}
 }
 
 type problem struct {
@@ -164,6 +170,30 @@ func (s *server) accountFromPath(w http.ResponseWriter, r *http.Request) (store.
 
 func (s *server) getAccount(w http.ResponseWriter, r *http.Request) {
 	if acc, ok := s.accountFromPath(w, r); ok {
+		reply(w, http.StatusOK, accountOf(acc))
+	}
+}
+
+// setSuspended suspends the account, or resumes it. Doing it twice is
+// fine, so a call can be retried.
+func (s *server) setSuspended(suspended bool) http.HandlerFunc {
+	do, action := accounts.Resume, "resume account"
+	if suspended {
+		do, action = accounts.Suspend, "suspend account"
+	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		acc, ok := s.accountFromPath(w, r)
+		if !ok {
+			return
+		}
+		if acc.Suspended != suspended {
+			if err := do(r.Context(), s.st, acc.ID); err != nil {
+				s.fail(w, err)
+				return
+			}
+			s.audit(r, action, "account", acc.Email)
+			acc.Suspended = suspended
+		}
 		reply(w, http.StatusOK, accountOf(acc))
 	}
 }
