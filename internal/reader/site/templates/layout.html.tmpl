@@ -250,6 +250,10 @@
   .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
   .inline { display: flex; gap: 8px; align-items: center; }
   .inline input[type=url], .inline input[type=file] { flex: 1; min-width: 0; }
+  /* A row of controls that moves what doesn't fit to the next line, rather
+     than squeezing each one, so a button's label stays on one line. */
+  .inline.wraps { flex-wrap: wrap; }
+  .inline.wraps :is(button, .button) { white-space: nowrap; }
   button, a.button, summary.button, label.button { display: inline-block; font: 13px/1.3 var(--font-ui); padding: 7px 14px; cursor: pointer;
            border: 1px solid var(--primary); background: var(--primary); color: var(--on-primary); text-decoration: none; }
   button.secondary, a.button.secondary, summary.button.secondary, label.button.secondary { background: var(--paper); color: var(--ink); border-color: var(--ink); }
@@ -267,11 +271,15 @@
   fieldset.schedule { border: 0; margin: 12px 0 0; padding: 0; min-width: 0; }
   fieldset.schedule legend, .schedule .label { font: 13px var(--font-ui); color: var(--text-2); padding: 0; margin-bottom: 6px; }
   .schedule .label { display: block; margin: 14px 0 6px; }
-  .segmented { display: flex; flex-wrap: wrap; border: 1px solid var(--primary); width: fit-content; max-width: 100%; }
-  .segmented label, .pill { margin: 0; position: relative; cursor: pointer; }
+  /* Choices in a row of joined cells. Each cell draws its own border, overlapping
+     its neighbours' by a pixel, so a row too wide for the screen wraps into
+     lines that each fill the width, split evenly where the labels allow. */
+  .segmented { display: flex; flex-wrap: wrap; padding: 1px 0 0 1px; width: fit-content; max-width: 100%; }
+  .segmented label { flex: 1 1 0; min-width: max-content; margin: -1px 0 0 -1px; border: 1px solid var(--primary); }
+  .segmented label, .pill { position: relative; cursor: pointer; }
+  .pill { margin: 0; }
   .segmented input, .pill input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-  .segmented span { display: block; padding: 6px 12px; font: 13px var(--font-ui); color: var(--ink); }
-  .segmented label + label span { border-left: 1px solid var(--primary); }
+  .segmented span { display: block; padding: 6px 12px; font: 13px var(--font-ui); color: var(--ink); text-align: center; }
   .segmented input:checked + span { background: var(--primary); color: var(--on-primary); }
   .pill span { display: flex; align-items: center; justify-content: center; height: 34px;
                font: 13px var(--font-ui); border: 1px solid var(--field-border); background: var(--field); color: var(--ink); color: var(--ink); }

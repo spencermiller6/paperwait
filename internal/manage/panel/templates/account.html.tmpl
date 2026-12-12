@@ -54,18 +54,21 @@
   {{- end}}
 
   <h2 id="config" data-toc>Backup and restore</h2>
+  <label>Back up</label>
+  <div class="inline wraps">
+    <a class="button secondary" href="/account/export">Export everything</a>
+    <a class="button secondary" href="/account/export?part=settings">Export settings only</a>
+  </div>
   <p class="hint help">Everything is your settings, imported themes and filters, plus every feed with its
     schedule, sections and sources, as one JSON file. Settings only leaves out the feeds, to share how {{name}} looks
     and works without your subscriptions. Fetched stories and past editions are never included.</p>
 
   <form method="post" action="/account/import" enctype="multipart/form-data">
-    <label for="config-file">Configuration file (.json)</label>
-    <div class="inline">
+    <label for="config-file">Restore from a backup (.json)</label>
+    <div class="inline wraps">
       <input type="file" id="config-file" name="config" accept=".json,application/json" required
              data-picker="Choose file">
       <button data-apply data-busy="Importing…">Import</button>
-      <a class="button secondary" href="/account/export">Export everything</a>
-      <a class="button secondary" href="/account/export?part=settings">Export settings only</a>
     </div>
     <p class="hint help">Restoring adds or updates what's in the file, matching feeds and sections by name and sources by
       URL, so a renamed section is added as a new one. Nothing is deleted, and if the file has an error, nothing

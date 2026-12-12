@@ -80,24 +80,27 @@
       edition's arrows. Hide them once you know your way around; warnings about what a button does still show.</p>
 
     <fieldset class="picklist" id="dates">
-      <legend>Dates and times</legend>
-      <div class="inline">
-        <div class="segmented">
+      <legend>Dates</legend>
+      <div class="segmented">
 {{- $order := .DateOrder}}
 {{- range .DateOrders}}
-          <label><input type="radio" name="date_order" value="{{.Value}}" {{if eq .Value $order}}checked{{end}}><span>{{.Name}}</span></label>
+        <label><input type="radio" name="date_order" value="{{.Value}}" {{if eq .Value $order}}checked{{end}}><span>{{.Name}}</span></label>
 {{- end}}
-        </div>
-        <div class="segmented">
-{{- $clock := .Clock}}
-{{- range .Clocks}}
-          <label><input type="radio" name="clock" value="{{.Value}}" {{if eq .Value $clock}}checked{{end}}><span>{{.Name}}</span></label>
-{{- end}}
-        </div>
       </div>
     </fieldset>
-    <p class="hint help">Month first shows December 5, 2026; day first, 5 December 2026; year first, 2026-12-05.
-      Times show as 3:04 PM or 15:04, on the site and in emailed editions.</p>
+    <p class="hint help">Month first shows December 5, 2026; day first, 5 December 2026; year first, 2026-12-05,
+      on the site and in emailed editions.</p>
+
+    <fieldset class="picklist" id="times">
+      <legend>Times</legend>
+      <div class="segmented">
+{{- $clock := .Clock}}
+{{- range .Clocks}}
+        <label><input type="radio" name="clock" value="{{.Value}}" {{if eq .Value $clock}}checked{{end}}><span>{{.Name}}</span></label>
+{{- end}}
+      </div>
+    </fieldset>
+    <p class="hint help">Times show as 3:04 PM or 15:04, on the site and in emailed editions.</p>
 
   <h2 id="editions" data-toc>Editions</h2>
     <label for="max_per_section">Stories per section</label>

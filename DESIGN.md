@@ -126,6 +126,12 @@ couldn't tell from the code alone.
   on Account, filters on Filters. The one exception is importing a theme,
   which only adds a choice to the form. About sits below the form, as it
   has nothing to change.
+- **Every setting has its own label.** Each setting, a field or a row of
+  choices holding one value, has a label or legend of its own above it,
+  saying what it sets; settings never share one. Buttons that act on their
+  own, like Export, get a label too, so they don't read as part of the field
+  above them. Controls that together make one action, like a filter's rule or
+  a dialog's one field, can be labelled for screen readers instead.
 - **File buttons say what they do.** When choosing a file and sending it
   are separate steps, the button that picks it says "Choose file" and only
   the one that sends it names the action ("Import", or the form's Save).

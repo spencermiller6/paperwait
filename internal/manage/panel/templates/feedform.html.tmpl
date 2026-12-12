@@ -56,12 +56,15 @@
     <div class="inline">
       <input type="file" id="opml" name="opml" accept=".opml,.xml,text/xml,text/x-opml" data-picker="Choose file"
              data-chosen="{file} will be imported when you {{if .Editing}}save{{else}}create the feed{{end}}.">
-{{- if .Editing}}
-      <a class="button secondary" href="{{.Cancel}}/opml">Export</a>
-{{- end}}
     </div>
     <p class="hint help">A subscription list from another feed reader. Sources already here are skipped, and folders become
       sections.</p>
+{{- if .Editing}}
+    <label>Export sources</label>
+    <div class="inline">
+      <a class="button secondary" href="{{.Cancel}}/opml">Export</a>
+    </div>
+{{- end}}
 
     <div class="formactions">
       <button data-busy="Saving…">{{if .Editing}}Save changes{{else}}Create feed{{end}}</button>

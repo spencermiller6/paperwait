@@ -216,7 +216,7 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 		{"home", site.HomePages, &set.Home, "home", "Choose Editions, Saved, Feeds, Filters or Settings."},
 		{"help", site.HelpChoices, &set.Help, "help", "Choose Show or Hide."},
 		{"date_order", site.DateOrders, &set.DateOrder, "dates", "Choose Month first, Day first or Year first."},
-		{"clock", site.Clocks, &set.Clock, "dates", "Choose 12-hour or 24-hour."},
+		{"clock", site.Clocks, &set.Clock, "times", "Choose 12-hour or 24-hour."},
 		{"new_saved", site.SavedPlaces, &set.NewSaved, "saved", "Choose Top or Bottom."},
 		{"pick_folder", site.PickFolders, &set.PickFolder, "saved", "Choose On or Off for choosing a folder when saving."},
 		{"handles", site.HandleChoices, &set.Handles, "actions", "Choose Show or Hide for drag handles."},

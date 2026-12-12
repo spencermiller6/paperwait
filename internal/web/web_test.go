@@ -1472,12 +1472,16 @@ func TestConfigFile(t *testing.T) {
 		t.Errorf("the original's source shouldn't be: %+v", srcs)
 	}
 	settingsPage, accountPage := get(t, h, "/settings").body, get(t, h, "/account").body
-	// The file picker, then Import, then the Exports, in that order.
-	if !strings.Contains(accountPage, `data-picker="Choose file">
+	// Backing up and restoring each have their own label, so the Exports
+	// don't read as part of the file to restore from.
+	if !strings.Contains(accountPage, `<label>Back up</label>
+  <div class="inline wraps">
+    <a class="button secondary" href="/account/export">Export everything</a>
+    <a class="button secondary" href="/account/export?part=settings">Export settings only</a>
+  </div>`) || !strings.Contains(accountPage, `data-picker="Choose file">
       <button data-apply data-busy="Importing…">Import</button>
-      <a class="button secondary" href="/account/export">Export everything</a>
-      <a class="button secondary" href="/account/export?part=settings">Export settings only</a>`) {
-		t.Error("the Account page should offer Import and both Exports together")
+    </div>`) {
+		t.Error("the Account page should offer both Exports under Back up, and Import beside its file picker")
 	}
 	// With JavaScript, file inputs become buttons, each under a label saying
 	// what kind of file it takes. Where Import sends the file, the button
@@ -1485,7 +1489,7 @@ func TestConfigFile(t *testing.T) {
 	// box, to be applied with the other settings.
 	for _, want := range []string{
 		`<h2 id="config" data-toc>Backup and restore</h2>`,
-		`<label for="config-file">Configuration file (.json)</label>`,
+		`<label for="config-file">Restore from a backup (.json)</label>`,
 		`id="config-file" name="config" accept=".json,application/json" required
              data-picker="Choose file">`,
 	} {
@@ -1509,8 +1513,10 @@ func TestConfigFile(t *testing.T) {
 	if page := get(t, h, feedPath+"/settings").body; !strings.Contains(page, `<label for="opml">OPML file (optional)</label>`) ||
 		!strings.Contains(page, `data-picker="Choose file"
              data-chosen="{file} will be imported when you save.">
+    </div>`) || !strings.Contains(page, `<label>Export sources</label>
+    <div class="inline">
       <a class="button secondary" href="`+feedPath+`/opml">Export</a>`) {
-		t.Error("feed settings should offer Choose file and Export for OPML")
+		t.Error("feed settings should offer Choose file for OPML, and Export under its own label")
 	}
 	if page := get(t, h, "/feeds/new").body; !strings.Contains(page, `will be imported when you create the feed.`) {
 		t.Error("a new feed's OPML import happens when it's created")
@@ -1674,8 +1680,9 @@ func TestThemes(t *testing.T) {
 	if r := post(t, h, "/settings", url.Values{"date_order": {"myd"}, "clock": {"12"}}); message(r) != "Choose Month first, Day first or Year first." {
 		t.Errorf("unknown date order: %q", message(r))
 	}
-	if r := post(t, h, "/settings", url.Values{"date_order": {"mdy"}, "clock": {"13"}}); message(r) != "Choose 12-hour or 24-hour." {
-		t.Errorf("unknown clock: %q", message(r))
+	if r := post(t, h, "/settings", url.Values{"date_order": {"mdy"}, "clock": {"13"}}); message(r) != "Choose 12-hour or 24-hour." ||
+		!strings.HasSuffix(r.location, "#times") {
+		t.Errorf("unknown clock: %q -> %s", message(r), r.location)
 	}
 
 	// Newly saved stories go at the top until bottom is chosen.
