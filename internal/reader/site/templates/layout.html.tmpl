@@ -37,17 +37,15 @@
   button.open-sections .icon { display: block; width: 22px; height: 22px; }
   button.open-sections:hover { color: var(--ink); }
   button.open-sections:focus-visible, dialog.sections button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-  /* The Sections sidebar, from the left. */
-  dialog.sections { margin: 0; padding: 0; width: min(300px, 85vw); height: 100dvh; max-height: none; max-width: none;
-                    border: 0; border-right: 1px solid var(--rule-2); background: var(--paper); color: var(--ink);
-                    box-shadow: 2px 0 12px var(--shadow); overflow-y: auto; overscroll-behavior: contain; }
-  dialog.sections::backdrop { background: rgb(0 0 0 / 35%); }
+  /* The Sections sidebar, from the left, filling the screen. */
+  dialog.sections { margin: 0; padding: 0; width: 100vw; height: 100dvh; max-height: none; max-width: none;
+                    border: 0; background: var(--paper); color: var(--ink); overflow-y: auto; overscroll-behavior: contain; }
   .moving dialog.sections[open] { animation: slide-in .2s ease; }
   @keyframes slide-in { from { transform: translateX(-100%); } }
   html:has(dialog.sections[open]) { overflow: hidden; }
-  dialog.sections .head { position: sticky; top: 0; background: var(--paper); display: flex; align-items: center; justify-content: space-between; padding: 12px 8px 8px 20px;
-                          border-bottom: 1px solid var(--rule); font: 12px var(--font-ui); text-transform: uppercase;
-                          letter-spacing: 2px; color: var(--muted); }
+  /* Its top row holds only ✕, placed as it opens right where the ☰ that opened it is. */
+  dialog.sections .head { position: sticky; top: 0; z-index: 1; background: var(--paper); display: flex; padding: 6px 0;
+                          border-bottom: 1px solid var(--rule); }
   dialog.sections .head button { padding: 8px 10px; background: none; border: 0; color: var(--muted); font: 18px/1 var(--font-ui); }
   dialog.sections .head button:hover { color: var(--ink); }
   /* Opening it focuses the sidebar itself, so no control shows as picked; Tab reaches them. */
@@ -362,6 +360,15 @@
   .applybar { display: flex; gap: 8px; justify-content: flex-end; margin-top: 28px; }
   .submit { margin-top: 12px; }
 
+  /* Narrower than the sections list needs beside the page, the page fills
+     the window, with no surround or border: its top bar runs across the
+     window, with the ☰ in its corner, and what's below stays in a column. */
+  @media (max-width: 1239.98px) {
+    body { padding: 0; background: var(--paper); }
+    .paper { max-width: none; border: 0; }
+    .paper > .content { max-width: 720px; margin: 0 auto; }
+    header.bar { margin-top: -24px; padding-top: 16px; }
+  }
   @media (max-width: 520px) {
     .paper { padding: 20px 16px 24px; }
     .masthead h1 { font-size: 30px; }
@@ -371,10 +378,6 @@
     /* The bar meets the top of the screen, so Safari takes it for the page's
        top bar and doesn't blur the top of the page over it. */
     header.bar { margin: -20px -16px 8px; padding: 22px 16px 6px; }
-    /* The page fills a phone's width, leaving room for the ☰ beside the links,
-       with nothing of another colour below a short page. */
-    body { padding: 0; background: var(--paper); }
-    .paper { border: 0; }
     nav.site { gap: 4px 8px; font-size: 11px; letter-spacing: .5px; }
     button.open-sections { left: 2px; padding: 6px; }
     /* The links keep clear of the ☰ (up to 40px wide on a touch screen),
@@ -431,7 +434,7 @@
   <button type="button" class="open-sections" aria-label="Sections" aria-haspopup="dialog" hidden>{{icon "menu"}}</button>
   </header>
   <dialog class="sections" aria-label="Sections" tabindex="-1">
-    <div class="head"><span class="caption">Sections</span> <button type="button" aria-label="Close">✕</button></div>
+    <div class="head"><button type="button" aria-label="Close">✕</button></div>
     <nav></nav>
   </dialog>
   <aside class="sections" aria-label="Sections" hidden>
@@ -487,7 +490,7 @@
     // Pages mark their sections with data-toc (a level, or nested in another
     // marked section) and, if their text isn't the name, data-label. They're
     // listed beside the page on a wide screen; otherwise the ☰ opens a
-    // sidebar listing them, closed by a link, ✕, Esc or a tap beside it.
+    // sidebar listing them, filling the screen, closed by a link, ✕ or Esc.
     // With the Links setting on Sidebar, the lists also hold the links to
     // the site's pages, with the sections under the current page's link.
     // A page can list pages (data-toc-pages) there, such as every feed's
@@ -500,7 +503,6 @@
     document.documentElement.classList.toggle("side-links", sideLinks);
     if (sideLinks) {
       open.ariaLabel = sidebar.ariaLabel = aside.ariaLabel = "Menu";
-      sidebar.querySelector(".head .caption").textContent = "Menu";
     }
     const lists = [sidebar.querySelector("nav"), aside.querySelector("nav")];
     let marked = [], sectioned = false, secs = [];
@@ -567,17 +569,24 @@
       const a = e.target.closest(".secs a");
       if (a) aim(a);
     });
+    // ✕ goes where the ☰ is, wherever the top bar's padding has put it.
+    const close = sidebar.querySelector(".head button");
+    const placeClose = () => {
+      close.style.margin = "0";
+      // Measured from the sidebar's corner, at the window's, as it may be sliding in.
+      const o = open.getBoundingClientRect(), c = close.getBoundingClientRect(), s = sidebar.getBoundingClientRect();
+      close.style.margin = `${o.top + o.height / 2 - (c.top - s.top + c.height / 2)}px 0 0 ${o.left + o.width / 2 - (c.left - s.left + c.width / 2)}px`;
+    };
     open.addEventListener("click", () => {
       sidebar.showModal();
       sidebar.focus(); // rather than ✕, which would show as picked
+      placeClose();
       reveal(lists[0]);
     });
-    sidebar.querySelector(".head button").addEventListener("click", () => sidebar.close());
+    close.addEventListener("click", () => sidebar.close());
     sidebar.addEventListener("click", e => {
       const a = e.target.closest("a");
-      // The sidebar is at the window's left edge, so a tap past its width is on the backdrop.
-      if (e.target === sidebar && e.clientX > sidebar.offsetWidth) sidebar.close();
-      else if (a?.closest(".secs")) {
+      if (a?.closest(".secs")) {
         sidebar.close();
         aim(a);
       }
