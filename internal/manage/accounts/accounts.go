@@ -1,6 +1,6 @@
-// Package accounts is what admins do to accounts, from the CLI or the admin
-// site: adding them, setting their passwords, turning off their two-factor
-// login and deleting them.
+// Package accounts is what admins do to accounts, from the CLI, the admin
+// site or the admin API: adding them, setting their passwords, turning off
+// their two-factor login and deleting them.
 package accounts
 
 import (
@@ -15,25 +15,42 @@ import (
 
 // Add adds an account with the email and password, both checked first.
 func Add(ctx context.Context, st *store.Store, email, password string) (store.Account, error) {
-	email, err := login.CheckEmail(email)
-	if err != nil {
-		return store.Account{}, err
-	}
 	if err := login.CheckPassword(password); err != nil {
-		return store.Account{}, err
-	}
-	if _, _, err := st.FindAccount(ctx, email); err == nil {
-		return store.Account{}, fmt.Errorf("there's already an account %q", email)
-	} else if !errors.Is(err, store.ErrNotFound) {
 		return store.Account{}, err
 	}
 	hash, err := login.Hash(password)
 	if err != nil {
 		return store.Account{}, err
 	}
+	return add(ctx, st, email, hash)
+}
+
+// Invite adds an account with the email, checked first, and no password,
+// and emails it a link to set one. If the email can't be sent, the account
+// is deleted again, so inviting it again starts afresh.
+func Invite(ctx context.Context, st *store.Store, links *login.Links, email string) (store.Account, error) {
+	acc, err := add(ctx, st, email, nil)
+	if err != nil {
+		return acc, err
+	}
+	if _, err := links.Send(ctx, st, acc, true); err != nil {
+		if derr := st.DeleteAccount(ctx, acc.ID); derr != nil {
+			return store.Account{}, errors.Join(err, derr)
+		}
+		return store.Account{}, fmt.Errorf("emailing %s a link to set its password: %w", acc.Email, err)
+	}
+	return acc, nil
+}
+
+// add adds an account with the email, checked first, and the password's hash.
+func add(ctx context.Context, st *store.Store, email string, hash []byte) (store.Account, error) {
+	email, err := login.CheckEmail(email)
+	if err != nil {
+		return store.Account{}, err
+	}
 	acc, err := st.AddAccount(ctx, email, hash)
 	if errors.Is(err, store.ErrExists) {
-		return acc, fmt.Errorf("there's already an account %q", email)
+		return acc, fmt.Errorf("there's already an account %q: %w", email, store.ErrExists)
 	}
 	return acc, err
 }

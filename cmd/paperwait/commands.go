@@ -450,25 +450,23 @@ func (a *app) runCmd(ctx context.Context, args []string) error {
 
 	p := a.pipeline()
 	d := &deliver.Deliverer{Store: a.root, Modes: map[string]deliver.Mode{}, Log: a.log}
-	if host := os.Getenv("PAPERWAIT_SMTP_HOST"); host != "" {
-		d.Modes[deliver.Email] = &deliver.EmailMode{SMTP: deliver.SMTP{
-			Host:     host,
-			Port:     os.Getenv("PAPERWAIT_SMTP_PORT"),
-			Username: os.Getenv("PAPERWAIT_SMTP_USER"),
-			Password: os.Getenv("PAPERWAIT_SMTP_PASS"),
-			From:     os.Getenv("PAPERWAIT_SMTP_FROM"),
-		}}
+	if mail, ok := smtp(); ok {
+		d.Modes[deliver.Email] = &deliver.EmailMode{SMTP: mail}
+	}
+	links, err := a.links()
+	if err != nil {
+		return err
 	}
 	s := &builder.Scheduler{Store: a.root, Builder: p, Log: a.log, Announce: d.Block}
 	a.log.Info("scheduler started", "time", time.Now().Format(time.RFC1123))
 	go func() { errc <- s.Run(ctx) }()
 	if *addr != "" {
-		h := web.Handler(a.root, p, d, a.log)
+		h := web.Handler(a.root, p, d, links, a.log)
 		go func() { errc <- site.Serve(ctx, *addr, h, a.log) }()
 		running++
 	}
 
-	err := <-errc
+	err = <-errc
 	cancel()
 	for range running - 1 {
 		if e := <-errc; err == nil {

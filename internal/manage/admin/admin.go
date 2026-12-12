@@ -463,14 +463,4 @@ func (s *Server) newBackupCodes(w http.ResponseWriter, r *http.Request) {
 }
 
 // CheckName reports what's wrong with a new admin's name, if anything.
-func CheckName(name string) error {
-	switch {
-	case name == "":
-		return errors.New("an admin needs a name")
-	case len(name) > 64:
-		return errors.New("an admin's name can't be longer than 64 characters")
-	case strings.ContainsFunc(name, func(r rune) bool { return r <= ' ' }):
-		return errors.New("an admin's name can't have spaces in it")
-	}
-	return nil
-}
+func CheckName(name string) error { return login.CheckName("an admin", name) }

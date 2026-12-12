@@ -12,6 +12,9 @@ Environment=XDG_DATA_HOME=/var/lib
 # SMTP settings for emailing editions (PAPERWAIT_SMTP_HOST=… and so on, see
 # `paperwait help`), if any. Keep it readable by root only: chmod 600.
 EnvironmentFile=-/etc/paperwait/smtp.env
+# PAPERWAIT_URL=https://…, the web UI's public address, which the login
+# page's Forgot password needs (with SMTP) to email links to.
+EnvironmentFile=-/etc/paperwait/url.env
 # PAPERWAIT_RSSHUB=http://localhost:1200, if an RSSHub server runs alongside.
 EnvironmentFile=-/etc/paperwait/rsshub.env
 # PAPERWAIT_KTN=https://kill-the-newsletter.com, to make email sources there.

@@ -1,7 +1,8 @@
 // Package login keeps the web UI behind accounts: every page needs a
 // browser signed in to one, by its email and password, and shows only that
 // account's feeds and settings. Accounts are made by an admin, with
-// `paperwait user add` or on the admin site. An account can turn on
+// `paperwait user add` or on the admin site, or through the admin API, which
+// emails a link to set the password (see links.go). An account can turn on
 // two-factor login, after which logging in also asks for a code from an
 // authenticator app. Signing in gives the browser a session that lasts until
 // it logs out, or until the account's password is changed or two-factor
@@ -36,10 +37,12 @@ import (
 var templates embed.FS
 
 var (
-	page      = site.Parse("login", templates, "templates/login.html.tmpl")
-	codePage  = site.Parse("code", templates, "templates/code.html.tmpl")
-	setupPage = site.Parse("twofactor", templates, "templates/twofactor.html.tmpl")
-	codesPage = site.Parse("backupcodes", templates, "templates/backupcodes.html.tmpl")
+	page         = site.Parse("login", templates, "templates/login.html.tmpl")
+	codePage     = site.Parse("code", templates, "templates/code.html.tmpl")
+	setupPage    = site.Parse("twofactor", templates, "templates/twofactor.html.tmpl")
+	codesPage    = site.Parse("backupcodes", templates, "templates/backupcodes.html.tmpl")
+	forgotPage   = site.Parse("forgot", templates, "templates/forgot.html.tmpl")
+	passwordPage = site.Parse("password", templates, "templates/password.html.tmpl")
 )
 
 // cookie is the session cookie's name.
@@ -87,6 +90,20 @@ func CheckPassword(pw string) error {
 	return nil
 }
 
+// CheckName reports what's wrong with the name of a new one of what, such
+// as "an admin", if anything.
+func CheckName(what, name string) error {
+	switch {
+	case name == "":
+		return fmt.Errorf("%s needs a name", what)
+	case len(name) > 64:
+		return fmt.Errorf("%s's name can't be longer than 64 characters", what)
+	case strings.ContainsFunc(name, func(r rune) bool { return r <= ' ' }):
+		return fmt.Errorf("%s's name can't have spaces in it", what)
+	}
+	return nil
+}
+
 // noAccount is compared against when there's no account with the email, so
 // a wrong email takes as long as a wrong password.
 var noAccount, _ = Hash("no account has this password")
@@ -95,6 +112,7 @@ var noAccount, _ = Hash("no account has this password")
 // account's email and password, and keeps the rest behind them.
 type Server struct {
 	site.Site
+	Links *Links // emails password links; nil turns Forgot password off
 }
 
 // Register adds the login and logout pages, and the account forms, to mux.
@@ -109,6 +127,13 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /account/two-factor", s.turnOnTwoFactor)
 	mux.HandleFunc("POST /account/two-factor/off", s.turnOffTwoFactor)
 	mux.HandleFunc("POST /account/two-factor/backup-codes", s.newBackupCodes)
+	if s.Links != nil {
+		mux.HandleFunc("GET /login/forgot", s.forgotPage)
+		mux.HandleFunc("POST /login/forgot", s.forgot)
+	}
+	// A link already sent still works if Forgot password is turned off.
+	mux.HandleFunc("GET /login/password", s.passwordPage)
+	mux.HandleFunc("POST /login/password", s.setPassword)
 }
 
 // Gate sends a browser that isn't signed in to the login page, which brings
@@ -123,7 +148,7 @@ func (s *Server) Gate(next http.Handler) http.Handler {
 		}
 		if account != 0 {
 			r = r.WithContext(site.WithAccount(r.Context(), account))
-		} else if r.URL.Path != "/login" && r.URL.Path != "/login/code" {
+		} else if r.URL.Path != "/login" && !strings.HasPrefix(r.URL.Path, "/login/") {
 			http.Redirect(w, r, "/login?"+url.Values{"next": {r.URL.RequestURI()}}.Encode(), http.StatusSeeOther)
 			return
 		}
@@ -137,12 +162,13 @@ func (s *Server) signedIn(r *http.Request) (int64, error) {
 	if err != nil {
 		return 0, nil
 	}
-	return s.Accounts().SessionAccount(r.Context(), tokenHash(c.Value))
+	return s.Accounts().SessionAccount(r.Context(), TokenHash(c.Value))
 }
 
 type form struct {
-	Next  string
-	Email string
+	Next   string
+	Email  string
+	Forgot bool // whether to offer Forgot password
 }
 
 func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
@@ -192,7 +218,7 @@ func (s *Server) logIn(w http.ResponseWriter, r *http.Request) {
 // still has to give a code.
 func (s *Server) startPending(w http.ResponseWriter, r *http.Request, account int64) error {
 	value := NewToken()
-	if err := s.Accounts().AddPendingLogin(r.Context(), account, tokenHash(value)); err != nil {
+	if err := s.Accounts().AddPendingLogin(r.Context(), account, TokenHash(value)); err != nil {
 		return err
 	}
 	http.SetCookie(w, &http.Cookie{Name: pendingCookie, Value: value, Path: "/login", MaxAge: int(pendingAge.Seconds()),
@@ -207,7 +233,7 @@ func (s *Server) logInCode(w http.ResponseWriter, r *http.Request) {
 	c, err := r.Cookie(pendingCookie)
 	var account int64
 	if err == nil {
-		if account, err = s.Accounts().PendingLogin(ctx, tokenHash(c.Value), time.Now().Add(-pendingAge)); err != nil {
+		if account, err = s.Accounts().PendingLogin(ctx, TokenHash(c.Value), time.Now().Add(-pendingAge)); err != nil {
 			s.Fail(w, err)
 			return
 		}
@@ -226,7 +252,7 @@ func (s *Server) logInCode(w http.ResponseWriter, r *http.Request) {
 		if !s.wait(r) {
 			return
 		}
-		more, ferr := s.Accounts().FailPendingLogin(ctx, tokenHash(c.Value), maxCodes)
+		more, ferr := s.Accounts().FailPendingLogin(ctx, TokenHash(c.Value), maxCodes)
 		if ferr != nil {
 			s.Fail(w, ferr)
 			return
@@ -239,7 +265,7 @@ func (s *Server) logInCode(w http.ResponseWriter, r *http.Request) {
 		s.renderCode(w, r, next, capitalize(err.Error())+".")
 		return
 	}
-	if err := s.Accounts().DeletePendingLogin(ctx, tokenHash(c.Value)); err != nil {
+	if err := s.Accounts().DeletePendingLogin(ctx, TokenHash(c.Value)); err != nil {
 		s.Fail(w, err)
 		return
 	}
@@ -311,7 +337,7 @@ func (s *Server) wait(r *http.Request) bool {
 // startSession signs the browser in to the account.
 func (s *Server) startSession(w http.ResponseWriter, r *http.Request, account int64) error {
 	value := NewToken()
-	if err := s.Accounts().AddSession(r.Context(), account, tokenHash(value)); err != nil {
+	if err := s.Accounts().AddSession(r.Context(), account, TokenHash(value)); err != nil {
 		return err
 	}
 	http.SetCookie(w, &http.Cookie{Name: cookie, Value: value, Path: "/", MaxAge: int(cookieAge.Seconds()),
@@ -335,7 +361,7 @@ func NewToken() string {
 
 func (s *Server) logOut(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(cookie); err == nil {
-		if err := s.Accounts().DeleteSession(r.Context(), tokenHash(c.Value)); err != nil {
+		if err := s.Accounts().DeleteSession(r.Context(), TokenHash(c.Value)); err != nil {
 			s.Fail(w, err)
 			return
 		}
@@ -414,7 +440,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	var keep string
 	if c, err := r.Cookie(cookie); err == nil {
-		keep = tokenHash(c.Value)
+		keep = TokenHash(c.Value)
 	}
 	if err := s.Accounts().SetPassword(r.Context(), site.AccountOf(r.Context()), hash, keep); err != nil {
 		s.Fail(w, err)
@@ -431,12 +457,13 @@ func capitalize(s string) string {
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, f form, problem string) {
+	f.Forgot = s.Links != nil
 	s.Render(w, r, page, site.Page{Title: "Log in", Bare: true, Error: problem, Data: f})
 }
 
-// tokenHash is what the store keeps of a session's token, so a copy of the
-// database can't be used to sign in.
-func tokenHash(token string) string {
+// TokenHash is what the store keeps of a token, so a copy of the database
+// can't be used to sign in.
+func TokenHash(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(sum[:])
 }
@@ -501,7 +528,7 @@ func (s *Server) turnOnTwoFactor(w http.ResponseWriter, r *http.Request) {
 	}
 	var keep string
 	if c, err := r.Cookie(cookie); err == nil {
-		keep = tokenHash(c.Value)
+		keep = TokenHash(c.Value)
 	}
 	codes, hashes := twofactor.NewBackupCodes()
 	if err := s.Accounts().SetTOTPSecret(r.Context(), site.AccountOf(r.Context()), secret, step, hashes, keep); err != nil {

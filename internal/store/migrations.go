@@ -449,6 +449,24 @@ UPDATE feeds SET position = 1 + (SELECT COUNT(*) FROM feeds o WHERE o.user_id = 
 -- Save, new among the item actions, starts pinned, as an account that
 -- hasn't chosen yet has it.
 UPDATE settings SET value = CASE value WHEN '' THEN 'save' ELSE 'save,' || value END WHERE key = 'pinned';
+`}, {sql: `
+-- API tokens let a program, such as a hosted service's sign-up, manage
+-- accounts through the admin API. Each is named, and kept by a hash of the
+-- token, which is shown once when it's made.
+CREATE TABLE api_tokens (
+	id         INTEGER PRIMARY KEY,
+	name       TEXT NOT NULL,
+	token_hash TEXT NOT NULL UNIQUE,
+	created_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX api_tokens_name ON api_tokens (name COLLATE NOCASE);
+-- A password link, emailed to an account's address, sets its password
+-- once, within a day. An account has at most one: a new one replaces it.
+CREATE TABLE password_links (
+	user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+	token_hash TEXT NOT NULL UNIQUE,
+	created_at INTEGER NOT NULL
+);
 `}}
 
 // accountsOwnEverything gives everything an account: feeds (and with them

@@ -15,13 +15,14 @@ import (
 	"paperwait/internal/store"
 )
 
-// Handler serves the whole web UI. d sends editions when asked to.
-func Handler(st *store.Store, b *builder.Builder, d *deliver.Deliverer, log *slog.Logger) http.Handler {
+// Handler serves the whole web UI. d sends editions when asked to, and
+// links emails password links, if it isn't nil.
+func Handler(st *store.Store, b *builder.Builder, d *deliver.Deliverer, links *login.Links, log *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
 	frame := site.New(st, log)
 	(&archive.Server{Site: frame, Builder: b, Deliver: d}).Register(mux)
 	(&panel.Server{Site: frame, Builder: b}).Register(mux)
-	gate := &login.Server{Site: frame}
+	gate := &login.Server{Site: frame, Links: links}
 	gate.Register(mux)
 	// Reject form posts made from other sites, which a browser would
 	// otherwise send along with the session cookie for this one.
