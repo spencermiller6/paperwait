@@ -91,18 +91,15 @@ func (s *Server) sourceFromPathIn(w http.ResponseWriter, r *http.Request, f stor
 		http.NotFound(w, r)
 		return store.Source{}, false
 	}
-	sources, err := s.Store(r).ListSources(r.Context(), f.ID)
-	if err != nil {
+	src, err := s.Store(r).SourceIn(r.Context(), f.ID, id)
+	if errors.Is(err, store.ErrNotFound) {
+		http.NotFound(w, r)
+		return store.Source{}, false
+	} else if err != nil {
 		s.Fail(w, err)
 		return store.Source{}, false
 	}
-	for _, src := range sources {
-		if src.ID == id {
-			return src, true
-		}
-	}
-	http.NotFound(w, r)
-	return store.Source{}, false
+	return src, true
 }
 
 func (s *Server) newSourcePage(w http.ResponseWriter, r *http.Request) {
@@ -391,7 +388,8 @@ func (s *Server) fetchAndReturn(w http.ResponseWriter, r *http.Request, f store.
 		s.Fail(w, err)
 		return
 	}
-	if src, err = s.sourceByURL(r, f, src.URL); err != nil {
+	// By ID, as the fetch may have moved it to another URL.
+	if src, err = s.Store(r).SourceIn(r.Context(), f.ID, src.ID); err != nil {
 		s.Fail(w, err)
 		return
 	}

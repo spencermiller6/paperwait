@@ -40,8 +40,11 @@ func (p *Builder) Refresh(ctx context.Context, sources []store.Source) (RefreshS
 		}
 		if r.Err != nil {
 			stats.Failed++
-			p.Log.Warn("fetch failed", "source", r.Source.URL, "err", r.Err)
+			p.Log.Warn("fetch failed", "source", r.Source.ID, "host", hostOf(r.Source.URL), "err", r.Err)
 			continue
+		}
+		if err := p.move(ctx, r.Source, r.MovedTo); err != nil {
+			return stats, err
 		}
 		n, err := p.Store.UpsertItems(ctx, r.Source.ID, r.Items)
 		if err != nil {
@@ -135,7 +138,7 @@ func (p *Builder) releaseAddresses(ctx context.Context, urls []string) (leftover
 			err = p.DeleteEmailSource(ctx, url)
 		}
 		if err != nil {
-			p.Log.Warn("deleting email source", "url", url, "err", err)
+			p.Log.Warn("deleting email source", "host", hostOf(url), "err", err)
 			leftovers = append(leftovers, p.EmailSettingsURL(url))
 		}
 	}

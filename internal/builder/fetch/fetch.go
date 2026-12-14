@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -44,9 +45,16 @@ type Result struct {
 	Title  string // the feed's own title, if it has one
 	Author string // who the feed says makes it, if it says
 	Link   string // the feed's website, if it says
-	Items  []store.NewItem
-	Err    error
+	// MovedTo is where the source says it has moved for good, if it does
+	// (see movedTo).
+	MovedTo string
+	Items   []store.NewItem
+	Err     error
 }
+
+// ErrGone is a source's error when its site says it has taken the feed down
+// for good.
+var ErrGone = errors.New("gone: the site has taken this feed down (410 Gone); delete it, or find its new address")
 
 // FetchAll fetches sources concurrently. Results are in the same order as sources.
 func (f *Fetcher) FetchAll(ctx context.Context, sources []store.Source) []Result {
@@ -77,11 +85,16 @@ func (f *Fetcher) fetchOne(ctx context.Context, src store.Source) Result {
 	req.Header.Set("Accept", "application/rss+xml, application/atom+xml, application/xml;q=0.9, */*;q=0.8")
 	resp, err := f.Client.Do(req)
 	if err != nil {
-		res.Err = err
+		res.Err = withoutURL(err)
 		return res
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusGone:
+		res.Err = ErrGone
+		return res
+	default:
 		res.Err = fmt.Errorf("unexpected status %s", resp.Status)
 		return res
 	}
@@ -93,6 +106,7 @@ func (f *Fetcher) fetchOne(ctx context.Context, src store.Source) Result {
 	res.Title = textutil.StripHTML(parsed.Title)
 	res.Author = feedAuthor(parsed)
 	res.Link = safeLink(parsed.Link)
+	res.MovedTo = movedTo(src.URL, resp)
 	now := time.Now()
 	for _, it := range parsed.Items {
 		if it == nil {
@@ -101,6 +115,40 @@ func (f *Fetcher) fetchOne(ctx context.Context, src store.Source) Result {
 		res.Items = append(res.Items, toNewItem(it, now))
 	}
 	return res
+}
+
+// withoutURL drops the URL Go's client puts in its errors (`Get "<url>": …`):
+// a source's URL can hold a secret, such as a subscriber's token, and its
+// errors are logged.
+func withoutURL(err error) error {
+	if ue, ok := errors.AsType[*url.Error](err); ok {
+		return ue.Err
+	}
+	return err
+}
+
+// movedTo is where the source at from has moved for good: the address a
+// fetch ended at, if every redirect on the way was permanent (301 or 308).
+// It's "" if there were none, or any was temporary. A username and password
+// in from carry over to the new address on the same host; if it's on another
+// host, the source doesn't move, as they'd be lost.
+func movedTo(from string, resp *http.Response) string {
+	if resp.Request.Response == nil {
+		return ""
+	}
+	for r := resp.Request; r.Response != nil; r = r.Response.Request {
+		if c := r.Response.StatusCode; c != http.StatusMovedPermanently && c != http.StatusPermanentRedirect {
+			return ""
+		}
+	}
+	to := *resp.Request.URL
+	if old, err := url.Parse(from); err == nil && old.User != nil {
+		if old.Host != to.Host {
+			return ""
+		}
+		to.User = old.User
+	}
+	return to.String()
 }
 
 // feedAuthor is the author a feed gives for itself, rather than for one

@@ -151,6 +151,10 @@ couldn't tell from the code alone.
 - **Deleting asks first.** Every delete confirms, saying what goes with it,
   wherever its button is. Removing a saved story is an everyday step, not a
   delete, so it doesn't ask.
+- **Source URLs can hold secrets.** A paid feed's URL may carry a
+  subscriber's token or password, so logs name a source by its ID and host,
+  never its URL, and fetch errors leave it out. The account's own pages, OPML
+  and backups keep it whole, as moving or restoring the feed needs it.
 - **Branches: `main` is releases, `develop` is work.** Commit to `develop`,
   never to `main`. Work that needs several commits goes on a
   `feature/<short-name>` branch cut from `develop`, merged back into

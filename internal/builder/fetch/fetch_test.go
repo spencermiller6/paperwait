@@ -1,11 +1,18 @@
 package fetch
 
 import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/mmcdole/gofeed"
+
+	"paperwait/internal/store"
 )
 
 // A trimmed-down YouTube channel feed: the description is only in media:group.
@@ -65,5 +72,65 @@ func TestFeedAuthor(t *testing.T) {
 		if got := feedAuthor(feed); got != tt.want {
 			t.Errorf("%s: got %q, want %q", tt.name, got, tt.want)
 		}
+	}
+}
+
+// feedServer serves a feed at /feed, and redirects or refuses as its routes say.
+func feedServer(routes map[string]func(w http.ResponseWriter, r *http.Request)) *httptest.Server {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/feed", func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `<rss version="2.0"><channel><title>Wire</title><item><guid>1</guid><title>news</title></item></channel></rss>`)
+	})
+	for path, h := range routes {
+		mux.HandleFunc(path, h)
+	}
+	return httptest.NewServer(mux)
+}
+
+func redirect(to string, code int) func(w http.ResponseWriter, r *http.Request) {
+	return func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, to, code) }
+}
+
+func fetchURL(u string) Result {
+	return New().fetchOne(context.Background(), store.Source{URL: u})
+}
+
+func TestErrorsLeaveOutTheURL(t *testing.T) {
+	res := fetchURL("http://127.0.0.1:1/feed?key=secret")
+	if res.Err == nil || strings.Contains(res.Err.Error(), "secret") {
+		t.Errorf("err = %v, want one without the URL", res.Err)
+	}
+}
+
+func TestMovedAndGone(t *testing.T) {
+	other := feedServer(nil)
+	defer other.Close()
+	srv := feedServer(map[string]func(http.ResponseWriter, *http.Request){
+		"/permanent":  redirect("/permanent2", http.StatusMovedPermanently),
+		"/permanent2": redirect("/feed", http.StatusPermanentRedirect),
+		"/temporary":  redirect("/temporary2", http.StatusMovedPermanently),
+		"/temporary2": redirect("/feed", http.StatusFound),
+		"/elsewhere":  redirect(other.URL+"/feed", http.StatusMovedPermanently),
+		"/gone":       func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusGone) },
+	})
+	defer srv.Close()
+	withLogin := strings.Replace(srv.URL, "http://", "http://jo:pw@", 1)
+
+	for _, tt := range []struct{ from, want string }{
+		{srv.URL + "/feed", ""},
+		{srv.URL + "/permanent", srv.URL + "/feed"},
+		{srv.URL + "/temporary", ""},
+		{srv.URL + "/elsewhere", other.URL + "/feed"},
+		// A login moves with it on the same host, but would be lost on another.
+		{withLogin + "/permanent", withLogin + "/feed"},
+		{withLogin + "/elsewhere", ""},
+	} {
+		res := fetchURL(tt.from)
+		if res.Err != nil || res.MovedTo != tt.want {
+			t.Errorf("%s: moved to %q (err %v), want %q", tt.from, res.MovedTo, res.Err, tt.want)
+		}
+	}
+	if res := fetchURL(srv.URL + "/gone"); !errors.Is(res.Err, ErrGone) {
+		t.Errorf("gone: err = %v, want ErrGone", res.Err)
 	}
 }
