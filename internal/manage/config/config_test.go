@@ -25,7 +25,7 @@ func newStore(t *testing.T) *store.Store {
 func TestRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	st.SaveSettings(ctx, store.Settings{MaxPerSection: 7})
+	st.SaveSettings(ctx, store.Settings{SkipEmpty: true})
 	f, _ := st.CreateFeed(ctx, "Morning", "0 6 * * *", "Europe/London")
 	music, _ := st.CreateSection(ctx, f.ID, 0, "Music")
 	bass, _ := st.CreateSection(ctx, f.ID, music.ID, "Bass")
@@ -46,7 +46,7 @@ func TestRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := buf.String()
-	for _, want := range []string{`"version": 1`, `"maxPerSection": 7`, `"maxPerSource": 2`, `"url": "http://top?a=1&b=2"`, `"name": "Empty"`, `"timezone": "Europe/London"`, `"feedTitle": "Bass Weekly"`,
+	for _, want := range []string{`"version": 1`, `"skipEmpty": true`, `"maxPerSource": 2`, `"url": "http://top?a=1&b=2"`, `"name": "Empty"`, `"timezone": "Europe/London"`, `"feedTitle": "Bass Weekly"`,
 		`"sortSources": "name"`, `"sortSections": "name"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output should contain %s:\n%s", want, out)
@@ -100,7 +100,7 @@ func TestRoundTrip(t *testing.T) {
 func TestImportMerges(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	st.SaveSettings(ctx, store.Settings{MaxPerSection: 7})
+	st.SaveSettings(ctx, store.Settings{SkipEmpty: true})
 	f, _ := st.CreateFeed(ctx, "Morning", "", "UTC")
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://kept", Title: "Not in the file"})
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://moved", Title: "Old", MaxPerSource: 3})
@@ -122,8 +122,8 @@ func TestImportMerges(t *testing.T) {
 
 	// Settings the file leaves out keep their value; the feed and the sources
 	// it lists match the file; nothing else changes.
-	if set, _ := st.GetSettings(ctx); set.MaxPerSection != 7 {
-		t.Errorf("global setting changed to %d", set.MaxPerSection)
+	if set, _ := st.GetSettings(ctx); !set.SkipEmpty {
+		t.Error("a setting the file leaves out was changed")
 	}
 	f, _ = st.GetFeed(ctx, "Morning")
 	if f.Schedule != "0 6 * * 1-5" || f.Timezone != "UTC" {
@@ -147,7 +147,7 @@ func TestImportMerges(t *testing.T) {
 func TestSettingsOnly(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	st.SaveSettings(ctx, store.Settings{MaxPerSection: 7, SkipEmpty: true, CustomCSS: "p { color: red }", Home: "saved", Help: "hide"})
+	st.SaveSettings(ctx, store.Settings{SkipEmpty: true, CustomCSS: "p { color: red }", Home: "saved", Help: "hide"})
 	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a"})
 	cfg, err := Export(ctx, st)
@@ -172,7 +172,7 @@ func TestSettingsOnly(t *testing.T) {
 	if err != nil || res != (Result{}) {
 		t.Fatalf("import: %+v, %v", res, err)
 	}
-	if set, _ := fresh.GetSettings(ctx); set.MaxPerSection != 7 || !set.SkipEmpty || set.CustomCSS != "p { color: red }" || set.Home != "saved" || set.Help != "hide" {
+	if set, _ := fresh.GetSettings(ctx); !set.SkipEmpty || set.CustomCSS != "p { color: red }" || set.Home != "saved" || set.Help != "hide" {
 		t.Errorf("settings %+v", set)
 	}
 	// Turning it off is imported too, while leaving it out changes nothing.
@@ -199,13 +199,12 @@ func TestReadRejects(t *testing.T) {
 		{`{"version": 1, "feeds": []} {}`, "more than one JSON value"},
 		{`{"version": 1, "settings": {"home": "add"}}`, `settings: home should be "editions", "saved", "feeds", "filters" or "settings", or left out`},
 		{`{"version": 1, "settings": {"help": "some"}}`, `settings: help should be "show" or "hide", or left out`},
-		{`{"version": 1, "settings": {"maxPerSection": 500}, "feeds": [
+		{`{"version": 1, "feeds": [
 			{"name": " "},
 			{"name": "A", "schedule": "every day", "timezone": "Mars/Base"},
 			{"name": "A", "sources": [{"url": "ftp://x", "maxPerSource": -1}, {"url": "http://y", "siteUrl": "y"}],
 			 "sections": [{"name": "S", "sources": [{"url": "http://y"}]}, {"name": "s"}, {"name": ""}]}]}`,
 			strings.Join([]string{
-				"settings: maxPerSection should be from 1 to 100, or left out",
 				"feed #1 has no name",
 				`feed "A": invalid timezone "Mars/Base"`,
 				`feed "A" is listed twice`,
@@ -244,7 +243,7 @@ func TestThemesRoundTrip(t *testing.T) {
 		palette[key] = fmt.Sprintf("#%02x%02x%02x", i*16, i*16, i*16)
 	}
 	st.SaveTheme(ctx, store.Theme{Slug: "nord", Name: "Nord", Author: "Arctic", Variant: "dark", Palette: palette})
-	st.SaveSettings(ctx, store.Settings{MaxPerSection: 10, Theme: "nord", CustomCSS: "body { margin: 0 }"})
+	st.SaveSettings(ctx, store.Settings{Theme: "nord", CustomCSS: "body { margin: 0 }"})
 
 	cfg, _ := Export(ctx, st)
 	var buf bytes.Buffer
@@ -387,17 +386,17 @@ func TestImportWithoutSchedule(t *testing.T) {
 func TestReadIgnoresUnknownFields(t *testing.T) {
 	// A field it doesn't know, such as a setting since removed, is ignored
 	// and named in the warning; the rest is read.
-	cfg, err := Read(strings.NewReader(`{"version": 1, "settings": {"breadcrumbs": "back", "maxPerSection": 4},
+	cfg, err := Read(strings.NewReader(`{"version": 1, "settings": {"breadcrumbs": "back", "maxPerSection": 4, "home": "saved"},
 		"feeds": [{"name": "A", "sources": [{"url": "http://a", "maxPerSouce": 3}]}]}`))
-	if err != nil || cfg.Settings.MaxPerSection != 4 || len(cfg.Feeds) != 1 || cfg.Feeds[0].Sources[0].URL != "http://a" {
+	if err != nil || cfg.Settings.Home != "saved" || len(cfg.Feeds) != 1 || cfg.Feeds[0].Sources[0].URL != "http://a" {
 		t.Fatalf("read: %v %+v", err, cfg)
 	}
 	if w := cfg.Warning(); !strings.Contains(w, `such as "breadcrumbs"`) {
 		t.Errorf("warning: %q", w)
 	}
 	// Other problems are still reported.
-	if _, err := Read(strings.NewReader(`{"version": 1, "oops": 1, "settings": {"maxPerSection": 500}}`)); err == nil ||
-		!strings.Contains(err.Error(), "maxPerSection should be") {
+	if _, err := Read(strings.NewReader(`{"version": 1, "oops": 1, "settings": {"home": "add"}}`)); err == nil ||
+		!strings.Contains(err.Error(), "home should be") {
 		t.Errorf("a bad value alongside an unknown field: %v", err)
 	}
 	if cfg, _ := Read(strings.NewReader(`{"version": 1}`)); cfg.Warning() != "" {

@@ -19,18 +19,17 @@ import (
 
 // emailForm is what the "email" template needs.
 type emailForm struct {
-	Feed       store.Feed
-	FeedPath   string
-	Action     string
-	New        bool
-	Makes      bool // whether paperwait is set up to make email sources
-	Title      string
-	SectionID  int64
-	Sections   []sectionOption
-	Max        string
-	PerSection int
-	Address    string // empty for a new source
-	Filters    filtersPanel
+	Feed      store.Feed
+	FeedPath  string
+	Action    string
+	New       bool
+	Makes     bool // whether paperwait is set up to make email sources
+	Title     string
+	SectionID int64
+	Sections  []sectionOption
+	Max       string
+	Address   string // empty for a new source
+	Filters   filtersPanel
 }
 
 // Name is how the page refers to the source.
@@ -59,11 +58,6 @@ func (s *Server) renderEmailForm(w http.ResponseWriter, r *http.Request, f store
 		s.Fail(w, err)
 		return
 	}
-	settings, err := s.Store(r).GetSettings(r.Context())
-	if err != nil {
-		s.Fail(w, err)
-		return
-	}
 	filters, feedChoices, saved, err := s.sourceChoices(r, f, src)
 	if err != nil {
 		s.Fail(w, err)
@@ -78,7 +72,6 @@ func (s *Server) renderEmailForm(w http.ResponseWriter, r *http.Request, f store
 	}, saved)
 	form.Feed, form.FeedPath = f, site.FeedPath(f)
 	form.Sections = sectionOptions(sections)
-	form.PerSection = settings.MaxPerSection
 	form.New = src == nil
 	form.Makes = s.Builder.MakesEmailSources()
 	form.Action = site.FeedPath(f) + "/sources/email"

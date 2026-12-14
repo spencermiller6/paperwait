@@ -55,18 +55,17 @@ func (cfg Config) SettingsOnly() Config {
 
 // Empty settings are left as they are on import.
 type Settings struct {
-	MaxPerSection int    `json:"maxPerSection,omitempty"` // the newest stories each section shows
-	SkipEmpty     *bool  `json:"skipEmpty,omitempty"`     // older and newer links skip empty editions
-	Theme         string `json:"theme,omitempty"`         // "auto", a built-in theme or one of Themes, by its slug
-	CustomCSS     string `json:"customCss,omitempty"`
-	Links         string `json:"links,omitempty"`     // "bar" or "sidebar": where the links to the web UI's pages go
-	Home          string `json:"home,omitempty"`      // "editions", "saved", "feeds", "filters" or "settings": the page the site's address opens
-	Help          string `json:"help,omitempty"`      // "show" or "hide": whether the web UI shows its help text
-	Handles       string `json:"handles,omitempty"`   // "show" or "hide": whether items that can be dragged show their handles
-	DateOrder     string `json:"dateOrder,omitempty"` // "mdy", "dmy" or "ymd": the order dates are shown in
-	Clock         string `json:"clock,omitempty"`     // "12" or "24": how times are shown
-	NewSaved      string `json:"newSaved,omitempty"`  // "top" or "bottom": where a newly saved story goes
-	PickFolder    string `json:"pickFolder,omitempty"` // "on" or "off": whether saving a story opens its folder menu
+	SkipEmpty  *bool  `json:"skipEmpty,omitempty"` // older and newer links skip empty editions
+	Theme      string `json:"theme,omitempty"`     // "auto", a built-in theme or one of Themes, by its slug
+	CustomCSS  string `json:"customCss,omitempty"`
+	Links      string `json:"links,omitempty"`      // "bar" or "sidebar": where the links to the web UI's pages go
+	Home       string `json:"home,omitempty"`       // "editions", "saved", "feeds", "filters" or "settings": the page the site's address opens
+	Help       string `json:"help,omitempty"`       // "show" or "hide": whether the web UI shows its help text
+	Handles    string `json:"handles,omitempty"`    // "show" or "hide": whether items that can be dragged show their handles
+	DateOrder  string `json:"dateOrder,omitempty"`  // "mdy", "dmy" or "ymd": the order dates are shown in
+	Clock      string `json:"clock,omitempty"`      // "12" or "24": how times are shown
+	NewSaved   string `json:"newSaved,omitempty"`   // "top" or "bottom": where a newly saved story goes
+	PickFolder string `json:"pickFolder,omitempty"` // "on" or "off": whether saving a story opens its folder menu
 	// Pinned are the item actions shown on items instead of in ⋯ menus, such
 	// as "delete". Left out (null), they're left as they are; an empty list
 	// unpins them all, so it's always exported.
@@ -120,7 +119,7 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 	if err != nil {
 		return cfg, err
 	}
-	cfg.Settings = Settings{MaxPerSection: set.MaxPerSection, SkipEmpty: &set.SkipEmpty, Theme: set.Theme, CustomCSS: set.CustomCSS,
+	cfg.Settings = Settings{SkipEmpty: &set.SkipEmpty, Theme: set.Theme, CustomCSS: set.CustomCSS,
 		Links: set.Links, Home: set.Home, Help: set.Help, Handles: set.Handles, DateOrder: set.DateOrder, Clock: set.Clock,
 		NewSaved: set.NewSaved, PickFolder: set.PickFolder, Pinned: set.Pinned}
 	if cfg.Settings.Pinned == nil {
@@ -266,7 +265,6 @@ func (cfg *Config) check() []string {
 			fail("%s: %s should be from 1 to %d, or left out", where, name, maxLimit)
 		}
 	}
-	limit("settings", "maxPerSection", cfg.Settings.MaxPerSection)
 	if err := theme.CheckCSS(cfg.Settings.CustomCSS); err != nil {
 		fail("settings: %v", err)
 	}
@@ -456,9 +454,6 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 			Variant: t.Variant, Palette: t.Palette}); err != nil {
 			return res, err
 		}
-	}
-	if cfg.Settings.MaxPerSection > 0 {
-		set.MaxPerSection = cfg.Settings.MaxPerSection
 	}
 	if cfg.Settings.SkipEmpty != nil {
 		set.SkipEmpty = *cfg.Settings.SkipEmpty
