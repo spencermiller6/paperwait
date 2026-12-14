@@ -305,6 +305,7 @@ func TestFiltersRoundTrip(t *testing.T) {
 	srcs, _ := st.ListSources(ctx, f.ID)
 	noAds, _ := st.SaveFilter(ctx, store.Filter{Name: "No ads", Action: store.Hide, Field: store.FieldTitle, Match: store.MatchContains, Pattern: "sponsored"})
 	top100, _ := st.SaveFilter(ctx, store.Filter{Name: "Top 100", Action: store.Only, Field: store.FieldTitle, Match: store.MatchContains, Pattern: "NFL Top 100"})
+	st.SaveFilter(ctx, store.Filter{Name: "Rams first", Action: store.Prefer, Field: store.FieldTitle, Match: store.MatchContains, Pattern: "Rams"})
 	st.SetFeedChoices(ctx, f.ID, store.Choices{shorts.ID: false, noAds.ID: true})
 	st.SetSourceChoices(ctx, srcs[0].ID, store.Choices{shorts.ID: true, noAds.ID: false, top100.ID: true})
 
@@ -314,7 +315,7 @@ func TestFiltersRoundTrip(t *testing.T) {
 	out := buf.String()
 	for _, want := range []string{`"filters": [`, `"name": "Hide YouTube Shorts"`, `"pattern": "youtube.com/shorts/"`,
 		`"filterChoices": {`, `"Hide YouTube Shorts": false`, `"Hide YouTube Shorts": true`, `"No ads": false`, `"Top 100": true`,
-		`"name": "Top 100"`, `"action": "only"`} {
+		`"name": "Top 100"`, `"action": "only"`, `"name": "Rams first"`, `"action": "prefer"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("export should contain %s:\n%s", want, out)
 		}
@@ -336,8 +337,8 @@ func TestFiltersRoundTrip(t *testing.T) {
 	}
 	// Importing again matches filters by name instead of adding more.
 	Import(ctx, fresh, read)
-	if fs, _ := fresh.ListFilters(ctx); len(fs) != 3 {
-		t.Errorf("want 3 filters after a second import, got %d", len(fs))
+	if fs, _ := fresh.ListFilters(ctx); len(fs) != 4 {
+		t.Errorf("want 4 filters after a second import, got %d", len(fs))
 	}
 
 	// Choices must be about filters that exist, in the file or already saved.

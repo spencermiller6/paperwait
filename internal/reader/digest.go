@@ -42,7 +42,7 @@ type Entry struct {
 	Title   string
 	Link    string
 	Summary string
-	Meta    string // "Author · Sep 19, 08:15"
+	Meta    string            // "Author · Sep 19, 08:15"
 	Actions htmltemplate.HTML // what can be done with it, beside its headline, if anything
 	Note    string            // where it stands, like "Saved in Reading", added to its meta line
 }
@@ -113,7 +113,7 @@ func Build(ctx context.Context, st *store.Store, feed store.Feed, blockEnd time.
 		Period: period,
 		dates:  DatesOf(in.settings),
 	}
-	d.Body = d.section(in.outline, 0, in.bySource, in.settings.MaxPerSection, loc)
+	d.Body = d.section(in, in.outline, 0, loc)
 	return d, nil
 }
 
@@ -153,9 +153,10 @@ func Nearest(ctx context.Context, st *store.Store, feed store.Feed, blockEnd tim
 // stories are a feed's stories in a period that the filters let through,
 // with its layout and settings.
 type stories struct {
-	outline  *store.Outline
-	settings store.Settings
-	bySource map[int64][]store.Item // each source's, newest first
+	outline   *store.Outline
+	settings  store.Settings
+	bySource  map[int64][]store.Item // each source's, newest first
+	preferred map[int64]bool         // the IDs of stories a Prefer filter matches
 }
 
 func load(ctx context.Context, st *store.Store, feed store.Feed, period store.Period) (*stories, error) {
@@ -187,7 +188,8 @@ func load(ctx context.Context, st *store.Store, feed store.Feed, period store.Pe
 	if err != nil {
 		return nil, err
 	}
-	in := &stories{outline: store.Arrange(feed, sections, sources), settings: settings, bySource: map[int64][]store.Item{}}
+	in := &stories{outline: store.Arrange(feed, sections, sources), settings: settings,
+		bySource: map[int64][]store.Item{}, preferred: map[int64]bool{}}
 	for _, it := range items {
 		in.bySource[it.SourceID] = append(in.bySource[it.SourceID], it)
 	}
@@ -201,6 +203,9 @@ func load(ctx context.Context, st *store.Store, feed store.Feed, period store.Pe
 		for _, it := range in.bySource[src.ID] {
 			if passes(active, it) {
 				kept = append(kept, it)
+				if slices.ContainsFunc(active, func(f store.Filter) bool { return f.Prefers(it) }) {
+					in.preferred[it.ID] = true
+				}
 			}
 		}
 		in.bySource[src.ID] = kept
@@ -245,33 +250,27 @@ func passes(filters []store.Filter, it store.Item) bool {
 
 // section turns one node of the feed's outline into a Section, leaving out
 // sources and sections with nothing to show. Each source is capped at its own
-// number first; then the section keeps its newest perSection stories (zero
-// for every one), whichever of its sources they're from. The sections inside
-// it count their own.
-func (d *Digest) section(node *store.Outline, level int, bySource map[int64][]store.Item, perSection int, loc *time.Location) Section {
+// number first; then the section keeps the settings' MaxPerSection stories
+// (zero for every one), whichever of its sources they're from. Either way the
+// stories kept are those that come first (see first). The sections inside it
+// count their own.
+func (d *Digest) section(in *stories, node *store.Outline, level int, loc *time.Location) Section {
 	sec := Section{ID: node.Section.ID, Name: node.Section.Name, Level: level}
 	var all []store.Item
 	for _, src := range node.Sources {
-		if items := bySource[src.ID]; src.MaxPerSource > 0 {
-			bySource[src.ID] = items[:min(len(items), src.MaxPerSource)]
+		if src.MaxPerSource > 0 {
+			in.bySource[src.ID] = first(in.bySource[src.ID], src.MaxPerSource, in.preferred)
 		}
-		all = append(all, bySource[src.ID]...)
+		all = append(all, in.bySource[src.ID]...)
 	}
-	keep := func(store.Item) bool { return true }
-	if perSection > 0 && len(all) > perSection {
-		slices.SortFunc(all, func(a, b store.Item) int {
-			return cmp.Or(b.PublishedAt.Compare(a.PublishedAt), cmp.Compare(b.ID, a.ID))
-		})
-		kept := map[int64]bool{}
-		for _, it := range all[:perSection] {
-			kept[it.ID] = true
-		}
-		keep = func(it store.Item) bool { return kept[it.ID] }
+	kept := map[int64]bool{}
+	for _, it := range first(all, in.settings.MaxPerSection, in.preferred) {
+		kept[it.ID] = true
 	}
 	for _, src := range node.Sources {
 		group := SourceGroup{ID: src.ID, Source: src.DisplayName()}
-		for _, it := range bySource[src.ID] {
-			if !keep(it) {
+		for _, it := range in.bySource[src.ID] {
+			if !kept[it.ID] {
 				continue
 			}
 			group.Entries = append(group.Entries, Entry{
@@ -288,11 +287,35 @@ func (d *Digest) section(node *store.Outline, level int, bySource map[int64][]st
 		}
 	}
 	for _, child := range node.Children {
-		if c := d.section(child, level+1, bySource, perSection, loc); len(c.Sources) > 0 || len(c.Sections) > 0 {
+		if c := d.section(in, child, level+1, loc); len(c.Sources) > 0 || len(c.Sections) > 0 {
 			sec.Sections = append(sec.Sections, c)
 		}
 	}
 	return sec
+}
+
+// first returns the n stories of items that come first, in their order in
+// items, or all of them if n is zero. Stories a Prefer filter matches come
+// before the rest, and the newest come first within each.
+func first(items []store.Item, n int, preferred map[int64]bool) []store.Item {
+	if n == 0 || len(items) <= n {
+		return items
+	}
+	rank := func(it store.Item) int {
+		if preferred[it.ID] {
+			return 0
+		}
+		return 1
+	}
+	ranked := slices.Clone(items)
+	slices.SortFunc(ranked, func(a, b store.Item) int {
+		return cmp.Or(cmp.Compare(rank(a), rank(b)), b.PublishedAt.Compare(a.PublishedAt), cmp.Compare(b.ID, a.ID))
+	})
+	kept := map[int64]bool{}
+	for _, it := range ranked[:n] {
+		kept[it.ID] = true
+	}
+	return slices.DeleteFunc(slices.Clone(items), func(it store.Item) bool { return !kept[it.ID] })
 }
 
 func (d *Digest) meta(it store.Item, loc *time.Location) string {

@@ -1883,7 +1883,8 @@ func TestFilters(t *testing.T) {
 	// from a feed's or source's it can be turned on there too.
 	newPage := get(t, h, nflPath+"/filters/new").body
 	contains("source's new filter page", newPage, `<a href="/settings/filters" rel="up">Filters</a>`,
-		`name="enabled" value="on" > On by default, everywhere`, `name="here" value="on" checked> Also turn on for NFL channel`)
+		`name="enabled" value="on" > On by default, everywhere`, `name="here" value="on" checked> Also turn on for NFL channel`,
+		`name="action" value="prefer" ><span>Prefer</span>`)
 	if global := get(t, h, "/settings/filters/new").body; strings.Contains(global, `name="here"`) || !strings.Contains(global, `name="enabled" value="on" > On by default`) {
 		t.Error("a new filter from the Filters page starts off, with nowhere else to turn it on")
 	}

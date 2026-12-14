@@ -14,8 +14,9 @@ import (
 
 // What a filter does with the stories it matches.
 const (
-	Hide = "hide" // leave them out
-	Only = "only" // leave out everything else
+	Hide   = "hide"   // leave them out
+	Only   = "only"   // leave out everything else
+	Prefer = "prefer" // keep them first when a cap leaves stories out
 )
 
 // What a filter looks at, and how.
@@ -37,12 +38,14 @@ var (
 // A Filter decides which stories make it into editions. Every filter is
 // available to every feed and source: Enabled is whether it's on by default,
 // and any feed or source can choose otherwise for itself (see Active). Every
-// filter that's on narrows what's shown: a story appears only if no Hide
-// filter matches it and every Only filter does.
+// Hide or Only filter that's on narrows what's shown: a story appears only if
+// no Hide filter matches it and every Only filter does. A Prefer filter hides
+// nothing: when a source or section has more stories than its cap, the
+// stories it matches are kept first.
 type Filter struct {
 	ID      int64
 	Name    string
-	Action  string // Hide or Only
+	Action  string // Hide, Only or Prefer
 	Field   string // FieldLink, FieldTitle, FieldAuthor or FieldSummary
 	Match   string // MatchContains, MatchPrefix or MatchRegex
 	Pattern string
@@ -54,7 +57,7 @@ func (f Filter) Check() error {
 	switch {
 	case strings.TrimSpace(f.Name) == "":
 		return errors.New("a filter needs a name")
-	case f.Action != Hide && f.Action != Only:
+	case f.Action != Hide && f.Action != Only && f.Action != Prefer:
 		return fmt.Errorf("unknown action %q", f.Action)
 	case !slices.Contains(fields, f.Field):
 		return fmt.Errorf("unknown field %q", f.Field)
@@ -101,15 +104,27 @@ func (f Filter) Matches(it Item) bool {
 	return strings.Contains(strings.ToLower(text), strings.ToLower(f.Pattern))
 }
 
-// Keeps reports whether a story passes the filter.
-func (f Filter) Keeps(it Item) bool { return f.Matches(it) == (f.Action == Only) }
+// Keeps reports whether a story passes the filter. Every story passes a
+// Prefer filter.
+func (f Filter) Keeps(it Item) bool {
+	if f.Action == Prefer {
+		return true
+	}
+	return f.Matches(it) == (f.Action == Only)
+}
+
+// Prefers reports whether the filter puts a story first.
+func (f Filter) Prefers(it Item) bool { return f.Action == Prefer && f.Matches(it) }
 
 // Describe says what the filter does, such as `Hides stories whose link
 // contains "youtube.com/shorts/"`.
 func (f Filter) Describe() string {
 	verb, how := "Hides", "contains"
-	if f.Action == Only {
+	switch f.Action {
+	case Only:
 		verb = "Only shows"
+	case Prefer:
+		verb = "Prefers"
 	}
 	switch f.Match {
 	case MatchPrefix:
