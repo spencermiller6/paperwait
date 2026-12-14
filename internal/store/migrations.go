@@ -474,6 +474,17 @@ ALTER TABLE users ADD COLUMN suspended INTEGER NOT NULL DEFAULT 0;
 `}, {sql: `
 -- Sections aren't capped any more: only each source's own number is.
 DELETE FROM settings WHERE key = 'max_per_section';
+`}, {sql: `
+-- Editions are kept for a year, and a story as long as its edition. A story
+-- its feed gave no date is dated when it's first fetched, so once it's
+-- deleted, expired_stories remembers it, or the next fetch would store it
+-- again as new.
+ALTER TABLE items ADD COLUMN undated INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE expired_stories (
+	source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+	guid      TEXT NOT NULL,
+	PRIMARY KEY (source_id, guid)
+);
 `}}
 
 // accountsOwnEverything gives everything an account: feeds (and with them

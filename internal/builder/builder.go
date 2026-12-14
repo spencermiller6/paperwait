@@ -34,6 +34,7 @@ type RefreshStats struct {
 // logged and recorded but does not abort the run.
 func (p *Builder) Refresh(ctx context.Context, sources []store.Source) (RefreshStats, error) {
 	stats := RefreshStats{Sources: len(sources)}
+	feeds := map[int64]store.Feed{}
 	for _, r := range p.Fetcher.FetchAll(ctx, sources) {
 		if err := p.Store.RecordFetch(ctx, r.Source.ID, r.Title, r.Author, r.Link, r.Err); err != nil {
 			return stats, err
@@ -46,7 +47,11 @@ func (p *Builder) Refresh(ctx context.Context, sources []store.Source) (RefreshS
 		if err := p.move(ctx, r.Source, r.MovedTo); err != nil {
 			return stats, err
 		}
-		n, err := p.Store.UpsertItems(ctx, r.Source.ID, r.Items)
+		items, err := p.current(ctx, r.Source, r.Items, feeds)
+		if err != nil {
+			return stats, err
+		}
+		n, err := p.Store.UpsertItems(ctx, r.Source.ID, items)
 		if err != nil {
 			return stats, err
 		}

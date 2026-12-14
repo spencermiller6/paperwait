@@ -102,8 +102,9 @@ func (s *Store) transfer(ctx context.Context, from, to int64, ids []int64, move 
 		}
 		for _, q := range []string{
 			`INSERT INTO filter_choices (filter_id, source_id, enabled) SELECT filter_id, ?, enabled FROM filter_choices WHERE source_id = ?`,
-			`INSERT INTO items (source_id, guid, title, link, summary, author, published_at, fetched_at)
-			 SELECT ?, guid, title, link, summary, author, published_at, fetched_at FROM items WHERE source_id = ?`,
+			`INSERT INTO items (source_id, guid, title, link, summary, author, published_at, fetched_at, undated)
+			 SELECT ?, guid, title, link, summary, author, published_at, fetched_at, undated FROM items WHERE source_id = ?`,
+			`INSERT INTO expired_stories (source_id, guid) SELECT ?, guid FROM expired_stories WHERE source_id = ?`,
 		} {
 			if _, err := tx.ExecContext(ctx, q, id, src.ID); err != nil {
 				return res, err

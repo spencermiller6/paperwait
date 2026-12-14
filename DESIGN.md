@@ -49,6 +49,11 @@ that presents, and management, which coordinates both.
 - **The schedule defines editions.** An edition is one block of the feed's
   schedule: the stories published between two runs. Not "everything since
   you last looked", and there's no publishing early on demand.
+- **Editions last a year.** An edition is kept for a year after it ends, and
+  a story as long as its edition; saving a story keeps a copy for good.
+  Fetching doesn't store a story again once its edition has expired: dated
+  ones by their date, undated ones (dated when first fetched) by a record of
+  each one deleted.
 - **Don't expose the machinery.** The reader shouldn't reveal whether an
   edition was generated on time, later, or not yet.
 - **No algorithmic ranking.** What an edition shows depends only on its
@@ -64,7 +69,8 @@ that presents, and management, which coordinates both.
   by a program holding an API token, through the admin API; paperwait has no
   sign-up page of its own. An admin can suspend an account: its feeds stop,
   and it can only reach its Account page, to take its data away; nothing is
-  deleted. Admins aren't accounts: they're made from the CLI only, and log in
+  deleted beyond the usual: editions still expire after a year, and saved
+  stories are kept. Admins aren't accounts: they're made from the CLI only, and log in
   to the admin site, a separate process with its own login, two-factor
   always, and sessions that end after a fixed time.
   Sharing between accounts comes later, if at all.

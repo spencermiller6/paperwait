@@ -55,7 +55,13 @@ type Scheduler struct {
 	// fetched is, for each feed, the latest block it's been fetched for, or
 	// tried to be, so each is fetched once.
 	fetched map[int64]time.Time
+	// expired is when stories in expired editions were last deleted.
+	expired time.Time
 }
+
+// expireEvery is how often the scheduler deletes the stories of editions
+// that have expired.
+const expireEvery = 24 * time.Hour
 
 // Run blocks until ctx is cancelled. When a block of a feed's schedule
 // ends, or as soon as paperwait is running again after missing it, the feed's
@@ -68,12 +74,30 @@ func (s *Scheduler) Run(ctx context.Context) error {
 	ticker := time.NewTicker(tick)
 	defer ticker.Stop()
 	for {
+		s.expire(ctx, time.Now())
 		s.fetch(ctx, time.Now())
 		select {
 		case <-ticker.C:
 		case <-ctx.Done():
 			return nil
 		}
+	}
+}
+
+// expire deletes the stories of expired editions, when paperwait starts and
+// then daily. A failure is logged and tried again the next day.
+func (s *Scheduler) expire(ctx context.Context, now time.Time) {
+	if !s.expired.IsZero() && now.Sub(s.expired) < expireEvery {
+		return
+	}
+	s.expired = now
+	n, err := s.Builder.Expire(ctx, now)
+	if err != nil {
+		s.Log.Error("expire stories", "err", err)
+		return
+	}
+	if n > 0 {
+		s.Log.Info("expired stories", "deleted", n)
 	}
 }
 

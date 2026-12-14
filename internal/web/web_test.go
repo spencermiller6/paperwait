@@ -249,8 +249,11 @@ func TestEditions(t *testing.T) {
 			t.Errorf("the feed's editions should include %s", at(back))
 		}
 	}
-	if strings.Contains(r.body, at(3)) || strings.Contains(r.body, "story") || strings.Contains(r.body, "/delete") {
+	if strings.Contains(r.body, at(3)) || strings.Contains(r.body, "latest story") || strings.Contains(r.body, "/delete") {
 		t.Errorf("the feed's editions: %s", r.body)
+	}
+	if !strings.Contains(r.body, "Editions are kept for a year") {
+		t.Error("the feed's editions should say how long they're kept")
 	}
 
 	// An edition is rendered from the stories, with links either side.

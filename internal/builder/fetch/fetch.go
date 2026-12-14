@@ -169,12 +169,14 @@ func feedAuthor(feed *gofeed.Feed) string {
 }
 
 func toNewItem(it *gofeed.Item, now time.Time) store.NewItem {
-	published := now
+	published, undated := now, false
 	switch {
 	case it.PublishedParsed != nil:
 		published = *it.PublishedParsed
 	case it.UpdatedParsed != nil:
 		published = *it.UpdatedParsed
+	default:
+		undated = true
 	}
 
 	body := it.Description
@@ -204,6 +206,7 @@ func toNewItem(it *gofeed.Item, now time.Time) store.NewItem {
 		Summary:     textutil.Truncate(textutil.StripHTML(body), maxSummaryLen),
 		Author:      textutil.StripHTML(author),
 		PublishedAt: published,
+		Undated:     undated,
 	}
 }
 
