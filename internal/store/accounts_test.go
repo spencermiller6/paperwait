@@ -151,11 +151,11 @@ func TestAccounts(t *testing.T) {
 
 	// Each account sees only its own.
 	sa, sb := root.As(a.ID), root.As(b.ID)
-	fa, _ := sa.CreateFeed(ctx, "News", "0 6 * * *", "UTC")
-	if _, err := sb.CreateFeed(ctx, "News", "0 6 * * *", "UTC"); err != nil {
+	fa, _ := sa.CreateFeed(ctx, "News", "0 6 * * *")
+	if _, err := sb.CreateFeed(ctx, "News", "0 6 * * *"); err != nil {
 		t.Errorf("same feed name in another account: %v", err)
 	}
-	if _, err := sa.CreateFeed(ctx, "News", "0 6 * * *", "UTC"); !errors.Is(err, ErrExists) {
+	if _, err := sa.CreateFeed(ctx, "News", "0 6 * * *"); !errors.Is(err, ErrExists) {
 		t.Errorf("same feed name in the same account: %v, want ErrExists", err)
 	}
 	if _, err := sb.GetFeedByID(ctx, fa.ID); !errors.Is(err, ErrNotFound) {
@@ -164,7 +164,7 @@ func TestAccounts(t *testing.T) {
 	if all, _ := root.ListFeeds(ctx); len(all) != 2 {
 		t.Errorf("the whole store's feeds: %+v", all)
 	}
-	if _, err := root.As(0).CreateFeed(ctx, "Nobody's", "0 6 * * *", "UTC"); err == nil {
+	if _, err := root.As(0).CreateFeed(ctx, "Nobody's", "0 6 * * *"); err == nil {
 		t.Error("made a feed without an account")
 	}
 	sa.AddSource(ctx, fa.ID, SourceFields{URL: "http://a"})
@@ -323,7 +323,7 @@ func TestFeedOrder(t *testing.T) {
 	if got := names(); got != "Alpha Mid Zed" {
 		t.Errorf("after the migration: %s", got)
 	}
-	if _, err := st.CreateFeed(ctx, "Beta", "0 6 * * *", "UTC"); err != nil {
+	if _, err := st.CreateFeed(ctx, "Beta", "0 6 * * *"); err != nil {
 		t.Fatal(err)
 	}
 	if got := names(); got != "Alpha Mid Zed Beta" {
@@ -455,6 +455,51 @@ func TestMigrationPinsSave(t *testing.T) {
 	for user, want := range map[int64][]string{1: {"save"}, 2: {"save", "delete", "remove"}, 3: {"save"}} {
 		if set, _ := root.As(user).GetSettings(ctx); !slices.Equal(set.Pinned, want) {
 			t.Errorf("account %d pinned = %q, want %q", user, set.Pinned, want)
+		}
+	}
+}
+
+// Feeds' schedules run in their account's time zone: each account takes the
+// zone most of its feeds had, the first in its order on a tie, and the
+// feeds and saved stories no longer keep one.
+func TestMigrationAccountTimezone(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "old.db")
+	db, err := sql.Open("sqlite", path+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	migrateTo(t, db, slices.IndexFunc(migrations, func(m migration) bool { return strings.Contains(m.sql, "'timezone', timezone") }))
+	for _, q := range []string{
+		`INSERT INTO users (email, created_at) VALUES ('a@example.com', 0), ('b@example.com', 0), ('c@example.com', 0)`,
+		`INSERT INTO feeds (user_id, name, schedule, timezone, created_at, position) VALUES
+			(1, 'A1', '0 6 * * *', 'UTC', 0, 1), (1, 'A2', '0 6 * * *', 'Europe/Berlin', 0, 2), (1, 'A3', '0 6 * * *', 'Europe/Berlin', 0, 3),
+			(2, 'B1', '0 6 * * *', 'UTC', 0, 2), (2, 'B2', '0 6 * * *', 'Asia/Tokyo', 0, 1)`,
+		`INSERT INTO settings (user_id, key, value) VALUES (1, 'clock', '12')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	db.Close()
+	root, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	for user, want := range map[int64]string{1: "Europe/Berlin", 2: "Asia/Tokyo", 3: "UTC"} {
+		if set, err := root.As(user).GetSettings(ctx); err != nil || set.Timezone != want {
+			t.Errorf("account %d's zone = %q, want %q (err %v)", user, set.Timezone, want, err)
+		}
+	}
+	if set, _ := root.As(1).GetSettings(ctx); set.Clock != "12" {
+		t.Error("other settings should stay")
+	}
+	for _, table := range []string{"feeds", "saved"} {
+		var n int
+		root.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = 'timezone'`, table).Scan(&n)
+		if n != 0 {
+			t.Errorf("%s still has a timezone column", table)
 		}
 	}
 }

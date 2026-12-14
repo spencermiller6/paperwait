@@ -485,6 +485,20 @@ CREATE TABLE expired_stories (
 	guid      TEXT NOT NULL,
 	PRIMARY KEY (source_id, guid)
 );
+`}, {sql: `
+-- An account's feeds' schedules run in one time zone, the account's, and
+-- its dates and times are shown in it. Each account takes the zone most of
+-- its feeds had (the first of them in its order when it's a tie); feeds in
+-- another zone keep their times of day in the new one. Saved stories show
+-- in the account's zone too.
+INSERT INTO settings (user_id, key, value)
+SELECT user_id, 'timezone', timezone FROM (
+	SELECT user_id, timezone, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY COUNT(*) DESC, MIN(position), MIN(id)) AS n
+	FROM feeds GROUP BY user_id, timezone)
+WHERE n = 1
+ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value;
+ALTER TABLE feeds DROP COLUMN timezone;
+ALTER TABLE saved DROP COLUMN timezone;
 `}}
 
 // accountsOwnEverything gives everything an account: feeds (and with them

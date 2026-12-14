@@ -288,11 +288,9 @@
   .days { display: grid; grid-template-columns: repeat(7, minmax(0, 52px)); gap: 4px; }
   .calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 40px)); gap: 4px; }
   /* Show only the parts that apply to the chosen frequency. */
-  .schedule .pick, .schedule .when, .schedule .at { display: none; }
-  .when { grid-template-columns: 140px 1fr; gap: 0 16px; }
-  .schedule:has(.timed:checked) .when { display: grid; }
+  .schedule .pick, .schedule .at { display: none; }
+  .schedule .at input { max-width: 140px; }
   .schedule:has(.timed:checked) .at { display: block; }
-  .schedule:has(input[value=custom]:checked) .when { display: grid; grid-template-columns: 1fr; }
   .schedule:has(input[value=weekly]:checked) .weekly,
   .schedule:has(input[value=monthly]:checked) .monthly,
   .schedule:has(input[value=custom]:checked) .custom { display: block; }
@@ -379,7 +377,6 @@
     .paper { padding: 20px 16px 24px; }
     .masthead h1 { font-size: 30px; }
     .fields { grid-template-columns: 1fr; }
-    .schedule:has(.timed:checked) .when { grid-template-columns: 1fr; }
     .row { flex-wrap: wrap; }
     /* The bar meets the top of the screen, so Safari takes it for the page's
        top bar and doesn't blur the top of the page over it. */
@@ -1008,8 +1005,7 @@
         groups.get(region).push([zone, rest.join(" / ").replaceAll("_", " ")]);
       }
       for (const select of tzSelects) {
-        let current = select.value;
-        if (select.hasAttribute("data-local-tz") && current === "UTC") current = local;
+        const current = select.value;
         const opt = (zone, label) => {
           const o = new Option(`${label} (${offset(zone)})`, zone);
           o.selected = zone === current;

@@ -25,8 +25,8 @@ func newStore(t *testing.T) *store.Store {
 func TestRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	st.SaveSettings(ctx, store.Settings{SkipEmpty: true})
-	f, _ := st.CreateFeed(ctx, "Morning", "0 6 * * *", "Europe/London")
+	st.SaveSettings(ctx, store.Settings{SkipEmpty: true, Timezone: "Europe/London"})
+	f, _ := st.CreateFeed(ctx, "Morning", "0 6 * * *")
 	music, _ := st.CreateSection(ctx, f.ID, 0, "Music")
 	bass, _ := st.CreateSection(ctx, f.ID, music.ID, "Bass")
 	st.CreateSection(ctx, f.ID, 0, "Empty")
@@ -35,7 +35,7 @@ func TestRoundTrip(t *testing.T) {
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://bass", SectionID: bass.ID, MaxPerSource: 2})
 	srcs, _ := st.ListSources(ctx, f.ID)
 	st.RecordFetch(ctx, srcs[1].ID, "Bass Weekly", "Bassist", "", nil)
-	st.CreateFeed(ctx, "Evening", "0 18 * * *", "UTC")
+	st.CreateFeed(ctx, "Evening", "0 18 * * *")
 
 	cfg, err := Export(ctx, st)
 	if err != nil {
@@ -101,10 +101,10 @@ func TestImportMerges(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
 	st.SaveSettings(ctx, store.Settings{SkipEmpty: true})
-	f, _ := st.CreateFeed(ctx, "Morning", "", "UTC")
+	f, _ := st.CreateFeed(ctx, "Morning", "")
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://kept", Title: "Not in the file"})
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://moved", Title: "Old", MaxPerSource: 3})
-	st.CreateFeed(ctx, "Untouched", "0 7 * * *", "UTC")
+	st.CreateFeed(ctx, "Untouched", "0 7 * * *")
 
 	cfg, err := Read(strings.NewReader(`{"version": 1, "settings": {},
 		"feeds": [{"name": "Morning", "schedule": "0 6 * * 1-5",
@@ -126,7 +126,7 @@ func TestImportMerges(t *testing.T) {
 		t.Error("a setting the file leaves out was changed")
 	}
 	f, _ = st.GetFeed(ctx, "Morning")
-	if f.Schedule != "0 6 * * 1-5" || f.Timezone != "UTC" {
+	if f.Schedule != "0 6 * * 1-5" {
 		t.Errorf("feed %+v", f)
 	}
 	srcs, _ := st.ListSources(ctx, f.ID)
@@ -148,7 +148,7 @@ func TestSettingsOnly(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
 	st.SaveSettings(ctx, store.Settings{SkipEmpty: true, CustomCSS: "p { color: red }", Home: "saved", Help: "hide"})
-	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	f, _ := st.CreateFeed(ctx, "F", "")
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a"})
 	cfg, err := Export(ctx, st)
 	if err != nil {
@@ -199,14 +199,15 @@ func TestReadRejects(t *testing.T) {
 		{`{"version": 1, "feeds": []} {}`, "more than one JSON value"},
 		{`{"version": 1, "settings": {"home": "add"}}`, `settings: home should be "editions", "saved", "feeds", "filters" or "settings", or left out`},
 		{`{"version": 1, "settings": {"help": "some"}}`, `settings: help should be "show" or "hide", or left out`},
+		{`{"version": 1, "settings": {"timezone": "Mars/Base"}}`, `settings: there's no time zone called "Mars/Base"`},
 		{`{"version": 1, "feeds": [
 			{"name": " "},
-			{"name": "A", "schedule": "every day", "timezone": "Mars/Base"},
+			{"name": "A", "schedule": "every day"},
 			{"name": "A", "sources": [{"url": "ftp://x", "maxPerSource": -1}, {"url": "http://y", "siteUrl": "y"}],
 			 "sections": [{"name": "S", "sources": [{"url": "http://y"}]}, {"name": "s"}, {"name": ""}]}]}`,
 			strings.Join([]string{
 				"feed #1 has no name",
-				`feed "A": invalid timezone "Mars/Base"`,
+				`feed "A": invalid schedule "every day"`,
 				`feed "A" is listed twice`,
 				`feed "A": source ftp://x: maxPerSource should be`,
 				`feed "A": source "ftp://x" isn't an http:// or https:// address`,
@@ -299,7 +300,7 @@ func TestFiltersRoundTrip(t *testing.T) {
 	shorts := filters[0]
 	shorts.Enabled = true
 	st.SaveFilter(ctx, shorts)
-	f, _ := st.CreateFeed(ctx, "NFL", "0 6 * * *", "UTC")
+	f, _ := st.CreateFeed(ctx, "NFL", "0 6 * * *")
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://nfl"})
 	srcs, _ := st.ListSources(ctx, f.ID)
 	noAds, _ := st.SaveFilter(ctx, store.Filter{Name: "No ads", Action: store.Hide, Field: store.FieldTitle, Match: store.MatchContains, Pattern: "sponsored"})
@@ -367,7 +368,9 @@ func TestFiltersRoundTrip(t *testing.T) {
 }
 
 // Backups from when feeds could be published only by hand leave out the
-// schedule; such a feed comes out daily at 06:00.
+// schedule; such a feed comes out daily at 06:00. Ones from when each feed
+// had its own time zone have it ignored, with a warning: the account keeps
+// its own.
 func TestImportWithoutSchedule(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
@@ -375,11 +378,17 @@ func TestImportWithoutSchedule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if w := cfg.Warning(); !strings.Contains(w, `such as "timezone"`) {
+		t.Errorf("warning: %q", w)
+	}
 	if _, err := Import(ctx, st, cfg); err != nil {
 		t.Fatal(err)
 	}
-	if f, err := st.GetFeed(ctx, "Old"); err != nil || f.Schedule != "0 6 * * *" || f.Timezone != "Europe/Paris" {
+	if f, err := st.GetFeed(ctx, "Old"); err != nil || f.Schedule != "0 6 * * *" {
 		t.Errorf("imported feed = %+v, err=%v", f, err)
+	}
+	if set, _ := st.GetSettings(ctx); set.Timezone != "UTC" {
+		t.Errorf("the account's time zone = %q, want it kept as UTC", set.Timezone)
 	}
 }
 

@@ -213,12 +213,12 @@ func TestEditions(t *testing.T) {
 		t.Errorf("empty index: code=%d body=%q", r.code, r.body)
 	}
 
-	f, _ := st.CreateFeed(ctx, "Morning <Post>", "0 6 * * *", "UTC")
+	f, _ := st.CreateFeed(ctx, "Morning <Post>", "0 6 * * *")
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://127.0.0.1:1/feed", Title: "Wire"})
 	srcs, _ := st.ListSources(ctx, f.ID)
 	path := "/feeds/" + itoa(f.ID)
 	day := 24 * time.Hour
-	last := schedule.Prev(f.Schedule, f.Timezone, time.Now().Add(time.Second))
+	last := schedule.Prev(f.Schedule, "UTC", time.Now().Add(time.Second))
 	end := func(back int) time.Time { return last.Add(-time.Duration(back) * day) }
 	at := func(back int) string { return path + "/editions/" + end(back).UTC().Format("2006-01-02T15:04Z") }
 	if r := get(t, h, path+"/latest"); !strings.HasPrefix(message(r), "No editions yet. The first comes out ") {
@@ -334,10 +334,10 @@ func TestEditionSidebar(t *testing.T) {
 	s, st := newServer(t)
 	h := s.Handler()
 	feed := func(name, sched string) (store.Feed, time.Time) {
-		f, _ := st.CreateFeed(ctx, name, sched, "UTC")
+		f, _ := st.CreateFeed(ctx, name, sched)
 		st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://127.0.0.1:1/" + name, Title: name})
 		srcs, _ := st.ListSources(ctx, f.ID)
-		last := schedule.Prev(f.Schedule, f.Timezone, time.Now().Add(time.Second))
+		last := schedule.Prev(f.Schedule, "UTC", time.Now().Add(time.Second))
 		for i, end := range []time.Time{last, last.Add(-48 * time.Hour)} {
 			st.UpsertItems(ctx, srcs[0].ID, []store.NewItem{{GUID: itoa(int64(i)), Title: name + " story",
 				Link: "https://example.com/" + name + itoa(int64(i)), PublishedAt: end.Add(-time.Minute)}})
@@ -385,9 +385,9 @@ func TestFeedsPage(t *testing.T) {
 	ctx := context.Background()
 	s, st := newServer(t)
 	h := s.Handler()
-	a, _ := st.CreateFeed(ctx, "Alpha", "0 6 * * *", "UTC")
-	b, _ := st.CreateFeed(ctx, "Bravo", "0 6 * * *", "UTC")
-	c, _ := st.CreateFeed(ctx, "Charlie", "0 6 * * *", "UTC")
+	a, _ := st.CreateFeed(ctx, "Alpha", "0 6 * * *")
+	b, _ := st.CreateFeed(ctx, "Bravo", "0 6 * * *")
+	c, _ := st.CreateFeed(ctx, "Charlie", "0 6 * * *")
 	id := func(f store.Feed) string { return itoa(f.ID) }
 	r := get(t, h, "/feeds")
 	for _, want := range []string{
@@ -480,10 +480,10 @@ func TestSavedStories(t *testing.T) {
 	if r := get(t, h, "/saved"); r.code != 200 || !strings.Contains(r.body, "Nothing saved yet") {
 		t.Errorf("empty saved page: code=%d %s", r.code, r.body)
 	}
-	f, _ := st.CreateFeed(ctx, "Morning", "0 6 * * *", "UTC")
+	f, _ := st.CreateFeed(ctx, "Morning", "0 6 * * *")
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://127.0.0.1:1/feed", Title: "Wire"})
 	srcs, _ := st.ListSources(ctx, f.ID)
-	last := schedule.Prev(f.Schedule, f.Timezone, time.Now().Add(time.Second))
+	last := schedule.Prev(f.Schedule, "UTC", time.Now().Add(time.Second))
 	st.UpsertItems(ctx, srcs[0].ID, []store.NewItem{
 		{GUID: "1", Title: "keeper", Link: "https://example.com/1", Author: "Ann", PublishedAt: last.Add(-time.Hour)},
 	})
@@ -528,7 +528,7 @@ func TestSavedStories(t *testing.T) {
 	post(t, h, save, url.Values{"saved": {"1"}})
 
 	// It's saved in every feed with a copy of its source, and only once.
-	other, _ := st.CreateFeed(ctx, "Evening", "0 6 * * *", "UTC")
+	other, _ := st.CreateFeed(ctx, "Evening", "0 6 * * *")
 	if _, err := st.CopySources(ctx, f.ID, other.ID, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -537,7 +537,7 @@ func TestSavedStories(t *testing.T) {
 		t.Fatalf("copied stories = %+v", copied)
 	}
 	copyID := itoa(copied[0].ID)
-	otherEdition := "/feeds/" + itoa(other.ID) + "/editions/" + schedule.Prev(other.Schedule, other.Timezone, time.Now().Add(time.Second)).UTC().Format("2006-01-02T15:04Z")
+	otherEdition := "/feeds/" + itoa(other.ID) + "/editions/" + schedule.Prev(other.Schedule, "UTC", time.Now().Add(time.Second)).UTC().Format("2006-01-02T15:04Z")
 	if r := get(t, h, otherEdition); state(r.body) != "Saved" {
 		t.Errorf("the copy should show it's saved: %s", r.body)
 	}
@@ -821,13 +821,13 @@ func TestFeedLifecycle(t *testing.T) {
 	// Create a feed with sources from an OPML file.
 	opml := fmt.Sprintf(`<opml version="2.0"><body><outline text="Tech">
 		<outline text="A" xmlUrl="%s/a.xml"/></outline></body></opml>`, rss.URL)
-	r := postFile(t, h, "/feeds", url.Values{"name": {"Morning"}, "frequency": {"daily"}, "time": {"06:00"}, "timezone": {"America/New_York"}}, opml)
+	r := postFile(t, h, "/feeds", url.Values{"name": {"Morning"}, "frequency": {"daily"}, "time": {"06:00"}}, opml)
 	f, err := st.GetFeed(ctx, "Morning")
 	if err != nil {
 		t.Fatalf("create: %v (response %+v)", err, r)
 	}
-	if f.Schedule != "0 6 * * *" || f.Timezone != "America/New_York" {
-		t.Errorf("created schedule = %q in %q", f.Schedule, f.Timezone)
+	if f.Schedule != "0 6 * * *" {
+		t.Errorf("created schedule = %q", f.Schedule)
 	}
 	path := "/feeds/" + itoa(f.ID)
 	if r.code != http.StatusSeeOther || !strings.HasPrefix(r.location, path) || message(r) != "Created Morning. Imported 1 new sources." {
@@ -848,7 +848,6 @@ func TestFeedLifecycle(t *testing.T) {
 		{url.Values{"name": {" "}}, "", "A feed needs a name."},
 		{url.Values{"name": {"Bad"}, "frequency": {"custom"}, "cron": {"every day"}}, "", "Invalid schedule"},
 		{url.Values{"name": {"Bad"}, "frequency": {"weekly"}, "time": {"06:00"}}, "", "Pick at least one day of the week."},
-		{url.Values{"name": {"Bad"}, "frequency": {"daily"}, "time": {"06:00"}, "timezone": {"Mars/Base"}}, "", "Invalid timezone"},
 		{url.Values{"name": {"Bad"}}, "not xml", "isn't valid OPML"},
 	} {
 		r := postFile(t, h, "/feeds", tt.fields, tt.opml)
@@ -859,9 +858,9 @@ func TestFeedLifecycle(t *testing.T) {
 	if _, err := st.GetFeed(ctx, "Bad"); err == nil {
 		t.Error("a rejected form should not create a feed")
 	}
-	r = postFile(t, h, "/feeds", url.Values{"name": {"Kept"}, "frequency": {"monthly"}, "time": {"08:15"}, "timezone": {"Asia/Tokyo"}}, "")
+	r = postFile(t, h, "/feeds", url.Values{"name": {"Kept"}, "frequency": {"monthly"}, "time": {"08:15"}}, "")
 	for _, want := range []string{`name="name" value="Kept"`, `value="monthly" class="timed" checked`,
-		`name="time" value="08:15"`, `<option value="Asia/Tokyo" selected>`} {
+		`name="time" value="08:15"`} {
 		if !strings.Contains(r.body, want) {
 			t.Errorf("re-shown form should contain %q", want)
 		}
@@ -876,17 +875,17 @@ func TestFeedLifecycle(t *testing.T) {
 	}
 
 	// Edit: rename, reschedule, and import more sources in one go.
-	other, _ := st.CreateFeed(ctx, "Evening", "", "UTC")
+	other, _ := st.CreateFeed(ctx, "Evening", "")
 	if r := postFile(t, h, path, url.Values{"name": {"Evening"}}, ""); !strings.Contains(formError(r), "already a feed") {
 		t.Errorf("rename onto another feed: %q", formError(r))
 	}
 	st.DeleteFeed(ctx, other.ID)
 	r = postFile(t, h, path, url.Values{"name": {"Breakfast"}, "frequency": {"weekly"}, "time": {"07:30"}, "weekday": {"3", "1"},
-		"monthday": {"15"}, "cron": {"ignored"}, "timezone": {"Europe/Paris"}}, opml)
+		"monthday": {"15"}, "cron": {"ignored"}}, opml)
 	if r.location != path+"/settings?msg=Saved.+Imported+0+new+sources+%281+already+present%29." {
 		t.Errorf("edit: %+v", r)
 	}
-	if got, _ := st.GetFeedByID(ctx, f.ID); got.Name != "Breakfast" || got.Schedule != "30 7 * * 1,3" || got.Timezone != "Europe/Paris" {
+	if got, _ := st.GetFeedByID(ctx, f.ID); got.Name != "Breakfast" || got.Schedule != "30 7 * * 1,3" {
 		t.Errorf("edit not saved: %+v", got)
 	}
 	edit := get(t, h, path+"/settings").body
@@ -896,8 +895,7 @@ func TestFeedLifecycle(t *testing.T) {
 		`name="weekday" value="1" checked`,
 		`name="weekday" value="3" checked`,
 		`name="time" value="07:30"`,
-		`<option value="Europe/Paris" selected>`,
-		"Now: Every Mon, Wed at 07:30. Coming up (Europe/Paris)",
+		"Now: Every Mon, Wed at 07:30. Coming up (UTC)",
 		`action="` + path + `/delete"`,
 	} {
 		if !strings.Contains(edit, want) {
@@ -907,12 +905,15 @@ func TestFeedLifecycle(t *testing.T) {
 	if strings.Contains(edit, `name="weekday" value="2" checked`) {
 		t.Error("Tuesday should not be checked")
 	}
-	postFile(t, h, path, url.Values{"name": {"Morning"}, "frequency": {"daily"}, "time": {"05:15"}, "timezone": {"UTC"}}, "")
-	if got, _ := st.GetFeedByID(ctx, f.ID); got.Name != "Morning" || got.Schedule != "15 5 * * *" || got.Timezone != "UTC" {
+	if strings.Contains(edit, `name="timezone"`) {
+		t.Error("a feed's schedule runs in the account's time zone, so its form has none")
+	}
+	postFile(t, h, path, url.Values{"name": {"Morning"}, "frequency": {"daily"}, "time": {"05:15"}}, "")
+	if got, _ := st.GetFeedByID(ctx, f.ID); got.Name != "Morning" || got.Schedule != "15 5 * * *" {
 		t.Errorf("daily not saved: %+v", got)
 	}
 	// Without a frequency or time, a feed comes out daily at 06:00.
-	postFile(t, h, path, url.Values{"name": {"Morning"}, "timezone": {"UTC"}}, "")
+	postFile(t, h, path, url.Values{"name": {"Morning"}}, "")
 	if got, _ := st.GetFeedByID(ctx, f.ID); got.Schedule != "0 6 * * *" {
 		t.Errorf("no frequency: %+v", got)
 	}
@@ -989,7 +990,7 @@ func TestSourcePage(t *testing.T) {
 	h := s.Handler()
 	rss := rssServer(t)
 	a, b, c := rss.URL+"/a.xml", rss.URL+"/b.xml", rss.URL+"/c.xml"
-	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	f, _ := st.CreateFeed(ctx, "F", "")
 	news, _ := st.CreateSection(ctx, f.ID, 0, "News")
 	local, _ := st.CreateSection(ctx, f.ID, news.ID, "Local")
 	path := "/feeds/" + itoa(f.ID)
@@ -1071,7 +1072,7 @@ func TestSourcePage(t *testing.T) {
 	if r := get(t, h, path+"/sources/999"); r.code != 404 {
 		t.Errorf("missing source: %d", r.code)
 	}
-	other, _ := st.CreateFeed(ctx, "Other", "", "UTC")
+	other, _ := st.CreateFeed(ctx, "Other", "")
 	if r := get(t, h, "/feeds/"+itoa(other.ID)+"/sources/"+ka); r.code != 404 {
 		t.Errorf("another feed's source: %d", r.code)
 	}
@@ -1134,7 +1135,7 @@ func TestSectionsCRUD(t *testing.T) {
 	ctx := context.Background()
 	s, st := newServer(t)
 	h := s.Handler()
-	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	f, _ := st.CreateFeed(ctx, "F", "")
 	path := "/feeds/" + itoa(f.ID)
 	// Without the section it starts with, to work with these alone.
 	if secs, _ := st.ListSections(ctx, f.ID); len(secs) == 1 {
@@ -1228,7 +1229,7 @@ func TestSectionsCRUD(t *testing.T) {
 	}
 
 	// Another feed's sections aren't reachable through this one.
-	other, _ := st.CreateFeed(ctx, "Other", "", "UTC")
+	other, _ := st.CreateFeed(ctx, "Other", "")
 	if r := post(t, h, "/feeds/"+itoa(other.ID)+"/sections/"+itoa(tech)+"/delete", nil); r.code != http.StatusNotFound {
 		t.Errorf("cross-feed delete: code %d", r.code)
 	}
@@ -1238,7 +1239,7 @@ func TestMoveSource(t *testing.T) {
 	ctx := context.Background()
 	s, st := newServer(t)
 	h := s.Handler()
-	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	f, _ := st.CreateFeed(ctx, "F", "")
 	news, _ := st.CreateSection(ctx, f.ID, 0, "News")
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a"})
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://b", SectionID: news.ID})
@@ -1294,7 +1295,7 @@ func TestSortOrder(t *testing.T) {
 	ctx := context.Background()
 	s, st := newServer(t)
 	h := s.Handler()
-	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	f, _ := st.CreateFeed(ctx, "F", "")
 	st.CreateSection(ctx, f.ID, 0, "Zed")
 	st.CreateSection(ctx, f.ID, 0, "Alpha")
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://b", Title: "Bravo"})
@@ -1400,7 +1401,7 @@ func TestConfigFile(t *testing.T) {
 	ctx := context.Background()
 	s, st := newServer(t)
 	h := s.Handler()
-	f, _ := st.CreateFeed(ctx, "Morning", "0 6 * * *", "UTC")
+	f, _ := st.CreateFeed(ctx, "Morning", "0 6 * * *")
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a/feed", Title: "A"})
 
 	rec := httptest.NewRecorder()
@@ -1657,7 +1658,7 @@ func TestThemes(t *testing.T) {
 	}
 
 	// Dates and times show as chosen, including a schedule's time of day.
-	st.CreateFeed(ctx, "Evening", "30 18 * * *", "UTC")
+	st.CreateFeed(ctx, "Evening", "30 18 * * *")
 	if page := get(t, h, "/feeds").body; !strings.Contains(page, "Daily at 18:30") {
 		t.Error("the feeds page should show times on the 24-hour clock by default")
 	}
@@ -1772,7 +1773,7 @@ func TestFilters(t *testing.T) {
 	ctx := context.Background()
 	s, st, db := newServerAt(t, filepath.Join(t.TempDir(), "test.db"))
 	h := s.Handler()
-	f, _ := st.CreateFeed(ctx, "NFL", "0 6 * * *", "UTC")
+	f, _ := st.CreateFeed(ctx, "NFL", "0 6 * * *")
 	db.Exec(`UPDATE feeds SET created_at = 0 WHERE id = ?`, f.ID)
 	f, _ = st.GetFeedByID(ctx, f.ID)
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://nfl", Title: "NFL channel"})
@@ -1928,7 +1929,7 @@ func TestFilters(t *testing.T) {
 
 	// Only the NFL channel's Top 100 videos, with no Shorts, make the latest
 	// edition.
-	end := schedule.Prev(f.Schedule, f.Timezone, time.Now().Add(time.Second))
+	end := schedule.Prev(f.Schedule, "UTC", time.Now().Add(time.Second))
 	now := end.Add(-time.Hour)
 	st.UpsertItems(ctx, srcs[0].ID, []store.NewItem{
 		{GUID: "1", Title: "NFL Top 100: #1", Link: "https://www.youtube.com/watch?v=a", PublishedAt: now},
@@ -1991,8 +1992,8 @@ func TestTransferSources(t *testing.T) {
 	ctx := context.Background()
 	s, st := newServer(t)
 	h := s.Handler()
-	from, _ := st.CreateFeed(ctx, "From", "0 6 * * *", "Europe/Paris")
-	to, _ := st.CreateFeed(ctx, "To", "", "UTC")
+	from, _ := st.CreateFeed(ctx, "From", "0 6 * * *")
+	to, _ := st.CreateFeed(ctx, "To", "")
 	news, _ := st.CreateSection(ctx, from.ID, 0, "News")
 	st.AddSource(ctx, from.ID, store.SourceFields{URL: "http://a", Title: "A", SectionID: news.ID})
 	st.AddSource(ctx, from.ID, store.SourceFields{URL: "http://b", Title: "B"})
@@ -2025,7 +2026,7 @@ func TestTransferSources(t *testing.T) {
 	r = post(t, h, path+"/sources/transfer", url.Values{"to": {"new"}, "name": {"Copy"}, "action": {"move"},
 		"all": {"1"}, "back": {"settings"}})
 	dup, err := st.GetFeed(ctx, "Copy")
-	if err != nil || dup.Schedule != "0 6 * * *" || dup.Timezone != "Europe/Paris" {
+	if err != nil || dup.Schedule != "0 6 * * *" {
 		t.Fatalf("new feed = %+v, err=%v", dup, err)
 	}
 	if message(r) != "Moved 2 sources to Copy." || !strings.HasPrefix(r.location, "/feeds/"+itoa(dup.ID)+"?") {
@@ -2077,7 +2078,7 @@ func TestFindFeed(t *testing.T) {
 		http.NotFound(w, r)
 	}))
 	t.Cleanup(site.Close)
-	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	f, _ := st.CreateFeed(ctx, "F", "")
 	path := "/feeds/" + itoa(f.ID)
 	box := func(r response) string {
 		_, after, _ := strings.Cut(r.body, `id="url" name="url" value="`)
@@ -2157,7 +2158,7 @@ func TestParents(t *testing.T) {
 	ctx := context.Background()
 	s, st := newServer(t)
 	h := s.Handler()
-	f, _ := st.CreateFeed(ctx, "Morning", "", "UTC")
+	f, _ := st.CreateFeed(ctx, "Morning", "")
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a", Title: "Wire"})
 	srcs, _ := st.ListSources(ctx, f.ID)
 	feedPath := "/feeds/" + itoa(f.ID)
@@ -2202,10 +2203,10 @@ func (e *emailed) Send(_ context.Context, _ *store.Store, ed reader.Rendered) er
 func TestEmailLatest(t *testing.T) {
 	ctx := context.Background()
 	s, st := newServer(t)
-	f, _ := st.CreateFeed(ctx, "Morning", "0 6 * * *", "UTC") // delivered on the web only
+	f, _ := st.CreateFeed(ctx, "Morning", "0 6 * * *") // delivered on the web only
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://127.0.0.1:1/feed", Title: "Wire"})
 	srcs, _ := st.ListSources(ctx, f.ID)
-	last := schedule.Prev(f.Schedule, f.Timezone, time.Now().Add(time.Second))
+	last := schedule.Prev(f.Schedule, "UTC", time.Now().Add(time.Second))
 	st.UpsertItems(ctx, srcs[0].ID, []store.NewItem{{GUID: "1", Title: "news", PublishedAt: last.Add(-time.Hour)}})
 	send := "/feeds/" + itoa(f.ID) + "/latest/send"
 
@@ -2242,7 +2243,7 @@ func TestPinnedActions(t *testing.T) {
 	ctx := context.Background()
 	s, st := newServer(t)
 	h := s.Handler()
-	f, _ := st.CreateFeed(ctx, "Alpha", "0 6 * * *", "UTC")
+	f, _ := st.CreateFeed(ctx, "Alpha", "0 6 * * *")
 	saved, _ := st.SaveLink(ctx, store.SavedLink{Link: "https://example.com/a", Title: "Kept", Site: "Ex"})
 	deleteFeed := `action="/feeds/` + itoa(f.ID) + `/delete"`
 	remove := `action="/saved/` + itoa(saved) + `/remove"`
@@ -2432,8 +2433,8 @@ func TestSelect(t *testing.T) {
 	ctx := context.Background()
 	s, st := newServer(t)
 	h := s.Handler()
-	f, _ := st.CreateFeed(ctx, "Alpha", "0 6 * * *", "UTC")
-	st.CreateFeed(ctx, "Beta", "0 6 * * *", "UTC")
+	f, _ := st.CreateFeed(ctx, "Alpha", "0 6 * * *")
+	st.CreateFeed(ctx, "Beta", "0 6 * * *")
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://127.0.0.1:1/a", Title: "Wire"})
 	st.SaveLink(ctx, store.SavedLink{Link: "https://example.com/a", Title: "Kept", Site: "Ex"})
 	selectEntry := `<button type="button" class="act-select" hidden>Select</button>`

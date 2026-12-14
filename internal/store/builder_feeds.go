@@ -8,13 +8,13 @@ import (
 	"time"
 )
 
-// A Feed is a curated "newspaper": a named set of sources with a schedule.
+// A Feed is a curated "newspaper": a named set of sources with a schedule,
+// which runs in its account's time zone (Settings.Timezone).
 type Feed struct {
 	ID       int64
 	UserID   int64 // the account it belongs to
 	Name     string
 	Schedule string // 5-field cron expression
-	Timezone string // IANA zone the schedule is evaluated in
 	// SortSources and SortSections keep the feed's sources, and its
 	// sections, in an order of their own instead of the one they were
 	// arranged in.
@@ -25,19 +25,19 @@ type Feed struct {
 	Suspended    bool // its account is suspended, so it isn't fetched
 }
 
-const feedCols = `f.id, f.user_id, f.name, f.schedule, f.timezone, f.sort_sources, f.sort_sections, f.created_at,
+const feedCols = `f.id, f.user_id, f.name, f.schedule, f.sort_sources, f.sort_sections, f.created_at,
 	(SELECT COUNT(*) FROM sources WHERE feed_id = f.id), (SELECT suspended FROM users WHERE id = f.user_id)`
 
 func scanFeed(sc interface{ Scan(...any) error }) (Feed, error) {
 	var f Feed
 	var created int64
-	err := sc.Scan(&f.ID, &f.UserID, &f.Name, &f.Schedule, &f.Timezone, &f.SortSources, &f.SortSections, &created, &f.SourceCount, &f.Suspended)
+	err := sc.Scan(&f.ID, &f.UserID, &f.Name, &f.Schedule, &f.SortSources, &f.SortSections, &created, &f.SourceCount, &f.Suspended)
 	f.CreatedAt = time.Unix(created, 0)
 	return f, err
 }
 
 // CreateFeed adds a feed to the account's.
-func (s *Store) CreateFeed(ctx context.Context, name, schedule, tz string) (Feed, error) {
+func (s *Store) CreateFeed(ctx context.Context, name, schedule string) (Feed, error) {
 	if err := s.own(); err != nil {
 		return Feed{}, err
 	}
@@ -54,9 +54,9 @@ func (s *Store) CreateFeed(ctx context.Context, name, schedule, tz string) (Feed
 	defer tx.Rollback()
 	// It goes after the account's other feeds.
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO feeds (user_id, name, schedule, timezone, created_at, position) VALUES (?, ?, ?, ?, ?,
+		`INSERT INTO feeds (user_id, name, schedule, created_at, position) VALUES (?, ?, ?, ?,
 			(SELECT COALESCE(MAX(position), 0) + 1 FROM feeds WHERE user_id = ?))`,
-		s.user, name, schedule, tz, time.Now().Unix(), s.user)
+		s.user, name, schedule, time.Now().Unix(), s.user)
 	if err != nil {
 		return Feed{}, err
 	}
@@ -115,14 +115,14 @@ func (s *Store) ListFeeds(ctx context.Context) ([]Feed, error) {
 
 // UpdateFeed renames a feed and sets its schedule. It returns ErrExists if
 // another feed already has the name.
-func (s *Store) UpdateFeed(ctx context.Context, id int64, name, schedule, tz string) error {
+func (s *Store) UpdateFeed(ctx context.Context, id int64, name, schedule string) error {
 	if other, err := s.GetFeed(ctx, name); err == nil && other.ID != id {
 		return fmt.Errorf("feed %q: %w", name, ErrExists)
 	} else if err != nil && !errors.Is(err, ErrNotFound) {
 		return err
 	}
 	_, err := s.db.ExecContext(ctx,
-		`UPDATE feeds SET name = ?, schedule = ?, timezone = ? WHERE id = ? AND user_id = ?`, name, schedule, tz, id, s.user)
+		`UPDATE feeds SET name = ?, schedule = ? WHERE id = ? AND user_id = ?`, name, schedule, id, s.user)
 	return err
 }
 

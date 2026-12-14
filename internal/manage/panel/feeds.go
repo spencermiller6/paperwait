@@ -23,10 +23,10 @@ const maxUpload = 5 << 20
 type feedRow struct {
 	ID       int64
 	Name     string
-	Schedule string // cron expression
-	Describe string // the schedule in words
-	Timezone string
-	Upcoming []string // next few runs, in the feed's zone
+	Schedule string   // cron expression
+	Describe string   // the schedule in words
+	Timezone string   // the account's, which the schedule runs in
+	Upcoming []string // next few runs
 	Sources  int
 	Failing  int // sources whose last fetch failed
 }
@@ -39,15 +39,15 @@ func (r feedRow) Next() string {
 	return r.Upcoming[0]
 }
 
-func feedRowOf(dates reader.Dates, f store.Feed, now time.Time) feedRow {
+func feedRowOf(set store.Settings, f store.Feed, now time.Time) feedRow {
+	dates := reader.DatesOf(set)
 	row := feedRow{ID: f.ID, Name: f.Name, Schedule: f.Schedule, Describe: schedule.Describe(f.Schedule, dates.Clock),
-		Timezone: f.Timezone, Sources: f.SourceCount}
-	loc := site.Location(f.Timezone)
+		Timezone: set.Timezone, Sources: f.SourceCount}
 	for t := now; len(row.Upcoming) < 3; {
-		if t = schedule.Next(f.Schedule, f.Timezone, t); t.IsZero() {
+		if t = schedule.Next(f.Schedule, set.Timezone, t); t.IsZero() {
 			break
 		}
-		row.Upcoming = append(row.Upcoming, dates.DayTime(t.In(loc)))
+		row.Upcoming = append(row.Upcoming, dates.DayTime(t))
 	}
 	return row
 }
@@ -65,7 +65,7 @@ func (s *Server) feeds(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
-	dates, err := s.Dates(r)
+	set, err := s.Store(r).GetSettings(r.Context())
 	if err != nil {
 		s.Fail(w, err)
 		return
@@ -78,7 +78,7 @@ func (s *Server) feeds(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now()
 	for _, f := range feeds {
-		row := feedRowOf(dates, f, now)
+		row := feedRowOf(set, f, now)
 		row.Failing = failing[f.ID]
 		page.Feeds = append(page.Feeds, row)
 	}
@@ -109,13 +109,9 @@ func (s *Server) failingByFeed(r *http.Request) ([]failingGroup, []store.Feed, e
 		return nil, nil, err
 	}
 	byFeed := map[int64][]sourceRow{}
-	loc := map[int64]*time.Location{}
-	for _, f := range feeds {
-		loc[f.ID] = site.Location(f.Timezone)
-	}
 	for _, src := range sources {
 		if src.LastError != "" {
-			byFeed[src.FeedID] = append(byFeed[src.FeedID], sourceRowOf(dates, src, loc[src.FeedID]))
+			byFeed[src.FeedID] = append(byFeed[src.FeedID], sourceRowOf(dates, src))
 		}
 	}
 	var groups []failingGroup
@@ -148,11 +144,11 @@ type sourceRow struct {
 	Max       int // the source's own stories per edition, zero if it inherits
 }
 
-func sourceRowOf(dates reader.Dates, src store.Source, loc *time.Location) sourceRow {
+func sourceRowOf(dates reader.Dates, src store.Source) sourceRow {
 	row := sourceRow{ID: src.ID, Name: src.DisplayName(), Author: src.FeedAuthor, URL: src.URL, SiteURL: src.SiteURL,
 		Error: src.LastError, Max: src.MaxPerSource}
 	if !src.LastFetchedAt.IsZero() {
-		row.LastFetch = dates.DateTime(src.LastFetchedAt.In(loc))
+		row.LastFetch = dates.DateTime(src.LastFetchedAt)
 	}
 	return row
 }
@@ -215,7 +211,6 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dates := reader.DatesOf(settings)
-	loc := site.Location(f.Timezone)
 	outline := store.Arrange(f, sections, sources)
 	options := sectionOptions(sections)
 
@@ -260,7 +255,7 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			for _, src := range node.Sources {
-				v.Sources = append(v.Sources, sourceRowOf(dates, src, loc))
+				v.Sources = append(v.Sources, sourceRowOf(dates, src))
 			}
 			out = append(out, v)
 		}
@@ -274,7 +269,7 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		Sections []sectionView
 		Options  []sectionOption
 		Others   []feedOption // feeds sources can be copied or moved to
-	}{Feed: feedRowOf(dates, f, time.Now()), Count: len(sources),
+	}{Feed: feedRowOf(settings, f, time.Now()), Count: len(sources),
 		Sorted: f.SortSources != store.SortManual, Options: options}
 	if data.Others, err = s.otherFeeds(r, f); err != nil {
 		s.Fail(w, err)

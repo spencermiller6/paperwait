@@ -102,6 +102,16 @@
     </fieldset>
     <p class="hint help">Times show as 3:04 PM or 15:04, on the site and in emailed editions.</p>
 
+    <label for="timezone">Time zone</label>
+    <select id="timezone" name="timezone" data-tz>
+      <option value="{{.Timezone}}" selected>{{.Timezone}}</option>
+{{- if ne .Timezone "UTC"}}
+      <option value="UTC">UTC</option>
+{{- end}}
+    </select>
+    <p class="hint help">Your feeds' schedules run in it, and dates and times show in it, on the site and in emailed
+      editions.</p>
+
   <h2 id="editions" data-toc>Editions</h2>
     {{- /* Sent even when unticked, so applying knows to turn it off. */}}
     <input type="hidden" name="skip_empty" value="">

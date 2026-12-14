@@ -13,7 +13,6 @@ import (
 	"paperwait/internal/builder"
 	"paperwait/internal/builder/schedule"
 	"paperwait/internal/manage/opml"
-	"paperwait/internal/reader"
 	"paperwait/internal/reader/deliver"
 	"paperwait/internal/reader/site"
 	"paperwait/internal/store"
@@ -51,8 +50,6 @@ type choice struct {
 // scheduleView is what the "schedule-fields" template needs.
 type scheduleView struct {
 	Form        schedule.Form
-	Timezone    string
-	LocalTZ     bool // let the browser preselect its own zone
 	Frequencies []choice
 	Weekdays    []choice
 	MonthDays   []choice
@@ -93,8 +90,8 @@ func formSort(r *http.Request, name string) (store.SortOrder, error) {
 	return "", fmt.Errorf("there's no order called %q", r.FormValue(name))
 }
 
-func newScheduleView(f schedule.Form, tz string) scheduleView {
-	v := scheduleView{Form: f, Timezone: tz}
+func newScheduleView(f schedule.Form) scheduleView {
+	v := scheduleView{Form: f}
 	for _, freq := range schedule.Frequencies {
 		v.Frequencies = append(v.Frequencies, choice{
 			Value:   freq,
@@ -164,15 +161,13 @@ func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing
 	case problem != "":
 		sortSources, sortSections = store.SortOrder(r.FormValue("sort_sources")), store.SortOrder(r.FormValue("sort_sections"))
 		delivery = r.FormValue("delivery")
-		tz := strings.TrimSpace(r.FormValue("timezone"))
 		form.Name = strings.TrimSpace(r.FormValue("name"))
-		form.Schedule = newScheduleView(schedule.FromValues(r.Form), tz)
+		form.Schedule = newScheduleView(schedule.FromValues(r.Form))
 	case existing != nil:
 		form.Name = existing.Name
-		form.Schedule = newScheduleView(schedule.FromCron(existing.Schedule), existing.Timezone)
+		form.Schedule = newScheduleView(schedule.FromCron(existing.Schedule))
 	default:
-		form.Schedule = newScheduleView(schedule.FromCron("0 6 * * *"), "UTC")
-		form.Schedule.LocalTZ = true
+		form.Schedule = newScheduleView(schedule.FromCron(schedule.Default))
 	}
 	form.SortSources, form.SortSections = sortChoices(sortSources), sortChoices(sortSections)
 	form.Delivery = deliveryChoices(delivery)
@@ -182,7 +177,7 @@ func (s *Server) renderFeedForm(w http.ResponseWriter, r *http.Request, existing
 		parent = feedParent(*existing)
 		form.Editing = true
 		form.Action, form.Cancel = site.FeedPath(*existing), site.FeedPath(*existing)
-		form.Current = feedRowOf(reader.DatesOf(settings), *existing, time.Now())
+		form.Current = feedRowOf(settings, *existing, time.Now())
 		title = existing.Name + " settings"
 		if form.Others, err = s.otherFeeds(r, *existing); err != nil {
 			s.Fail(w, err)
@@ -225,11 +220,12 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 		problem(capitalize(err.Error()) + ".")
 		return
 	}
-	tz := strings.TrimSpace(r.FormValue("timezone"))
-	if tz == "" {
-		tz = "UTC"
+	settings, err := s.Store(r).GetSettings(r.Context())
+	if err != nil {
+		s.Fail(w, err)
+		return
 	}
-	if err := builder.Validate(cron, tz); err != nil {
+	if err := builder.Validate(cron, settings.Timezone); err != nil {
 		problem(capitalize(err.Error()) + ".")
 		return
 	}
@@ -257,10 +253,10 @@ func (s *Server) saveFeed(w http.ResponseWriter, r *http.Request, existing *stor
 
 	var f store.Feed
 	if existing == nil {
-		f, err = s.Store(r).CreateFeed(r.Context(), name, cron, tz)
+		f, err = s.Store(r).CreateFeed(r.Context(), name, cron)
 	} else {
 		f = *existing
-		err = s.Store(r).UpdateFeed(r.Context(), f.ID, name, cron, tz)
+		err = s.Store(r).UpdateFeed(r.Context(), f.ID, name, cron)
 	}
 	if errors.Is(err, store.ErrExists) {
 		problem(fmt.Sprintf("There's already a feed called %q.", name))

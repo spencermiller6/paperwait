@@ -22,7 +22,7 @@ func TestAddWithoutFeeds(t *testing.T) {
 func TestAddPage(t *testing.T) {
 	s, st := newServer(t)
 	ctx := context.Background()
-	f, err := st.CreateFeed(ctx, "Morning", "0 6 * * *", "UTC")
+	f, err := st.CreateFeed(ctx, "Morning", "0 6 * * *")
 	if err != nil {
 		t.Fatal(err)
 	}

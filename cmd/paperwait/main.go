@@ -62,8 +62,8 @@ Every command below works on one account's feeds and settings, so it needs
 -user EMAIL, such as "paperwait -user you@example.com feed list".
 
 Feeds:
-  feed add NAME [-schedule CRON] [-tz ZONE]     schedule defaults to "0 6 * * *" (daily at 06:00)
-  feed set NAME [-schedule CRON] [-tz ZONE] [-deliver web|email]
+  feed add NAME [-schedule CRON]                schedule defaults to "0 6 * * *" (daily at 06:00)
+  feed set NAME [-schedule CRON] [-deliver web|email]
                                                 email sends each edition as its block ends
   feed list
   feed rm NAME
@@ -90,7 +90,8 @@ Running:
                                                 end and serve the web UI ("-addr ''" turns
                                                 it off); logging in to it needs an account
 
-Schedules are standard 5-field cron expressions, evaluated in the feed's timezone.
+Schedules are standard 5-field cron expressions, evaluated in the account's time zone: UTC, unless
+set under Settings in the web UI or by config import ("timezone" in its settings).
 Email goes to the address under each account's Settings in the web UI, through the SMTP server in
 $PAPERWAIT_SMTP_HOST, $PAPERWAIT_SMTP_PORT (587), $PAPERWAIT_SMTP_USER, $PAPERWAIT_SMTP_PASS and
 $PAPERWAIT_SMTP_FROM (the user, unless set).

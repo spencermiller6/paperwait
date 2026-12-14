@@ -66,6 +66,7 @@ type Settings struct {
 	Clock      string `json:"clock,omitempty"`      // "12" or "24": how times are shown
 	NewSaved   string `json:"newSaved,omitempty"`   // "top" or "bottom": where a newly saved story goes
 	PickFolder string `json:"pickFolder,omitempty"` // "on" or "off": whether saving a story opens its folder menu
+	Timezone   string `json:"timezone,omitempty"`   // an IANA zone, such as "Europe/Berlin": the one schedules run in
 	// Pinned are the item actions shown on items instead of in ⋯ menus, such
 	// as "delete". Left out (null), they're left as they are; an empty list
 	// unpins them all, so it's always exported.
@@ -86,7 +87,6 @@ type Theme struct {
 type Feed struct {
 	Name          string          `json:"name"`
 	Schedule      string          `json:"schedule,omitempty"`     // 5-field cron; empty for daily at 06:00
-	Timezone      string          `json:"timezone,omitempty"`     // defaults to UTC
 	SortSources   string          `json:"sortSources,omitempty"`  // "name" for A–Z; empty as listed
 	SortSections  string          `json:"sortSections,omitempty"` // "name" for A–Z; empty as listed
 	FilterChoices map[string]bool `json:"filterChoices,omitempty"`
@@ -121,7 +121,7 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 	}
 	cfg.Settings = Settings{SkipEmpty: &set.SkipEmpty, Theme: set.Theme, CustomCSS: set.CustomCSS,
 		Links: set.Links, Home: set.Home, Help: set.Help, Handles: set.Handles, DateOrder: set.DateOrder, Clock: set.Clock,
-		NewSaved: set.NewSaved, PickFolder: set.PickFolder, Pinned: set.Pinned}
+		NewSaved: set.NewSaved, PickFolder: set.PickFolder, Pinned: set.Pinned, Timezone: set.Timezone}
 	if cfg.Settings.Pinned == nil {
 		cfg.Settings.Pinned = []string{}
 	}
@@ -176,7 +176,7 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 			out.FilterChoices = names(sourceChoices[src.ID])
 		}
 		body := section(store.BuildOutline(sections, sources), decorate)
-		feed := Feed{Name: f.Name, Schedule: f.Schedule, Timezone: f.Timezone,
+		feed := Feed{Name: f.Name, Schedule: f.Schedule,
 			SortSources: string(f.SortSources), SortSections: string(f.SortSections),
 			Sources: body.Sources, Sections: body.Sections}
 		feed.FilterChoices = names(feedChoices)
@@ -255,7 +255,7 @@ func decode(data []byte, cfg *Config, strict bool) error {
 	return nil
 }
 
-// check normalises the config (trimming names, defaulting time zones) and
+// check normalises the config (trimming names and the time zone) and
 // lists everything wrong with it.
 func (cfg *Config) check() []string {
 	var problems []string
@@ -292,6 +292,10 @@ func (cfg *Config) check() []string {
 	if _, ok := site.ChoiceName(site.PickFolders, cfg.Settings.PickFolder); cfg.Settings.PickFolder != "" && !ok {
 		fail(`settings: pickFolder should be "on" or "off", or left out`)
 	}
+	cfg.Settings.Timezone = strings.TrimSpace(cfg.Settings.Timezone)
+	if err := builder.CheckTimezone(cfg.Settings.Timezone); cfg.Settings.Timezone != "" && err != nil {
+		fail("settings: %v", err)
+	}
 	for _, a := range cfg.Settings.Pinned {
 		if _, ok := site.ChoiceName(site.ItemActions, a); !ok {
 			var names []string
@@ -325,14 +329,12 @@ func (cfg *Config) check() []string {
 			fail("%s is listed twice", where)
 		}
 		feedNames[f.Name] = true
-		if f.Timezone = strings.TrimSpace(f.Timezone); f.Timezone == "" {
-			f.Timezone = "UTC"
-		}
 		// Files from before every feed had a schedule leave it out.
 		if f.Schedule = strings.TrimSpace(f.Schedule); f.Schedule == "" {
 			f.Schedule = schedule.Default
 		}
-		if err := builder.Validate(f.Schedule, f.Timezone); err != nil {
+		// Whether a schedule runs doesn't depend on the zone it runs in.
+		if err := builder.Validate(f.Schedule, "UTC"); err != nil {
 			fail("%s: %v", where, err)
 		}
 		if f.SortSources != "" && f.SortSources != string(store.SortName) {
@@ -491,6 +493,9 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 	if cfg.Settings.Pinned != nil {
 		set.Pinned = site.PinnedOnly(cfg.Settings.Pinned)
 	}
+	if cfg.Settings.Timezone != "" {
+		set.Timezone = cfg.Settings.Timezone
+	}
 	if err := st.SaveSettings(ctx, set); err != nil {
 		return res, err
 	}
@@ -498,14 +503,14 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 		f, err := st.GetFeed(ctx, fc.Name)
 		switch {
 		case errors.Is(err, store.ErrNotFound):
-			if f, err = st.CreateFeed(ctx, fc.Name, fc.Schedule, fc.Timezone); err != nil {
+			if f, err = st.CreateFeed(ctx, fc.Name, fc.Schedule); err != nil {
 				return res, err
 			}
 			res.FeedsAdded++
 		case err != nil:
 			return res, err
 		default:
-			if err := st.UpdateFeed(ctx, f.ID, fc.Name, fc.Schedule, fc.Timezone); err != nil {
+			if err := st.UpdateFeed(ctx, f.ID, fc.Name, fc.Schedule); err != nil {
 				return res, err
 			}
 			res.FeedsUpdated++

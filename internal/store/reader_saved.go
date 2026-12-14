@@ -17,7 +17,6 @@ import (
 type SavedStory struct {
 	ID          int64
 	SourceName  string
-	Timezone    string // its feed's, or for a link the account's first feed's
 	Title       string
 	Link        string
 	Summary     string
@@ -80,9 +79,9 @@ func (s *Store) SaveStory(ctx context.Context, itemID int64, folder string) (add
 		return false, err
 	}
 	res, err := s.db.ExecContext(ctx, `
-		INSERT INTO saved (user_id, source_url, guid, source_name, timezone, title, link, summary, author, published_at, saved_at,
+		INSERT INTO saved (user_id, source_url, guid, source_name, title, link, summary, author, published_at, saved_at,
 			folder_id, position)
-		SELECT f.user_id, s.url, i.guid, COALESCE(NULLIF(s.title, ''), NULLIF(s.feed_title, ''), s.url), f.timezone,
+		SELECT f.user_id, s.url, i.guid, COALESCE(NULLIF(s.title, ''), NULLIF(s.feed_title, ''), s.url),
 		       i.title, i.link, i.summary, i.author, i.published_at, ?, ?, `+newSaved+`
 		FROM items i JOIN sources s ON s.id = i.source_id JOIN feeds f ON f.id = s.feed_id
 		WHERE i.id = ? AND f.user_id = ?
@@ -115,11 +114,10 @@ func (s *Store) SaveLink(ctx context.Context, l SavedLink) (int64, error) {
 	}
 	now := time.Now().Unix()
 	if _, err := s.db.ExecContext(ctx, `
-		INSERT INTO saved (user_id, source_url, guid, source_name, timezone, title, link, summary, author, published_at, saved_at, folder_id, position)
-		VALUES (?, '', ?, ?, COALESCE((SELECT timezone FROM feeds WHERE user_id = ? ORDER BY id LIMIT 1), 'UTC'),
-		        ?, ?, ?, '', ?, ?, ?, `+newSaved+`)
+		INSERT INTO saved (user_id, source_url, guid, source_name, title, link, summary, author, published_at, saved_at, folder_id, position)
+		VALUES (?, '', ?, ?, ?, ?, ?, '', ?, ?, ?, `+newSaved+`)
 		ON CONFLICT (user_id, source_url, guid) DO NOTHING`,
-		s.user, l.Link, l.Site, s.user, l.Title, l.Link, l.Summary, now, now, folder, s.user, s.user, s.user); err != nil {
+		s.user, l.Link, l.Site, l.Title, l.Link, l.Summary, now, now, folder, s.user, s.user, s.user); err != nil {
 		return 0, err
 	}
 	var id int64
@@ -386,7 +384,7 @@ func (s *Store) RemoveSaved(ctx context.Context, id int64) error {
 // ListSaved returns the account's saved stories, in their order.
 func (s *Store) ListSaved(ctx context.Context) ([]SavedStory, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT v.id, v.source_name, v.timezone, v.title, v.link, v.summary, v.author, v.published_at, v.saved_at,
+		SELECT v.id, v.source_name, v.title, v.link, v.summary, v.author, v.published_at, v.saved_at,
 		       COALESCE(f.name, `+defaultName+`)
 		FROM saved v LEFT JOIN folders f ON f.id = v.folder_id
 		WHERE v.user_id = ? ORDER BY v.position, v.id DESC`, s.user, s.user)
@@ -398,7 +396,7 @@ func (s *Store) ListSaved(ctx context.Context) ([]SavedStory, error) {
 	for rows.Next() {
 		var st SavedStory
 		var pub, saved int64
-		if err := rows.Scan(&st.ID, &st.SourceName, &st.Timezone, &st.Title,
+		if err := rows.Scan(&st.ID, &st.SourceName, &st.Title,
 			&st.Link, &st.Summary, &st.Author, &pub, &saved, &st.Folder); err != nil {
 			return nil, err
 		}

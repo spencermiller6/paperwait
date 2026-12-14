@@ -26,7 +26,7 @@ func TestFetchAsBlocksEnd(t *testing.T) {
 		Announce: func(_ context.Context, _ store.Feed, end time.Time) { announced = append(announced, end) }}
 
 	day := func(d int) time.Time { return time.Date(2026, 10, d, 6, 0, 0, 0, time.UTC) }
-	f, _ := st.CreateFeed(ctx, "Daily", "0 6 * * *", "UTC")
+	f, _ := st.CreateFeed(ctx, "Daily", "0 6 * * *")
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://127.0.0.1:1/feed"}) // fetching fails at once
 	fetchedAt := func() time.Time {
 		srcs, _ := st.ListSources(ctx, f.ID)

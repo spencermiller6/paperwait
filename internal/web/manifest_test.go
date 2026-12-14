@@ -58,7 +58,7 @@ func TestCopyAddress(t *testing.T) {
 	s, st := newServer(t)
 	ctx := context.Background()
 	s.Builder.KTN = "https://ktn.example"
-	f, _ := st.CreateFeed(ctx, "Morning", "0 6 * * *", "UTC")
+	f, _ := st.CreateFeed(ctx, "Morning", "0 6 * * *")
 	if _, err := st.AddSource(ctx, f.ID, store.SourceFields{URL: "https://ktn.example/feeds/abc123.xml", Title: "Letters"}); err != nil {
 		t.Fatal(err)
 	}

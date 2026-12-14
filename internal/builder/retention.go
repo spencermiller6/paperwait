@@ -12,13 +12,13 @@ import (
 
 // KeptSince returns when feed's oldest edition that hasn't expired starts:
 // stories published at or before it are in expired editions. It's zero if
-// the feed's schedule never runs, so nothing has expired.
-func KeptSince(feed store.Feed, now time.Time) time.Time {
-	end := BlockOf(feed, now.AddDate(-1, 0, 0))
+// the feed's schedule, running in tz, never runs, so nothing has expired.
+func KeptSince(feed store.Feed, tz string, now time.Time) time.Time {
+	end := BlockOf(feed, tz, now.AddDate(-1, 0, 0))
 	if end.IsZero() {
 		return time.Time{}
 	}
-	return Block(feed, end).Start
+	return Block(feed, tz, end).Start
 }
 
 // Expire deletes the stories of every feed whose editions have expired by
@@ -28,9 +28,13 @@ func (p *Builder) Expire(ctx context.Context, now time.Time) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	total := 0
+	total, zones := 0, newZones(p.Store)
 	for _, f := range feeds {
-		since := KeptSince(f, now)
+		tz, err := zones.of(ctx, f)
+		if err != nil {
+			return total, err
+		}
+		since := KeptSince(f, tz, now)
 		if since.IsZero() {
 			continue
 		}
@@ -44,8 +48,8 @@ func (p *Builder) Expire(ctx context.Context, now time.Time) (int, error) {
 }
 
 // current drops the stories in editions that have expired, so fetching them
-// again doesn't store them; feeds caches the feeds looked up.
-func (p *Builder) current(ctx context.Context, src store.Source, items []store.NewItem, feeds map[int64]store.Feed) ([]store.NewItem, error) {
+// again doesn't store them; feeds and zones cache what's looked up.
+func (p *Builder) current(ctx context.Context, src store.Source, items []store.NewItem, feeds map[int64]store.Feed, zones *zones) ([]store.NewItem, error) {
 	f, ok := feeds[src.FeedID]
 	if !ok {
 		var err error
@@ -54,7 +58,11 @@ func (p *Builder) current(ctx context.Context, src store.Source, items []store.N
 		}
 		feeds[src.FeedID] = f
 	}
-	since := KeptSince(f, time.Now())
+	tz, err := zones.of(ctx, f)
+	if err != nil {
+		return nil, err
+	}
+	since := KeptSince(f, tz, time.Now())
 	if since.IsZero() {
 		return items, nil
 	}

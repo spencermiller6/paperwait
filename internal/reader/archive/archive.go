@@ -90,8 +90,7 @@ type editionView struct {
 }
 
 func editionViewOf(dates reader.Dates, f store.Feed, end time.Time) editionView {
-	at := end.In(site.Location(f.Timezone))
-	return editionView{URL: EditionPath(f, end), Feed: f.Name, Date: dates.Date(at), Time: dates.Time(at), at: end, feed: f}
+	return editionView{URL: EditionPath(f, end), Feed: f.Name, Date: dates.Date(end), Time: dates.Time(end), at: end, feed: f}
 }
 
 // archivePage is what the "editions" template needs: every feed's latest
@@ -138,17 +137,17 @@ func (s *Server) latestEditions(r *http.Request) ([]editionView, error) {
 	if err != nil {
 		return nil, err
 	}
-	dates, err := s.Dates(r)
+	set, err := s.Store(r).GetSettings(r.Context())
 	if err != nil {
 		return nil, err
 	}
 	var out []editionView
 	now := time.Now()
 	for _, f := range feeds {
-		if _, last, ok, err := s.Builder.Blocks(r.Context(), f, now); err != nil {
+		if _, last, ok, err := s.Builder.Blocks(r.Context(), f, set.Timezone, now); err != nil {
 			return nil, err
 		} else if ok {
-			out = append(out, editionViewOf(dates, f, last))
+			out = append(out, editionViewOf(reader.DatesOf(set), f, last))
 		}
 	}
 	slices.SortStableFunc(out, func(a, b editionView) int { return b.at.Compare(a.at) })
@@ -172,7 +171,12 @@ func (s *Server) feedEditions(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	first, last, ok, err := s.Builder.Blocks(r.Context(), f, time.Now())
+	set, err := s.Store(r).GetSettings(r.Context())
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	first, last, ok, err := s.Builder.Blocks(r.Context(), f, set.Timezone, time.Now())
 	if err != nil {
 		s.Fail(w, err)
 		return
@@ -182,26 +186,21 @@ func (s *Server) feedEditions(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
-	dates, err := s.Dates(r)
-	if err != nil {
-		s.Fail(w, err)
-		return
-	}
-	data := archivePage{Feed: headerOf(dates, f)}
+	data := archivePage{Feed: headerOf(set, f)}
 	if raw := r.URL.Query().Get("before"); raw != "" {
 		before, err := time.Parse(blockFormat, raw)
 		if err != nil {
 			http.NotFound(w, r)
 			return
 		}
-		last, data.Newest = schedule.Prev(f.Schedule, f.Timezone, before), true
+		last, data.Newest = schedule.Prev(f.Schedule, set.Timezone, before), true
 	}
-	for end := last; ok && !end.IsZero() && !end.Before(first); end = schedule.Prev(f.Schedule, f.Timezone, end) {
+	for end := last; ok && !end.IsZero() && !end.Before(first); end = schedule.Prev(f.Schedule, set.Timezone, end) {
 		if len(data.Editions) == editionsPageSize {
 			data.Older = site.FeedPath(f) + "/editions?before=" + data.Editions[len(data.Editions)-1].at.UTC().Format(blockFormat)
 			break
 		}
-		data.Editions = append(data.Editions, editionViewOf(dates, f, end))
+		data.Editions = append(data.Editions, editionViewOf(reader.DatesOf(set), f, end))
 	}
 	s.Render(w, r, editionsPage, site.Page{Title: f.Name + " editions", Nav: "editions", Data: data, Sidebar: sidebarOf(latest, f.ID)})
 }
@@ -214,8 +213,9 @@ type feedHeader struct {
 	Next     string // when its next edition comes out
 }
 
-func headerOf(dates reader.Dates, f store.Feed) *feedHeader {
-	next := dates.DayTime(schedule.Next(f.Schedule, f.Timezone, time.Now()).In(site.Location(f.Timezone)))
+func headerOf(set store.Settings, f store.Feed) *feedHeader {
+	dates := reader.DatesOf(set)
+	next := dates.DayTime(schedule.Next(f.Schedule, set.Timezone, time.Now()))
 	return &feedHeader{ID: f.ID, Name: f.Name, Describe: schedule.Describe(f.Schedule, dates.Clock), Next: next}
 }
 
@@ -225,18 +225,18 @@ func (s *Server) latest(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	_, last, ok, err := s.Builder.Blocks(r.Context(), f, time.Now())
+	set, err := s.Store(r).GetSettings(r.Context())
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	_, last, ok, err := s.Builder.Blocks(r.Context(), f, set.Timezone, time.Now())
 	if err != nil {
 		s.Fail(w, err)
 		return
 	}
 	if !ok {
-		dates, err := s.Dates(r)
-		if err != nil {
-			s.Fail(w, err)
-			return
-		}
-		site.Redirect(w, r, site.FeedPath(f), "No editions yet. The first comes out "+headerOf(dates, f).Next+".")
+		site.Redirect(w, r, site.FeedPath(f), "No editions yet. The first comes out "+headerOf(set, f).Next+".")
 		return
 	}
 	http.Redirect(w, r, EditionPath(f, last), http.StatusSeeOther)
@@ -251,7 +251,12 @@ func (s *Server) sendLatest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	back := "/editions"
-	_, last, ok, err := s.Builder.Blocks(r.Context(), f, time.Now())
+	set, err := s.Store(r).GetSettings(r.Context())
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	_, last, ok, err := s.Builder.Blocks(r.Context(), f, set.Timezone, time.Now())
 	if err != nil {
 		s.Fail(w, err)
 		return
@@ -285,12 +290,17 @@ func (s *Server) edition(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	settings, err := s.Store(r).GetSettings(r.Context())
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
 	end, err := time.Parse(blockFormat, r.PathValue("block"))
-	if err != nil || !builder.IsRun(f, end) {
+	if err != nil || !builder.IsRun(f, settings.Timezone, end) {
 		http.NotFound(w, r)
 		return
 	}
-	first, last, ok, err := s.Builder.Blocks(r.Context(), f, time.Now())
+	first, last, ok, err := s.Builder.Blocks(r.Context(), f, settings.Timezone, time.Now())
 	if err != nil {
 		s.Fail(w, err)
 		return
@@ -315,11 +325,6 @@ func (s *Server) edition(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	names, _ := folderNames(folders)
-	settings, err := s.Store(r).GetSettings(r.Context())
-	if err != nil {
-		s.Fail(w, err)
-		return
-	}
 	draw, err := site.Drawer(editionPage, settings)
 	if err != nil {
 		s.Fail(w, err)
@@ -354,9 +359,9 @@ func (s *Server) edition(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	step := func(at time.Time) *reader.Step {
-		return &reader.Step{URL: EditionPath(f, at), Label: reader.DatesOf(settings).DayTime(at.In(site.Location(f.Timezone)))}
+		return &reader.Step{URL: EditionPath(f, at), Label: reader.DatesOf(settings).DayTime(at)}
 	}
-	prev, next := schedule.Prev(f.Schedule, f.Timezone, end), schedule.Next(f.Schedule, f.Timezone, end)
+	prev, next := schedule.Prev(f.Schedule, settings.Timezone, end), schedule.Next(f.Schedule, settings.Timezone, end)
 	if settings.SkipEmpty {
 		if prev, err = reader.Nearest(r.Context(), s.Store(r), f, end, true); err == nil {
 			next, err = reader.Nearest(r.Context(), s.Store(r), f, end, false)
@@ -469,7 +474,7 @@ func (s *Server) saved(w http.ResponseWriter, r *http.Request) {
 		if st.Author != "" {
 			meta += " · " + st.Author
 		}
-		meta += " · " + dates.DateTime(st.PublishedAt.In(site.Location(st.Timezone)))
+		meta += " · " + dates.DateTime(st.PublishedAt)
 		id := strconv.FormatInt(st.ID, 10)
 		m := reader.FolderMenu{Action: "/saved/" + id + "/folder", Current: st.Folder, Folders: names}
 		menu, err := m.HTML()

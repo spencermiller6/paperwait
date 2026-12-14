@@ -28,7 +28,7 @@ func TestAddSource(t *testing.T) {
 	}))
 	defer rss.Close()
 	p := &Builder{Store: st, Fetcher: fetch.New(), Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	f, _ := st.CreateFeed(ctx, "Morning", "0 6 * * *", "UTC")
+	f, _ := st.CreateFeed(ctx, "Morning", "0 6 * * *")
 
 	// A new source is stored and fetched straight away.
 	src, stats, added, err := p.AddSource(ctx, st, f.ID, store.SourceFields{URL: rss.URL})
@@ -85,7 +85,7 @@ func TestSourceMoves(t *testing.T) {
 	}
 	p := &Builder{Store: st, Fetcher: fetch.New(), Log: slog.New(slog.NewTextHandler(io.Discard, nil)), KTN: srv.URL}
 
-	f, _ := st.CreateFeed(ctx, "Morning", "0 6 * * *", "UTC")
+	f, _ := st.CreateFeed(ctx, "Morning", "0 6 * * *")
 	src, stats, _, err := p.AddSource(ctx, st, f.ID, store.SourceFields{URL: srv.URL + "/old"})
 	if err != nil || src.URL != srv.URL+"/feed" || stats.NewItems != 1 {
 		t.Fatalf("moved: %+v %+v err=%v", src, stats, err)
@@ -94,7 +94,7 @@ func TestSourceMoves(t *testing.T) {
 	if src, _, _, err = p.AddSource(ctx, st, f.ID, store.SourceFields{URL: srv.URL + "/taken"}); err != nil || src.URL != srv.URL+"/taken" {
 		t.Errorf("taken: %+v err=%v", src, err)
 	}
-	other, _ := st.CreateFeed(ctx, "Evening", "0 18 * * *", "UTC")
+	other, _ := st.CreateFeed(ctx, "Evening", "0 18 * * *")
 	email := srv.URL + "/feeds/abc.xml"
 	if src, _, _, err = p.AddSource(ctx, st, other.ID, store.SourceFields{URL: email}); err != nil || src.URL != email {
 		t.Errorf("email: %+v err=%v", src, err)

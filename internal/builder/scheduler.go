@@ -22,11 +22,20 @@ func CheckFeedName(name string) error {
 	return nil
 }
 
-// Validate checks a schedule and timezone. Every feed has a schedule, and
-// it has to run.
+// CheckTimezone checks an account's time zone, an IANA name such as
+// "Europe/Berlin".
+func CheckTimezone(tz string) error {
+	if _, err := time.LoadLocation(tz); tz == "" || err != nil {
+		return fmt.Errorf("there's no time zone called %q", tz)
+	}
+	return nil
+}
+
+// Validate checks a schedule, running in the time zone tz. Every feed has a
+// schedule, and it has to run.
 func Validate(sched, tz string) error {
-	if _, err := time.LoadLocation(tz); err != nil {
-		return fmt.Errorf("invalid timezone %q: %w", tz, err)
+	if err := CheckTimezone(tz); err != nil {
+		return err
 	}
 	if sched == "" {
 		return errors.New("a feed needs a schedule")
@@ -109,15 +118,21 @@ func (s *Scheduler) fetch(ctx context.Context, now time.Time) {
 		s.Log.Error("load feeds", "err", err)
 		return
 	}
+	zones := newZones(s.Store)
 	for _, f := range feeds {
-		if Validate(f.Schedule, f.Timezone) != nil {
+		tz, err := zones.of(ctx, f)
+		if err != nil {
+			s.Log.Error("load time zone", "feed", f.Name, "err", err)
 			continue
 		}
-		end := LastRun(f, now)
+		if Validate(f.Schedule, tz) != nil {
+			continue
+		}
+		end := LastRun(f, tz, now)
 		fetched, seen := s.fetched[f.ID]
 		if !seen {
-			s.Log.Info("scheduled", "feed", f.Name, "schedule", f.Schedule, "tz", f.Timezone,
-				"next", schedule.Next(f.Schedule, f.Timezone, now).Format(time.RFC1123))
+			s.Log.Info("scheduled", "feed", f.Name, "schedule", f.Schedule, "tz", tz,
+				"next", schedule.Next(f.Schedule, tz, now).Format(time.RFC1123))
 			s.fetched[f.ID] = time.Time{}
 		}
 		if end.IsZero() || (seen && fetched.Equal(end)) {

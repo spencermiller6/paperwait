@@ -48,7 +48,7 @@ func TestBlockIsTheAccounts(t *testing.T) {
 	d := &Deliverer{Store: mine, Modes: map[string]Mode{Email: mode}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 
 	end := time.Date(2026, 10, 22, 6, 0, 0, 0, time.UTC)
-	feed, _ := other.CreateFeed(ctx, "Theirs", "0 6 * * *", "UTC")
+	feed, _ := other.CreateFeed(ctx, "Theirs", "0 6 * * *")
 	other.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://a/feed"})
 	srcs, _ := other.ListSources(ctx, feed.ID)
 	other.UpsertItems(ctx, srcs[0].ID, []store.NewItem{{GUID: "a", Title: "Story", PublishedAt: end.Add(-time.Hour)},
@@ -75,7 +75,7 @@ func TestBlock(t *testing.T) {
 	d := &Deliverer{Store: st, Modes: map[string]Mode{Email: mode}, Log: slog.New(slog.NewTextHandler(&logged, nil))}
 
 	day := func(d int) time.Time { return time.Date(2026, 10, d, 6, 0, 0, 0, time.UTC) }
-	feed, _ := st.CreateFeed(ctx, "Daily", "0 6 * * *", "UTC")
+	feed, _ := st.CreateFeed(ctx, "Daily", "0 6 * * *")
 	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://a/feed", Title: "Wire"})
 	srcs, _ := st.ListSources(ctx, feed.ID)
 	st.UpsertItems(ctx, srcs[0].ID, []store.NewItem{{GUID: "a", Title: "Story", PublishedAt: day(22).Add(-time.Hour)}})
@@ -148,7 +148,7 @@ func TestSend(t *testing.T) {
 	d := &Deliverer{Store: st, Modes: map[string]Mode{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 
 	day := func(d int) time.Time { return time.Date(2026, 10, d, 6, 0, 0, 0, time.UTC) }
-	feed, _ := st.CreateFeed(ctx, "Daily", "0 6 * * *", "UTC")
+	feed, _ := st.CreateFeed(ctx, "Daily", "0 6 * * *")
 	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://a/feed", Title: "Wire"})
 	srcs, _ := st.ListSources(ctx, feed.ID)
 	st.UpsertItems(ctx, srcs[0].ID, []store.NewItem{{GUID: "a", Title: "Story", PublishedAt: day(22).Add(-time.Hour)}})

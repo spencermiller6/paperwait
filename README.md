@@ -7,7 +7,7 @@ its runs.
 ```sh
 go build -o bin/paperwait ./cmd/paperwait
 bin/paperwait user add you@example.com              # asks for a password
-bin/paperwait -user you@example.com feed add Morning -schedule "0 6 * * *" -tz America/Los_Angeles
+bin/paperwait -user you@example.com feed add Morning -schedule "0 6 * * *"
 bin/paperwait -user you@example.com import Morning subscriptions.opml   # or: source add Morning URL
 bin/paperwait run                                   # long-running scheduler + web UI
 bin/paperwait -user you@example.com latest Morning -open   # open the latest edition
@@ -28,7 +28,8 @@ Commands about feeds work on one account's, named with `-user EMAIL`.
 `run` fetches each feed's sources as each block of its schedule ends, and serves
 a web UI at http://localhost:8080 (change it with `-addr`, or turn it off with
 `-addr ""`). Every feed has a schedule (daily at 06:00 unless you choose
-another). An edition is one block of it: the stories published between two
+another), which runs in the account's time zone, set under Settings (UTC until
+then). An edition is one block of it: the stories published between two
 runs, rendered from the stored stories with the feed's settings as they are
 when you read it, so changes to sections, order or filters show in every
 edition straight away. A feed's editions go back to the block of its oldest

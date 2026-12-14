@@ -16,14 +16,14 @@ import (
 )
 
 func TestKeptSince(t *testing.T) {
-	daily := store.Feed{Schedule: "0 6 * * *", Timezone: "UTC"}
+	daily := store.Feed{Schedule: "0 6 * * *"}
 	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
 	// The edition that ended on 2025-12-13 at 06:00 is over a year old;
 	// the next, ending a day later, isn't, so it's the oldest kept.
-	if got, want := KeptSince(daily, now), time.Date(2025, 12, 13, 6, 0, 0, 0, time.UTC); !got.Equal(want) {
+	if got, want := KeptSince(daily, "UTC", now), time.Date(2025, 12, 13, 6, 0, 0, 0, time.UTC); !got.Equal(want) {
 		t.Errorf("KeptSince = %v, want %v", got, want)
 	}
-	if got := KeptSince(store.Feed{Schedule: "never", Timezone: "UTC"}, now); !got.IsZero() {
+	if got := KeptSince(store.Feed{Schedule: "never"}, "UTC", now); !got.IsZero() {
 		t.Errorf("a schedule that never runs keeps everything: %v", got)
 	}
 }
@@ -48,7 +48,7 @@ func TestExpire(t *testing.T) {
 	}))
 	defer rss.Close()
 	p := &Builder{Store: st, Fetcher: fetch.New(), Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	f, _ := st.CreateFeed(ctx, "Morning", "0 6 * * *", "UTC")
+	f, _ := st.CreateFeed(ctx, "Morning", "0 6 * * *")
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: rss.URL})
 	srcs, _ := st.ListSources(ctx, f.ID)
 	stories := func() []string {

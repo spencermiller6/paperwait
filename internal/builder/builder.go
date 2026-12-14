@@ -34,7 +34,7 @@ type RefreshStats struct {
 // logged and recorded but does not abort the run.
 func (p *Builder) Refresh(ctx context.Context, sources []store.Source) (RefreshStats, error) {
 	stats := RefreshStats{Sources: len(sources)}
-	feeds := map[int64]store.Feed{}
+	feeds, zones := map[int64]store.Feed{}, newZones(p.Store)
 	for _, r := range p.Fetcher.FetchAll(ctx, sources) {
 		if err := p.Store.RecordFetch(ctx, r.Source.ID, r.Title, r.Author, r.Link, r.Err); err != nil {
 			return stats, err
@@ -47,7 +47,7 @@ func (p *Builder) Refresh(ctx context.Context, sources []store.Source) (RefreshS
 		if err := p.move(ctx, r.Source, r.MovedTo); err != nil {
 			return stats, err
 		}
-		items, err := p.current(ctx, r.Source, r.Items, feeds)
+		items, err := p.current(ctx, r.Source, r.Items, feeds, zones)
 		if err != nil {
 			return stats, err
 		}
@@ -191,14 +191,15 @@ func (p *Builder) RefreshFeed(ctx context.Context, feed store.Feed) (RefreshStat
 	return p.Refresh(ctx, sources)
 }
 
-// Blocks returns the span of the feed's blocks that have ended: from the
-// one its oldest stored story falls in, to the latest by now. It's false
-// when the feed has no stories, or none of those blocks has ended.
-func (p *Builder) Blocks(ctx context.Context, feed store.Feed, now time.Time) (first, last time.Time, ok bool, err error) {
+// Blocks returns the span of the feed's blocks that have ended, its
+// schedule running in tz: from the one its oldest stored story falls in, to
+// the latest by now. It's false when the feed has no stories, or none of
+// those blocks has ended.
+func (p *Builder) Blocks(ctx context.Context, feed store.Feed, tz string, now time.Time) (first, last time.Time, ok bool, err error) {
 	oldest, ok, err := p.Store.OldestStory(ctx, feed.ID)
 	if err != nil || !ok {
 		return first, last, false, err
 	}
-	first, last = BlockOf(feed, oldest), LastRun(feed, now)
+	first, last = BlockOf(feed, tz, oldest), LastRun(feed, tz, now)
 	return first, last, !first.IsZero() && !last.IsZero() && !first.After(last), nil
 }

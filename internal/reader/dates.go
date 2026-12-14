@@ -15,14 +15,30 @@ const (
 	Clock24 = "24"  // 15:04
 )
 
-// Dates shows dates and times the way the account chose. An unknown order
-// shows as MDY, and an unknown clock as 24-hour.
+// Dates shows dates and times the way the account chose, in its time zone.
+// An unknown order shows as MDY, an unknown clock as 24-hour and an unknown
+// zone as UTC.
 type Dates struct {
 	order, clock string
+	loc          *time.Location
 }
 
 // DatesOf is the account's choice of dates and times in set.
-func DatesOf(set store.Settings) Dates { return Dates{order: set.DateOrder, clock: set.Clock} }
+func DatesOf(set store.Settings) Dates {
+	loc, err := time.LoadLocation(set.Timezone)
+	if err != nil {
+		loc = time.UTC
+	}
+	return Dates{order: set.DateOrder, clock: set.Clock, loc: loc}
+}
+
+// in is t in the account's time zone.
+func (d Dates) in(t time.Time) time.Time {
+	if d.loc == nil {
+		return t.UTC()
+	}
+	return t.In(d.loc)
+}
 
 // layouts are each order's Go layouts: the long date, and the short one
 // with and without its weekday.
@@ -40,10 +56,13 @@ func (d Dates) layout(i int) string {
 }
 
 // Date is the long date, like "Saturday, December 5, 2026".
-func (d Dates) Date(t time.Time) string { return t.Format(d.layout(0)) }
+func (d Dates) Date(t time.Time) string { return d.in(t).Format(d.layout(0)) }
 
 // Time is the time of day, like "15:04" or "3:04 PM".
-func (d Dates) Time(t time.Time) string {
+func (d Dates) Time(t time.Time) string { return d.clock12or24(d.in(t)) }
+
+// clock12or24 is t's time of day on the account's clock, as it is.
+func (d Dates) clock12or24(t time.Time) string {
 	if d.clock == Clock12 {
 		return t.Format("3:04 PM")
 	}
@@ -51,10 +70,10 @@ func (d Dates) Time(t time.Time) string {
 }
 
 // DateTime is the short date and time, like "Dec 5, 15:04".
-func (d Dates) DateTime(t time.Time) string { return t.Format(d.layout(1)) + ", " + d.Time(t) }
+func (d Dates) DateTime(t time.Time) string { return d.in(t).Format(d.layout(1)) + ", " + d.Time(t) }
 
 // DayTime is DateTime with the weekday, like "Sat Dec 5, 15:04".
-func (d Dates) DayTime(t time.Time) string { return t.Format(d.layout(2)) + ", " + d.Time(t) }
+func (d Dates) DayTime(t time.Time) string { return d.in(t).Format(d.layout(2)) + ", " + d.Time(t) }
 
 // Clock shows a time of day written "15:04", as schedules keep it; one it
 // can't read is shown as it is.
@@ -63,5 +82,5 @@ func (d Dates) Clock(hhmm string) string {
 	if err != nil {
 		return hhmm
 	}
-	return d.Time(t)
+	return d.clock12or24(t)
 }
