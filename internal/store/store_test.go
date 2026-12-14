@@ -685,7 +685,7 @@ func TestFilters(t *testing.T) {
 	}
 	shorts := filters[0]
 	if shorts.Name != "Hide YouTube Shorts" || shorts.Enabled || shorts.Action != Hide ||
-		shorts.Describe() != `Hides stories whose link contains "youtube.com/shorts/"` {
+		shorts.Describe() != `Hide links containing "youtube.com/shorts/"` {
 		t.Errorf("preset: %+v", shorts)
 	}
 	short := Item{Link: "https://www.YouTube.com/shorts/2McJ8QpzSWo", Title: "A short"}
@@ -698,7 +698,7 @@ func TestFilters(t *testing.T) {
 	if err != nil || goOnly.ID == 0 || goOnly.Name != "Go only" {
 		t.Fatalf("save: %+v %v", goOnly, err)
 	}
-	if !goOnly.Keeps(video) || goOnly.Keeps(short) || goOnly.Describe() != `Only shows stories whose title starts with "go "` {
+	if !goOnly.Keeps(video) || goOnly.Keeps(short) || goOnly.Describe() != `Only show titles starting with "go "` {
 		t.Error("an Only filter keeps just what it matches")
 	}
 	goFirst := Filter{Name: "Go first", Action: Prefer, Field: FieldTitle, Match: MatchContains, Pattern: "go"}
@@ -706,7 +706,7 @@ func TestFilters(t *testing.T) {
 		t.Errorf("a Prefer filter is a filter: %v", err)
 	}
 	if !goFirst.Keeps(video) || !goFirst.Keeps(short) || !goFirst.Prefers(video) || goFirst.Prefers(short) || shorts.Prefers(short) ||
-		goFirst.Describe() != `Prefers stories whose title contains "go"` {
+		goFirst.Describe() != `Prefer titles containing "go"` {
 		t.Error("a Prefer filter keeps every story and prefers just what it matches")
 	}
 	if _, err := st.SaveFilter(ctx, Filter{Name: "go ONLY", Action: Hide, Field: FieldLink, Match: MatchContains, Pattern: "x"}); !errors.Is(err, ErrExists) {
@@ -730,7 +730,10 @@ func TestFilters(t *testing.T) {
 		!sponsored.Keeps(Item{Summary: "a sponsorship"}) {
 		t.Error("regex, author and summary filters should match as written, ignoring case")
 	}
-	if got := numbered.Describe(); got != `Hides stories whose title matches the pattern "#\d+$"` {
+	if got := numbered.Describe(); got != `Hide titles matching "#\d+$"` {
+		t.Errorf("describe: %s", got)
+	}
+	if got := sponsored.Describe(); got != `Hide summaries matching "\b(sponsor|ad)\b"` {
 		t.Errorf("describe: %s", got)
 	}
 	if err := (Filter{Name: "x", Action: Hide, Field: FieldSummary, Match: MatchRegex, Pattern: "(a"}).Check(); err == nil ||
