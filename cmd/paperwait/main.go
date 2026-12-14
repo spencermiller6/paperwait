@@ -86,6 +86,7 @@ Configuration:
 
 Running:
   latest FEED [-addr ADDR] [-open]              print (or open) the address of FEED's latest edition
+                                                with stories in it
   run [-addr localhost:8080]                    fetch every account's feeds as their blocks
                                                 end and serve the web UI ("-addr ''" turns
                                                 it off); logging in to it needs an account

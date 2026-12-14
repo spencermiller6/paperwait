@@ -10,7 +10,7 @@ bin/paperwait user add you@example.com              # asks for a password
 bin/paperwait -user you@example.com feed add Morning -schedule "0 6 * * *"
 bin/paperwait -user you@example.com import Morning subscriptions.opml   # or: source add Morning URL
 bin/paperwait run                                   # long-running scheduler + web UI
-bin/paperwait -user you@example.com latest Morning -open   # open the latest edition
+bin/paperwait -user you@example.com latest Morning -open   # open the latest edition with stories
 ```
 
 Everything belongs to an account: its feeds, sources, filters, saved stories,

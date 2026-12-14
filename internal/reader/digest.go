@@ -126,11 +126,42 @@ func Nearest(ctx context.Context, st *store.Store, feed store.Feed, blockEnd tim
 	if err != nil {
 		return time.Time{}, err
 	}
-	period := store.Period{Start: blockEnd, End: blockEnd.AddDate(1, 0, 0)}
+	from, limit := blockEnd, blockEnd.AddDate(1, 0, 0)
 	if older {
-		start := builder.Block(feed, settings.Timezone, blockEnd).Start
-		period = store.Period{Start: start.AddDate(-1, 0, 0), End: start}
+		from = builder.Block(feed, settings.Timezone, blockEnd).Start
+		limit = from.AddDate(-1, 0, 0)
 	}
+	// The year is looked through from the nearest end, a stretch at a time,
+	// each four times as long as the last, so a story close by is found
+	// without loading the whole year.
+	for step := 24 * time.Hour; ; step *= 4 {
+		to, period := from.Add(step), store.Period{}
+		if older {
+			to = from.Add(-step)
+			to = to.Add(max(limit.Sub(to), 0))
+			period = store.Period{Start: to, End: from}
+		} else {
+			to = to.Add(min(limit.Sub(to), 0))
+			period = store.Period{Start: from, End: to}
+		}
+		nearest, err := nearestIn(ctx, st, feed, settings, period, older)
+		if err != nil {
+			return time.Time{}, err
+		}
+		if !nearest.IsZero() {
+			return builder.BlockOf(feed, settings.Timezone, nearest), nil
+		}
+		if to.Equal(limit) {
+			return time.Time{}, nil
+		}
+		from = to
+	}
+}
+
+// nearestIn returns when feed's story in period that the filters let
+// through was published: its oldest, or newest if older. It's zero if
+// there's none.
+func nearestIn(ctx context.Context, st *store.Store, feed store.Feed, settings store.Settings, period store.Period, older bool) (time.Time, error) {
 	in, err := load(ctx, st, feed, settings, period)
 	if err != nil {
 		return time.Time{}, err
@@ -148,10 +179,23 @@ func Nearest(ctx context.Context, st *store.Store, feed store.Feed, blockEnd tim
 	}
 	consider(node)
 	node.Walk(func(n *store.Outline, _ int) { consider(n) })
-	if nearest.IsZero() {
+	return nearest, nil
+}
+
+// Latest returns the end of feed's latest block that has ended by now with
+// a story in it the filters let through. Like Nearest, it looks back up to
+// a year, and returns zero if there's none in that time.
+func Latest(ctx context.Context, st *store.Store, feed store.Feed, now time.Time) (time.Time, error) {
+	settings, err := st.GetSettings(ctx)
+	if err != nil {
+		return time.Time{}, err
+	}
+	last := builder.LastRun(feed, settings.Timezone, now)
+	if last.IsZero() {
 		return time.Time{}, nil
 	}
-	return builder.BlockOf(feed, settings.Timezone, nearest), nil
+	// The nearest block before the one after it is the latest, or older.
+	return Nearest(ctx, st, feed, builder.BlockOf(feed, settings.Timezone, last.Add(time.Second)), true)
 }
 
 // stories are a feed's stories in a period that the filters let through,

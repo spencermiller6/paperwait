@@ -221,7 +221,7 @@ func TestEditions(t *testing.T) {
 	last := schedule.Prev(f.Schedule, "UTC", time.Now().Add(time.Second))
 	end := func(back int) time.Time { return last.Add(-time.Duration(back) * day) }
 	at := func(back int) string { return path + "/editions/" + end(back).UTC().Format("2006-01-02T15:04Z") }
-	if r := get(t, h, path+"/latest"); !strings.HasPrefix(message(r), "No editions yet. The first comes out ") {
+	if r := get(t, h, path+"/latest"); !strings.HasPrefix(message(r), "No edition with stories in the past year. The next comes out ") {
 		t.Errorf("latest of a feed without stories: %q", message(r))
 	}
 	if r := get(t, h, path+"/editions"); !strings.Contains(r.body, "No editions yet") {
@@ -948,7 +948,7 @@ func TestFeedLifecycle(t *testing.T) {
 		}
 	}
 	// Its stories so far are in a block that hasn't ended yet.
-	if r := get(t, h, path+"/latest"); !strings.HasPrefix(message(r), "No editions yet. The first comes out ") {
+	if r := get(t, h, path+"/latest"); !strings.HasPrefix(message(r), "No edition with stories in the past year. The next comes out ") {
 		t.Errorf("latest edition of a new feed: %q", r.location)
 	}
 
@@ -2457,5 +2457,88 @@ func TestSelect(t *testing.T) {
 	post(t, h, "/settings", url.Values{"pinned": {"select"}})
 	if page := get(t, h, "/feeds").body; strings.Contains(page, `class="act-select"`) || !strings.Contains(page, `name="feed" value="`+itoa(f.ID)+`"`) {
 		t.Error("pinned, Select should leave the menus, with the checkboxes still there")
+	}
+}
+
+// The Editions page lists each feed once, under the time of its latest
+// edition with stories in it, the newest first; feeds with none in the past
+// year come last, leading to their editions. The sidebar, a feed's latest
+// and the email action follow it.
+func TestEditionsByRelease(t *testing.T) {
+	ctx := context.Background()
+	s, st := newServer(t)
+	h := s.Handler()
+	feed := func(name, sched string, published ...time.Time) store.Feed {
+		f, _ := st.CreateFeed(ctx, name, sched)
+		st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://127.0.0.1:1/" + name, Title: name})
+		srcs, _ := st.ListSources(ctx, f.ID)
+		for i, at := range published {
+			st.UpsertItems(ctx, srcs[0].ID, []store.NewItem{{GUID: itoa(int64(i)), Title: name + " story",
+				Link: "https://example.com/" + name + itoa(int64(i)), PublishedAt: at}})
+		}
+		return f
+	}
+	path := func(f store.Feed, end time.Time) string {
+		return "/feeds/" + itoa(f.ID) + "/editions/" + end.UTC().Format("2006-01-02T15:04Z")
+	}
+	now := time.Now()
+	midnight := schedule.Prev("0 0 * * *", "UTC", now.Add(time.Second))
+	noon := schedule.Prev("0 12 * * *", "UTC", now.Add(time.Second))
+	// Alpha and Bravo came out together; Charlie's latest is empty, so it's
+	// under the one two days before; Delta has no stories and Echo none in
+	// the past year.
+	a := feed("Alpha", "0 0 * * *", midnight.Add(-time.Minute))
+	b := feed("Bravo", "0 0 * * *", midnight.Add(-time.Hour))
+	charlieEnd := noon.Add(-48 * time.Hour)
+	c := feed("Charlie", "0 12 * * *", charlieEnd.Add(-time.Minute))
+	d := feed("Delta", "0 6 * * *")
+	e := feed("Echo", "0 6 * * *", now.AddDate(0, 0, -400))
+
+	dates := reader.DatesOf(store.DefaultSettings)
+	heading := func(at time.Time) string { return "<h2>" + dates.Date(at) + ", " + dates.Time(at) + "</h2>" }
+	row := func(f store.Feed, url string) string {
+		return `<a class="rowlink row grow" href="` + url + `"><span class="title">` + f.Name + `</span></a>`
+	}
+	quiet := func(f store.Feed) string {
+		return `<li><a class="rowlink row" href="/feeds/` + itoa(f.ID) + `/editions"><span class="title">` + f.Name + `</span></a></li>`
+	}
+	page := get(t, h, "/editions").body
+	order := []string{heading(midnight), row(a, path(a, midnight)), row(b, path(b, midnight)),
+		heading(charlieEnd), row(c, path(c, charlieEnd)), "<h2>Nothing in the past year</h2>", quiet(d), quiet(e)}
+	last := -1
+	for _, want := range order {
+		i := strings.Index(page, want)
+		if i < 0 || i < last || strings.Count(page, want) != 1 {
+			t.Fatalf("the page should have %s once, after what's before it: %s", want, page)
+		}
+		last = i
+	}
+	if strings.Contains(page, "Latest ") || strings.Contains(page, "More for Delta") {
+		t.Errorf("rows shouldn't have their own dates, nor quiet feeds actions: %s", page)
+	}
+	// The sidebar lists them alike.
+	side := `<a href="` + path(a, midnight) + `">Alpha</a>
+    <a href="` + path(b, midnight) + `">Bravo</a>
+    <a href="` + path(c, charlieEnd) + `">Charlie</a>
+    <a href="/feeds/` + itoa(d.ID) + `/editions">Delta</a>
+    <a href="/feeds/` + itoa(e.ID) + `/editions">Echo</a>`
+	if !strings.Contains(page, side) {
+		t.Errorf("the sidebar should be in the same order: %s", page)
+	}
+	// So does a feed's latest.
+	if r := get(t, h, "/feeds/"+itoa(c.ID)+"/latest"); r.location != path(c, charlieEnd) {
+		t.Errorf("Charlie's latest: %q, want %q", r.location, path(c, charlieEnd))
+	}
+	// Email sends the edition the row opens; a quiet feed has none to send.
+	mode := &emailed{}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	s.handler = Handler(st, s.Builder, &deliver.Deliverer{Store: st, Modes: map[string]deliver.Mode{deliver.Email: mode}, Log: log}, nil, log)
+	h = s.Handler()
+	if r := post(t, h, "/feeds/"+itoa(c.ID)+"/latest/send", nil); message(r) != "Sent Charlie's latest edition." ||
+		len(mode.editions) != 1 || !strings.Contains(mode.editions[0].Text, "Charlie story") {
+		t.Errorf("send Charlie's: %q, sent %+v", message(r), mode.editions)
+	}
+	if r := post(t, h, "/feeds/"+itoa(d.ID)+"/latest/send", nil); message(r) != "Delta has no edition with stories in the past year." {
+		t.Errorf("send Delta's: %q", message(r))
 	}
 }

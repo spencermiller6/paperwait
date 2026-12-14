@@ -16,6 +16,7 @@ import (
 	"paperwait/internal/builder/schedule"
 	"paperwait/internal/manage/config"
 	"paperwait/internal/manage/opml"
+	"paperwait/internal/reader"
 	"paperwait/internal/reader/archive"
 	"paperwait/internal/reader/deliver"
 	"paperwait/internal/reader/site"
@@ -422,16 +423,12 @@ func (a *app) latestCmd(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	set, err := a.st.GetSettings(ctx)
+	last, err := reader.Latest(ctx, a.st, feed, time.Now())
 	if err != nil {
 		return err
 	}
-	_, last, ok, err := a.pipeline().Blocks(ctx, feed, set.Timezone, time.Now())
-	if err != nil {
-		return err
-	}
-	if !ok {
-		fmt.Println("no editions yet")
+	if last.IsZero() {
+		fmt.Println("no edition with stories in the past year")
 		return nil
 	}
 	url := "http://" + *addr + archive.EditionPath(feed, last)

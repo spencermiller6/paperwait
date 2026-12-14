@@ -195,6 +195,63 @@ func TestNearest(t *testing.T) {
 	if got := near(true) + " " + near(false); got != "2 -5" {
 		t.Errorf("got %s, want 2 -5", got)
 	}
+
+	// Further away, it's found all the same, up to a year either side.
+	far, _ := st.CreateFeed(ctx, "Far", "0 6 * * *")
+	st.AddSource(ctx, far.ID, store.SourceFields{URL: "http://far", Title: "Far"})
+	farSrcs, _ := st.ListSources(ctx, far.ID)
+	for i, back := range []time.Duration{100 * day, 101 * day, -200 * day, -199 * day} {
+		st.UpsertItems(ctx, farSrcs[0].ID, []store.NewItem{{GUID: fmt.Sprint(i), Title: "far", Link: "http://far/" + fmt.Sprint(i),
+			PublishedAt: end.Add(-back - time.Hour)}})
+	}
+	for _, tt := range []struct {
+		older bool
+		want  time.Duration
+	}{{true, 100 * day}, {false, -199 * day}} {
+		if at, err := Nearest(ctx, st, far, end, tt.older); err != nil || !at.Equal(end.Add(-tt.want)) {
+			t.Errorf("older=%v: got %v, want %v (err %v)", tt.older, at, end.Add(-tt.want), err)
+		}
+	}
+}
+
+// Latest is the newest edition with a story in it, by now, looking back up
+// to a year.
+func TestLatest(t *testing.T) {
+	ctx := context.Background()
+	st, _ := openAccount(ctx, filepath.Join(t.TempDir(), "test.db"))
+	defer st.Close()
+	feed, _ := st.CreateFeed(ctx, "F", "0 6 * * *")
+	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://a", Title: "A"})
+	srcs, _ := st.ListSources(ctx, feed.ID)
+	day := 24 * time.Hour
+	now := time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC)
+	last := time.Date(2026, 10, 20, 6, 0, 0, 0, time.UTC)
+	latest := func() time.Time {
+		at, err := Latest(ctx, st, feed, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	if at := latest(); !at.IsZero() {
+		t.Errorf("with no stories: %v", at)
+	}
+	add := func(guid string, at time.Time) {
+		st.UpsertItems(ctx, srcs[0].ID, []store.NewItem{{GUID: guid, Title: guid, Link: "http://a/" + guid, PublishedAt: at}})
+	}
+	add("year", last.Add(-370*day))
+	if at := latest(); !at.IsZero() {
+		t.Errorf("with none in the past year: %v", at)
+	}
+	add("old", last.Add(-3*day-time.Hour))
+	add("unfinished", now.Add(-time.Hour)) // in the block that hasn't ended yet
+	if at := latest(); !at.Equal(last.Add(-3 * day)) {
+		t.Errorf("with the latest empty: %v", at)
+	}
+	add("last", last)
+	if at := latest(); !at.Equal(last) {
+		t.Errorf("with a story at the end of the latest: %v", at)
+	}
 }
 
 func TestBuildFilters(t *testing.T) {
