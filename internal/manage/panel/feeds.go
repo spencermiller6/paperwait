@@ -28,7 +28,8 @@ type feedRow struct {
 	Timezone string   // the account's, which the schedule runs in
 	Upcoming []string // next few runs
 	Sources  int
-	Failing  int // sources whose last fetch failed
+	Failing  int    // sources whose last fetch failed
+	Pin      string // undoing its pin, like "Unpin from sidebar"; empty if it isn't pinned
 }
 
 // Next is the next scheduled run, or "" if it has none.
@@ -76,10 +77,22 @@ func (s *Server) feeds(w http.ResponseWriter, r *http.Request) {
 		failing[g.ID] = len(g.Sources)
 		page.Failing += len(g.Sources)
 	}
+	pins, err := s.Store(r).PinnedFeeds(r.Context())
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	pinned := map[int64]bool{}
+	for _, f := range pins {
+		pinned[f.ID] = true
+	}
 	now := time.Now()
 	for _, f := range feeds {
 		row := feedRowOf(set, f, now)
 		row.Failing = failing[f.ID]
+		if pinned[f.ID] {
+			row.Pin = "Unpin from " + site.LinkPlaceName(set.Links)
+		}
 		page.Feeds = append(page.Feeds, row)
 	}
 	s.render(w, r, "feeds", site.Page{Title: "Feeds", Nav: "feeds", Data: page})
@@ -292,6 +305,30 @@ func (s *Server) deleteFeed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	site.Redirect(w, r, "/feeds", deletedFeeds(f.Name, leftovers))
+}
+
+// pinFeed pins the feed to the site's links, or with on=0 unpins it.
+func (s *Server) pinFeed(w http.ResponseWriter, r *http.Request) {
+	f, ok := s.FeedFromPath(w, r)
+	if !ok {
+		return
+	}
+	set, err := s.Store(r).GetSettings(r.Context())
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	on := r.FormValue("on") != "0"
+	if err := s.Store(r).SetFeedPinned(r.Context(), f.ID, on); err != nil {
+		s.Fail(w, err)
+		return
+	}
+	place := site.LinkPlaceName(set.Links)
+	if on {
+		site.Redirect(w, r, "/feeds", fmt.Sprintf("Pinned %s to the %s.", f.Name, place))
+		return
+	}
+	site.Redirect(w, r, "/feeds", fmt.Sprintf("Unpinned %s from the %s.", f.Name, place))
 }
 
 // deletedFeeds says that the feeds named were deleted, and where to delete

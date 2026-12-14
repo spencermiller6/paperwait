@@ -13,7 +13,7 @@ type Settings struct {
 	Theme      string   // the web UI's theme: a built-in or imported one's slug, or "auto"
 	CustomCSS  string   // added after the theme, to restyle anything
 	Links      string   // where the web UI's links to its pages go: "bar" (the top bar) or "sidebar"
-	Home       string   // the web UI's page the site's address opens: "editions", "saved", "feeds", "filters" or "settings"
+	Home       string   // the web UI's page the site's address opens: "editions", "saved", "feeds", "filters", "settings" or a pinned feed's latest edition (see HomeFeed)
 	Help       string   // whether the web UI shows its help text, such as hints under fields: "show" or "hide"
 	DateOrder  string   // the order dates are shown in: "mdy", "dmy" or "ymd"
 	Clock      string   // how times are shown: "12" (3:04 PM) or "24" (15:04)

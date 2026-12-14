@@ -49,6 +49,7 @@
 {{- /* A feed's actions, given (list feed row): see act-post. */}}
 {{define "feed-actions"}}{{$row := index . 1}}{{with index . 0}}
 {{- template "act-select" (list $row)}}
+{{- template "act-toggle" (list $row "pin" (printf "/feeds/%d/pin" .ID) .Pin)}}
 {{- template "act-link" (list $row "settings" (printf "/feeds/%d/settings" .ID))}}
 {{- template "act-post" (list $row "delete" (printf "/feeds/%d/delete" .ID)
       (printf "Delete %s, its %d sources and their stories? Its editions go with them." .Name .Sources))}}

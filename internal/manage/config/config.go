@@ -50,6 +50,10 @@ func (cfg Config) Warning() string {
 // to share how paperwait looks and works without the subscriptions.
 func (cfg Config) SettingsOnly() Config {
 	cfg.Feeds = nil
+	// A home that's one of the feeds goes with them.
+	if strings.HasPrefix(cfg.Settings.Home, store.HomeFeedPrefix) {
+		cfg.Settings.Home = ""
+	}
 	return cfg
 }
 
@@ -59,7 +63,7 @@ type Settings struct {
 	Theme      string `json:"theme,omitempty"`     // "auto", a built-in theme or one of Themes, by its slug
 	CustomCSS  string `json:"customCss,omitempty"`
 	Links      string `json:"links,omitempty"`      // "bar" or "sidebar": where the links to the web UI's pages go
-	Home       string `json:"home,omitempty"`       // "editions", "saved", "feeds", "filters" or "settings": the page the site's address opens
+	Home       string `json:"home,omitempty"`       // "editions", "saved", "feeds", "filters", "settings" or "feed:" and a pinned feed's name: the page the site's address opens
 	Help       string `json:"help,omitempty"`       // "show" or "hide": whether the web UI shows its help text
 	Handles    string `json:"handles,omitempty"`    // "show" or "hide": whether items that can be dragged show their handles
 	DateOrder  string `json:"dateOrder,omitempty"`  // "mdy", "dmy" or "ymd": the order dates are shown in
@@ -90,6 +94,7 @@ type Feed struct {
 	SortSources   string          `json:"sortSources,omitempty"`  // "name" for A–Z; empty as listed
 	SortSections  string          `json:"sortSections,omitempty"` // "name" for A–Z; empty as listed
 	FilterChoices map[string]bool `json:"filterChoices,omitempty"`
+	Pinned        bool            `json:"pinned,omitempty"` // pinned to the site's links, in the sidebar or top bar
 	Sources       []Source        `json:"sources,omitempty"`
 	Sections      []Section       `json:"sections,omitempty"`
 }
@@ -153,6 +158,24 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 	if err != nil {
 		return cfg, err
 	}
+	pins, err := st.PinnedFeeds(ctx)
+	if err != nil {
+		return cfg, err
+	}
+	pinned := map[int64]bool{}
+	for _, f := range pins {
+		pinned[f.ID] = true
+	}
+	// A pinned feed that's home is named by its name, as IDs aren't kept;
+	// one no longer pinned acts as Editions.
+	if id, ok := store.HomeFeedID(set.Home); ok {
+		cfg.Settings.Home = store.DefaultSettings.Home
+		for _, f := range pins {
+			if f.ID == id {
+				cfg.Settings.Home = store.HomeFeedPrefix + f.Name
+			}
+		}
+	}
 	cfg.Feeds = []Feed{}
 	for _, f := range feeds {
 		sections, err := st.ListSections(ctx, f.ID)
@@ -180,6 +203,7 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 			SortSources: string(f.SortSources), SortSections: string(f.SortSections),
 			Sources: body.Sources, Sections: body.Sections}
 		feed.FilterChoices = names(feedChoices)
+		feed.Pinned = pinned[f.ID]
 		cfg.Feeds = append(cfg.Feeds, feed)
 	}
 	return cfg, nil
@@ -270,9 +294,6 @@ func (cfg *Config) check() []string {
 	}
 	if _, ok := site.ChoiceName(site.LinkPlaces, cfg.Settings.Links); cfg.Settings.Links != "" && !ok {
 		fail(`settings: links should be "bar" or "sidebar", or left out`)
-	}
-	if _, ok := site.ChoiceName(site.HomePages, cfg.Settings.Home); cfg.Settings.Home != "" && !ok {
-		fail(`settings: home should be "editions", "saved", "feeds", "filters" or "settings", or left out`)
 	}
 	if _, ok := site.ChoiceName(site.HelpChoices, cfg.Settings.Help); cfg.Settings.Help != "" && !ok {
 		fail(`settings: help should be "show" or "hide", or left out`)
@@ -380,6 +401,19 @@ func (cfg *Config) check() []string {
 		}
 		walk(f.Sources, f.Sections)
 	}
+	home := cfg.Settings.Home
+	if name, isFeed := strings.CutPrefix(home, store.HomeFeedPrefix); isFeed {
+		pinned := false
+		for _, f := range cfg.Feeds {
+			pinned = pinned || (f.Pinned && f.Name == strings.TrimSpace(name))
+		}
+		if !pinned {
+			fail("settings: home names the feed %q, which the file doesn't list as pinned", name)
+		}
+		cfg.Settings.Home = store.HomeFeedPrefix + strings.TrimSpace(name)
+	} else if _, ok := site.ChoiceName(site.HomePages, home); home != "" && !ok {
+		fail(`settings: home should be "editions", "saved", "feeds", "filters", "settings" or "feed:" and a pinned feed's name, or left out`)
+	}
 	return problems
 }
 
@@ -469,7 +503,9 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 	if cfg.Settings.Links != "" {
 		set.Links = cfg.Settings.Links
 	}
-	if cfg.Settings.Home != "" {
+	// A feed as home is set once the feeds are in.
+	homeFeed, isFeed := strings.CutPrefix(cfg.Settings.Home, store.HomeFeedPrefix)
+	if cfg.Settings.Home != "" && !isFeed {
 		set.Home = cfg.Settings.Home
 	}
 	if cfg.Settings.Help != "" {
@@ -573,6 +609,15 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 		}
 		if err := fi.importSources(ctx, f, fc, feedTitles); err != nil {
 			return res, fmt.Errorf("feed %q: %w", fc.Name, err)
+		}
+		if err := st.SetFeedPinned(ctx, f.ID, fc.Pinned); err != nil {
+			return res, err
+		}
+		if isFeed && fc.Name == homeFeed {
+			set.Home = store.HomeFeed(f.ID)
+			if err := st.SaveSettings(ctx, set); err != nil {
+				return res, err
+			}
 		}
 	}
 	return res, nil

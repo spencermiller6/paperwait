@@ -53,8 +53,9 @@
 {{- end}}
       </div>
     </fieldset>
-    <p class="hint help">Where the links to Editions, Saved, Feeds, Filters, Settings and Account go. In the sidebar, the page
-      you're on lists its sections under its link, and the top bar keeps only ☰ and the name.</p>
+    <p class="hint help">Where the links to Editions, Saved, Feeds, Filters, Settings and Account go, along with the feeds
+      you pin there from Feeds. In the sidebar, the page you're on lists its sections under its link, and the top bar keeps
+      only ☰ and the name.</p>
 
     <fieldset class="picklist" id="home">
       <legend>Home page</legend>
@@ -65,7 +66,8 @@
 {{- end}}
       </div>
     </fieldset>
-    <p class="hint help">The page that opens when you visit the site's address, or tap its name in the top bar.</p>
+    <p class="hint help">The page that opens when you visit the site's address, or tap its name in the top bar. A pinned
+      feed opens at its latest edition; unpinned, Editions is home again.</p>
 
     <fieldset class="picklist" id="help">
       <legend>Help and labels</legend>
@@ -151,7 +153,7 @@
 
   <h2 id="actions" data-toc>Item actions</h2>
     <fieldset class="picklist">
-      <legend>Show on items instead of in ⋯ menus</legend>
+      <legend>Pin to items instead of ⋯ menus</legend>
       {{- /* Sent even with none ticked, so applying knows to unpin them all. */}}
       <input type="hidden" name="pinned" value="">
 {{- $pinned := .Pinned}}
@@ -159,9 +161,9 @@
       <label class="check"><input type="checkbox" name="pinned" value="{{.Value}}" {{if has $pinned .Value}}checked{{end}}> {{.Name}}</label>
 {{- end}}
     </fieldset>
-    <p class="hint help">A pinned action shows as an icon on each feed, source, filter, section, folder or story it
+    <p class="hint help">An action pinned to items shows as an icon on each feed, source, filter, section, folder or story it
       applies to, on every page. Ones that need more than a press, like renaming or choosing a folder, open from their
-      icon. Pinned, Select shows a checkbox beside every feed, source and saved story, to act on several at once; in
+      icon. Pinned to items, Select shows a checkbox beside every feed, source and saved story, to act on several at once; in
       ⋯ menus, it selects one and shows the checkboxes until none is selected.</p>
 
     <fieldset class="picklist">

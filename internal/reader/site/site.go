@@ -37,6 +37,25 @@ const Name = "paperwait"
 // its own source.
 const SourceURL = "https://github.com/spencermiller6/paperwait"
 
+// ActionName is what to call one of ItemActions on an item, for an account
+// whose links go where links says, one of LinkPlaces.
+func ActionName(action, links string) string {
+	if action == "pin" {
+		return "Pin to " + LinkPlaceName(links)
+	}
+	name, _ := ChoiceName(ItemActions, action)
+	return name
+}
+
+// LinkPlaceName is what to call where the site's links go, one of
+// LinkPlaces, in a sentence: "sidebar" or "top bar".
+func LinkPlaceName(links string) string {
+	if links == "sidebar" {
+		return "sidebar"
+	}
+	return "top bar"
+}
+
 // funcs are available in every template.
 var funcs = template.FuncMap{
 	// name is Name.
@@ -51,8 +70,9 @@ var funcs = template.FuncMap{
 	// icon is the picture for one of ItemActions, shown on an item when the
 	// action is pinned, or "more" for the ⋯ that opens an item's menu.
 	"icon": func(action string) template.HTML { return icons[action] },
-	// actionName is what to call one of ItemActions.
-	"actionName": func(action string) string { name, _ := ChoiceName(ItemActions, action); return name },
+	// actionName is what to call one of ItemActions: ActionName, for the
+	// account's Links setting, which Render sets for each request.
+	"actionName": func(action string) string { return ActionName(action, "") },
 	// pinned says whether the account shows the item action (one of
 	// ItemActions) on its items instead of in their ⋯ menus. Render sets it
 	// for each request.
@@ -107,11 +127,13 @@ func (s *Site) Accounts() *store.Store { return s.store }
 // query string so they survive the redirect after a form post.
 type Page struct {
 	Title   string
-	Nav     string // which nav link is current: the reader's name for it, or its Label in Menu
-	Menu    []Link // the site's links, for a site other than the reader's; nil for the reader's own
-	Bare    bool   // leaves out the nav, for the login page
-	Parent  *Link  // the page listing what this one shows, named above its heading
-	Sidebar *Pages // listed in the sidebar, with the page's sections under the current one
+	Nav     string     // which nav link is current: the reader's name for it, or its Label in Menu
+	Menu    []Link     // the site's links, for a site other than the reader's; nil for the reader's own
+	Bare    bool       // leaves out the nav, for the login page
+	Parent  *Link      // the page listing what this one shows, named above its heading
+	Sidebar *Pages     // listed in the sidebar, with the page's sections under the current one
+	Feed    int64      // the feed whose editions the page shows, if any, which a pinned feed's link is current on
+	Pins    []PageLink // the feeds pinned to the site's links, before Editions; Render sets them
 	Notice  string
 	Error   string
 	Warning string // shown at the bottom of the page
@@ -133,11 +155,13 @@ type Pages struct {
 	Links []PageLink
 }
 
-// A PageLink is one of the pages listed in the sidebar.
+// A PageLink is one of the pages listed in the sidebar, or a feed pinned to
+// the site's links.
 type PageLink struct {
 	URL  string
 	Name string
-	Here bool // the one the page belongs to, which its sections go under
+	Here bool  // the one the page belongs to, which its sections go under
+	Feed int64 // the feed whose editions it opens, if any
 }
 
 // A Choice is one of a setting's values, and what to call it.
@@ -162,7 +186,8 @@ var HelpChoices = []Choice{{"show", "Show"}, {"hide", "Hide"}}
 var HandleChoices = []Choice{{"show", "Show"}, {"hide", "Hide"}}
 
 // HomePages are the choices for the page the site's address opens: any of
-// the pages the top bar or sidebar links to.
+// the site's own pages the top bar or sidebar links to. A feed pinned there
+// can be home too (see HomeChoices).
 var HomePages = []Choice{{"editions", "Editions"}, {"saved", "Saved"}, {"feeds", "Feeds"},
 	{"filters", "Filters"}, {"settings", "Settings"}}
 
@@ -181,9 +206,10 @@ var SavedPlaces = []Choice{{"top", "Top"}, {"bottom", "Bottom"}}
 var PickFolders = []Choice{{"on", "On"}, {"off", "Off"}}
 
 // ItemActions are the actions on items (a feed, a source, a saved story...)
-// that can be pinned: shown on each item instead of in its ⋯ menu. One
-// setting places an action on every page it's on, and its name labels it
-// everywhere. Any action can be pinned: one that needs more than a press,
+// that can be pinned to items: shown on each item instead of in its ⋯ menu.
+// One setting places an action on every page it's on, and its name labels it
+// everywhere, except Pin, a feed's, named for where the Links setting puts
+// the site's links (see ActionName). Any action can be pinned: one that needs more than a press,
 // like choosing a folder, opens what it needs from its icon. Select is the
 // item's checkbox, which stays left of it: pinned, it always shows;
 // otherwise Select in a ⋯ menu ticks the item and shows every checkbox,
@@ -191,7 +217,7 @@ var PickFolders = []Choice{{"on", "On"}, {"off", "Off"}}
 // story stands: once it's saved, its folder.
 var ItemActions = []Choice{{"select", "Select"}, {"save", "Save"}, {"delete", "Delete"}, {"remove", "Remove"}, {"rename", "Rename"}, {"folder", "Move to folder"},
 	{"section", "Section"}, {"move", "Move up and down"}, {"settings", "Settings"}, {"editions", "All editions"},
-	{"email", "Email latest edition"}, {"add", "Add source"}}
+	{"email", "Email latest edition"}, {"pin", "Pin to sidebar or top bar"}, {"add", "Add source"}}
 
 // icons are ItemActions' pictures (move has two, up and down), more,
 // which opens an item's ⋯ menu, and menu, the top bar's ☰, drawn in the
@@ -204,6 +230,7 @@ var icons = func() map[string]template.HTML {
 		"down":     `<path d="M8 3v10M4 9l4 4 4-4"/>`,
 		"settings": `<path d="M2 4h12M2 12h12"/><circle cx="5" cy="4" r="1.8" fill="var(--paper)"/><circle cx="11" cy="12" r="1.8" fill="var(--paper)"/>`,
 		"editions": `<rect x="3.5" y="2" width="9" height="12"/><path d="M5.5 5h5M5.5 8h5M5.5 11h3"/>`,
+		"pin":      `<path d="M6 2h4l-.5 4 2.5 2.5v1h-7v-1L6.5 6z"/><path d="M8 9.5V14"/>`,
 		"email":    `<rect x="1.5" y="3.5" width="13" height="9" rx="1"/><path d="M2 4.5l6 4.5 6-4.5"/>`,
 		"add":      `<path d="M8 3v10M3 8h10"/>`,
 		"rename":   `<path d="M10.5 2.5l3 3L5.5 13.5H2.5v-3z"/>`,
@@ -236,10 +263,27 @@ func PinnedOnly(pinned []string) []string {
 var homePaths = map[string]string{"editions": "/editions", "saved": "/saved", "feeds": "/feeds",
 	"filters": "/settings/filters", "settings": "/settings"}
 
-// HomePath is the address of home, one of HomePages; Editions' for any other.
-func HomePath(home string) string {
+// HomeChoices are HomePages and the pinned feeds, each opening its latest edition.
+func HomeChoices(pins []store.Feed) []Choice {
+	out := slices.Clone(HomePages)
+	for _, f := range pins {
+		out = append(out, Choice{store.HomeFeed(f.ID), f.Name})
+	}
+	return out
+}
+
+// HomePath is the address of home, one of HomeChoices for the pinned
+// feeds; Editions' for any other, such as a feed no longer pinned.
+func HomePath(home string, pins []store.Feed) string {
 	if path, ok := homePaths[home]; ok {
 		return path
+	}
+	if id, ok := store.HomeFeedID(home); ok {
+		for _, f := range pins {
+			if f.ID == id {
+				return LatestPath(f)
+			}
+		}
 	}
 	return homePaths["editions"]
 }
@@ -284,6 +328,12 @@ func (s *Site) Render(w http.ResponseWriter, r *http.Request, t *template.Templa
 	if p.Handles == "" {
 		p.Handles = set.Handles
 	}
+	if p.Menu == nil && !p.Bare {
+		if err := s.pin(r, &p); err != nil {
+			s.Fail(w, err)
+			return
+		}
+	}
 	t, err = forAccount(t, set)
 	if err != nil {
 		s.Fail(w, err)
@@ -295,14 +345,49 @@ func (s *Site) Render(w http.ResponseWriter, r *http.Request, t *template.Templa
 	}
 }
 
+// pin adds the account's pinned feeds to the page's links. On a pinned
+// feed's editions its link is the current one, with the page's sections
+// under it; elsewhere, a pinned feed isn't listed in the sidebar again.
+func (s *Site) pin(r *http.Request, p *Page) error {
+	feeds, err := s.Store(r).PinnedFeeds(r.Context())
+	if err != nil {
+		return err
+	}
+	pinned := map[int64]bool{}
+	for _, f := range feeds {
+		pinned[f.ID] = true
+		p.Pins = append(p.Pins, PageLink{URL: LatestPath(f), Name: f.Name, Here: f.ID == p.Feed, Feed: f.ID})
+	}
+	if pinned[p.Feed] {
+		p.Nav, p.Sidebar = "", nil
+		return nil
+	}
+	if p.Sidebar != nil {
+		var links []PageLink
+		for _, l := range p.Sidebar.Links {
+			if !pinned[l.Feed] {
+				links = append(links, l)
+			}
+		}
+		p.Sidebar = &Pages{Links: links}
+	}
+	return nil
+}
+
+// LatestPath is the address of the feed's latest edition.
+func LatestPath(f store.Feed) string { return fmt.Sprintf("/feeds/%d/latest", f.ID) }
+
 // forAccount returns a copy of the page t that knows the account's pinned
-// actions. The parsed original is never run, so it can always be copied.
+// actions, and what to call them. The parsed original is never run, so it can always be copied.
 func forAccount(t *template.Template, set store.Settings) (*template.Template, error) {
 	t, err := t.Clone()
 	if err != nil {
 		return nil, err
 	}
-	return t.Funcs(template.FuncMap{"pinned": func(action string) bool { return slices.Contains(set.Pinned, action) }}), nil
+	return t.Funcs(template.FuncMap{
+		"pinned":     func(action string) bool { return slices.Contains(set.Pinned, action) },
+		"actionName": func(action string) string { return ActionName(action, set.Links) },
+	}), nil
 }
 
 // Drawer returns a function rendering the page t's templates on their own,

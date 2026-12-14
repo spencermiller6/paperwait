@@ -70,6 +70,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /feeds/{id}/opml", s.downloadOPML)
 	mux.HandleFunc("POST /feeds/{id}", s.updateFeed)
 	mux.HandleFunc("POST /feeds/{id}/delete", s.deleteFeed)
+	mux.HandleFunc("POST /feeds/{id}/pin", s.pinFeed)
 	mux.HandleFunc("GET /feeds/{id}/sources/new", s.newSourcePage)
 	mux.HandleFunc("POST /feeds/{id}/sources", s.createSource)
 	mux.HandleFunc("POST /feeds/{id}/sources/find", s.findFeed)

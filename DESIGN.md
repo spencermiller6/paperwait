@@ -115,10 +115,11 @@ couldn't tell from the code alone.
 - **Help text is marked `help`.** Hints, page introductions and empty-list
   messages get `class="help"`, so the Help and labels setting can hide them. Warnings about what an
   action does, and lines reporting state, don't.
-- **Item actions go in ⋯ menus, and can be pinned.** Every action on an item
-  is one of `site.ItemActions`: one setting shows it as an icon on its items
-  instead, on every page, and one name labels it everywhere ("Delete", not
-  "Delete feed"; its confirm says what goes). The shared `act-*` templates in
+- **Item actions go in ⋯ menus, and can be pinned to items.** Every action on
+  an item is one of `site.ItemActions`: one setting shows it as an icon on its
+  items instead, on every page, and one name labels it everywhere ("Delete",
+  not "Delete feed"; its confirm says what goes), except a feed's Pin, named
+  for where the Links setting puts the links ("Pin to sidebar"). The shared `act-*` templates in
   the layout draw every action's button; a page only lists which actions its
   items have. One that needs more than a press, like choosing a folder, opens
   what it needs in a dialog in the middle of the screen, from its line in
@@ -133,6 +134,13 @@ couldn't tell from the code alone.
   saved story, says so where it is: its icon filled, with a note beside it
   (the story's folder), or its menu line saying it ("Saved in Reading"),
   repeated in the item's meta line so it shows without opening the menu.
+  An on/off action with nothing more to say, like a feed's Pin, names what
+  pressing it does instead ("Unpin from sidebar").
+- **Feeds can be pinned to the links.** A feed pinned from Feeds is linked
+  before Editions, in the top bar or sidebar, opening its latest edition. On
+  its editions its link is the current one, with their sections under it,
+  and the sidebar doesn't list it under Editions too: no page is listed
+  twice. A pinned feed can be Home; once it's unpinned, Editions is.
 - **Picking up goes left, acting goes right.** Controls that pick an item up
   without changing it (its checkbox, its drag handle) go before it; actions on
   it go after, with pinned ones just left of its ⋯. All are centred on the

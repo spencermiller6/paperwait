@@ -112,7 +112,12 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
-	http.Redirect(w, r, site.HomePath(set.Home), http.StatusSeeOther)
+	pins, err := s.Store(r).PinnedFeeds(r.Context())
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	http.Redirect(w, r, site.HomePath(set.Home, pins), http.StatusSeeOther)
 }
 
 // editionGroup is the feeds whose latest edition came out at one time.
@@ -183,7 +188,7 @@ func (s *Server) latestEditions(r *http.Request) ([]editionView, error) {
 func sidebarOf(latest []editionView, feed int64) *site.Pages {
 	side := &site.Pages{}
 	for _, v := range latest {
-		side.Links = append(side.Links, site.PageLink{URL: v.URL, Name: v.Feed, Here: v.feed.ID == feed})
+		side.Links = append(side.Links, site.PageLink{URL: v.URL, Name: v.Feed, Here: v.feed.ID == feed, Feed: v.feed.ID})
 	}
 	return side
 }
@@ -226,7 +231,7 @@ func (s *Server) feedEditions(w http.ResponseWriter, r *http.Request) {
 		}
 		data.Editions = append(data.Editions, editionViewOf(reader.DatesOf(set), f, end))
 	}
-	s.Render(w, r, editionsPage, site.Page{Title: f.Name + " editions", Nav: "editions", Data: data, Sidebar: sidebarOf(latest, f.ID)})
+	s.Render(w, r, editionsPage, site.Page{Title: f.Name + " editions", Nav: "editions", Data: data, Sidebar: sidebarOf(latest, f.ID), Feed: f.ID})
 }
 
 // feedHeader heads a feed's editions.
@@ -412,7 +417,7 @@ func (s *Server) edition(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
-	s.Render(w, r, editionPage, site.Page{Title: d.Subject(), Nav: "editions", Sidebar: sidebarOf(latest, f.ID),
+	s.Render(w, r, editionPage, site.Page{Title: d.Subject(), Nav: "editions", Sidebar: sidebarOf(latest, f.ID), Feed: f.ID,
 		Data: struct{ Content template.HTML }{content}})
 }
 
