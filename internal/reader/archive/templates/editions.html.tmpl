@@ -28,6 +28,7 @@
 {{- end}}
   </div>
 {{- end}}
+{{- template "kept-hint"}}
 {{- else}}
   <p class="muted help" style="text-align:center">No editions yet. The first comes out {{.Feed.Next}}.</p>
 {{- end}}
@@ -48,11 +49,17 @@
     </li>
 {{- end}}
   </ul>
+{{- template "kept-hint"}}
 {{- else}}
   <p class="muted help" style="text-align:center">No editions yet. They appear here as your
   <a href="/feeds">feeds</a> come out on their schedules.</p>
 {{- end}}
 {{end}}
+
+{{- /* How long editions last, under a list of them. */}}
+{{define "kept-hint"}}
+  <p class="hint help">Editions are kept for a year; save a story to keep it longer.</p>
+{{- end}}
 
 {{- /* A feed's latest edition's actions, given (list latest row): see act-post. */}}
 {{define "latest-actions"}}{{$row := index . 1}}{{with index . 0}}

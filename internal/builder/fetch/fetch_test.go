@@ -55,6 +55,23 @@ func TestYouTubeDescriptions(t *testing.T) {
 	}
 }
 
+// A story the feed gives no date is dated when it's fetched, and marked so.
+func TestUndated(t *testing.T) {
+	feed, err := gofeed.NewParser().ParseString(`<?xml version="1.0"?><rss version="2.0"><channel><title>T</title>
+		<item><guid>1</guid><title>dated</title><pubDate>Mon, 19 Oct 2026 12:00:00 +0000</pubDate></item>
+		<item><guid>2</guid><title>undated</title></item></channel></rss>`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	if dated := toNewItem(feed.Items[0], now); dated.Undated || dated.PublishedAt.Equal(now) {
+		t.Errorf("dated: %+v", dated)
+	}
+	if undated := toNewItem(feed.Items[1], now); !undated.Undated || !undated.PublishedAt.Equal(now) {
+		t.Errorf("undated: %+v", undated)
+	}
+}
+
 func TestFeedAuthor(t *testing.T) {
 	for _, tt := range []struct{ name, feed, want string }{
 		{"atom", `<feed xmlns="http://www.w3.org/2005/Atom"><title>Videos</title>
