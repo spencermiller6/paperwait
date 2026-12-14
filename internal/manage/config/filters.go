@@ -15,7 +15,7 @@ import (
 // store.Filter.
 type Filter struct {
 	Name    string `json:"name"`
-	Action  string `json:"action"` // "hide" or "only"
+	Action  string `json:"action"` // "hide", "only" or "prefer"
 	Field   string `json:"field"`  // "link", "title", "author" or "summary"
 	Match   string `json:"match"`  // "contains", "prefix" (starts with) or "regex"
 	Pattern string `json:"pattern"`

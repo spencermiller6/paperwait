@@ -276,6 +276,59 @@ func TestBuildFilters(t *testing.T) {
 	}
 }
 
+func TestBuildPrefers(t *testing.T) {
+	ctx := context.Background()
+	st, _ := openAccount(ctx, filepath.Join(t.TempDir(), "test.db"))
+	defer st.Close()
+	feed, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://a", Title: "A", MaxPerSource: 2})
+	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://b", Title: "B", MaxPerSource: 2})
+	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://c", Title: "C"})
+	srcs, _ := st.ListSources(ctx, feed.ID)
+	now := time.Now()
+	for _, src := range srcs {
+		st.UpsertItems(ctx, src.ID, []store.NewItem{
+			{GUID: "1", Title: "news", PublishedAt: now},
+			{GUID: "2", Title: "go 1", PublishedAt: now.Add(-time.Minute)},
+			{GUID: "3", Title: "more news", PublishedAt: now.Add(-2 * time.Minute)},
+			{GUID: "4", Title: "go 2", PublishedAt: now.Add(-3 * time.Minute)},
+			{GUID: "5", Title: "go 3", PublishedAt: now.Add(-4 * time.Minute)},
+		})
+	}
+	goFirst, _ := st.SaveFilter(ctx, store.Filter{Name: "Go first", Action: store.Prefer, Field: store.FieldTitle,
+		Match: store.MatchContains, Pattern: "go", Enabled: true})
+	// B doesn't want it.
+	st.SetSourceChoices(ctx, srcs[1].ID, store.Choices{goFirst.ID: false})
+
+	build := func() string {
+		d, err := Build(ctx, st, feed, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, g := range allGroups(d) {
+			for _, e := range g.Entries {
+				got = append(got, g.Source+":"+e.Title)
+			}
+		}
+		return strings.Join(got, ",")
+	}
+	// A keeps its two newest Go stories, still newest first; B its two
+	// newest stories; C has no cap, so every story shows.
+	want := "A:go 1,A:go 2,B:news,B:go 1,C:news,C:go 1,C:more news,C:go 2,C:go 3"
+	if got := build(); got != want {
+		t.Errorf("source caps:\ngot  %s\nwant %s", got, want)
+	}
+	// The section's cap of 7 counts preferred stories from every source
+	// first: A's two and C's three, then the newest of the rest, B's and
+	// C's news. B's Go stories aren't preferred, as it turned the filter off.
+	st.SaveSettings(ctx, store.Settings{MaxPerSection: 7})
+	want = "A:go 1,A:go 2,B:news,C:news,C:go 1,C:go 2,C:go 3"
+	if got := build(); got != want {
+		t.Errorf("section cap:\ngot  %s\nwant %s", got, want)
+	}
+}
+
 func TestBlocks(t *testing.T) {
 	at := func(s string) time.Time {
 		t, err := time.Parse("2006-01-02 15:04:05", s)

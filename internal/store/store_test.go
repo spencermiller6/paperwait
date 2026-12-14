@@ -701,6 +701,14 @@ func TestFilters(t *testing.T) {
 	if !goOnly.Keeps(video) || goOnly.Keeps(short) || goOnly.Describe() != `Only shows stories whose title starts with "go "` {
 		t.Error("an Only filter keeps just what it matches")
 	}
+	goFirst := Filter{Name: "Go first", Action: Prefer, Field: FieldTitle, Match: MatchContains, Pattern: "go"}
+	if err := goFirst.Check(); err != nil {
+		t.Errorf("a Prefer filter is a filter: %v", err)
+	}
+	if !goFirst.Keeps(video) || !goFirst.Keeps(short) || !goFirst.Prefers(video) || goFirst.Prefers(short) || shorts.Prefers(short) ||
+		goFirst.Describe() != `Prefers stories whose title contains "go"` {
+		t.Error("a Prefer filter keeps every story and prefers just what it matches")
+	}
 	if _, err := st.SaveFilter(ctx, Filter{Name: "go ONLY", Action: Hide, Field: FieldLink, Match: MatchContains, Pattern: "x"}); !errors.Is(err, ErrExists) {
 		t.Errorf("duplicate name: %v", err)
 	}

@@ -18,6 +18,7 @@
       <div class="segmented">
         <label><input type="radio" name="action" value="hide" {{if eq .Filter.Action "hide"}}checked{{end}}><span>Hide</span></label>
         <label><input type="radio" name="action" value="only" {{if eq .Filter.Action "only"}}checked{{end}}><span>Only show</span></label>
+        <label><input type="radio" name="action" value="prefer" {{if eq .Filter.Action "prefer"}}checked{{end}}><span>Prefer</span></label>
       </div>
       <span>stories whose</span>
       <select name="field" aria-label="Part of the story">
@@ -34,7 +35,8 @@
       <input type="text" name="pattern" value="{{.Pattern}}" required aria-label="Text" placeholder="youtube.com/shorts/">
     </fieldset>
     <p class="hint help">Case doesn't matter. A story shows only if no Hide filter matches it and every Only show
-      filter does. The summary is the first 1,000 characters of its text (for YouTube, the description).
+      filter does. Prefer hides nothing: when a source or section has more stories than its limit, the stories
+      it matches are kept first. The summary is the first 1,000 characters of its text (for YouTube, the description).
       Patterns are <a href="https://github.com/google/re2/wiki/Syntax" rel="noreferrer">regular expressions</a>,
       such as <code>#\d+$</code> for titles ending in a number.</p>
 
