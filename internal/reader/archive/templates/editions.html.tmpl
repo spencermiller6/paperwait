@@ -32,15 +32,13 @@
 {{- else}}
   <p class="muted help" style="text-align:center">No editions yet. The first comes out {{.Feed.Next}}.</p>
 {{- end}}
-{{- else if .Feeds}}
+{{- else if or .Groups .Quiet}}
+{{- range .Groups}}
+  <h2>{{.When}}</h2>
   <ul class="rows">
-{{- range .Feeds}}
+{{- range .Editions}}
     <li class="row">
-      <a class="rowlink row grow" href="{{.URL}}">
-        <span class="title">{{.Feed}}</span>
-        <span class="grow muted">Latest {{.Date}}</span>
-        <span class="meta">{{.Time}}</span>
-      </a>
+      <a class="rowlink row grow" href="{{.URL}}"><span class="title">{{.Feed}}</span></a>
       <span class="pins">{{template "latest-actions" (list . true)}}</span>
       <details class="menu">
         <summary aria-label="More for {{.Feed}}">{{icon "more"}}</summary>
@@ -49,6 +47,15 @@
     </li>
 {{- end}}
   </ul>
+{{- end}}
+{{- with .Quiet}}
+  <h2>Nothing in the past year</h2>
+  <ul class="rows">
+{{- range .}}
+    <li><a class="rowlink row" href="{{.URL}}"><span class="title">{{.Feed}}</span></a></li>
+{{- end}}
+  </ul>
+{{- end}}
 {{- template "kept-hint"}}
 {{- else}}
   <p class="muted help" style="text-align:center">No editions yet. They appear here as your

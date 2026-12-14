@@ -77,7 +77,8 @@ func EditionPath(f store.Feed, end time.Time) string {
 	return site.FeedPath(f) + "/editions/" + end.UTC().Format(blockFormat)
 }
 
-// editionView is one edition in a list.
+// editionView is one edition in a list, or for a feed with none in the
+// past year, the feed's editions.
 type editionView struct {
 	URL  string
 	Feed string
@@ -94,10 +95,11 @@ func editionViewOf(dates reader.Dates, f store.Feed, end time.Time) editionView 
 }
 
 // archivePage is what the "editions" template needs: every feed's latest
-// edition, or one feed's editions.
+// edition, in groups by when it came out, or one feed's editions.
 type archivePage struct {
-	Feeds    []editionView
-	Feed     *feedHeader // the feed whose editions are listed
+	Groups   []editionGroup
+	Quiet    []editionView // feeds with no edition in the past year
+	Feed     *feedHeader   // the feed whose editions are listed
 	Editions []editionView
 	Older    string // the feed's next page back, if there is one
 	Newest   bool   // a page other than the feed's first, which links back to it
@@ -113,25 +115,43 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, site.HomePath(set.Home), http.StatusSeeOther)
 }
 
-// editions lists every feed's latest edition, the newest first.
+// editionGroup is the feeds whose latest edition came out at one time.
+type editionGroup struct {
+	When     string // "Sunday, December 13, 2026, 06:00", in the account's chosen order and clock
+	Editions []editionView
+}
+
+// editions lists every feed's latest edition, under the time it came out,
+// the newest first, then the feeds with none in the past year.
 func (s *Server) editions(w http.ResponseWriter, r *http.Request) {
 	latest, err := s.latestEditions(r)
 	if err != nil {
 		s.Fail(w, err)
 		return
 	}
-	data := archivePage{Feeds: latest}
-	for i, v := range data.Feeds {
-		data.Feeds[i].All = site.FeedPath(v.feed) + "/editions"
-		if s.Deliver.Emails() {
-			data.Feeds[i].Send = site.FeedPath(v.feed) + "/latest/send"
+	var data archivePage
+	for i, v := range latest {
+		if v.at.IsZero() {
+			data.Quiet = append(data.Quiet, v)
+			continue
 		}
+		v.All = site.FeedPath(v.feed) + "/editions"
+		if s.Deliver.Emails() {
+			v.Send = site.FeedPath(v.feed) + "/latest/send"
+		}
+		if i == 0 || !latest[i-1].at.Equal(v.at) {
+			data.Groups = append(data.Groups, editionGroup{When: v.Date + ", " + v.Time})
+		}
+		g := &data.Groups[len(data.Groups)-1]
+		g.Editions = append(g.Editions, v)
 	}
 	s.Render(w, r, editionsPage, site.Page{Title: "Editions", Nav: "editions", Data: data, Sidebar: sidebarOf(latest, 0)})
 }
 
-// latestEditions is every feed's latest edition, the newest first; feeds
-// whose latest came out together keep the feeds page's order.
+// latestEditions is every feed's latest edition with stories in it, the
+// newest first (feeds whose latest came out together keep the feeds page's
+// order), then the feeds with none in the past year, which have no time and
+// lead to their editions instead.
 func (s *Server) latestEditions(r *http.Request) ([]editionView, error) {
 	feeds, err := s.Store(r).ListFeeds(r.Context())
 	if err != nil {
@@ -141,17 +161,21 @@ func (s *Server) latestEditions(r *http.Request) ([]editionView, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out []editionView
+	var out, quiet []editionView
 	now := time.Now()
 	for _, f := range feeds {
-		if _, last, ok, err := s.Builder.Blocks(r.Context(), f, set.Timezone, now); err != nil {
+		end, err := reader.Latest(r.Context(), s.Store(r), f, now)
+		if err != nil {
 			return nil, err
-		} else if ok {
-			out = append(out, editionViewOf(reader.DatesOf(set), f, last))
 		}
+		if end.IsZero() {
+			quiet = append(quiet, editionView{URL: site.FeedPath(f) + "/editions", Feed: f.Name, feed: f})
+			continue
+		}
+		out = append(out, editionViewOf(reader.DatesOf(set), f, end))
 	}
 	slices.SortStableFunc(out, func(a, b editionView) int { return b.at.Compare(a.at) })
-	return out, nil
+	return append(out, quiet...), nil
 }
 
 // sidebarOf lists the latest editions in the sidebar, marking the one of
@@ -219,7 +243,8 @@ func headerOf(set store.Settings, f store.Feed) *feedHeader {
 	return &feedHeader{ID: f.ID, Name: f.Name, Describe: schedule.Describe(f.Schedule, dates.Clock), Next: next}
 }
 
-// latest opens the feed's latest edition.
+// latest opens the feed's latest edition with stories in it, as the
+// Editions page does.
 func (s *Server) latest(w http.ResponseWriter, r *http.Request) {
 	f, ok := s.FeedFromPath(w, r)
 	if !ok {
@@ -230,39 +255,34 @@ func (s *Server) latest(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
-	_, last, ok, err := s.Builder.Blocks(r.Context(), f, set.Timezone, time.Now())
+	last, err := reader.Latest(r.Context(), s.Store(r), f, time.Now())
 	if err != nil {
 		s.Fail(w, err)
 		return
 	}
-	if !ok {
-		site.Redirect(w, r, site.FeedPath(f), "No editions yet. The first comes out "+headerOf(set, f).Next+".")
+	if last.IsZero() {
+		site.Redirect(w, r, site.FeedPath(f), "No edition with stories in the past year. The next comes out "+headerOf(set, f).Next+".")
 		return
 	}
 	http.Redirect(w, r, EditionPath(f, last), http.StatusSeeOther)
 }
 
-// sendLatest emails the feed's latest edition now, whatever the feed's
-// delivery, and whether or not it was sent already. It comes back to the
-// Editions page.
+// sendLatest emails the feed's latest edition with stories in it now,
+// whatever the feed's delivery, and whether or not it was sent already. It
+// comes back to the Editions page.
 func (s *Server) sendLatest(w http.ResponseWriter, r *http.Request) {
 	f, ok := s.FeedFromPath(w, r)
 	if !ok {
 		return
 	}
 	back := "/editions"
-	set, err := s.Store(r).GetSettings(r.Context())
+	last, err := reader.Latest(r.Context(), s.Store(r), f, time.Now())
 	if err != nil {
 		s.Fail(w, err)
 		return
 	}
-	_, last, ok, err := s.Builder.Blocks(r.Context(), f, set.Timezone, time.Now())
-	if err != nil {
-		s.Fail(w, err)
-		return
-	}
-	if !ok {
-		site.RedirectErr(w, r, back, f.Name+" has no editions yet.")
+	if last.IsZero() {
+		site.RedirectErr(w, r, back, f.Name+" has no edition with stories in the past year.")
 		return
 	}
 	if !s.Deliver.Emails() {

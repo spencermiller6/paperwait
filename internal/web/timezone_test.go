@@ -20,8 +20,9 @@ func TestTimezoneSetting(t *testing.T) {
 	f, _ := st.CreateFeed(ctx, "Morning", "0 6 * * *")
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://127.0.0.1:1/feed", Title: "Wire"})
 	srcs, _ := st.ListSources(ctx, f.ID)
+	published := time.Now().AddDate(0, 0, -3)
 	st.UpsertItems(ctx, srcs[0].ID, []store.NewItem{
-		{GUID: "1", Title: "A story", Link: "https://example.com/1", PublishedAt: time.Now().AddDate(0, 0, -3)}})
+		{GUID: "1", Title: "A story", Link: "https://example.com/1", PublishedAt: published}})
 	path := "/feeds/" + itoa(f.ID)
 
 	if page := get(t, h, "/settings").body; !strings.Contains(page, `<select id="timezone" name="timezone" data-tz>`) ||
@@ -44,12 +45,12 @@ func TestTimezoneSetting(t *testing.T) {
 	if page := get(t, h, path+"/settings").body; !strings.Contains(page, "Coming up (America/New_York)") {
 		t.Errorf("the feed's next runs should be in the account's zone: %s", page)
 	}
-	// The latest edition ends at 06:00 in New York, and shows as 06:00.
-	last := schedule.Prev(f.Schedule, "America/New_York", time.Now().Add(time.Second))
+	// The story's edition ends at 06:00 in New York, and shows as 06:00.
+	last := schedule.Next(f.Schedule, "America/New_York", published)
 	if r := get(t, h, path+"/latest"); r.location != path+"/editions/"+last.UTC().Format("2006-01-02T15:04Z") {
 		t.Errorf("latest = %q, want the block ending %v", r.location, last)
 	}
-	if page := get(t, h, "/editions").body; !strings.Contains(page, `<span class="meta">06:00</span>`) {
+	if page := get(t, h, "/editions").body; !strings.Contains(page, ", 06:00</h2>") {
 		t.Errorf("the editions page should show the time in the account's zone: %s", page)
 	}
 }

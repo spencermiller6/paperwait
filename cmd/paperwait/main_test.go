@@ -238,7 +238,7 @@ func TestConfigCommands(t *testing.T) {
 func TestLatest(t *testing.T) {
 	db := newDB(t)
 	mine(t, db, "feed", "add", "Morning")
-	if out := mine(t, db, "latest", "Morning"); out != "no editions yet\n" {
+	if out := mine(t, db, "latest", "Morning"); out != "no edition with stories in the past year\n" {
 		t.Errorf("latest of a new feed: %q", out)
 	}
 	failsWith(t, db, "not found", "latest", "Nope")
