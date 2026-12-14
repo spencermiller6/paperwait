@@ -1849,7 +1849,7 @@ func TestFilters(t *testing.T) {
 	watchForm := url.Values{"name": {"Old name"}, "action": {"hide"}, "field": {"link"}, "match": {"contains"}, "pattern": {"youtube.com/watch"}}
 	watchForm.Set("fill", "name")
 	if r := post(t, h, "/settings/filters", watchForm); r.code != http.StatusOK ||
-		!strings.Contains(r.body, `value="Hides stories whose link contains &#34;youtube.com/watch&#34;"`) {
+		!strings.Contains(r.body, `value="Hide links containing &#34;youtube.com/watch&#34;"`) {
 		t.Errorf("name from rule: %d %q", r.code, formError(r))
 	}
 	if fs, _ := st.ListFilters(ctx); len(fs) != len(filters) {
@@ -1858,7 +1858,7 @@ func TestFilters(t *testing.T) {
 	// Saved without a name, a filter is named from its rule.
 	watchForm.Del("fill")
 	watchForm.Set("name", "")
-	if r := post(t, h, "/settings/filters", watchForm); message(r) != `Added the Hides stories whose link contains "youtube.com/watch" filter.` {
+	if r := post(t, h, "/settings/filters", watchForm); message(r) != `Added the Hide links containing "youtube.com/watch" filter.` {
 		t.Errorf("blank name: %q %q", message(r), formError(r))
 	}
 	for _, fl := range func() []store.Filter { fs, _ := st.ListFilters(ctx); return fs }() {
