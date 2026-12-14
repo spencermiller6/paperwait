@@ -425,6 +425,9 @@
     <a href="{{.URL}}" {{if eq .Label $.Nav}}class="current"{{end}}>{{.Label}}</a>
     {{- end}}
   {{- else}}
+    {{- range .Pins}}
+    <a href="{{.URL}}" {{if .Here}}class="current"{{end}}>{{.Name}}</a>
+    {{- end}}
     <a href="/editions" {{if eq .Nav "editions"}}class="current"{{end}}>Editions</a>
     <a href="/saved" {{if eq .Nav "saved"}}class="current"{{end}}>Saved</a>
     <a href="/feeds" {{if eq .Nav "feeds"}}class="current"{{end}}>Feeds</a>
@@ -660,8 +663,8 @@
   //
   // A form marked data-swap is sent without leaving the page. If it comes
   // back to the same page, the new copy replaces everything below the top
-  // bar, at the same place on the page; if it goes to another page, that
-  // loads as usual. An error shows at the top of the page as it now is.
+  // bar, at the same place on the page, and the bar's links, which pinning
+  // a feed changes; if it goes to another page, that loads as usual. An error shows at the top of the page as it now is.
   // Without JavaScript the form posts as usual, and comes back to the place
   // its address names.
   document.addEventListener("submit", async e => {
@@ -686,7 +689,8 @@
         problem = (await res.text()).trim() || "Something went wrong.";
         res = await fetch(location.href);
       }
-      const fresh = new DOMParser().parseFromString(await res.text(), "text/html").querySelector(".paper > .content");
+      const page = new DOMParser().parseFromString(await res.text(), "text/html");
+      const fresh = page.querySelector(".paper > .content"), links = page.querySelector("header.bar nav.site");
       if (!res.ok || !fresh) throw res;
       if (problem) {
         const p = Object.assign(document.createElement("p"), { className: "error", textContent: problem });
@@ -695,6 +699,7 @@
       }
       const content = document.querySelector(".paper > .content"), y = scrollY;
       content.replaceChildren(...fresh.childNodes);
+      if (links && bar) bar.querySelector("nav.site").replaceChildren(...links.childNodes);
       scrollTo(0, y);
       setUp(content);
       listSections();
@@ -1062,6 +1067,19 @@
   <button class="pin{{if or (eq $act "delete") (eq $act "remove")}} red{{end}}" aria-label="{{actionName $act}}" title="{{actionName $act}}">{{icon $act}}<span class="act-name">{{actionName $act}}</span></button>
 </form>
 {{- end}}
+{{- end}}{{end}}
+
+{{- /* An action that's on or off for its item, like pinning a feed, given
+       (list row action address undo): undo is empty while it's off, and
+       otherwise labels it in place of the action's name, saying what
+       pressing it does, like "Unpin from sidebar", with its icon filled.
+       Pressing it turns it the other way, posting on as 1 or 0. */}}
+{{define "act-toggle"}}{{$row := index . 0}}{{$act := index . 1}}{{$undo := index . 3}}{{$label := or $undo (actionName $act)}}
+{{- if eq (pinned $act) $row}}
+<form class="folders" method="post" data-swap action="{{index . 2}}">
+  <input type="hidden" name="on" value="{{if $undo}}0{{else}}1{{end}}">
+  <button class="pin{{if $undo}} on{{end}}" aria-label="{{$label}}" title="{{$label}}">{{icon $act}}<span class="act-name">{{$label}}</span></button>
+</form>
 {{- end}}{{end}}
 
 {{- /* Select, given (list row): an entry in the ⋯ menu ticking the item's

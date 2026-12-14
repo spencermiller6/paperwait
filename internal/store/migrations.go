@@ -499,6 +499,12 @@ WHERE n = 1
 ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value;
 ALTER TABLE feeds DROP COLUMN timezone;
 ALTER TABLE saved DROP COLUMN timezone;
+`}, {sql: `
+-- Feeds pinned to the site's links, in the sidebar or top bar, each
+-- linking to its latest edition.
+CREATE TABLE feed_pins (
+	feed_id INTEGER PRIMARY KEY REFERENCES feeds(id) ON DELETE CASCADE
+);
 `}}
 
 // accountsOwnEverything gives everything an account: feeds (and with them

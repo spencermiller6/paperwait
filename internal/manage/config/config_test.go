@@ -197,7 +197,8 @@ func TestReadRejects(t *testing.T) {
 		{`nope`, "the file isn't valid: invalid character"},
 		{`{"version": 2, "feeds": []}`, "version 2 isn't supported"},
 		{`{"version": 1, "feeds": []} {}`, "more than one JSON value"},
-		{`{"version": 1, "settings": {"home": "add"}}`, `settings: home should be "editions", "saved", "feeds", "filters" or "settings", or left out`},
+		{`{"version": 1, "settings": {"home": "add"}}`, `settings: home should be "editions", "saved", "feeds", "filters", "settings" or "feed:" and a pinned feed's name, or left out`},
+		{`{"version": 1, "settings": {"home": "feed:News"}, "feeds": [{"name": "News"}]}`, `settings: home names the feed "News", which the file doesn't list as pinned`},
 		{`{"version": 1, "settings": {"help": "some"}}`, `settings: help should be "show" or "hide", or left out`},
 		{`{"version": 1, "settings": {"timezone": "Mars/Base"}}`, `settings: there's no time zone called "Mars/Base"`},
 		{`{"version": 1, "feeds": [

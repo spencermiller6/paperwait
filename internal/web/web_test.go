@@ -329,24 +329,35 @@ func TestEditions(t *testing.T) {
 // The sidebar of an edition, and of the lists of editions, lists every
 // feed's latest edition, the newest first and otherwise in the feeds page's
 // order, marking the feed being read.
-func TestEditionSidebar(t *testing.T) {
+// feedWithEditions makes a feed with a source and a story in its latest
+// edition and in the one two days before, returning the latest's end.
+func feedWithEditions(t *testing.T, st *store.Store, name, sched string) (store.Feed, time.Time) {
+	t.Helper()
 	ctx := context.Background()
+	f, err := st.CreateFeed(ctx, name, sched)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://127.0.0.1:1/" + name, Title: name})
+	srcs, _ := st.ListSources(ctx, f.ID)
+	last := schedule.Prev(f.Schedule, "UTC", time.Now().Add(time.Second))
+	for i, end := range []time.Time{last, last.Add(-48 * time.Hour)} {
+		st.UpsertItems(ctx, srcs[0].ID, []store.NewItem{{GUID: itoa(int64(i)), Title: name + " story",
+			Link: "https://example.com/" + name + itoa(int64(i)), PublishedAt: end.Add(-time.Minute)}})
+	}
+	return f, last
+}
+
+// editionPath is the address of the feed's edition ending at end.
+func editionPath(f store.Feed, end time.Time) string {
+	return "/feeds/" + itoa(f.ID) + "/editions/" + end.UTC().Format("2006-01-02T15:04Z")
+}
+
+func TestEditionSidebar(t *testing.T) {
 	s, st := newServer(t)
 	h := s.Handler()
-	feed := func(name, sched string) (store.Feed, time.Time) {
-		f, _ := st.CreateFeed(ctx, name, sched)
-		st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://127.0.0.1:1/" + name, Title: name})
-		srcs, _ := st.ListSources(ctx, f.ID)
-		last := schedule.Prev(f.Schedule, "UTC", time.Now().Add(time.Second))
-		for i, end := range []time.Time{last, last.Add(-48 * time.Hour)} {
-			st.UpsertItems(ctx, srcs[0].ID, []store.NewItem{{GUID: itoa(int64(i)), Title: name + " story",
-				Link: "https://example.com/" + name + itoa(int64(i)), PublishedAt: end.Add(-time.Minute)}})
-		}
-		return f, last
-	}
-	path := func(f store.Feed, end time.Time) string {
-		return "/feeds/" + itoa(f.ID) + "/editions/" + end.UTC().Format("2006-01-02T15:04Z")
-	}
+	feed := func(name, sched string) (store.Feed, time.Time) { return feedWithEditions(t, st, name, sched) }
+	path := editionPath
 	// Two feeds coming out together, in the Feeds page's order, and one on another schedule.
 	b, bLast := feed("Bravo", "0 0 * * *")
 	a, aLast := feed("Alpha", "0 0 * * *")
@@ -1653,7 +1664,7 @@ func TestThemes(t *testing.T) {
 	if page := get(t, h, "/settings").body; !strings.Contains(page, `value="filters" checked`) {
 		t.Error("settings should show Filters as the home page")
 	}
-	if r := post(t, h, "/settings", url.Values{"home": {"add"}}); message(r) != "Choose Editions, Saved, Feeds, Filters or Settings." {
+	if r := post(t, h, "/settings", url.Values{"home": {"add"}}); message(r) != "Choose Editions, Saved, Feeds, Filters, Settings or a pinned feed." {
 		t.Errorf("unknown home page: %q", message(r))
 	}
 
@@ -2316,7 +2327,7 @@ func TestPinnedActions(t *testing.T) {
 	}
 
 	// Pinning all of a row's actions leaves its menu empty, which the page hides.
-	post(t, h, "/settings", url.Values{"pinned": {"select", "delete", "settings"}})
+	post(t, h, "/settings", url.Values{"pinned": {"select", "delete", "settings", "pin"}})
 	if feeds := get(t, h, "/feeds").body; !strings.Contains(feeds, feedMenu+`<svg class="icon"`) || !strings.Contains(feeds, `</svg></summary>`+"\n        <div class=\"items\"></div>") {
 		t.Errorf("a menu with everything pinned should be empty: %s", feeds)
 	}
@@ -2329,7 +2340,7 @@ func TestPinnedActions(t *testing.T) {
 		t.Errorf("unknown pinned action: %q", message(r))
 	}
 	postConfig(t, h, `{"version": 1, "settings": {"clock": "24"}}`)
-	if set, _ := st.GetSettings(ctx); len(set.Pinned) != 3 {
+	if set, _ := st.GetSettings(ctx); len(set.Pinned) != 4 {
 		t.Errorf("a file without pinned actions should leave them: %q", set.Pinned)
 	}
 	postConfig(t, h, `{"version": 1, "settings": {"pinned": ["move"]}}`)
@@ -2540,5 +2551,105 @@ func TestEditionsByRelease(t *testing.T) {
 	}
 	if r := post(t, h, "/feeds/"+itoa(d.ID)+"/latest/send", nil); message(r) != "Delta has no edition with stories in the past year." {
 		t.Errorf("send Delta's: %q", message(r))
+	}
+}
+
+// A feed pinned from the Feeds page is linked before Editions, its link
+// current on its editions and left out of the sidebar's list under
+// Editions; it can be home, and goes in backups.
+func TestFeedPins(t *testing.T) {
+	ctx := context.Background()
+	s, st := newServer(t)
+	h := s.Handler()
+	a, aLast := feedWithEditions(t, st, "Alpha", "0 0 * * *")
+	b, bLast := feedWithEditions(t, st, "Bravo", "0 0 * * *")
+	pinPath := "/feeds/" + itoa(a.ID) + "/pin"
+	link := `<a href="/feeds/` + itoa(a.ID) + `/latest" `
+
+	// In the feed's ⋯ menu, named for where the links go.
+	feeds := get(t, h, "/feeds").body
+	if !strings.Contains(feeds, `action="`+pinPath+`">
+  <input type="hidden" name="on" value="1">`) || !strings.Contains(feeds, `<span class="act-name">Pin to top bar</span>`) {
+		t.Errorf("Feeds should offer to pin to the top bar: %s", feeds)
+	}
+	if page := get(t, h, "/saved").body; strings.Contains(page, link) {
+		t.Error("nothing should be pinned yet")
+	}
+
+	if r := post(t, h, pinPath, url.Values{"on": {"1"}}); message(r) != "Pinned Alpha to the top bar." {
+		t.Errorf("pin: %q", message(r))
+	}
+	feeds = get(t, h, "/feeds").body
+	if !strings.Contains(feeds, `<input type="hidden" name="on" value="0">
+  <button class="pin on" aria-label="Unpin from top bar"`) {
+		t.Errorf("a pinned feed's action should say so: %s", feeds)
+	}
+	if page := get(t, h, "/saved").body; !strings.Contains(page, link+`>Alpha</a>
+    <a href="/editions" >Editions</a>`) {
+		t.Errorf("a pinned feed should be linked before Editions: %s", page)
+	}
+
+	// On its editions its link is current, with no list of feeds; Bravo's
+	// list under Editions leaves it out.
+	for _, path := range []string{editionPath(a, aLast), editionPath(a, aLast.Add(-48*time.Hour)), "/feeds/" + itoa(a.ID) + "/editions"} {
+		page := get(t, h, path).body
+		if !strings.Contains(page, link+`class="current">Alpha</a>
+    <a href="/editions" >Editions</a>`) || strings.Contains(page, `<nav class="subpages"`) {
+			t.Errorf("%s: the pinned link should be current, with no list of feeds: %s", path, page)
+		}
+	}
+	page := get(t, h, editionPath(b, bLast)).body
+	if !strings.Contains(page, `<a href="/editions" class="current">Editions</a>`) ||
+		!strings.Contains(page, `<a href="`+editionPath(b, bLast)+`" class="here-page">Bravo</a>`) ||
+		strings.Contains(page, `<a href="`+editionPath(a, aLast)+`"`) {
+		t.Errorf("an unpinned feed's edition should list only unpinned feeds under Editions: %s", page)
+	}
+
+	// Home can be a pinned feed only.
+	home := store.HomeFeed(a.ID)
+	if page := get(t, h, "/settings").body; !strings.Contains(page, `value="`+home+`" ><span>Alpha</span>`) ||
+		strings.Contains(page, `<span>Bravo</span>`) {
+		t.Errorf("settings should offer the pinned feed as home: %s", page)
+	}
+	if r := post(t, h, "/settings", url.Values{"home": {store.HomeFeed(b.ID)}}); message(r) != "Choose Editions, Saved, Feeds, Filters, Settings or a pinned feed." {
+		t.Errorf("an unpinned feed as home: %q", message(r))
+	}
+	post(t, h, "/settings", url.Values{"home": {home}, "links": {"sidebar"}})
+	if r := get(t, h, "/"); r.location != "/feeds/"+itoa(a.ID)+"/latest" {
+		t.Errorf("home should open the pinned feed: %q", r.location)
+	}
+	if feeds := get(t, h, "/feeds").body; !strings.Contains(feeds, `aria-label="Unpin from sidebar"`) {
+		t.Errorf("with the links in the sidebar, the action should say so: %s", feeds)
+	}
+
+	// Backed up by name, as IDs change.
+	export := get(t, h, "/account/export").body
+	if !strings.Contains(export, `"home": "feed:Alpha"`) || strings.Count(export, `"pinned": true`) != 1 {
+		t.Errorf("export should pin Alpha and make it home: %s", export)
+	}
+	if settings := get(t, h, "/account/export?part=settings").body; strings.Contains(settings, `"home"`) {
+		t.Errorf("a settings-only export should leave out a feed as home: %s", settings)
+	}
+
+	// Unpinned, Editions is home again.
+	if r := post(t, h, pinPath, url.Values{"on": {"0"}}); message(r) != "Unpinned Alpha from the sidebar." {
+		t.Errorf("unpin: %q", message(r))
+	}
+	if r := get(t, h, "/"); r.location != "/editions" {
+		t.Errorf("home after unpinning: %q", r.location)
+	}
+	if page := get(t, h, "/saved").body; strings.Contains(page, link) {
+		t.Error("an unpinned feed shouldn't be linked")
+	}
+
+	// Restoring the backup pins it, and makes it home, again.
+	if r := postConfig(t, h, export); message(r) == "" || r.code != http.StatusSeeOther || formError(r) != "" {
+		t.Errorf("import: %d %q", r.code, r.location)
+	}
+	if set, _ := st.GetSettings(ctx); set.Home != home {
+		t.Errorf("home after import = %q, want %q", set.Home, home)
+	}
+	if pins, _ := st.PinnedFeeds(ctx); len(pins) != 1 || pins[0].ID != a.ID {
+		t.Errorf("pinned after import: %v", pins)
 	}
 }
