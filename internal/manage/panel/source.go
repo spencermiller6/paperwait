@@ -26,24 +26,23 @@ import (
 
 // sourceForm is what the "source" template needs.
 type sourceForm struct {
-	Feed       store.Feed
-	FeedPath   string
-	Action     string
-	New        bool
-	Title      string // as entered; filled from FeedTitle when saved empty
-	FeedTitle  string // what the source calls itself
-	URL        string
-	SiteURL    string
-	SectionID  int64
-	Sections   []sectionOption
-	Max        string // stories per edition as entered; empty for no cap of its own
-	PerSection int    // the global cap on each section, zero for none
-	LastFetch  string // empty if never fetched
-	Failed     string // the last fetch's error
-	Filters    filtersPanel
-	Found      []discover.Feed // the feeds Find feed found, when there are several to pick from
-	FindNote   string          // what Find feed did to the address
-	FindError  string          // why Find feed couldn't find one
+	Feed      store.Feed
+	FeedPath  string
+	Action    string
+	New       bool
+	Title     string // as entered; filled from FeedTitle when saved empty
+	FeedTitle string // what the source calls itself
+	URL       string
+	SiteURL   string
+	SectionID int64
+	Sections  []sectionOption
+	Max       string // stories per edition as entered; empty for no cap of its own
+	LastFetch string // empty if never fetched
+	Failed    string // the last fetch's error
+	Filters   filtersPanel
+	Found     []discover.Feed // the feeds Find feed found, when there are several to pick from
+	FindNote  string          // what Find feed did to the address
+	FindError string          // why Find feed couldn't find one
 }
 
 // Name is how the page refers to the source.
@@ -155,7 +154,6 @@ func (s *Server) renderSourceForm(w http.ResponseWriter, r *http.Request, f stor
 	}, saved)
 	form.Feed, form.FeedPath = f, site.FeedPath(f)
 	form.Sections = sectionOptions(sections)
-	form.PerSection = settings.MaxPerSection
 	form.New = src == nil
 	form.Action = site.FeedPath(f) + "/sources"
 	title := "Add a source"

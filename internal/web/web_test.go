@@ -1348,20 +1348,9 @@ func TestStoryLimits(t *testing.T) {
 	s, st := newServer(t)
 	h := s.Handler()
 
-	// The global setting: empty shows every story.
-	if page := get(t, h, "/settings").body; !strings.Contains(page, `name="max_per_section" value=""`) {
-		t.Error("settings page should start empty")
-	}
-	for _, bad := range []string{"0", "101", "x"} {
-		if r := post(t, h, "/settings", url.Values{"max_per_section": {bad}}); !strings.Contains(message(r), "whole number from 1 to 100") {
-			t.Errorf("%q: %q", bad, message(r))
-		}
-	}
-	if r := post(t, h, "/settings", url.Values{"max_per_section": {"6"}}); message(r) != "Settings applied." {
-		t.Fatalf("save settings: %q", message(r))
-	}
-	if page := get(t, h, "/settings").body; !strings.Contains(page, `name="max_per_section" value="6"`) {
-		t.Error("settings page should show the saved value")
+	// Only sources cap their stories: there's no number for every section.
+	if page := get(t, h, "/settings").body; strings.Contains(page, "max_per_section") {
+		t.Error("settings page shouldn't have a cap per section")
 	}
 
 	postFile(t, h, "/feeds", url.Values{"name": {"F"}, "frequency": {"daily"}}, "")
@@ -1381,23 +1370,12 @@ func TestStoryLimits(t *testing.T) {
 		t.Fatalf("sources: %+v", srcs)
 	}
 	if page := get(t, h, path+"/sources/"+itoa(srcs[1].ID)).body; !strings.Contains(page, `placeholder="Every story"`) ||
-		!strings.Contains(page, "its section shows\n      6 at most in all") {
-		t.Error("source page should say it's uncapped and give the section cap")
+		strings.Contains(page, "its section shows") {
+		t.Error("source page should say it's uncapped, and give no section cap")
 	}
 	feedPage := get(t, h, path).body
-	for _, want := range []string{"up to 6 stories per section", "up to 2 per edition"} {
-		if !strings.Contains(feedPage, want) {
-			t.Errorf("feed page should contain %q", want)
-		}
-	}
-
-	// Clearing the global number shows every story.
-	post(t, h, "/settings", url.Values{"max_per_section": {""}})
-	if set, _ := st.GetSettings(ctx); set.MaxPerSection != 0 {
-		t.Errorf("cleared: %+v", set)
-	}
-	if feedPage := get(t, h, path).body; strings.Contains(feedPage, "per section") {
-		t.Error("feed page shouldn't mention a cap there isn't")
+	if !strings.Contains(feedPage, "up to 2 per edition") || strings.Contains(feedPage, "per section") {
+		t.Error("feed page should give the source's cap, and no section cap")
 	}
 }
 
@@ -1445,9 +1423,9 @@ func TestConfigFile(t *testing.T) {
 
 	// A field it doesn't know, such as one since removed, is ignored, with a
 	// warning at the bottom of the page; the rest is imported.
-	r := postConfig(t, h, `{"version": 1, "settings": {"breadcrumbs": "back", "maxPerSection": 4}}`)
-	defer post(t, h, "/settings", url.Values{"max_per_section": {""}})
-	if set, _ := st.GetSettings(ctx); !strings.HasPrefix(message(r), "Imported:") || set.MaxPerSection != 4 {
+	r := postConfig(t, h, `{"version": 1, "settings": {"breadcrumbs": "back", "maxPerSection": 4, "clock": "12"}}`)
+	defer post(t, h, "/settings", url.Values{"clock": {"24"}})
+	if set, _ := st.GetSettings(ctx); !strings.HasPrefix(message(r), "Imported:") || set.Clock != "12" {
 		t.Errorf("import with an unknown field: %q", message(r))
 	}
 	if page := get(t, h, r.location).body; !strings.Contains(page, `<p class="warning">This file has fields paperwait doesn&#39;t recognize, such as &#34;breadcrumbs&#34;.`) ||
@@ -1778,11 +1756,11 @@ func TestThemes(t *testing.T) {
 		t.Errorf("clear css: %q", message(r))
 	}
 	// Changing appearance leaves other settings alone.
-	if set, _ := st.GetSettings(ctx); set.MaxPerSection != 0 || set.CustomCSS != "" {
+	if set, _ := st.GetSettings(ctx); set.SkipEmpty || set.CustomCSS != "" {
 		t.Errorf("settings: %+v", set)
 	}
-	post(t, h, "/settings", url.Values{"max_per_section": {"4"}})
-	if set, _ := st.GetSettings(ctx); set.Theme != "auto" || set.MaxPerSection != 4 || set.SkipEmpty {
+	post(t, h, "/settings", url.Values{"skip_empty": {"", "on"}})
+	if set, _ := st.GetSettings(ctx); set.Theme != "auto" || !set.SkipEmpty {
 		t.Errorf("saving editions settings changed the theme: %+v", set)
 	}
 }
@@ -2346,7 +2324,7 @@ func TestPinnedActions(t *testing.T) {
 	if r := postConfig(t, h, `{"version": 1, "settings": {"pinned": ["bogus"]}}`); !strings.Contains(message(r), "Settings: pinned should list only") {
 		t.Errorf("unknown pinned action: %q", message(r))
 	}
-	postConfig(t, h, `{"version": 1, "settings": {"maxPerSection": 2}}`)
+	postConfig(t, h, `{"version": 1, "settings": {"clock": "24"}}`)
 	if set, _ := st.GetSettings(ctx); len(set.Pinned) != 3 {
 		t.Errorf("a file without pinned actions should leave them: %q", set.Pinned)
 	}
@@ -2400,7 +2378,7 @@ func TestSettingsForm(t *testing.T) {
 	}
 	prefs := page[start:end]
 	for _, name := range []string{"theme", "custom_css", "css_file", "links", "home", "help", "date_order", "clock",
-		"max_per_section", "skip_empty", "email_to", "new_saved", "pick_folder", "pinned", "handles"} {
+		"skip_empty", "email_to", "new_saved", "pick_folder", "pinned", "handles"} {
 		if !strings.Contains(prefs, `name="`+name+`"`) {
 			t.Errorf("the settings form should have %s", name)
 		}

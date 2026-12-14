@@ -250,29 +250,12 @@ func passes(filters []store.Filter, it store.Item) bool {
 
 // section turns one node of the feed's outline into a Section, leaving out
 // sources and sections with nothing to show. Each source is capped at its own
-// number first; then the section keeps the settings' MaxPerSection stories
-// (zero for every one), whichever of its sources they're from. Either way the
-// stories kept are those that come first (see first). The sections inside it
-// count their own.
+// number, keeping the stories that come first (see first).
 func (d *Digest) section(in *stories, node *store.Outline, level int, loc *time.Location) Section {
 	sec := Section{ID: node.Section.ID, Name: node.Section.Name, Level: level}
-	var all []store.Item
-	for _, src := range node.Sources {
-		if src.MaxPerSource > 0 {
-			in.bySource[src.ID] = first(in.bySource[src.ID], src.MaxPerSource, in.preferred)
-		}
-		all = append(all, in.bySource[src.ID]...)
-	}
-	kept := map[int64]bool{}
-	for _, it := range first(all, in.settings.MaxPerSection, in.preferred) {
-		kept[it.ID] = true
-	}
 	for _, src := range node.Sources {
 		group := SourceGroup{ID: src.ID, Source: src.DisplayName()}
-		for _, it := range in.bySource[src.ID] {
-			if !kept[it.ID] {
-				continue
-			}
+		for _, it := range first(in.bySource[src.ID], src.MaxPerSource, in.preferred) {
 			group.Entries = append(group.Entries, Entry{
 				ID:      it.ID,
 				Title:   it.Title,

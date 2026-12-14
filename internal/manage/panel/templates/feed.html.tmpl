@@ -2,8 +2,7 @@
 {{- $path := printf "/feeds/%d" .Feed.ID}}
   <div class="masthead">
     <h1>{{.Feed.Name}}</h1>
-    <p>{{.Feed.Describe}}{{if .Feed.Next}} · next {{.Feed.Next}}{{end}}
-      {{- if .PerSection}} · up to {{.PerSection}} {{if eq .PerSection 1}}story{{else}}stories{{end}} per section{{end}}</p>
+    <p>{{.Feed.Describe}}{{if .Feed.Next}} · next {{.Feed.Next}}{{end}}</p>
   </div>
 
   <div class="actions">

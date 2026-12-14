@@ -388,6 +388,46 @@ func TestMigrationAddsDefaultFolder(t *testing.T) {
 	}
 }
 
+// The cap on each section is gone, so its saved value goes too; other
+// settings stay.
+func TestMigrationDropsSectionCap(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "old.db")
+	db, err := sql.Open("sqlite", path+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	migrateTo(t, db, slices.IndexFunc(migrations, func(m migration) bool { return strings.Contains(m.sql, "key = 'max_per_section';") }))
+	for _, q := range []string{
+		`INSERT INTO users (email, created_at) VALUES ('a@example.com', 0)`,
+		`INSERT INTO settings (user_id, key, value) VALUES (1, 'max_per_section', '6'), (1, 'clock', '12')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	db.Close()
+	root, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	var keys []string
+	rows, err := root.db.QueryContext(ctx, `SELECT key FROM settings ORDER BY key`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var k string
+		rows.Scan(&k)
+		keys = append(keys, k)
+	}
+	rows.Close()
+	if !slices.Equal(keys, []string{"clock"}) {
+		t.Errorf("settings left: %q", keys)
+	}
+}
+
 // Save, new among the item actions, starts pinned for accounts that chose
 // their pinned actions before it, as for those that haven't.
 func TestMigrationPinsSave(t *testing.T) {

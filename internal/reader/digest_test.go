@@ -38,7 +38,7 @@ func TestBuildAndRender(t *testing.T) {
 	items[0].Title = "<script>alert(1)</script>"
 	st.UpsertItems(ctx, srcs[0].ID, items)
 
-	// A source's own number caps it; the global number caps the section.
+	// A source's own number caps it.
 	count := func() []int {
 		feed, _ = st.GetFeedByID(ctx, feed.ID)
 		d, err := Build(ctx, st, feed, now)
@@ -54,18 +54,13 @@ func TestBuildAndRender(t *testing.T) {
 	if got := count(); fmt.Sprint(got) != "[15 2]" {
 		t.Errorf("every story: %v", got)
 	}
-	// The newest 10 of the section's 17: Chatty's two and Wire's newest 8.
-	st.SaveSettings(ctx, store.Settings{MaxPerSection: 10})
-	if got := count(); fmt.Sprint(got) != "[8 2]" {
-		t.Errorf("section limit: %v", got)
-	}
 
 	d, err := Build(ctx, st, feed, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Count() != 10 {
-		t.Fatalf("want 10 items, got %d", d.Count())
+	if d.Count() != 17 {
+		t.Fatalf("want 17 items, got %d", d.Count())
 	}
 
 	msg, err := d.Render()
@@ -81,7 +76,7 @@ func TestBuildAndRender(t *testing.T) {
 	// The email is a whole page with its own styles, and no footer; the
 	// content alone is for showing inside another page.
 	if !strings.HasPrefix(msg.HTML, "<!doctype html>") || !strings.Contains(msg.HTML, "<style>") ||
-		strings.Contains(msg.HTML, "10 stories") || strings.Contains(msg.Text, "10 stories") {
+		strings.Contains(msg.HTML, "17 stories") || strings.Contains(msg.Text, "17 stories") {
 		t.Errorf("email:\n%s\n%s", msg.HTML, msg.Text)
 	}
 	content, err := d.Content()
@@ -159,38 +154,6 @@ func TestBuildNestsSections(t *testing.T) {
 	if !regexp.MustCompile(`<h2 class="section l1" id="section-\d+" data-toc="1">Tech</h2>`).MatchString(msg.HTML) ||
 		!regexp.MustCompile(`<h3 class="section l2" id="section-\d+" data-toc="2">Go</h3>`).MatchString(msg.HTML) {
 		t.Errorf("html should nest headings:\n%s", msg.HTML)
-	}
-}
-
-func TestSectionCapsCountSeparately(t *testing.T) {
-	ctx := context.Background()
-	st, _ := openAccount(ctx, filepath.Join(t.TempDir(), "test.db"))
-	defer st.Close()
-	st.SaveSettings(ctx, store.Settings{MaxPerSection: 2})
-	feed, _ := st.CreateFeed(ctx, "F", "", "UTC")
-	secs, _ := st.ListSections(ctx, feed.ID)
-	inner, _ := st.CreateSection(ctx, feed.ID, secs[0].ID, "Inner")
-	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://outer", Title: "Outer"})
-	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://inner", Title: "In", SectionID: inner.ID})
-	srcs, _ := st.ListSources(ctx, feed.ID)
-	now := time.Now()
-	for _, src := range srcs {
-		st.UpsertItems(ctx, src.ID, []store.NewItem{
-			{GUID: "1", Title: "1", PublishedAt: now},
-			{GUID: "2", Title: "2", PublishedAt: now.Add(-time.Minute)},
-			{GUID: "3", Title: "3", PublishedAt: now.Add(-2 * time.Minute)},
-		})
-	}
-	d, err := Build(ctx, st, feed, now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var got []string
-	for _, g := range allGroups(d) {
-		got = append(got, fmt.Sprintf("%s:%d", g.Source, len(g.Entries)))
-	}
-	if want := "Outer:2,In:2"; strings.Join(got, ",") != want {
-		t.Errorf("got %q, want %q", got, want)
 	}
 }
 
@@ -318,14 +281,6 @@ func TestBuildPrefers(t *testing.T) {
 	want := "A:go 1,A:go 2,B:news,B:go 1,C:news,C:go 1,C:more news,C:go 2,C:go 3"
 	if got := build(); got != want {
 		t.Errorf("source caps:\ngot  %s\nwant %s", got, want)
-	}
-	// The section's cap of 7 counts preferred stories from every source
-	// first: A's two and C's three, then the newest of the rest, B's and
-	// C's news. B's Go stories aren't preferred, as it turned the filter off.
-	st.SaveSettings(ctx, store.Settings{MaxPerSection: 7})
-	want = "A:go 1,A:go 2,B:news,C:news,C:go 1,C:go 2,C:go 3"
-	if got := build(); got != want {
-		t.Errorf("section cap:\ngot  %s\nwant %s", got, want)
 	}
 }
 

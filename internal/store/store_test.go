@@ -558,22 +558,6 @@ func migrateTo(t *testing.T, db *sql.DB, n int) {
 func TestStoryLimits(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	set, err := st.GetSettings(ctx)
-	if err != nil || !reflect.DeepEqual(set, DefaultSettings) || set.MaxPerSection != 0 {
-		t.Fatalf("defaults, every story: %+v %v", set, err)
-	}
-	if err := st.SaveSettings(ctx, Settings{MaxPerSection: 7}); err != nil {
-		t.Fatal(err)
-	}
-	st.SaveSettings(ctx, Settings{MaxPerSection: 8}) // saving again replaces it
-	if set, _ = st.GetSettings(ctx); set.MaxPerSection != 8 {
-		t.Errorf("saved: %+v", set)
-	}
-	st.SaveSettings(ctx, Settings{})
-	if set, _ = st.GetSettings(ctx); set.MaxPerSection != 0 {
-		t.Errorf("cleared: %+v", set)
-	}
-
 	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
 	st.AddSource(ctx, f.ID, SourceFields{URL: "http://own", MaxPerSource: 2})
 	st.AddSource(ctx, f.ID, SourceFields{URL: "http://uncapped"})
@@ -589,7 +573,7 @@ func TestThemeSettings(t *testing.T) {
 	if set, _ := st.GetSettings(ctx); set.Theme != "auto" || set.CustomCSS != "" || set.Links != "bar" || set.Home != "editions" || set.Help != "show" || set.Handles != "show" {
 		t.Errorf("defaults: %+v", set)
 	}
-	saved := Settings{MaxPerSection: 5, SkipEmpty: true, Theme: "nord", CustomCSS: "body { margin: 0 }", Links: "sidebar", Home: "saved", Help: "hide",
+	saved := Settings{SkipEmpty: true, Theme: "nord", CustomCSS: "body { margin: 0 }", Links: "sidebar", Home: "saved", Help: "hide",
 		DateOrder: "ymd", Clock: "12", NewSaved: "bottom", PickFolder: "on", Handles: "hide", Pinned: []string{"delete", "remove"}}
 	if err := st.SaveSettings(ctx, saved); err != nil {
 		t.Fatal(err)
@@ -619,7 +603,7 @@ func TestThemeSettings(t *testing.T) {
 	if err := st.DeleteTheme(ctx, "nord"); err != nil {
 		t.Fatal(err)
 	}
-	if set, _ := st.GetSettings(ctx); set.Theme != "auto" || set.MaxPerSection != 5 {
+	if set, _ := st.GetSettings(ctx); set.Theme != "auto" || !set.SkipEmpty {
 		t.Errorf("after deleting the chosen theme: %+v", set)
 	}
 	if err := st.DeleteTheme(ctx, "nord"); !errors.Is(err, ErrNotFound) {
