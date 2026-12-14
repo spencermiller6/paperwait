@@ -282,6 +282,13 @@ func (s *Store) RecordFetch(ctx context.Context, sourceID int64, title, author, 
 	return err
 }
 
+// NameFromFeed gives a source with no name of its own the title its feed
+// reports, as its name, so it doesn't change when the feed's title does.
+func (s *Store) NameFromFeed(ctx context.Context, sourceID int64) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE sources SET title = feed_title WHERE id = ? AND title = ''`, sourceID)
+	return err
+}
+
 // SuggestFeedTitle sets the title a source reports, if it hasn't reported
 // one itself; it's how an imported title shows until the first fetch.
 func (s *Store) SuggestFeedTitle(ctx context.Context, sourceID int64, title string) error {

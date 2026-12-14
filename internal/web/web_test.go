@@ -1039,7 +1039,7 @@ func TestSourcePage(t *testing.T) {
 	if len(srcs) != 1 || r.location != path+"/sources/"+itoa(srcs[0].ID)+"?msg=Added+a+blog+%281+new+story%29." {
 		t.Fatalf("add: %+v, sources %+v", r, srcs)
 	}
-	if g := srcs[0]; g.SectionName() != "News / Local" || g.MaxPerSource != 3 || g.FeedTitle != "a blog" || g.SiteURL != "https://example.com/a/" {
+	if g := srcs[0]; g.SectionName() != "News / Local" || g.MaxPerSource != 3 || g.FeedTitle != "a blog" || g.Title != "a blog" || g.SiteURL != "https://example.com/a/" {
 		t.Errorf("added: %+v", g)
 	}
 	if r := post(t, h, path+"/sources", url.Values{"url": {a}}); formError(r) != "That source is already in this feed." {
@@ -1081,6 +1081,12 @@ func TestSourcePage(t *testing.T) {
 	if g, _ := s.sourceByURL(httptest.NewRequest("GET", "/", nil), f, a); g.Title != "Alpha" || g.SectionName() != "General" || g.MaxPerSource != 0 {
 		t.Errorf("saved: %+v", g)
 	}
+	// A name left empty is filled from the feed's title.
+	post(t, h, path+"/sources/"+ka, url.Values{"url": {a}})
+	if g, _ := s.sourceByURL(httptest.NewRequest("GET", "/", nil), f, a); g.Title != "a blog" {
+		t.Errorf("saved without a name: %+v", g)
+	}
+	post(t, h, path+"/sources/"+ka, url.Values{"url": {a}, "title": {"Alpha"}})
 	if r := post(t, h, path+"/sources/"+ka, url.Values{"url": {b}}); formError(r) != "Another source in this feed already has that feed URL." {
 		t.Errorf("clash: %q", formError(r))
 	}
@@ -1090,6 +1096,12 @@ func TestSourcePage(t *testing.T) {
 	if g, _ := s.sourceByURL(httptest.NewRequest("GET", "/", nil), f, c); g.FeedTitle != "c blog" {
 		t.Errorf("new address should be fetched: %+v", g)
 	}
+	// A new address with the name left empty is named from its feed once fetched.
+	post(t, h, path+"/sources/"+ka, url.Values{"url": {a}})
+	if g, _ := s.sourceByURL(httptest.NewRequest("GET", "/", nil), f, a); g.Title != "a blog" {
+		t.Errorf("new address without a name: %+v", g)
+	}
+	post(t, h, path+"/sources/"+ka, url.Values{"url": {c}, "title": {"Alpha"}})
 
 	// Delete.
 	if r := post(t, h, path+"/sources/"+ka+"/delete", nil); message(r) != "Deleted Alpha." || !strings.HasPrefix(r.location, path+"?") {

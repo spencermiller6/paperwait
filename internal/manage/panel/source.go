@@ -30,7 +30,7 @@ type sourceForm struct {
 	FeedPath   string
 	Action     string
 	New        bool
-	Title      string // as entered; empty uses FeedTitle
+	Title      string // as entered; filled from FeedTitle when saved empty
 	FeedTitle  string // what the source calls itself
 	URL        string
 	SiteURL    string
@@ -221,7 +221,10 @@ func (s *Server) createSource(w http.ResponseWriter, r *http.Request) {
 		s.renderSourceForm(w, r, f, nil, form, "That source is already in this feed.")
 		return
 	}
-	if err := s.saveSourceChoices(r, f, src); err != nil {
+	if err := s.saveSourceChoices(r, f, src); err == nil {
+		err = s.Store(r).NameFromFeed(r.Context(), src.ID)
+	}
+	if err != nil {
 		s.Fail(w, err)
 		return
 	}
@@ -312,6 +315,10 @@ func (s *Server) updateSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(unfetched) == 0 {
+		if err := s.Store(r).NameFromFeed(r.Context(), src.ID); err != nil {
+			s.Fail(w, err)
+			return
+		}
 		site.Redirect(w, r, sourcePath(f, src.ID), fmt.Sprintf("Saved %s.", src.DisplayName()))
 		return
 	}
@@ -381,9 +388,13 @@ func (s *Server) sourceByURL(r *http.Request, f store.Feed, url string) (store.S
 }
 
 // fetchAndReturn fetches a readdressed source, so a wrong URL shows up now
-// rather than at publish time, then shows its page with how that went.
+// rather than at publish time, names it from its feed if it has no name,
+// then shows its page with how that went.
 func (s *Server) fetchAndReturn(w http.ResponseWriter, r *http.Request, f store.Feed, src store.Source, done string) {
 	stats, err := s.Builder.Refresh(r.Context(), []store.Source{src})
+	if err == nil {
+		err = s.Store(r).NameFromFeed(r.Context(), src.ID)
+	}
 	if err != nil {
 		s.Fail(w, err)
 		return

@@ -153,6 +153,9 @@ couldn't tell from the code alone.
   against them: hints under Help, item actions through `site.ItemActions`, and so on. When a
   change alters what a setting does, the setting's description on the
   settings page changes with it.
+- **Names left empty are filled in.** A source saved without a name takes
+  its feed's title, and a filter its rule's, as real text that stays until
+  edited.
 - **Deleting asks first.** Every delete confirms, saying what goes with it,
   wherever its button is. Removing a saved story is an everyday step, not a
   delete, so it doesn't ask.
