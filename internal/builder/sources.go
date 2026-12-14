@@ -15,6 +15,31 @@ func IsWebURL(s string) bool {
 	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }
 
+// hostOf is the host of a source's URL, for logs. The rest of a URL can hold
+// a secret, such as a subscriber's token or a password, so logs never show
+// it whole.
+func hostOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return u.Host
+}
+
+// move points src at to, where its feed has moved for good, if to is set.
+// An email source stays put, as its address is how it's known; so does one
+// whose feed has a source at to already.
+func (p *Builder) move(ctx context.Context, src store.Source, to string) error {
+	if to == "" || to == src.URL || p.EmailAddress(src.URL) != "" {
+		return nil
+	}
+	moved, err := p.Store.ChangeSourceURL(ctx, src.ID, to)
+	if moved {
+		p.Log.Info("source moved", "source", src.ID, "from", hostOf(src.URL), "to", hostOf(to))
+	}
+	return err
+}
+
 // CheckSource checks a source's addresses: it needs a feed URL, and it and
 // any website have to be web addresses.
 func CheckSource(f store.SourceFields) error {
@@ -48,7 +73,8 @@ func (p *Builder) AddSource(ctx context.Context, st *store.Store, feedID int64, 
 	if stats, err = p.Refresh(ctx, []store.Source{src}); err != nil {
 		return src, stats, true, err
 	}
-	src, err = sourceAt(ctx, st, feedID, f.URL)
+	// By ID, as the fetch may have moved it to another URL.
+	src, err = st.SourceIn(ctx, feedID, src.ID)
 	return src, stats, true, err
 }
 

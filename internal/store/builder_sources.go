@@ -166,6 +166,19 @@ func uniqueErr(err error, url string) error {
 	return err
 }
 
+// ChangeSourceURL changes a source's URL to where its feed has moved for good,
+// keeping its stories and everything else. moved is false, and nothing
+// changes, if its feed has a source at that URL already.
+func (s *Store) ChangeSourceURL(ctx context.Context, id int64, url string) (moved bool, err error) {
+	if _, err := s.db.ExecContext(ctx, `UPDATE sources SET url = ? WHERE id = ?`, url, id); err != nil {
+		if err = uniqueErr(err, url); errors.Is(err, ErrExists) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
+}
+
 func (s *Store) RemoveSource(ctx context.Context, feedID int64, url string) error {
 	res, err := s.db.ExecContext(ctx,
 		`DELETE FROM sources WHERE feed_id = ? AND url = ?`, feedID, url)
@@ -181,6 +194,20 @@ func (s *Store) RemoveSource(ctx context.Context, feedID int64, url string) erro
 // ListSources returns the sources of one feed.
 func (s *Store) ListSources(ctx context.Context, feedID int64) ([]Source, error) {
 	return s.querySources(ctx, `WHERE feed_id = ?`, feedID)
+}
+
+// SourceIn is the feed's source with the id; ErrNotFound if it has none.
+func (s *Store) SourceIn(ctx context.Context, feedID, id int64) (Source, error) {
+	sources, err := s.ListSources(ctx, feedID)
+	if err != nil {
+		return Source{}, err
+	}
+	for _, src := range sources {
+		if src.ID == id {
+			return src, nil
+		}
+	}
+	return Source{}, fmt.Errorf("source %d: %w", id, ErrNotFound)
 }
 
 // SourcesAt returns the sources, in any of the feeds this store may see,

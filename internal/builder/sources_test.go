@@ -64,3 +64,39 @@ func TestAddSource(t *testing.T) {
 		t.Errorf("%d sources, want 2", len(srcs))
 	}
 }
+
+// A source whose feed has moved for good follows it, keeping its stories,
+// unless its feed has a source there already or it's an email source.
+func TestSourceMoves(t *testing.T) {
+	ctx := context.Background()
+	st, err := openAccount(ctx, filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/feed", func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `<rss version="2.0"><channel><title>Wire</title><item><guid>1</guid><title>news</title></item></channel></rss>`)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	for _, path := range []string{"/old", "/taken", "/feeds/abc.xml"} {
+		mux.Handle(path, http.RedirectHandler(srv.URL+"/feed", http.StatusMovedPermanently))
+	}
+	p := &Builder{Store: st, Fetcher: fetch.New(), Log: slog.New(slog.NewTextHandler(io.Discard, nil)), KTN: srv.URL}
+
+	f, _ := st.CreateFeed(ctx, "Morning", "0 6 * * *", "UTC")
+	src, stats, _, err := p.AddSource(ctx, st, f.ID, store.SourceFields{URL: srv.URL + "/old"})
+	if err != nil || src.URL != srv.URL+"/feed" || stats.NewItems != 1 {
+		t.Fatalf("moved: %+v %+v err=%v", src, stats, err)
+	}
+	// The feed has a source at /feed now, so /taken can't move there.
+	if src, _, _, err = p.AddSource(ctx, st, f.ID, store.SourceFields{URL: srv.URL + "/taken"}); err != nil || src.URL != srv.URL+"/taken" {
+		t.Errorf("taken: %+v err=%v", src, err)
+	}
+	other, _ := st.CreateFeed(ctx, "Evening", "0 18 * * *", "UTC")
+	email := srv.URL + "/feeds/abc.xml"
+	if src, _, _, err = p.AddSource(ctx, st, other.ID, store.SourceFields{URL: email}); err != nil || src.URL != email {
+		t.Errorf("email: %+v err=%v", src, err)
+	}
+}
