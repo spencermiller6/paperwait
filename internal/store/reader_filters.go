@@ -116,24 +116,25 @@ func (f Filter) Keeps(it Item) bool {
 // Prefers reports whether the filter puts a story first.
 func (f Filter) Prefers(it Item) bool { return f.Action == Prefer && f.Matches(it) }
 
-// Describe says what the filter does, such as `Hides stories whose link
-// contains "youtube.com/shorts/"`.
+// Describe says what the filter does, such as `Hide links containing
+// "youtube.com/shorts/"`.
 func (f Filter) Describe() string {
-	verb, how := "Hides", "contains"
+	verb, how := "Hide", "containing"
 	switch f.Action {
 	case Only:
-		verb = "Only shows"
+		verb = "Only show"
 	case Prefer:
-		verb = "Prefers"
+		verb = "Prefer"
 	}
 	switch f.Match {
 	case MatchPrefix:
-		how = "starts with"
+		how = "starting with"
 	case MatchRegex:
-		how = "matches the pattern"
+		how = "matching"
 	}
+	field := map[string]string{FieldLink: "links", FieldTitle: "titles", FieldAuthor: "authors", FieldSummary: "summaries"}[f.Field]
 	// Quoted as typed: Go's %q would double a regex's backslashes.
-	return fmt.Sprintf(`%s stories whose %s %s "%s"`, verb, f.Field, how, f.Pattern)
+	return fmt.Sprintf(`%s %s %s "%s"`, verb, field, how, f.Pattern)
 }
 
 // Choices are a feed's or source's own on/off choices, by filter ID. A filter
