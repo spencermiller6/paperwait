@@ -426,15 +426,6 @@ func ClientIP(r *http.Request) string {
 	return host
 }
 
-// Location loads an IANA zone, falling back to UTC.
-func Location(tz string) *time.Location {
-	loc, err := time.LoadLocation(tz)
-	if err != nil {
-		return time.UTC
-	}
-	return loc
-}
-
 // Serve serves h on addr until ctx is cancelled, then shuts down gracefully.
 func Serve(ctx context.Context, addr string, h http.Handler, log *slog.Logger) error {
 	ln, err := net.Listen("tcp", addr)

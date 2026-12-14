@@ -22,11 +22,12 @@ type Settings struct {
 	Handles    string   // whether items that can be dragged show their handles: "show" or "hide"
 	Pinned     []string // the item actions shown on their items instead of in ⋯ menus, such as "delete"
 	EmailTo    string   // where feeds delivered by email are sent
+	Timezone   string   // the IANA zone the account's feeds' schedules run in, and its dates and times are shown in
 }
 
 // DefaultSettings are used for any setting that hasn't been saved.
 var DefaultSettings = Settings{Theme: "auto", Links: "bar", Home: "editions", Help: "show",
-	Handles: "show", DateOrder: "mdy", Clock: "24", NewSaved: "top", PickFolder: "off", Pinned: []string{"save"}}
+	Handles: "show", DateOrder: "mdy", Clock: "24", NewSaved: "top", PickFolder: "off", Pinned: []string{"save"}, Timezone: "UTC"}
 
 // GetSettings returns the account's saved settings, with defaults for the rest.
 func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
@@ -89,6 +90,10 @@ func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
 			}
 		case "email_to":
 			out.EmailTo = value
+		case "timezone":
+			if value != "" {
+				out.Timezone = value
+			}
 		}
 	}
 	return out, rows.Err()
@@ -119,6 +124,7 @@ func (s *Store) SaveSettings(ctx context.Context, set Settings) error {
 		"pick_folder": set.PickFolder,
 		"pinned":      strings.Join(set.Pinned, ","),
 		"email_to":    set.EmailTo,
+		"timezone":    set.Timezone,
 	} {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO settings (user_id, key, value) VALUES (?, ?, ?)
 			ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value`, s.user, key, value); err != nil {

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"paperwait/internal/builder"
 	"paperwait/internal/manage/config"
 	"paperwait/internal/reader/deliver"
 	"paperwait/internal/reader/site"
@@ -246,6 +247,14 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 	// empty value for skip_empty and pinned, to say they're there.
 	if r.Form.Has("skip_empty") {
 		set.SkipEmpty = slices.Contains(r.Form["skip_empty"], "on")
+	}
+	if r.Form.Has("timezone") {
+		tz := strings.TrimSpace(r.FormValue("timezone"))
+		if err := builder.CheckTimezone(tz); err != nil {
+			fail("timezone", capitalize(err.Error())+".")
+			return
+		}
+		set.Timezone = tz
 	}
 	if r.Form.Has("email_to") {
 		emailTo, err := deliver.Recipient(r.FormValue("email_to"))

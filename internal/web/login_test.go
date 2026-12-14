@@ -130,7 +130,7 @@ func TestAccountsKeepApart(t *testing.T) {
 	s, st := newServer(t)
 	ctx := context.Background()
 	h := s.Handler()
-	feed, err := st.CreateFeed(ctx, "Secretfeed", "0 6 * * *", "UTC")
+	feed, err := st.CreateFeed(ctx, "Secretfeed", "0 6 * * *")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +196,7 @@ func TestAccountsKeepApart(t *testing.T) {
 	}
 
 	// The same feed name is fine in another account.
-	if _, err := st.As(otherAccount.ID).CreateFeed(ctx, "Secretfeed", "0 6 * * *", "UTC"); err != nil {
+	if _, err := st.As(otherAccount.ID).CreateFeed(ctx, "Secretfeed", "0 6 * * *"); err != nil {
 		t.Fatalf("other account's Secretfeed: %v", err)
 	}
 	if feeds, _ := st.ListFeeds(ctx); len(feeds) != 1 || feeds[0].ID != feed.ID {

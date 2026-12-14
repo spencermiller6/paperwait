@@ -37,11 +37,11 @@ func TestFeedLifecycle(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
 
-	f, err := st.CreateFeed(ctx, "Morning", "0 6 * * *", "UTC")
+	f, err := st.CreateFeed(ctx, "Morning", "0 6 * * *")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.CreateFeed(ctx, "Morning", "", "UTC"); !errors.Is(err, ErrExists) {
+	if _, err := st.CreateFeed(ctx, "Morning", ""); !errors.Is(err, ErrExists) {
 		t.Errorf("duplicate feed: got %v, want ErrExists", err)
 	}
 	if _, err := st.GetFeed(ctx, "nope"); !errors.Is(err, ErrNotFound) {
@@ -65,17 +65,17 @@ func TestFeedLifecycle(t *testing.T) {
 		t.Errorf("missing feed by id: got %v, want ErrNotFound", err)
 	}
 
-	st.CreateFeed(ctx, "Evening", "", "UTC")
-	if err := st.UpdateFeed(ctx, f.ID, "Evening", "", "UTC"); !errors.Is(err, ErrExists) {
+	st.CreateFeed(ctx, "Evening", "")
+	if err := st.UpdateFeed(ctx, f.ID, "Evening", ""); !errors.Is(err, ErrExists) {
 		t.Errorf("rename onto another feed: got %v, want ErrExists", err)
 	}
-	if err := st.UpdateFeed(ctx, f.ID, "Dawn", "30 5 * * *", "Asia/Tokyo"); err != nil {
+	if err := st.UpdateFeed(ctx, f.ID, "Dawn", "30 5 * * *"); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := st.GetFeedByID(ctx, f.ID); got.Name != "Dawn" || got.Schedule != "30 5 * * *" || got.Timezone != "Asia/Tokyo" {
+	if got, _ := st.GetFeedByID(ctx, f.ID); got.Name != "Dawn" || got.Schedule != "30 5 * * *" {
 		t.Errorf("after update: %+v", got)
 	}
-	if err := st.UpdateFeed(ctx, f.ID, "Dawn", "", "UTC"); err != nil {
+	if err := st.UpdateFeed(ctx, f.ID, "Dawn", ""); err != nil {
 		t.Errorf("keeping the same name: %v", err)
 	}
 
@@ -90,7 +90,7 @@ func TestFeedLifecycle(t *testing.T) {
 func TestPeriodItems(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	f, _ := st.CreateFeed(ctx, "F", "0 6 * * *", "UTC")
+	f, _ := st.CreateFeed(ctx, "F", "0 6 * * *")
 	st.AddSource(ctx, f.ID, SourceFields{URL: "http://a/feed", Title: "A"})
 	srcs, _ := st.ListSources(ctx, f.ID)
 
@@ -128,7 +128,7 @@ func TestPeriodItems(t *testing.T) {
 	if oldest, ok, _ := st.OldestStory(ctx, f.ID); !ok || !oldest.Equal(six.Add(-30*time.Hour)) {
 		t.Errorf("oldest story = %v, %v", oldest, ok)
 	}
-	other, _ := st.CreateFeed(ctx, "Other", "0 6 * * *", "UTC")
+	other, _ := st.CreateFeed(ctx, "Other", "0 6 * * *")
 	if _, ok, _ := st.OldestStory(ctx, other.ID); ok {
 		t.Error("a feed without stories has no oldest")
 	}
@@ -193,8 +193,8 @@ func TestMigrationDropsEditionsWithoutBlocks(t *testing.T) {
 func TestEditSources(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
-	other, _ := st.CreateFeed(ctx, "Other", "", "UTC")
+	f, _ := st.CreateFeed(ctx, "F", "")
+	other, _ := st.CreateFeed(ctx, "Other", "")
 	st.AddSource(ctx, f.ID, SourceFields{URL: "http://a/feed"})
 	st.AddSource(ctx, f.ID, SourceFields{URL: "http://b/feed"})
 	st.AddSource(ctx, f.ID, SourceFields{URL: "http://c/feed"})
@@ -328,14 +328,14 @@ func TestMigrationTurnsFoldersIntoSections(t *testing.T) {
 func TestSections(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	f, _ := st.CreateFeed(ctx, "F", "")
 	// Without the section it starts with, to work with these alone.
 	general, _ := st.ListSections(ctx, f.ID)
 	if len(general) != 1 || general[0].Name != DefaultSection {
 		t.Fatalf("a new feed's sections: %+v", general)
 	}
 	st.DeleteSection(ctx, f.ID, general[0].ID)
-	other, _ := st.CreateFeed(ctx, "Other", "", "UTC")
+	other, _ := st.CreateFeed(ctx, "Other", "")
 
 	tech, err := st.CreateSection(ctx, f.ID, 0, "Tech")
 	if err != nil {
@@ -411,8 +411,8 @@ func TestSections(t *testing.T) {
 func TestMoveSource(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
-	other, _ := st.CreateFeed(ctx, "Other", "", "UTC")
+	f, _ := st.CreateFeed(ctx, "F", "")
+	other, _ := st.CreateFeed(ctx, "Other", "")
 	news, _ := st.CreateSection(ctx, f.ID, 0, "News")
 	empty, _ := st.CreateSection(ctx, f.ID, 0, "Empty")
 	for _, u := range []string{"a", "b", "c"} {
@@ -490,7 +490,7 @@ func TestMoveSource(t *testing.T) {
 func TestSortOutline(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	f, _ := st.CreateFeed(ctx, "F", "")
 	zed, _ := st.CreateSection(ctx, f.ID, 0, "zed")
 	st.CreateSection(ctx, f.ID, zed.ID, "Inner B")
 	st.CreateSection(ctx, f.ID, zed.ID, "inner a")
@@ -558,7 +558,7 @@ func migrateTo(t *testing.T, db *sql.DB, n int) {
 func TestStoryLimits(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	f, _ := st.CreateFeed(ctx, "F", "")
 	st.AddSource(ctx, f.ID, SourceFields{URL: "http://own", MaxPerSource: 2})
 	st.AddSource(ctx, f.ID, SourceFields{URL: "http://uncapped"})
 	srcs, _ := st.ListSources(ctx, f.ID)
@@ -570,11 +570,11 @@ func TestStoryLimits(t *testing.T) {
 func TestThemeSettings(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	if set, _ := st.GetSettings(ctx); set.Theme != "auto" || set.CustomCSS != "" || set.Links != "bar" || set.Home != "editions" || set.Help != "show" || set.Handles != "show" {
+	if set, _ := st.GetSettings(ctx); set.Theme != "auto" || set.CustomCSS != "" || set.Links != "bar" || set.Home != "editions" || set.Help != "show" || set.Handles != "show" || set.Timezone != "UTC" {
 		t.Errorf("defaults: %+v", set)
 	}
 	saved := Settings{SkipEmpty: true, Theme: "nord", CustomCSS: "body { margin: 0 }", Links: "sidebar", Home: "saved", Help: "hide",
-		DateOrder: "ymd", Clock: "12", NewSaved: "bottom", PickFolder: "on", Handles: "hide", Pinned: []string{"delete", "remove"}}
+		DateOrder: "ymd", Clock: "12", NewSaved: "bottom", PickFolder: "on", Handles: "hide", Pinned: []string{"delete", "remove"}, Timezone: "Asia/Tokyo"}
 	if err := st.SaveSettings(ctx, saved); err != nil {
 		t.Fatal(err)
 	}
@@ -623,7 +623,7 @@ func TestNewSavedPosition(t *testing.T) {
 		}
 		return out
 	}
-	f, _ := st.CreateFeed(ctx, "F", "0 6 * * *", "UTC")
+	f, _ := st.CreateFeed(ctx, "F", "0 6 * * *")
 	st.AddSource(ctx, f.ID, SourceFields{URL: "http://a"})
 	srcs, _ := st.ListSources(ctx, f.ID)
 	now := time.Now()
@@ -735,7 +735,7 @@ func TestFilters(t *testing.T) {
 	filters, _ = st.ListFilters(ctx)
 
 	// The nearest choice wins: the source's, else the feed's, else the filter's.
-	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	f, _ := st.CreateFeed(ctx, "F", "")
 	st.AddSource(ctx, f.ID, SourceFields{URL: "http://a"})
 	st.AddSource(ctx, f.ID, SourceFields{URL: "http://b"})
 	srcs, _ := st.ListSources(ctx, f.ID)
@@ -764,7 +764,7 @@ func TestFilters(t *testing.T) {
 
 	// A filter added from a source is off by default and on just there; any
 	// other feed or source can turn it on too. Names are unique everywhere.
-	other, _ := st.CreateFeed(ctx, "Other", "", "UTC")
+	other, _ := st.CreateFeed(ctx, "Other", "")
 	st.AddSource(ctx, other.ID, SourceFields{URL: "http://c", Title: "Channel C"})
 	otherSrcs, _ := st.ListSources(ctx, other.ID)
 	top100, err := st.SaveFilter(ctx, Filter{Name: "Top 100", Action: Only, Field: FieldTitle, Match: MatchContains, Pattern: "NFL Top 100"})
@@ -912,7 +912,7 @@ func assertNoEditionTables(t *testing.T, st *Store) {
 func TestEverySourceInASection(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	f, _ := st.CreateFeed(ctx, "F", "0 6 * * *", "UTC")
+	f, _ := st.CreateFeed(ctx, "F", "0 6 * * *")
 	secs, _ := st.ListSections(ctx, f.ID)
 	if len(secs) != 1 || secs[0].Name != DefaultSection {
 		t.Fatalf("a new feed's sections: %+v", secs)

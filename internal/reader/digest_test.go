@@ -21,7 +21,7 @@ func TestBuildAndRender(t *testing.T) {
 	}
 	defer st.Close()
 
-	feed, _ := st.CreateFeed(ctx, "Morning <Post>", "", "UTC")
+	feed, _ := st.CreateFeed(ctx, "Morning <Post>", "")
 	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://a/feed", Title: "Wire"})
 	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://b/feed", Title: "Chatty", MaxPerSource: 2})
 	srcs, _ := st.ListSources(ctx, feed.ID)
@@ -90,7 +90,7 @@ func TestBuildEmpty(t *testing.T) {
 	ctx := context.Background()
 	st, _ := openAccount(ctx, filepath.Join(t.TempDir(), "test.db"))
 	defer st.Close()
-	feed, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	feed, _ := st.CreateFeed(ctx, "F", "")
 	d, err := Build(ctx, st, feed, time.Now())
 	if err != nil || d.Count() != 0 {
 		t.Fatalf("count=%d err=%v", d.Count(), err)
@@ -106,7 +106,7 @@ func TestBuildNestsSections(t *testing.T) {
 	ctx := context.Background()
 	st, _ := openAccount(ctx, filepath.Join(t.TempDir(), "test.db"))
 	defer st.Close()
-	feed, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	feed, _ := st.CreateFeed(ctx, "F", "")
 	tech, _ := st.CreateSection(ctx, feed.ID, 0, "Tech")
 	golang, _ := st.CreateSection(ctx, feed.ID, tech.ID, "Go")
 	st.CreateSection(ctx, feed.ID, tech.ID, "Empty")
@@ -161,7 +161,7 @@ func TestNearest(t *testing.T) {
 	ctx := context.Background()
 	st, _ := openAccount(ctx, filepath.Join(t.TempDir(), "test.db"))
 	defer st.Close()
-	feed, _ := st.CreateFeed(ctx, "F", "0 6 * * *", "UTC")
+	feed, _ := st.CreateFeed(ctx, "F", "0 6 * * *")
 	other, _ := st.CreateSection(ctx, feed.ID, 0, "Other")
 	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://a", Title: "A"})
 	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://b", Title: "B", SectionID: other.ID})
@@ -201,7 +201,7 @@ func TestBuildFilters(t *testing.T) {
 	ctx := context.Background()
 	st, _ := openAccount(ctx, filepath.Join(t.TempDir(), "test.db"))
 	defer st.Close()
-	feed, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	feed, _ := st.CreateFeed(ctx, "F", "")
 	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://tube", Title: "Tube", MaxPerSource: 2})
 	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://shorts-fan", Title: "Fan", MaxPerSource: 2})
 	srcs, _ := st.ListSources(ctx, feed.ID)
@@ -243,7 +243,7 @@ func TestBuildPrefers(t *testing.T) {
 	ctx := context.Background()
 	st, _ := openAccount(ctx, filepath.Join(t.TempDir(), "test.db"))
 	defer st.Close()
-	feed, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	feed, _ := st.CreateFeed(ctx, "F", "")
 	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://a", Title: "A", MaxPerSource: 2})
 	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://b", Title: "B", MaxPerSource: 2})
 	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://c", Title: "C"})
@@ -292,8 +292,8 @@ func TestBlocks(t *testing.T) {
 		}
 		return t
 	}
-	daily := store.Feed{Schedule: "0 6 * * *", Timezone: "UTC"}
-	if p := builder.Block(daily, at("2026-10-22 06:00:00")); !p.Start.Equal(at("2026-10-21 06:00:00")) || !p.End.Equal(at("2026-10-22 06:00:00")) {
+	daily := store.Feed{Schedule: "0 6 * * *"}
+	if p := builder.Block(daily, "UTC", at("2026-10-22 06:00:00")); !p.Start.Equal(at("2026-10-21 06:00:00")) || !p.End.Equal(at("2026-10-22 06:00:00")) {
 		t.Errorf("block = %+v", p)
 	}
 }
@@ -305,7 +305,7 @@ func TestCopiedSourceBacklog(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	feed, _ := st.CreateFeed(ctx, "Daily", "0 6 * * *", "UTC")
+	feed, _ := st.CreateFeed(ctx, "Daily", "0 6 * * *")
 	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://a/feed", Title: "A"})
 	srcs, _ := st.ListSources(ctx, feed.ID)
 

@@ -116,9 +116,9 @@ func (s *Store) transfer(ctx context.Context, from, to int64, ids []int64, move 
 }
 
 // DuplicateFeed makes a feed called name that's set up like f, with its
-// schedule, zone, order and filter choices, but no sources yet.
+// schedule, order and filter choices, but no sources yet.
 func (s *Store) DuplicateFeed(ctx context.Context, f Feed, name string) (Feed, error) {
-	dup, err := s.CreateFeed(ctx, name, f.Schedule, f.Timezone)
+	dup, err := s.CreateFeed(ctx, name, f.Schedule)
 	if err != nil {
 		return dup, err
 	}

@@ -57,22 +57,25 @@ func (a *app) feedCmd(ctx context.Context, args []string) error {
 	case "add":
 		fs := flag.NewFlagSet("feed add", flag.ContinueOnError)
 		sched := fs.String("schedule", schedule.Default, "cron schedule")
-		tz := fs.String("tz", "UTC", "timezone the schedule runs in")
 		pos, err := parse(fs, args)
 		if err != nil {
 			return err
 		}
-		if err := needArgs(pos, 1, "feed add NAME [-schedule CRON] [-tz ZONE]"); err != nil {
+		if err := needArgs(pos, 1, "feed add NAME [-schedule CRON]"); err != nil {
 			return err
 		}
 		name := strings.TrimSpace(pos[0])
 		if err := builder.CheckFeedName(name); err != nil {
 			return err
 		}
-		if err := builder.Validate(*sched, *tz); err != nil {
+		set, err := a.st.GetSettings(ctx)
+		if err != nil {
 			return err
 		}
-		f, err := a.st.CreateFeed(ctx, name, *sched, *tz)
+		if err := builder.Validate(*sched, set.Timezone); err != nil {
+			return err
+		}
+		f, err := a.st.CreateFeed(ctx, name, *sched)
 		if err != nil {
 			return err
 		}
@@ -82,13 +85,12 @@ func (a *app) feedCmd(ctx context.Context, args []string) error {
 	case "set":
 		fs := flag.NewFlagSet("feed set", flag.ContinueOnError)
 		sched := fs.String("schedule", "", "cron schedule")
-		tz := fs.String("tz", "", "timezone the schedule runs in")
 		mode := fs.String("deliver", "", "how editions are delivered: web or email")
 		pos, err := parse(fs, args)
 		if err != nil {
 			return err
 		}
-		if err := needArgs(pos, 1, "feed set NAME [-schedule CRON] [-tz ZONE] [-deliver web|email]"); err != nil {
+		if err := needArgs(pos, 1, "feed set NAME [-schedule CRON] [-deliver web|email]"); err != nil {
 			return err
 		}
 		f, err := a.st.GetFeed(ctx, pos[0])
@@ -96,14 +98,15 @@ func (a *app) feedCmd(ctx context.Context, args []string) error {
 			return err
 		}
 		fs.Visit(func(fl *flag.Flag) {
-			switch fl.Name {
-			case "schedule":
+			if fl.Name == "schedule" {
 				f.Schedule = *sched
-			case "tz":
-				f.Timezone = *tz
 			}
 		})
-		if err := builder.Validate(f.Schedule, f.Timezone); err != nil {
+		set, err := a.st.GetSettings(ctx)
+		if err != nil {
+			return err
+		}
+		if err := builder.Validate(f.Schedule, set.Timezone); err != nil {
 			return err
 		}
 		if *mode != "" {
@@ -111,7 +114,7 @@ func (a *app) feedCmd(ctx context.Context, args []string) error {
 				return err
 			}
 		}
-		return a.st.UpdateFeed(ctx, f.ID, f.Name, f.Schedule, f.Timezone)
+		return a.st.UpdateFeed(ctx, f.ID, f.Name, f.Schedule)
 
 	case "list":
 		feeds, err := a.st.ListFeeds(ctx)
@@ -119,9 +122,9 @@ func (a *app) feedCmd(ctx context.Context, args []string) error {
 			return err
 		}
 		tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-		fmt.Fprintln(tw, "NAME\tSCHEDULE\tTIMEZONE\tSOURCES")
+		fmt.Fprintln(tw, "NAME\tSCHEDULE\tSOURCES")
 		for _, f := range feeds {
-			fmt.Fprintf(tw, "%s\t%s\t%s\t%d\n", f.Name, f.Schedule, f.Timezone, f.SourceCount)
+			fmt.Fprintf(tw, "%s\t%s\t%d\n", f.Name, f.Schedule, f.SourceCount)
 		}
 		return tw.Flush()
 
@@ -272,7 +275,7 @@ func (a *app) importCmd(ctx context.Context, args []string) error {
 
 	f, err := a.st.GetFeed(ctx, args[0])
 	if errors.Is(err, store.ErrNotFound) {
-		if f, err = a.st.CreateFeed(ctx, args[0], schedule.Default, "UTC"); err != nil {
+		if f, err = a.st.CreateFeed(ctx, args[0], schedule.Default); err != nil {
 			return err
 		}
 		fmt.Printf("created feed %q\n", f.Name)
@@ -419,7 +422,11 @@ func (a *app) latestCmd(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	_, last, ok, err := a.pipeline().Blocks(ctx, feed, time.Now())
+	set, err := a.st.GetSettings(ctx)
+	if err != nil {
+		return err
+	}
+	_, last, ok, err := a.pipeline().Blocks(ctx, feed, set.Timezone, time.Now())
 	if err != nil {
 		return err
 	}

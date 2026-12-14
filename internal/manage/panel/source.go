@@ -161,7 +161,7 @@ func (s *Server) renderSourceForm(w http.ResponseWriter, r *http.Request, f stor
 		form.Action = sourcePath(f, src.ID)
 		form.FeedTitle, form.Failed = src.FeedTitle, src.LastError
 		if !src.LastFetchedAt.IsZero() {
-			form.LastFetch = reader.DatesOf(settings).DateTime(src.LastFetchedAt.In(site.Location(f.Timezone)))
+			form.LastFetch = reader.DatesOf(settings).DateTime(src.LastFetchedAt)
 		}
 		title = form.Name()
 	}

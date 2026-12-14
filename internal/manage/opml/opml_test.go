@@ -94,7 +94,7 @@ func TestImportCreatesSections(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	f, _ := st.CreateFeed(ctx, "F", "")
 	news, _ := st.CreateSection(ctx, f.ID, 0, "News")
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a/feed"})
 
@@ -143,7 +143,7 @@ func TestSettingsRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	f, _ := st.CreateFeed(ctx, "F", "", "UTC")
+	f, _ := st.CreateFeed(ctx, "F", "")
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a/feed", MaxPerSource: 2})
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://b/feed"})
 	srcs, _ := st.ListSources(ctx, f.ID)
@@ -173,7 +173,7 @@ func TestSettingsRoundTrip(t *testing.T) {
 		t.Errorf("parsed %+v", doc)
 	}
 
-	g, _ := st.CreateFeed(ctx, "G", "", "UTC")
+	g, _ := st.CreateFeed(ctx, "G", "")
 	if _, err := Import(ctx, st, g, doc); err != nil {
 		t.Fatal(err)
 	}

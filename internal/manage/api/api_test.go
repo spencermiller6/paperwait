@@ -146,7 +146,7 @@ func TestDeleteAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.As(acc.ID).CreateFeed(ctx, "Morning", "0 6 * * *", "UTC"); err != nil {
+	if _, err := st.As(acc.ID).CreateFeed(ctx, "Morning", "0 6 * * *"); err != nil {
 		t.Fatal(err)
 	}
 	path := "/accounts/" + strconv.FormatInt(acc.ID, 10)

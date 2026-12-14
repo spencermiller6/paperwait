@@ -98,22 +98,22 @@ func (d *Digest) Count() int { return d.itemCount }
 // Build collects the stories of feed's block ending at blockEnd into a
 // Digest, dated by it.
 func Build(ctx context.Context, st *store.Store, feed store.Feed, blockEnd time.Time) (*Digest, error) {
-	period := builder.Block(feed, blockEnd)
-	loc, err := time.LoadLocation(feed.Timezone)
+	settings, err := st.GetSettings(ctx)
 	if err != nil {
-		loc = time.UTC
+		return nil, err
 	}
-	in, err := load(ctx, st, feed, period)
+	period := builder.Block(feed, settings.Timezone, blockEnd)
+	in, err := load(ctx, st, feed, settings, period)
 	if err != nil {
 		return nil, err
 	}
 	d := &Digest{
 		Feed:   feed,
-		Date:   DatesOf(in.settings).Date(blockEnd.In(loc)),
+		Date:   DatesOf(in.settings).Date(blockEnd),
 		Period: period,
 		dates:  DatesOf(in.settings),
 	}
-	d.Body = d.section(in, in.outline, 0, loc)
+	d.Body = d.section(in, in.outline, 0)
 	return d, nil
 }
 
@@ -122,12 +122,16 @@ func Build(ctx context.Context, st *store.Store, feed store.Feed, blockEnd time.
 // filters let through. It looks up to a year away, and returns zero if
 // there's none in that time.
 func Nearest(ctx context.Context, st *store.Store, feed store.Feed, blockEnd time.Time, older bool) (time.Time, error) {
+	settings, err := st.GetSettings(ctx)
+	if err != nil {
+		return time.Time{}, err
+	}
 	period := store.Period{Start: blockEnd, End: blockEnd.AddDate(1, 0, 0)}
 	if older {
-		start := builder.Block(feed, blockEnd).Start
+		start := builder.Block(feed, settings.Timezone, blockEnd).Start
 		period = store.Period{Start: start.AddDate(-1, 0, 0), End: start}
 	}
-	in, err := load(ctx, st, feed, period)
+	in, err := load(ctx, st, feed, settings, period)
 	if err != nil {
 		return time.Time{}, err
 	}
@@ -147,7 +151,7 @@ func Nearest(ctx context.Context, st *store.Store, feed store.Feed, blockEnd tim
 	if nearest.IsZero() {
 		return time.Time{}, nil
 	}
-	return builder.BlockOf(feed, nearest), nil
+	return builder.BlockOf(feed, settings.Timezone, nearest), nil
 }
 
 // stories are a feed's stories in a period that the filters let through,
@@ -159,7 +163,9 @@ type stories struct {
 	preferred map[int64]bool         // the IDs of stories a Prefer filter matches
 }
 
-func load(ctx context.Context, st *store.Store, feed store.Feed, period store.Period) (*stories, error) {
+// load gets feed's stories in period that the filters let through, with
+// the account's settings.
+func load(ctx context.Context, st *store.Store, feed store.Feed, settings store.Settings, period store.Period) (*stories, error) {
 	items, err := st.PeriodItems(ctx, feed.ID, period)
 	if err != nil {
 		return nil, err
@@ -169,10 +175,6 @@ func load(ctx context.Context, st *store.Store, feed store.Feed, period store.Pe
 		return nil, err
 	}
 	sources, err := st.ListSources(ctx, feed.ID)
-	if err != nil {
-		return nil, err
-	}
-	settings, err := st.GetSettings(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -251,7 +253,7 @@ func passes(filters []store.Filter, it store.Item) bool {
 // section turns one node of the feed's outline into a Section, leaving out
 // sources and sections with nothing to show. Each source is capped at its own
 // number, keeping the stories that come first (see first).
-func (d *Digest) section(in *stories, node *store.Outline, level int, loc *time.Location) Section {
+func (d *Digest) section(in *stories, node *store.Outline, level int) Section {
 	sec := Section{ID: node.Section.ID, Name: node.Section.Name, Level: level}
 	for _, src := range node.Sources {
 		group := SourceGroup{ID: src.ID, Source: src.DisplayName()}
@@ -261,7 +263,7 @@ func (d *Digest) section(in *stories, node *store.Outline, level int, loc *time.
 				Title:   it.Title,
 				Link:    it.Link,
 				Summary: Excerpt(it.Summary),
-				Meta:    d.meta(it, loc),
+				Meta:    d.meta(it),
 			})
 			d.itemCount++
 		}
@@ -270,7 +272,7 @@ func (d *Digest) section(in *stories, node *store.Outline, level int, loc *time.
 		}
 	}
 	for _, child := range node.Children {
-		if c := d.section(in, child, level+1, loc); len(c.Sources) > 0 || len(c.Sections) > 0 {
+		if c := d.section(in, child, level+1); len(c.Sources) > 0 || len(c.Sections) > 0 {
 			sec.Sections = append(sec.Sections, c)
 		}
 	}
@@ -301,8 +303,8 @@ func first(items []store.Item, n int, preferred map[int64]bool) []store.Item {
 	return slices.DeleteFunc(slices.Clone(items), func(it store.Item) bool { return !kept[it.ID] })
 }
 
-func (d *Digest) meta(it store.Item, loc *time.Location) string {
-	when := d.dates.DateTime(it.PublishedAt.In(loc))
+func (d *Digest) meta(it store.Item) string {
+	when := d.dates.DateTime(it.PublishedAt)
 	if it.Author != "" {
 		return it.Author + " · " + when
 	}

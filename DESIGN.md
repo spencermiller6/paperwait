@@ -48,7 +48,9 @@ that presents, and management, which coordinates both.
   accounts is the `accounts` functions the CLI and the admin site call.
 - **The schedule defines editions.** An edition is one block of the feed's
   schedule: the stories published between two runs. Not "everything since
-  you last looked", and there's no publishing early on demand.
+  you last looked", and there's no publishing early on demand. Every feed's
+  schedule runs in its account's time zone, a setting, and the account's
+  dates and times show in it.
 - **Editions last a year.** An edition is kept for a year after it ends, and
   a story as long as its edition; saving a story keeps a copy for good.
   Fetching doesn't store a story again once its edition has expired: dated

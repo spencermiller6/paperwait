@@ -110,17 +110,16 @@ func TestFeedCommands(t *testing.T) {
 	if out := mine(t, db, "feed", "add", "Morning"); out != "created feed \"Morning\"\n" {
 		t.Errorf("feed add: %q", out)
 	}
-	mine(t, db, "feed", "add", "Evening", "-schedule", "0 18 * * 1-5", "-tz", "Europe/Berlin")
+	mine(t, db, "feed", "add", "Evening", "-schedule", "0 18 * * 1-5")
 	failsWith(t, db, "already", "feed", "add", "Morning")
 	failsWith(t, db, "a feed needs a name", "feed", "add", "  ")
 	failsWith(t, db, "invalid schedule", "feed", "add", "Bad", "-schedule", "every day")
-	failsWith(t, db, "invalid timezone", "feed", "add", "Bad", "-tz", "Mars/Base")
 
 	mine(t, db, "feed", "set", "Morning", "-schedule", "30 7 * * *", "-deliver", "email")
 	failsWith(t, db, "invalid schedule", "feed", "set", "Morning", "-schedule", "every day")
-	failsWith(t, db, "not found", "feed", "set", "Nope", "-tz", "UTC")
+	failsWith(t, db, "not found", "feed", "set", "Nope", "-schedule", "0 6 * * *")
 	out := mine(t, db, "feed", "list")
-	for _, want := range []string{"Morning  30 7 * * *", "Evening  0 18 * * 1-5  Europe/Berlin"} {
+	for _, want := range []string{"Morning  30 7 * * *", "Evening  0 18 * * 1-5"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("feed list should have %q: %s", want, out)
 		}

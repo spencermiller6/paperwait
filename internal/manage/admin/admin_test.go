@@ -242,7 +242,7 @@ func TestAccounts(t *testing.T) {
 		t.Fatal("the account page doesn't offer Suspend once resumed")
 	}
 
-	if _, err := st.As(acc.ID).CreateFeed(ctx, "Morning", "0 6 * * *", "UTC"); err != nil {
+	if _, err := st.As(acc.ID).CreateFeed(ctx, "Morning", "0 6 * * *"); err != nil {
 		t.Fatal(err)
 	}
 	if r := do(t, h, "POST", page+"/delete", session, url.Values{"email": {"b@example.com"}}); !strings.Contains(r.location, "err=") {

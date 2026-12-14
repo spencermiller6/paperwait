@@ -11,8 +11,8 @@ import (
 func TestExpireStoriesCopies(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	a, _ := st.CreateFeed(ctx, "A", "", "UTC")
-	b, _ := st.CreateFeed(ctx, "B", "", "UTC")
+	a, _ := st.CreateFeed(ctx, "A", "")
+	b, _ := st.CreateFeed(ctx, "B", "")
 	st.AddSource(ctx, a.ID, SourceFields{URL: "http://a"})
 	srcs, _ := st.ListSources(ctx, a.ID)
 	now := time.Now()

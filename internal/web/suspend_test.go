@@ -12,7 +12,7 @@ func TestSuspendedAccount(t *testing.T) {
 	s, st := newServer(t)
 	h := s.Handler()
 	ctx := context.Background()
-	f, err := st.CreateFeed(ctx, "Morning", "0 6 * * *", "UTC")
+	f, err := st.CreateFeed(ctx, "Morning", "0 6 * * *")
 	if err != nil {
 		t.Fatal(err)
 	}

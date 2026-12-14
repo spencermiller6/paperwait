@@ -14,8 +14,8 @@ func TestCopyAndMoveSources(t *testing.T) {
 	filters, _ := st.ListFilters(ctx)
 	shorts := filters[0]
 
-	from, _ := st.CreateFeed(ctx, "From", "", "UTC")
-	to, _ := st.CreateFeed(ctx, "To", "", "UTC")
+	from, _ := st.CreateFeed(ctx, "From", "")
+	to, _ := st.CreateFeed(ctx, "To", "")
 	local, _ := st.EnsureSection(ctx, from.ID, []string{"News", "Local"})
 	st.AddSource(ctx, from.ID, SourceFields{URL: "http://a", Title: "A", SectionID: local, MaxPerSource: 3})
 	st.AddSource(ctx, from.ID, SourceFields{URL: "http://b", Title: "B"})
@@ -65,7 +65,7 @@ func TestCopyAndMoveSources(t *testing.T) {
 	}
 
 	// Moving takes chosen sources, with everything about them.
-	other, _ := st.CreateFeed(ctx, "Other", "", "UTC")
+	other, _ := st.CreateFeed(ctx, "Other", "")
 	res, err = st.MoveSources(ctx, from.ID, other.ID, []int64{a.ID, b.ID})
 	if err != nil || res.Done != 2 || len(res.Skipped) != 0 {
 		t.Fatalf("move = %+v, err=%v", res, err)
