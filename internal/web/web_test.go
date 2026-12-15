@@ -1617,22 +1617,8 @@ func TestThemes(t *testing.T) {
 	}
 
 	// Every page is told the settings its script follows.
-	if page := get(t, h, "/editions").body; !strings.Contains(page, `<html lang="en" data-links="bar" data-help="show" data-handles="show">`) {
-		t.Error("pages should know the links, help and handles settings")
-	}
-
-	// The links go in the top bar until moved to the sidebar.
-	if r := post(t, h, "/settings", url.Values{"links": {"sidebar"}}); message(r) != "Settings applied." {
-		t.Errorf("links: %q", message(r))
-	}
-	if page := get(t, h, "/feeds").body; !strings.Contains(page, `data-links="sidebar"`) {
-		t.Error("pages should know the links are in the sidebar")
-	}
-	if page := get(t, h, "/settings").body; !strings.Contains(page, `value="sidebar" checked`) {
-		t.Error("settings should show the links in the sidebar")
-	}
-	if r := post(t, h, "/settings", url.Values{"links": {"footer"}}); message(r) != "Choose Top bar or Sidebar." {
-		t.Errorf("unknown links: %q", message(r))
+	if page := get(t, h, "/editions").body; !strings.Contains(page, `<html lang="en" data-help="show" data-handles="show">`) {
+		t.Error("pages should know the help and handles settings")
 	}
 
 	// Help text shows until hidden; the pages mark it, and hide it by the
@@ -2392,7 +2378,7 @@ func TestSettingsForm(t *testing.T) {
 		t.Fatalf("settings page should start with one form of settings, before About: %s", page)
 	}
 	prefs := page[start:end]
-	for _, name := range []string{"theme", "custom_css", "css_file", "links", "home", "help", "date_order", "clock",
+	for _, name := range []string{"theme", "custom_css", "css_file", "home", "help", "date_order", "clock",
 		"skip_empty", "email_to", "new_saved", "pick_folder", "pinned", "handles"} {
 		if !strings.Contains(prefs, `name="`+name+`"`) {
 			t.Errorf("the settings form should have %s", name)
@@ -2406,11 +2392,11 @@ func TestSettingsForm(t *testing.T) {
 		t.Error("the settings form should end with Cancel and Apply")
 	}
 
-	r := post(t, h, "/settings", url.Values{"links": {"sidebar"}, "help": {"some"}})
+	r := post(t, h, "/settings", url.Values{"handles": {"hide"}, "help": {"some"}})
 	if message(r) != "Choose Show or Hide." {
 		t.Errorf("bad help: %q", message(r))
 	}
-	if set, _ := st.GetSettings(ctx); set.Links != "bar" {
+	if set, _ := st.GetSettings(ctx); set.Handles != "show" {
 		t.Error("a wrong setting should leave the others as they were")
 	}
 
@@ -2566,22 +2552,22 @@ func TestFeedPins(t *testing.T) {
 	pinPath := "/feeds/" + itoa(a.ID) + "/pin"
 	link := `<a href="/feeds/` + itoa(a.ID) + `/latest" `
 
-	// In the feed's ⋯ menu, named for where the links go.
+	// In the feed's ⋯ menu.
 	feeds := get(t, h, "/feeds").body
 	if !strings.Contains(feeds, `action="`+pinPath+`">
-  <input type="hidden" name="on" value="1">`) || !strings.Contains(feeds, `<span class="act-name">Pin to top bar</span>`) {
-		t.Errorf("Feeds should offer to pin to the top bar: %s", feeds)
+  <input type="hidden" name="on" value="1">`) || !strings.Contains(feeds, `<span class="act-name">Pin to sidebar</span>`) {
+		t.Errorf("Feeds should offer to pin to the sidebar: %s", feeds)
 	}
 	if page := get(t, h, "/saved").body; strings.Contains(page, link) {
 		t.Error("nothing should be pinned yet")
 	}
 
-	if r := post(t, h, pinPath, url.Values{"on": {"1"}}); message(r) != "Pinned Alpha to the top bar." {
+	if r := post(t, h, pinPath, url.Values{"on": {"1"}}); message(r) != "Pinned Alpha to the sidebar." {
 		t.Errorf("pin: %q", message(r))
 	}
 	feeds = get(t, h, "/feeds").body
 	if !strings.Contains(feeds, `<input type="hidden" name="on" value="0">
-  <button class="pin on" aria-label="Unpin from top bar"`) {
+  <button class="pin on" aria-label="Unpin from sidebar"`) {
 		t.Errorf("a pinned feed's action should say so: %s", feeds)
 	}
 	if page := get(t, h, "/saved").body; !strings.Contains(page, link+`>Alpha</a>

@@ -37,25 +37,6 @@ const Name = "paperwait"
 // its own source.
 const SourceURL = "https://github.com/spencermiller6/paperwait"
 
-// ActionName is what to call one of ItemActions on an item, for an account
-// whose links go where links says, one of LinkPlaces.
-func ActionName(action, links string) string {
-	if action == "pin" {
-		return "Pin to " + LinkPlaceName(links)
-	}
-	name, _ := ChoiceName(ItemActions, action)
-	return name
-}
-
-// LinkPlaceName is what to call where the site's links go, one of
-// LinkPlaces, in a sentence: "sidebar" or "top bar".
-func LinkPlaceName(links string) string {
-	if links == "sidebar" {
-		return "sidebar"
-	}
-	return "top bar"
-}
-
 // funcs are available in every template.
 var funcs = template.FuncMap{
 	// name is Name.
@@ -70,9 +51,8 @@ var funcs = template.FuncMap{
 	// icon is the picture for one of ItemActions, shown on an item when the
 	// action is pinned, or "more" for the ⋯ that opens an item's menu.
 	"icon": func(action string) template.HTML { return icons[action] },
-	// actionName is what to call one of ItemActions: ActionName, for the
-	// account's Links setting, which Render sets for each request.
-	"actionName": func(action string) string { return ActionName(action, "") },
+	// actionName is what to call one of ItemActions.
+	"actionName": func(action string) string { name, _ := ChoiceName(ItemActions, action); return name },
 	// pinned says whether the account shows the item action (one of
 	// ItemActions) on its items instead of in their ⋯ menus. Render sets it
 	// for each request.
@@ -143,7 +123,6 @@ type Page struct {
 
 	ThemeCSS  template.CSS // the chosen theme's colours
 	CustomCSS template.CSS // the user's own CSS, after everything else
-	Links     string       // where the links to the site's pages go, one of LinkPlaces, unless set already
 	Help      string       // whether help text shows, one of HelpChoices, unless set already
 	Handles   string       // whether drag handles show, one of HandleChoices, unless set already
 }
@@ -170,11 +149,6 @@ type Choice struct {
 	Name  string
 }
 
-// LinkPlaces are the choices for where the links to the site's pages go:
-// in the top bar, or in the sidebar with each page's sections under its
-// link, leaving the top bar to a ☰ and the site's name.
-var LinkPlaces = []Choice{{"bar", "Top bar"}, {"sidebar", "Sidebar"}}
-
 // HelpChoices are the choices for whether pages show their help text:
 // hints under fields, introductions, what an empty list could hold, and
 // labels beside icons, like the dates by an edition's arrows. Pages mark
@@ -186,7 +160,7 @@ var HelpChoices = []Choice{{"show", "Show"}, {"hide", "Hide"}}
 var HandleChoices = []Choice{{"show", "Show"}, {"hide", "Hide"}}
 
 // HomePages are the choices for the page the site's address opens: any of
-// the site's own pages the top bar or sidebar links to. A feed pinned there
+// the site's own pages the sidebar links to. A feed pinned there
 // can be home too (see HomeChoices).
 var HomePages = []Choice{{"editions", "Editions"}, {"saved", "Saved"}, {"feeds", "Feeds"},
 	{"filters", "Filters"}, {"settings", "Settings"}}
@@ -208,8 +182,7 @@ var PickFolders = []Choice{{"on", "On"}, {"off", "Off"}}
 // ItemActions are the actions on items (a feed, a source, a saved story...)
 // that can be pinned to items: shown on each item instead of in its ⋯ menu.
 // One setting places an action on every page it's on, and its name labels it
-// everywhere, except Pin, a feed's, named for where the Links setting puts
-// the site's links (see ActionName). Any action can be pinned: one that needs more than a press,
+// everywhere. Any action can be pinned: one that needs more than a press,
 // like choosing a folder, opens what it needs from its icon. Select is the
 // item's checkbox, which stays left of it: pinned, it always shows;
 // otherwise Select in a ⋯ menu ticks the item and shows every checkbox,
@@ -217,7 +190,7 @@ var PickFolders = []Choice{{"on", "On"}, {"off", "Off"}}
 // story stands: once it's saved, its folder.
 var ItemActions = []Choice{{"select", "Select"}, {"save", "Save"}, {"delete", "Delete"}, {"remove", "Remove"}, {"rename", "Rename"}, {"folder", "Move to folder"},
 	{"section", "Section"}, {"move", "Move up and down"}, {"settings", "Settings"}, {"editions", "All editions"},
-	{"email", "Email latest edition"}, {"pin", "Pin to sidebar or top bar"}, {"add", "Add source"}}
+	{"email", "Email latest edition"}, {"pin", "Pin to sidebar"}, {"add", "Add source"}}
 
 // icons are ItemActions' pictures (move has two, up and down), more,
 // which opens an item's ⋯ menu, and menu, the top bar's ☰, drawn in the
@@ -319,9 +292,6 @@ func (s *Site) Render(w http.ResponseWriter, r *http.Request, t *template.Templa
 	}
 	p.ThemeCSS = template.CSS(theme.CSS(set.Theme, themes))
 	p.CustomCSS = template.CSS(SafeCSS(set.CustomCSS))
-	if p.Links == "" {
-		p.Links = set.Links
-	}
 	if p.Help == "" {
 		p.Help = set.Help
 	}
@@ -378,15 +348,14 @@ func (s *Site) pin(r *http.Request, p *Page) error {
 func LatestPath(f store.Feed) string { return fmt.Sprintf("/feeds/%d/latest", f.ID) }
 
 // forAccount returns a copy of the page t that knows the account's pinned
-// actions, and what to call them. The parsed original is never run, so it can always be copied.
+// actions. The parsed original is never run, so it can always be copied.
 func forAccount(t *template.Template, set store.Settings) (*template.Template, error) {
 	t, err := t.Clone()
 	if err != nil {
 		return nil, err
 	}
 	return t.Funcs(template.FuncMap{
-		"pinned":     func(action string) bool { return slices.Contains(set.Pinned, action) },
-		"actionName": func(action string) string { return ActionName(action, set.Links) },
+		"pinned": func(action string) bool { return slices.Contains(set.Pinned, action) },
 	}), nil
 }
 

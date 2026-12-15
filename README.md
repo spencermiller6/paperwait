@@ -124,7 +124,7 @@ passwd NAME` and `admin 2fa NAME` (a new QR code and backup codes, such as after
 losing your phone) sign the admin out; `admin codes NAME` makes new backup codes,
 as does Your login on the admin site (given the password and a code from the app);
 `admin list` counts each admin's backup codes left, and `admin rm NAME` deletes one.
-The admin site has the same top bar and ☰ menu as the account site, with its
+The admin site has the same top bar and sidebar as the account site, with its
 own links (Accounts, Your login), in its default look: it has no settings. It
 logs each login, logout and change it makes as `admin action`, with the admin,
 the address and the account, so `journalctl -u paperwait-admin` shows who did

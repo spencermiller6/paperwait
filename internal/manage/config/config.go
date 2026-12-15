@@ -62,7 +62,6 @@ type Settings struct {
 	SkipEmpty  *bool  `json:"skipEmpty,omitempty"` // older and newer links skip empty editions
 	Theme      string `json:"theme,omitempty"`     // "auto", a built-in theme or one of Themes, by its slug
 	CustomCSS  string `json:"customCss,omitempty"`
-	Links      string `json:"links,omitempty"`      // "bar" or "sidebar": where the links to the web UI's pages go
 	Home       string `json:"home,omitempty"`       // "editions", "saved", "feeds", "filters", "settings" or "feed:" and a pinned feed's name: the page the site's address opens
 	Help       string `json:"help,omitempty"`       // "show" or "hide": whether the web UI shows its help text
 	Handles    string `json:"handles,omitempty"`    // "show" or "hide": whether items that can be dragged show their handles
@@ -94,7 +93,7 @@ type Feed struct {
 	SortSources   string          `json:"sortSources,omitempty"`  // "name" for A–Z; empty as listed
 	SortSections  string          `json:"sortSections,omitempty"` // "name" for A–Z; empty as listed
 	FilterChoices map[string]bool `json:"filterChoices,omitempty"`
-	Pinned        bool            `json:"pinned,omitempty"` // pinned to the site's links, in the sidebar or top bar
+	Pinned        bool            `json:"pinned,omitempty"` // pinned to the site's links, in the sidebar
 	Sources       []Source        `json:"sources,omitempty"`
 	Sections      []Section       `json:"sections,omitempty"`
 }
@@ -125,7 +124,7 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 		return cfg, err
 	}
 	cfg.Settings = Settings{SkipEmpty: &set.SkipEmpty, Theme: set.Theme, CustomCSS: set.CustomCSS,
-		Links: set.Links, Home: set.Home, Help: set.Help, Handles: set.Handles, DateOrder: set.DateOrder, Clock: set.Clock,
+		Home: set.Home, Help: set.Help, Handles: set.Handles, DateOrder: set.DateOrder, Clock: set.Clock,
 		NewSaved: set.NewSaved, PickFolder: set.PickFolder, Pinned: set.Pinned, Timezone: set.Timezone}
 	if cfg.Settings.Pinned == nil {
 		cfg.Settings.Pinned = []string{}
@@ -291,9 +290,6 @@ func (cfg *Config) check() []string {
 	}
 	if err := theme.CheckCSS(cfg.Settings.CustomCSS); err != nil {
 		fail("settings: %v", err)
-	}
-	if _, ok := site.ChoiceName(site.LinkPlaces, cfg.Settings.Links); cfg.Settings.Links != "" && !ok {
-		fail(`settings: links should be "bar" or "sidebar", or left out`)
 	}
 	if _, ok := site.ChoiceName(site.HelpChoices, cfg.Settings.Help); cfg.Settings.Help != "" && !ok {
 		fail(`settings: help should be "show" or "hide", or left out`)
@@ -499,9 +495,6 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 	}
 	if cfg.Settings.CustomCSS != "" {
 		set.CustomCSS = cfg.Settings.CustomCSS
-	}
-	if cfg.Settings.Links != "" {
-		set.Links = cfg.Settings.Links
 	}
 	// A feed as home is set once the feeds are in.
 	homeFeed, isFeed := strings.CutPrefix(cfg.Settings.Home, store.HomeFeedPrefix)

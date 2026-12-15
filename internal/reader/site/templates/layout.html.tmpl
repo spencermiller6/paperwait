@@ -1,5 +1,5 @@
 {{define "layout"}}<!doctype html>
-<html lang="en" data-links="{{.Links}}" data-help="{{.Help}}" data-handles="{{.Handles}}">
+<html lang="en" data-help="{{.Help}}" data-handles="{{.Handles}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -21,8 +21,9 @@
          font-family: var(--font-body); line-height: 1.5; }
   .paper { max-width: 720px; margin: 0 auto; background: var(--paper); padding: 24px 36px 32px;
            border: 1px solid var(--rule-2); }
-  /* The top bar: the site's links, and a ☰ opening the Sections sidebar on
-     pages with sections. With JavaScript it stays at the top of the window. */
+  /* The top bar: the ☰ opening the sidebar, and the site's name. With
+     JavaScript it stays at the top of the window, and its links move into
+     the sidebar; without, they stay in the bar. */
   /* Its items are stacked and centred, so the ☰ (placed absolutely, at
      its static position) is centred on them, whatever the bar's padding. */
   header.bar { position: relative; display: flex; flex-direction: column; justify-content: center;
@@ -37,7 +38,8 @@
   button.open-sections .icon { display: block; width: 22px; height: 22px; }
   button.open-sections:hover { color: var(--ink); }
   button.open-sections:focus-visible, dialog.sections button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-  /* The Sections sidebar, from the left, filling the screen. */
+  /* The sidebar, from the left, filling the screen: the site's links, with
+     the page's sections under its own. */
   dialog.sections { margin: 0; padding: 0; width: 100vw; height: 100dvh; max-height: none; max-width: none;
                     border: 0; background: var(--paper); color: var(--ink); overflow-y: auto; overscroll-behavior: contain; }
   html:has(dialog.sections[open]) { overflow: hidden; }
@@ -51,33 +53,29 @@
   dialog.sections nav { padding: 6px 0 16px; }
   .sections nav a { display: block; padding: 9px 20px; font: 15px/1.3 var(--font-ui); color: var(--ink); text-decoration: none; }
   .sections nav a:hover { background: var(--tint); }
-  .sections nav a.l2 { padding-left: 36px; font-size: 14px; }
-  .sections nav a.l3 { padding-left: 52px; font-size: 14px; color: var(--text-2); }
+  .sections nav a.l1 { padding-left: 36px; }
+  .sections nav a.l2 { padding-left: 52px; font-size: 14px; }
+  .sections nav a.l3 { padding-left: 68px; font-size: 14px; color: var(--text-2); }
   /* The section being read. */
   .sections nav a.here { font-weight: bold; }
-  /* On a wide screen the sections are listed beside the page instead,
+  /* On a wide screen the sidebar is beside the page instead,
      staying in place while it scrolls, and the ☰ isn't needed. */
   aside.sections { display: none; }
   @media (min-width: 1240px) {
     /* The page is 794px wide in all, centred; the list sits 20px to its left. */
     aside.sections:not([hidden]) { display: block; position: fixed; top: 24px; width: 180px;
                                    left: calc(50% - 397px - 20px - 180px); max-height: calc(100vh - 48px); overflow-y: auto; }
-    aside.sections .label { position: sticky; top: 0; background: var(--page); margin: 0; padding: 0 12px 6px; font: 12px var(--font-ui); text-transform: uppercase;
-                            letter-spacing: 2px; color: var(--muted); }
     aside.sections nav a { padding: 6px 12px; font-size: 14px; color: var(--text-2); }
-    aside.sections nav a.l2 { padding-left: 26px; font-size: 13px; }
-    aside.sections nav a.l3 { padding-left: 40px; font-size: 13px; }
+    aside.sections nav a.l1 { padding-left: 26px; }
+    aside.sections nav a.l2 { padding-left: 40px; font-size: 13px; }
+    aside.sections nav a.l3 { padding-left: 54px; font-size: 13px; }
     aside.sections nav a.here { color: var(--ink); }
     aside.sections nav a.page { padding-top: 8px; padding-bottom: 8px; font-size: 11px; color: var(--muted); }
     aside.sections nav a.page.current { color: var(--ink); }
-    .side-links aside.sections .secs a.l1 { padding-left: 26px; }
-    .side-links aside.sections .secs a.l2 { padding-left: 40px; }
-    .side-links aside.sections .secs a.l3 { padding-left: 54px; }
     button.open-sections { display: none; }
   }
-  /* With the links in the sidebar (the Links setting), the bar keeps only
-     the ☰ and the name, and the sidebar lists the links with the page's
-     sections under its own. Without JavaScript the links stay in the bar. */
+  /* Once JavaScript has moved the links into the sidebar (side-links), the
+     bar keeps only the ☰ and the name. */
   header.bar a.name { display: none; text-align: center; font: 12px var(--font-ui); text-transform: uppercase;
                       letter-spacing: 2px; color: var(--ink); text-decoration: none; }
   .side-links header.bar nav.site { display: none; }
@@ -85,31 +83,21 @@
   .sections nav a.page { font: 12px/1.3 var(--font-ui); text-transform: uppercase; letter-spacing: 2px; color: var(--muted);
                          padding-top: 12px; padding-bottom: 12px; }
   .sections nav a.page.current { color: var(--ink); }
-  .side-links dialog.sections .secs a.l1 { padding-left: 36px; }
-  .side-links dialog.sections .secs a.l2 { padding-left: 52px; }
-  .side-links dialog.sections .secs a.l3 { padding-left: 68px; }
-  .side-links aside.sections .label { display: none; }
   /* Pages listed under the current page's link (data-toc-pages), such as
      every feed's latest edition under Editions, with the one the page
      belongs to opened out into its sections, a level further in. */
   .sections nav .subs > a.here-page { font-weight: bold; }
-  dialog.sections .subs .secs a.l1 { padding-left: 36px; font-size: 14px; }
-  dialog.sections .subs .secs a.l2 { padding-left: 52px; font-size: 14px; color: var(--text-2); }
-  dialog.sections .subs .secs a.l3 { padding-left: 68px; font-size: 14px; color: var(--text-2); }
-  .side-links dialog.sections .subs > a { padding-left: 36px; }
-  .side-links dialog.sections .subs .secs a.l1 { padding-left: 52px; }
-  .side-links dialog.sections .subs .secs a.l2 { padding-left: 68px; }
-  .side-links dialog.sections .subs .secs a.l3 { padding-left: 84px; }
+  dialog.sections .subs > a { padding-left: 36px; }
+  dialog.sections .subs .secs a.l1 { padding-left: 52px; font-size: 14px; }
+  dialog.sections .subs .secs a.l2 { padding-left: 68px; font-size: 14px; color: var(--text-2); }
+  dialog.sections .subs .secs a.l3 { padding-left: 84px; font-size: 14px; color: var(--text-2); }
   @media (min-width: 1240px) {
     aside.sections .subs > a { color: var(--text-2); }
     aside.sections .subs > a.here-page { color: var(--ink); }
-    aside.sections .subs .secs a.l1 { padding-left: 26px; font-size: 13px; }
-    aside.sections .subs .secs a.l2 { padding-left: 40px; font-size: 13px; }
-    aside.sections .subs .secs a.l3 { padding-left: 54px; font-size: 13px; }
-    .side-links aside.sections .subs > a { padding-left: 26px; }
-    .side-links aside.sections .subs .secs a.l1 { padding-left: 40px; }
-    .side-links aside.sections .subs .secs a.l2 { padding-left: 54px; }
-    .side-links aside.sections .subs .secs a.l3 { padding-left: 68px; }
+    aside.sections .subs > a { padding-left: 26px; }
+    aside.sections .subs .secs a.l1 { padding-left: 40px; font-size: 13px; }
+    aside.sections .subs .secs a.l2 { padding-left: 54px; font-size: 13px; }
+    aside.sections .subs .secs a.l3 { padding-left: 68px; font-size: 13px; }
   }
   /* What the sidebar and links within a page jump to isn't left under the bar. */
   [id] { scroll-margin-top: 56px; }
@@ -437,14 +425,13 @@
   {{- end}}
   </nav>
   <a class="name" href="/">{{or .SiteName name}}</a>
-  <button type="button" class="open-sections" aria-label="Sections" aria-haspopup="dialog" hidden>{{icon "menu"}}</button>
+  <button type="button" class="open-sections" aria-label="Menu" aria-haspopup="dialog" hidden>{{icon "menu"}}</button>
   </header>
-  <dialog class="sections" aria-label="Sections" tabindex="-1">
+  <dialog class="sections" aria-label="Menu" tabindex="-1">
     <div class="head"><button type="button" aria-label="Close">✕</button></div>
     <nav></nav>
   </dialog>
-  <aside class="sections" aria-label="Sections" hidden>
-    <p class="label">Sections</p>
+  <aside class="sections" aria-label="Menu" hidden>
     <nav></nav>
   </aside>
 {{- end}}
@@ -488,23 +475,19 @@
       bar.classList.toggle("scrolled", scrollY > bar.offsetHeight);
     }, { passive: true });
 
-    // Pages mark their sections with data-toc (a level, or nested in another
-    // marked section) and, if their text isn't the name, data-label. They're
-    // listed beside the page on a wide screen; otherwise the ☰ opens a
-    // sidebar listing them, filling the screen, closed by a link, ✕ or Esc.
-    // With the Links setting on Sidebar, the lists also hold the links to
-    // the site's pages, with the sections under the current page's link.
+    // The sidebar lists the links to the site's pages, from the bar, with
+    // the page's sections under the current page's link. Pages mark their
+    // sections with data-toc (a level, or nested in another marked section)
+    // and, if their text isn't the name, data-label. The sidebar is beside
+    // the page on a wide screen; otherwise the ☰ opens it, filling the
+    // screen, closed by a link, ✕ or Esc.
     // A page can list pages (data-toc-pages) there, such as every feed's
     // latest edition, with its own sections under the one it belongs to.
     // The lists are built again when a form replaces the page (data-swap).
     const open = bar.querySelector("button.open-sections");
     const sidebar = document.querySelector("dialog.sections");
     const aside = document.querySelector("aside.sections");
-    const sideLinks = document.documentElement.dataset.links === "sidebar";
-    document.documentElement.classList.toggle("side-links", sideLinks);
-    if (sideLinks) {
-      open.ariaLabel = sidebar.ariaLabel = aside.ariaLabel = "Menu";
-    }
+    document.documentElement.classList.add("side-links");
     const lists = [sidebar.querySelector("nav"), aside.querySelector("nav")];
     let marked = [], sectioned = false, secs = [];
     listSections = () => {
@@ -512,7 +495,7 @@
       sectioned = marked.length > 1;
       const pages = document.querySelector("[data-toc-pages]");
       const pageLinks = pages ? [...pages.querySelectorAll("a")] : [];
-      open.hidden = aside.hidden = !(sectioned || sideLinks || pageLinks.length > 1);
+      open.hidden = aside.hidden = false;
       secs = lists.map(list => {
         list.replaceChildren();
         const box = document.createElement("div");
@@ -530,13 +513,11 @@
           }
           if (!box.parentElement) here.append(box);
         }
-        if (sideLinks) {
-          for (const link of bar.querySelectorAll("nav.site a")) {
-            const a = link.cloneNode(true);
-            a.classList.add("page");
-            list.append(a);
-            if (a.classList.contains("current")) list.append(here);
-          }
+        for (const link of bar.querySelectorAll("nav.site a")) {
+          const a = link.cloneNode(true);
+          a.classList.add("page");
+          list.append(a);
+          if (a.classList.contains("current")) list.append(here);
         }
         if (!here.parentElement) list.append(here);
         return box;

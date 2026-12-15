@@ -118,8 +118,7 @@ couldn't tell from the code alone.
 - **Item actions go in ⋯ menus, and can be pinned to items.** Every action on
   an item is one of `site.ItemActions`: one setting shows it as an icon on its
   items instead, on every page, and one name labels it everywhere ("Delete",
-  not "Delete feed"; its confirm says what goes), except a feed's Pin, named
-  for where the Links setting puts the links ("Pin to sidebar"). The shared `act-*` templates in
+  not "Delete feed"; its confirm says what goes). The shared `act-*` templates in
   the layout draw every action's button; a page only lists which actions its
   items have. One that needs more than a press, like choosing a folder, opens
   what it needs in a dialog in the middle of the screen, from its line in
@@ -136,8 +135,11 @@ couldn't tell from the code alone.
   repeated in the item's meta line so it shows without opening the menu.
   An on/off action with nothing more to say, like a feed's Pin, names what
   pressing it does instead ("Unpin from sidebar").
+- **The site's links are in the sidebar.** The top bar holds only ☰ and the
+  site's name; the sidebar lists the site's pages, with the current page's
+  sections under its link. Without JavaScript the links stay in the bar.
 - **Feeds can be pinned to the links.** A feed pinned from Feeds is linked
-  before Editions, in the top bar or sidebar, opening its latest edition. On
+  before Editions, in the sidebar, opening its latest edition. On
   its editions its link is the current one, with their sections under it,
   and the sidebar doesn't list it under Editions too: no page is listed
   twice. A pinned feed can be Home; once it's unpinned, Editions is.
@@ -175,6 +177,10 @@ couldn't tell from the code alone.
 - **Deleting asks first.** Every delete confirms, saying what goes with it,
   wherever its button is. Removing a saved story is an everyday step, not a
   delete, so it doesn't ask.
+- **Removed fields aren't kept for old files.** When a setting or field
+  leaves the backup format, its JSON field goes too: older files still
+  import, with the warning naming the fields it skipped, like any other
+  unknown field.
 - **Source URLs can hold secrets.** A paid feed's URL may carry a
   subscriber's token or password, so logs name a source by its ID and host,
   never its URL, and fetch errors leave it out. The account's own pages, OPML
