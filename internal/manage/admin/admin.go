@@ -162,7 +162,7 @@ var menu = []site.Link{{URL: "/", Label: "Accounts"}, {URL: "/me", Label: "Your 
 // render draws t with nav, a Label in menu, as the current page; with none,
 // it's the login page, without the menu.
 func (s *Server) render(w http.ResponseWriter, r *http.Request, t *template.Template, title, nav, problem string, data any) {
-	s.Render(w, r, t, site.Page{Title: title, Nav: nav, Menu: menu, Links: "sidebar", Bare: nav == "",
+	s.Render(w, r, t, site.Page{Title: title, Nav: nav, Menu: menu, Bare: nav == "",
 		SiteName: siteName, Error: problem, Data: struct {
 			Bar  bar
 			Page any

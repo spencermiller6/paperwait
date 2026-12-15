@@ -44,19 +44,6 @@
       Import replaces the box with a .css file.</p>
     <p class="hint">CSS can load things from other websites, so only add CSS you trust.</p>
 
-    <fieldset class="picklist" id="links">
-      <legend>Links</legend>
-      <div class="segmented">
-{{- $links := .Links}}
-{{- range .LinkPlaces}}
-        <label><input type="radio" name="links" value="{{.Value}}" {{if eq .Value $links}}checked{{end}}><span>{{.Name}}</span></label>
-{{- end}}
-      </div>
-    </fieldset>
-    <p class="hint help">Where the links to Editions, Saved, Feeds, Filters, Settings and Account go, along with the feeds
-      you pin there from Feeds. In the sidebar, the page you're on lists its sections under its link, and the top bar keeps
-      only ☰ and the name.</p>
-
     <fieldset class="picklist" id="home">
       <legend>Home page</legend>
       <div class="segmented">

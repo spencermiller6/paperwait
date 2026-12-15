@@ -91,7 +91,7 @@ func (s *Server) feeds(w http.ResponseWriter, r *http.Request) {
 		row := feedRowOf(set, f, now)
 		row.Failing = failing[f.ID]
 		if pinned[f.ID] {
-			row.Pin = "Unpin from " + site.LinkPlaceName(set.Links)
+			row.Pin = "Unpin from sidebar"
 		}
 		page.Feeds = append(page.Feeds, row)
 	}
@@ -313,22 +313,16 @@ func (s *Server) pinFeed(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	set, err := s.Store(r).GetSettings(r.Context())
-	if err != nil {
-		s.Fail(w, err)
-		return
-	}
 	on := r.FormValue("on") != "0"
 	if err := s.Store(r).SetFeedPinned(r.Context(), f.ID, on); err != nil {
 		s.Fail(w, err)
 		return
 	}
-	place := site.LinkPlaceName(set.Links)
 	if on {
-		site.Redirect(w, r, "/feeds", fmt.Sprintf("Pinned %s to the %s.", f.Name, place))
+		site.Redirect(w, r, "/feeds", fmt.Sprintf("Pinned %s to the sidebar.", f.Name))
 		return
 	}
-	site.Redirect(w, r, "/feeds", fmt.Sprintf("Unpinned %s from the %s.", f.Name, place))
+	site.Redirect(w, r, "/feeds", fmt.Sprintf("Unpinned %s from the sidebar.", f.Name))
 }
 
 // deletedFeeds says that the feeds named were deleted, and where to delete

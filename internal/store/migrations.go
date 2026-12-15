@@ -505,6 +505,9 @@ ALTER TABLE saved DROP COLUMN timezone;
 CREATE TABLE feed_pins (
 	feed_id INTEGER PRIMARY KEY REFERENCES feeds(id) ON DELETE CASCADE
 );
+`}, {sql: `
+-- The site's links are always in the sidebar: the Links setting is gone.
+DELETE FROM settings WHERE key = 'links';
 `}}
 
 // accountsOwnEverything gives everything an account: feeds (and with them
