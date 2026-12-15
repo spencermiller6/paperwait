@@ -93,8 +93,8 @@ CREATE TABLE settings (
 ALTER TABLE feeds   ADD COLUMN max_per_source INTEGER;
 ALTER TABLE sources ADD COLUMN max_per_source INTEGER;
 `}, {sql: `
--- Imported colour schemes for the web UI; palette is a JSON object of the
--- scheme's colours (base00 to base0F).
+-- Imported color schemes for the web UI; palette is a JSON object of the
+-- scheme's colors (base00 to base0F).
 CREATE TABLE themes (
 	slug    TEXT PRIMARY KEY,
 	name    TEXT NOT NULL,
@@ -508,6 +508,16 @@ CREATE TABLE feed_pins (
 `}, {sql: `
 -- The site's links are always in the sidebar: the Links setting is gone.
 DELETE FROM settings WHERE key = 'links';
+`}, {sql: `
+-- Imported design themes for the web UI: stylesheets, kept as imported.
+CREATE TABLE designs (
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	slug    TEXT NOT NULL,
+	name    TEXT NOT NULL,
+	author  TEXT NOT NULL DEFAULT '',
+	css     TEXT NOT NULL,
+	PRIMARY KEY (user_id, slug)
+);
 `}}
 
 // accountsOwnEverything gives everything an account: feeds (and with them

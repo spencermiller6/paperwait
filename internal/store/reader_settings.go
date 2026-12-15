@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -10,8 +12,9 @@ import (
 // Settings are an account's, and apply to every one of its feeds.
 type Settings struct {
 	SkipEmpty  bool     // older and newer links skip editions with nothing in them
-	Theme      string   // the web UI's theme: a built-in or imported one's slug, or "auto"
-	CustomCSS  string   // added after the theme, to restyle anything
+	Theme      string   // the web UI's color theme: a built-in or imported one's slug, or "auto"
+	Design     string   // the web UI's design theme: a built-in or imported one's slug
+	CustomCSS  string   // added after the themes, to restyle anything
 	Home       string   // the web UI's page the site's address opens: "editions", "saved", "feeds", "filters", "settings" or a pinned feed's latest edition (see HomeFeed)
 	Help       string   // whether the web UI shows its help text, such as hints under fields: "show" or "hide"
 	DateOrder  string   // the order dates are shown in: "mdy", "dmy" or "ymd"
@@ -25,7 +28,7 @@ type Settings struct {
 }
 
 // DefaultSettings are used for any setting that hasn't been saved.
-var DefaultSettings = Settings{Theme: "auto", Home: "editions", Help: "show",
+var DefaultSettings = Settings{Theme: "auto", Design: "plain", Home: "editions", Help: "show",
 	Handles: "show", DateOrder: "mdy", Clock: "24", NewSaved: "top", PickFolder: "off", Pinned: []string{"save"}, Timezone: "UTC"}
 
 // GetSettings returns the account's saved settings, with defaults for the rest.
@@ -47,6 +50,10 @@ func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
 		case "theme":
 			if value != "" {
 				out.Theme = value
+			}
+		case "design":
+			if value != "" {
+				out.Design = value
 			}
 		case "custom_css":
 			out.CustomCSS = value
@@ -108,6 +115,7 @@ func (s *Store) SaveSettings(ctx context.Context, set Settings) error {
 	for key, value := range map[string]string{
 		"skip_empty":  map[bool]string{true: "1", false: "0"}[set.SkipEmpty],
 		"theme":       set.Theme,
+		"design":      set.Design,
 		"custom_css":  set.CustomCSS,
 		"home":        set.Home,
 		"help":        set.Help,
@@ -130,7 +138,7 @@ func (s *Store) SaveSettings(ctx context.Context, set Settings) error {
 
 // ---- imported themes ----
 
-// A Theme is an imported colour scheme, kept as the scheme's own colours
+// A Theme is an imported color scheme, kept as the scheme's own colors
 // (Base16's base00 to base0F) so it can be exported again unchanged.
 type Theme struct {
 	Slug    string
@@ -190,5 +198,71 @@ func (s *Store) DeleteTheme(ctx context.Context, slug string) error {
 		return fmt.Errorf("theme %q: %w", slug, ErrNotFound)
 	}
 	_, err = s.db.ExecContext(ctx, `DELETE FROM settings WHERE key = 'theme' AND value = ? AND user_id = ?`, slug, s.user)
+	return err
+}
+
+// ---- imported designs ----
+
+// A Design is an imported design theme: a stylesheet, kept as it was
+// imported.
+type Design struct {
+	Slug   string
+	Name   string
+	Author string
+	CSS    string
+}
+
+// ListDesigns returns the account's imported designs, by name.
+func (s *Store) ListDesigns(ctx context.Context) ([]Design, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT slug, name, author, css FROM designs WHERE user_id = ?
+		ORDER BY name COLLATE NOCASE`, s.user)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Design
+	for rows.Next() {
+		var d Design
+		if err := rows.Scan(&d.Slug, &d.Name, &d.Author, &d.CSS); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// GetDesign returns the imported design with slug.
+func (s *Store) GetDesign(ctx context.Context, slug string) (Design, error) {
+	d := Design{Slug: slug}
+	err := s.db.QueryRowContext(ctx, `SELECT name, author, css FROM designs WHERE slug = ? AND user_id = ?`,
+		slug, s.user).Scan(&d.Name, &d.Author, &d.CSS)
+	if errors.Is(err, sql.ErrNoRows) {
+		return d, fmt.Errorf("design %q: %w", slug, ErrNotFound)
+	}
+	return d, err
+}
+
+// SaveDesign adds an imported design, or replaces the one with the same slug.
+func (s *Store) SaveDesign(ctx context.Context, d Design) error {
+	if err := s.own(); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO designs (user_id, slug, name, author, css) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (user_id, slug) DO UPDATE SET name = excluded.name, author = excluded.author, css = excluded.css`,
+		s.user, d.Slug, d.Name, d.Author, d.CSS)
+	return err
+}
+
+// DeleteDesign removes an imported design. If it was the chosen one, the UI
+// goes back to the plain design.
+func (s *Store) DeleteDesign(ctx context.Context, slug string) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM designs WHERE slug = ? AND user_id = ?`, slug, s.user)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("design %q: %w", slug, ErrNotFound)
+	}
+	_, err = s.db.ExecContext(ctx, `DELETE FROM settings WHERE key = 'design' AND value = ? AND user_id = ?`, slug, s.user)
 	return err
 }

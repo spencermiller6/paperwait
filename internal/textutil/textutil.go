@@ -14,7 +14,7 @@ var blockTags = map[string]bool{
 	"tr": true, "blockquote": true, "pre": true,
 }
 
-// StripHTML reduces an HTML fragment to whitespace-normalised plain text.
+// StripHTML reduces an HTML fragment to whitespace-normalized plain text.
 func StripHTML(s string) string {
 	z := html.NewTokenizer(strings.NewReader(s))
 	var b strings.Builder

@@ -7,12 +7,18 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <style>{{.ThemeCSS}}</style>
 <style>
-  /* Colours come from the theme, as variables set on :root before this
+  /* Colors come from the theme, as variables set on :root before this
      stylesheet; these are derived from them, and the fonts are shared. */
   :root { --font-body: Georgia, "Times New Roman", serif; --font-ui: Helvetica, Arial, sans-serif;
           --ok-bg: color-mix(in srgb, var(--ok) 9%, var(--paper));
           --danger-bg: color-mix(in srgb, var(--danger) 10%, var(--paper));
           --shadow: rgb(0 0 0 / 15%); }
+  /* Shape and depth, which a design theme sets after this stylesheet:
+     corners for the sheet (--radius) and for controls, menus and notices
+     (--radius-sm), and shadows for raised controls (1), floating menus (2),
+     dialogs (3) and the sheet. These give the plain, flat look. */
+  :root { --radius: 0; --radius-sm: 0;
+          --shadow-1: none; --shadow-2: 0 2px 10px var(--shadow); --shadow-3: 0 4px 24px var(--shadow); --shadow-sheet: none; }
   /* Our display rules would otherwise show elements marked hidden. */
   [hidden] { display: none !important; }
   /* Help text and labels, unless the account's Help and labels setting hides them. */
@@ -20,14 +26,15 @@
   body { margin: 0; padding: 24px 12px; background: var(--page); color: var(--ink);
          font-family: var(--font-body); line-height: 1.5; }
   .paper { max-width: 720px; margin: 0 auto; background: var(--paper); padding: 24px 36px 32px;
-           border: 1px solid var(--rule-2); }
+           border: 1px solid var(--rule-2); border-radius: var(--radius); box-shadow: var(--shadow-sheet); }
   /* The top bar: the ☰ opening the sidebar, and the site's name. With
      JavaScript it stays at the top of the window, and its links move into
      the sidebar; without, they stay in the bar. */
-  /* Its items are stacked and centred, so the ☰ (placed absolutely, at
-     its static position) is centred on them, whatever the bar's padding. */
+  /* Its items are stacked and centered, so the ☰ (placed absolutely, at
+     its static position) is centered on them, whatever the bar's padding. */
   header.bar { position: relative; display: flex; flex-direction: column; justify-content: center;
-               margin: -12px -36px 8px; padding: 12px 36px 10px; background: var(--paper); }
+               margin: -12px -36px 8px; padding: 12px 36px 10px; background: var(--paper);
+               border-radius: var(--radius) var(--radius) 0 0; }
   header.bar.pinned { position: sticky; top: 0; z-index: 3; }
   header.bar.scrolled { box-shadow: 0 2px 8px var(--shadow); }
   nav.site { display: flex; flex-wrap: wrap; gap: 4px 20px; justify-content: center;
@@ -62,7 +69,7 @@
      staying in place while it scrolls, and the ☰ isn't needed. */
   aside.sections { display: none; }
   @media (min-width: 1240px) {
-    /* The page is 794px wide in all, centred; the list sits 20px to its left. */
+    /* The page is 794px wide in all, centered; the list sits 20px to its left. */
     aside.sections:not([hidden]) { display: block; position: fixed; top: 24px; width: 180px;
                                    left: calc(50% - 397px - 20px - 180px); max-height: calc(100vh - 48px); overflow-y: auto; }
     aside.sections nav a { padding: 6px 12px; font-size: 14px; color: var(--text-2); }
@@ -114,7 +121,7 @@
   .muted, .hint { color: var(--muted); }
   .hint { font: 12px/1.5 var(--font-ui); margin: 4px 0 0; }
   code { font-size: 13px; background: var(--tint); padding: 1px 4px; }
-  .notice, .error, .warning { font: 14px var(--font-ui); padding: 10px 12px; margin: 0 0 20px; }
+  .notice, .error, .warning { font: 14px var(--font-ui); padding: 10px 12px; margin: 0 0 20px; border-radius: var(--radius-sm); }
   .notice { background: var(--ok-bg); border-left: 3px solid var(--ok); }
   .error { background: var(--danger-bg); border-left: 3px solid var(--danger); }
   .warning { margin: 24px 0 0; background: var(--tint); border-left: 3px solid var(--danger); }
@@ -137,7 +144,7 @@
   details.menu > summary:hover, details.menu[open] > summary { color: var(--ink); }
   details.menu > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
   details.menu .items { position: absolute; right: 0; top: 100%; z-index: 2; margin-top: 4px; background: var(--paper);
-                        border: 1px solid var(--rule-2); box-shadow: 0 2px 10px var(--shadow); }
+                        border: 1px solid var(--rule-2); border-radius: var(--radius-sm); box-shadow: var(--shadow-2); }
   :is(details.menu, dialog.act) .items a { display: block; padding: 8px 12px; font: 14px var(--font-ui); color: var(--ink); text-decoration: none; white-space: nowrap; }
   :is(details.menu, dialog.act) .items a:hover { background: var(--tint); }
   /* An action in a ⋯ menu that needs more than a press, like choosing a
@@ -149,7 +156,7 @@
   /* That dialog, in the middle of the screen, headed with the action and the
      item it's for, which say what a list's own label would. */
   dialog.act { padding: 0; min-width: min(280px, 90vw); max-width: 90vw; max-height: 80dvh; background: var(--paper); color: var(--ink);
-               border: 1px solid var(--rule-2); box-shadow: 0 4px 24px var(--shadow); }
+               border: 1px solid var(--rule-2); border-radius: var(--radius-sm); box-shadow: var(--shadow-3); }
   dialog.act::backdrop { background: rgb(0 0 0 / 35%); }
   dialog.act .head { display: flex; align-items: start; gap: 12px; padding: 12px 8px 8px 12px; border-bottom: 1px solid var(--rule); }
   dialog.act .head div { flex: 1; min-width: 0; }
@@ -172,7 +179,7 @@
      one for where it is. */
   .pins { display: flex; gap: 2px; align-self: center; }
   .pins:empty { display: none; }
-  /* An item's ⋯ is centred on it, with its pinned actions, checkbox and handle,
+  /* An item's ⋯ is centered on it, with its pinned actions, checkbox and handle,
      and as close to its pinned actions as they are to each other. */
   .pins + details.menu { align-self: center; }
   .pins:not(:empty) + details.menu { margin-left: calc(2px - var(--gap)); }
@@ -216,7 +223,7 @@
   form { margin: 0; }
   label { display: block; font: 13px var(--font-ui); color: var(--text-2); margin: 12px 0 4px; }
   input[type=text], input[type=url], input[type=number], input[type=password], input[type=email] { box-sizing: border-box; width: 100%; padding: 7px 9px; font: 15px var(--font-ui);
-          border: 1px solid var(--field-border); background: var(--field); color: var(--ink); border-radius: 0; }
+          border: 1px solid var(--field-border); background: var(--field); color: var(--ink); border-radius: var(--radius-sm); }
   input.short { width: 120px; }
   /* A form's default button, for Enter, when the first one shown does something else. */
   button.default { position: absolute; left: -9999px; }
@@ -224,7 +231,7 @@
   /* The browser draws the file picker's button; this makes it match ours.
      Its wording ("Browse…", "Choose File") still comes from the browser. */
   input[type=file]::file-selector-button { font: 13px/1.3 var(--font-ui); padding: 7px 14px; margin-right: 10px; cursor: pointer;
-           border: 1px solid var(--ink); background: var(--paper); color: var(--ink); border-radius: 0; }
+           border: 1px solid var(--ink); background: var(--paper); color: var(--ink); border-radius: var(--radius-sm); box-shadow: var(--shadow-1); }
   input[type=file]:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
   /* With JavaScript, a file input marked data-picker is hidden behind one of
      our buttons (a label for it), with the chosen file's name beside it. The
@@ -244,6 +251,9 @@
   .inline.wraps :is(button, .button) { white-space: nowrap; }
   button, a.button, summary.button, label.button { display: inline-block; font: 13px/1.3 var(--font-ui); padding: 7px 14px; cursor: pointer;
            border: 1px solid var(--primary); background: var(--primary); color: var(--on-primary); text-decoration: none; }
+  /* Buttons that look like buttons, not the icons and menu lines that are buttons too. */
+  :is(button, a.button, summary.button, label.button):not(.pin, .handle, .open-sections, .head button, form.folders button, .act-select, .default) {
+    border-radius: var(--radius-sm); box-shadow: var(--shadow-1); }
   button.secondary, a.button.secondary, summary.button.secondary, label.button.secondary { background: var(--paper); color: var(--ink); border-color: var(--ink); }
   button.small, a.button.small, summary.button.small, label.button.small { padding: 3px 8px; font-size: 12px; }
   .formactions { display: flex; gap: 8px; margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--rule); }
@@ -251,25 +261,27 @@
   button:disabled, select:disabled { opacity: .5; cursor: not-allowed; }
   form.busy button:disabled { cursor: wait; }
   select { box-sizing: border-box; width: 100%; padding: 7px 9px; font: 15px var(--font-ui);
-           border: 1px solid var(--field-border); background: var(--field); color: var(--ink); border-radius: 0; }
+           border: 1px solid var(--field-border); background: var(--field); color: var(--ink); border-radius: var(--radius-sm); }
   input[type=time] { box-sizing: border-box; width: 100%; padding: 6px 9px; font: 15px var(--font-ui);
-           border: 1px solid var(--field-border); background: var(--field); color: var(--ink); border-radius: 0; }
+           border: 1px solid var(--field-border); background: var(--field); color: var(--ink); border-radius: var(--radius-sm); }
 
   /* Schedule picker. Hidden radios and checkboxes stay focusable for keyboards. */
   fieldset.schedule { border: 0; margin: 12px 0 0; padding: 0; min-width: 0; }
   fieldset.schedule legend, .schedule .label { font: 13px var(--font-ui); color: var(--text-2); padding: 0; margin-bottom: 6px; }
   .schedule .label { display: block; margin: 14px 0 6px; }
   /* Choices in a row of joined cells. Each cell draws its own border, overlapping
-     its neighbours' by a pixel, so a row too wide for the screen wraps into
+     its neighbors' by a pixel, so a row too wide for the screen wraps into
      lines that each fill the width, split evenly where the labels allow. */
   .segmented { display: flex; flex-wrap: wrap; padding: 1px 0 0 1px; width: fit-content; max-width: 100%; }
   .segmented label { flex: 1 1 0; min-width: max-content; margin: -1px 0 0 -1px; border: 1px solid var(--primary); }
+  .segmented label:first-child, .segmented label:first-child span { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+  .segmented label:last-child, .segmented label:last-child span { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
   .segmented label, .pill { position: relative; cursor: pointer; }
   .pill { margin: 0; }
   .segmented input, .pill input { position: absolute; opacity: 0; width: 1px; height: 1px; }
   .segmented span { display: block; padding: 6px 12px; font: 13px var(--font-ui); color: var(--ink); text-align: center; }
   .segmented input:checked + span { background: var(--primary); color: var(--on-primary); }
-  .pill span { display: flex; align-items: center; justify-content: center; height: 34px;
+  .pill span { border-radius: var(--radius-sm); display: flex; align-items: center; justify-content: center; height: 34px;
                font: 13px var(--font-ui); border: 1px solid var(--field-border); background: var(--field); color: var(--ink); color: var(--ink); }
   .pill input:checked + span { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
   .segmented input:focus-visible + span, .pill input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 1px; }
@@ -310,7 +322,7 @@
   .handle:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
   /* The source just added or saved, which the page scrolls to. */
   li.row:target { background: var(--tint); box-shadow: inset 3px 0 0 var(--primary); }
-  li.dragging { background: var(--tint); box-shadow: 0 2px 10px var(--shadow); position: relative; z-index: 1; }
+  li.dragging { background: var(--tint); box-shadow: var(--shadow-2); position: relative; z-index: 1; }
   body.sorting, body.sorting * { cursor: grabbing !important; user-select: none; }
   body.sorting .outline ul.rows:empty { min-height: 40px; margin: 6px 0; border: 1px dashed var(--field-border); }
   /* Filters: Default/On/Off choices on feed and source pages, and the rule
@@ -333,14 +345,15 @@
   fieldset.picklist legend { font: 13px var(--font-ui); color: var(--text-2); padding: 0; margin: 12px 0 4px; }
   label.pick { display: flex; gap: 12px; align-items: center; margin: 0; padding: 8px 10px; cursor: pointer;
               font: 15px var(--font-body); color: var(--ink); border: 1px solid var(--rule); border-top-width: 0; }
-  label.pick:first-of-type { border-top-width: 1px; }
+  label.pick:first-of-type { border-top-width: 1px; border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+  label.pick:last-of-type { border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
   label.pick:has(input:checked) { border-color: var(--primary); box-shadow: inset 3px 0 0 var(--primary); }
   label.pick + label.pick:has(input:checked) { margin-top: -1px; border-top-width: 1px; }
   label.pick input { accent-color: var(--primary); margin: 0; }
   .swatches { display: flex; border: 1px solid var(--rule-2); }
   .swatches i { width: 14px; height: 22px; }
   textarea { box-sizing: border-box; width: 100%; padding: 8px 9px; font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace;
-             border: 1px solid var(--field-border); background: var(--field); color: var(--ink); border-radius: 0; resize: vertical; }
+             border: 1px solid var(--field-border); background: var(--field); color: var(--ink); border-radius: var(--radius-sm); resize: vertical; }
   textarea + .inline { margin-top: 8px; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 8px; }
   /* Bars that show only once there's something to act on: pinned to the
@@ -357,7 +370,8 @@
      window, with the ☰ in its corner, and what's below stays in a column. */
   @media (max-width: 1239.98px) {
     body { padding: 0; background: var(--paper); }
-    .paper { max-width: none; border: 0; }
+    .paper { max-width: none; border: 0; border-radius: 0; box-shadow: none; }
+    header.bar { border-radius: 0; }
     .paper > .content { max-width: 720px; margin: 0 auto; }
     header.bar { margin-top: -24px; padding-top: 16px; }
   }
@@ -372,7 +386,7 @@
     nav.site { gap: 4px 8px; font-size: 11px; letter-spacing: .5px; }
     button.open-sections { left: 2px; padding: 6px; }
     /* The links keep clear of the ☰ (up to 40px wide on a touch screen),
-       on both sides so they stay centred. */
+       on both sides so they stay centered. */
     header.bar:has(.open-sections:not([hidden])) nav.site { padding: 0 28px; }
     /* Phones zoom in on a field with text under 16px when it's tapped. */
     input[type=text], input[type=url], input[type=number], input[type=password], input[type=email],
@@ -399,6 +413,7 @@
     button.small, a.button.small, summary.button.small, label.button.small { padding: 8px 12px; }
   }
 </style>
+<style id="design-css">{{.DesignCSS}}</style>
 {{- if .CustomCSS}}
 <style>{{.CustomCSS}}</style>
 {{- end}}
@@ -924,7 +939,7 @@
     }
     // A button marked data-apply is greyed out until something in its form
     // changes, such as a file being chosen, so it shows when there's something
-    // to send. Sending reloads the page, which greys it out again. Its form's
+    // to send. Sending reloads the page, which grays it out again. Its form's
     // fields may be anywhere on the page (their form attribute). Without
     // JavaScript it's always available.
     for (const apply of root.querySelectorAll("button[data-apply]")) {
@@ -947,10 +962,21 @@
       form.addEventListener("reset", () => { bar.hidden = true; });
     }
     // Choosing a theme on the settings page previews it straight away, until
-    // it's cancelled.
+    // it's canceled: a color theme by its slug on <html>, a design theme by
+    // putting its stylesheet (in a <template data-design>) in place of the
+    // chosen one's.
     for (const radio of root.querySelectorAll("input[name=theme]")) {
       radio.addEventListener("change", () => (document.documentElement.dataset.preview = radio.value));
       radio.form.addEventListener("reset", () => delete document.documentElement.dataset.preview);
+    }
+    const design = document.getElementById("design-css");
+    for (const radio of root.querySelectorAll("input[name=design]")) {
+      const chosen = design.textContent;
+      radio.addEventListener("change", () => {
+        const css = root.querySelector(`template[data-design="${CSS.escape(radio.value)}"]`);
+        if (css) design.textContent = css.content.textContent;
+      });
+      radio.form.addEventListener("reset", () => (design.textContent = chosen));
     }
     // Copy buttons (data-copy) put their text on the clipboard. Where the
     // browser doesn't allow that, such as over plain HTTP, they stay hidden.
@@ -969,7 +995,7 @@
       }
     }
     // Fill time zone dropdowns with every zone the browser knows, grouped by
-    // region and labelled with the current UTC offset. Without JavaScript the
+    // region and labeled with the current UTC offset. Without JavaScript the
     // dropdown still offers the saved zone and UTC.
     const tzSelects = root.querySelectorAll("select[data-tz]");
     if (tzSelects.length && Intl.supportedValuesOf) {
@@ -1031,7 +1057,7 @@
 {{- /* Item actions, drawn the same on every page. Each is given row: true
        draws it as an icon on the item if the action is pinned, false as an
        entry in the item's ⋯ menu if it isn't; otherwise it draws nothing.
-       Each is labelled with its action's name (see site.ItemActions). */}}
+       Each is labeled with its action's name (see site.ItemActions). */}}
 
 {{- /* An action that posts, given (list row action url confirm [reason]).
        confirm, if not empty, is asked first. With a reason, the item can't

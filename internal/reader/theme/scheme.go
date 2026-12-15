@@ -10,10 +10,10 @@ import (
 )
 
 // ParseScheme reads a Base16 or Base24 scheme file in either of its layouts:
-// the current one, with a "name" and the colours under "palette", or the
-// older one, with a "scheme" name and the colours at the top level.
+// the current one, with a "name" and the colors under "palette", or the
+// older one, with a "scheme" name and the colors at the top level.
 //
-// Colours are read as written, since an unquoted one like 000000 would
+// Colors are read as written, since an unquoted one like 000000 would
 // otherwise turn into a number and lose its zeros.
 func ParseScheme(r io.Reader) (Scheme, error) {
 	var doc yaml.Node

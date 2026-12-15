@@ -573,7 +573,7 @@ func TestThemeSettings(t *testing.T) {
 	if set, _ := st.GetSettings(ctx); set.Theme != "auto" || set.CustomCSS != "" || set.Home != "editions" || set.Help != "show" || set.Handles != "show" || set.Timezone != "UTC" {
 		t.Errorf("defaults: %+v", set)
 	}
-	saved := Settings{SkipEmpty: true, Theme: "nord", CustomCSS: "body { margin: 0 }", Home: "saved", Help: "hide",
+	saved := Settings{SkipEmpty: true, Theme: "nord", Design: "camo", CustomCSS: "body { margin: 0 }", Home: "saved", Help: "hide",
 		DateOrder: "ymd", Clock: "12", NewSaved: "bottom", PickFolder: "on", Handles: "hide", Pinned: []string{"delete", "remove"}, Timezone: "Asia/Tokyo"}
 	if err := st.SaveSettings(ctx, saved); err != nil {
 		t.Fatal(err)
@@ -607,6 +607,34 @@ func TestThemeSettings(t *testing.T) {
 		t.Errorf("after deleting the chosen theme: %+v", set)
 	}
 	if err := st.DeleteTheme(ctx, "nord"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("deleting twice: %v", err)
+	}
+
+	// Designs work the same way, going back to Plain.
+	camo := Design{Slug: "camo", Name: "Camo", Author: "A", CSS: ":root { --radius: 9px; }"}
+	if err := st.SaveDesign(ctx, camo); err != nil {
+		t.Fatal(err)
+	}
+	st.SaveDesign(ctx, Design{Slug: "alpha", Name: "alpha", CSS: "a {}"})
+	camo.CSS = ":root { --radius: 2px; }" // saving the same slug replaces it
+	st.SaveDesign(ctx, camo)
+	designs, err := st.ListDesigns(ctx)
+	if err != nil || len(designs) != 2 || designs[0].Slug != "alpha" || designs[1] != camo {
+		t.Fatalf("designs %+v %v", designs, err)
+	}
+	if d, err := st.GetDesign(ctx, "camo"); err != nil || d != camo {
+		t.Errorf("get: %+v %v", d, err)
+	}
+	if err := st.DeleteDesign(ctx, "camo"); err != nil {
+		t.Fatal(err)
+	}
+	if set, _ := st.GetSettings(ctx); set.Design != "plain" || !set.SkipEmpty {
+		t.Errorf("after deleting the chosen design: %+v", set)
+	}
+	if _, err := st.GetDesign(ctx, "camo"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("get deleted: %v", err)
+	}
+	if err := st.DeleteDesign(ctx, "camo"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("deleting twice: %v", err)
 	}
 }

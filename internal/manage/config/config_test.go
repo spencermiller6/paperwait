@@ -287,7 +287,62 @@ func TestThemesRoundTrip(t *testing.T) {
 	// Themes and custom CSS are checked like everything else.
 	_, err = Read(strings.NewReader(`{"version": 1, "feeds": [], "settings": {"customCss": "</style>"},
 		"themes": [{"name": "Bad", "palette": {"base00": "red"}}]}`))
-	for _, want := range []string{"the CSS can't contain </style>", `theme "Bad": base00 "red" isn't a hex colour`, "base0F is missing"} {
+	for _, want := range []string{"the CSS can't contain </style>", `theme "Bad": base00 "red" isn't a hex color`, "base0F is missing"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("error %v should contain %q", err, want)
+		}
+	}
+}
+
+func TestDesignsRoundTrip(t *testing.T) {
+	ctx := context.Background()
+	st := newStore(t)
+	st.SaveDesign(ctx, store.Design{Slug: "camo", Name: "Camo", Author: "Me", CSS: ":root { --radius: 9px; }"})
+	st.SaveSettings(ctx, store.Settings{Design: "camo"})
+
+	cfg, _ := Export(ctx, st)
+	var buf bytes.Buffer
+	Write(&buf, cfg)
+	out := buf.String()
+	for _, want := range []string{`"design": "camo"`, `"name": "Camo"`, `"css": ":root { --radius: 9px; }"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("export should contain %s:\n%s", want, out)
+		}
+	}
+	if settings := cfg.SettingsOnly(); len(settings.Designs) != 1 || settings.Settings.Design != "camo" {
+		t.Errorf("a settings-only file should keep designs: %+v", settings)
+	}
+
+	read, err := Read(strings.NewReader(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh := newStore(t)
+	if _, err := Import(ctx, fresh, read); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := Export(ctx, fresh); !reflect.DeepEqual(again, cfg) {
+		t.Errorf("round trip:\ngot  %+v\nwant %+v", again, cfg)
+	}
+
+	// The chosen design must exist: built in, in the file or already imported.
+	for _, tt := range []struct {
+		design string
+		ok     bool
+	}{{"soft", true}, {"plain", true}, {"camo", true}, {"missing", false}} {
+		_, err := Import(ctx, fresh, Config{Version: Version, Settings: Settings{Design: tt.design}})
+		if (err == nil) != tt.ok {
+			t.Errorf("design %q: err %v", tt.design, err)
+		}
+	}
+	if set, _ := fresh.GetSettings(ctx); set.Design != "camo" {
+		t.Errorf("a rejected import changed the design to %q", set.Design)
+	}
+
+	// Designs are checked like everything else.
+	_, err = Read(strings.NewReader(`{"version": 1, "settings": {}, "designs": [{"name": " ", "css": "a {}"},
+		{"name": "Bad", "css": ":root { --ink: red }"}]}`))
+	for _, want := range []string{"designs: every design needs a name", `design "Bad": a design can't set --ink`} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("error %v should contain %q", err, want)
 		}

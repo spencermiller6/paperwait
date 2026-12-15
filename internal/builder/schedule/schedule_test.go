@@ -45,7 +45,7 @@ func TestRoundTrip(t *testing.T) {
 	}
 }
 
-func TestFromCronNormalises(t *testing.T) {
+func TestFromCronNormalizes(t *testing.T) {
 	f := FromCron("0 6 * * 7,1,1")
 	if f.Frequency != Weekly || !reflect.DeepEqual(f.Weekdays, []int{0, 1}) {
 		t.Errorf("got %+v", f)

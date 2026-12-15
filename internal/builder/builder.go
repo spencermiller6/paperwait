@@ -23,7 +23,7 @@ type Builder struct {
 	KTN     string // the address of a Kill the Newsletter server to make email sources at, if any
 }
 
-// RefreshStats summarises a fetch run.
+// RefreshStats summarizes a fetch run.
 type RefreshStats struct {
 	Sources  int
 	Failed   int

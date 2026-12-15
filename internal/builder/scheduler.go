@@ -72,7 +72,7 @@ type Scheduler struct {
 // that have expired.
 const expireEvery = 24 * time.Hour
 
-// Run blocks until ctx is cancelled. When a block of a feed's schedule
+// Run blocks until ctx is canceled. When a block of a feed's schedule
 // ends, or as soon as paperwait is running again after missing it, the feed's
 // sources are fetched, so the block's stories are stored for reading, and
 // the block is announced. Feeds of suspended accounts are skipped.

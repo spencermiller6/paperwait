@@ -84,7 +84,7 @@ func (s *Server) renderEmailForm(w http.ResponseWriter, r *http.Request, f store
 	if problem != "" {
 		w.WriteHeader(http.StatusUnprocessableEntity)
 	}
-	s.render(w, r, "email", site.Page{Title: title, Nav: "feeds", Error: problem, Data: form,
+	s.render(w, r, "email", site.Page{Title: title, Nav: "feeds", Private: true, Error: problem, Data: form,
 		Parent: feedParent(f)})
 }
 

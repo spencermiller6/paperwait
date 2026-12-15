@@ -1,7 +1,7 @@
-// Package theme defines the web UI's colour themes: the built-in ones, and
-// ones made from Base16 or Base24 colour schemes (https://github.com/tinted-theming),
+// Package theme defines the web UI's color themes: the built-in ones, and
+// ones made from Base16 or Base24 color schemes (https://github.com/tinted-theming),
 // a common format with hundreds of ready-made schemes. A theme sets CSS
-// variables that the UI's stylesheet uses for every colour.
+// variables that the UI's stylesheet uses for every color.
 package theme
 
 import (
@@ -14,7 +14,7 @@ import (
 	"paperwait/internal/textutil"
 )
 
-// Colors are the UI's colour variables, each a "#rrggbb" value.
+// Colors are the UI's color variables, each a "#rrggbb" value.
 type Colors struct {
 	Dark        bool   // so the browser draws its own controls and scrollbars to match
 	Page        string // behind the paper
@@ -37,7 +37,7 @@ type Colors struct {
 	Focus       string // keyboard focus outlines
 }
 
-// A Theme is a named set of colours. Slug identifies it in settings.
+// A Theme is a named set of colors. Slug identifies it in settings.
 type Theme struct {
 	Slug    string
 	Name    string
@@ -103,7 +103,7 @@ func CheckCSS(css string) error {
 	return nil
 }
 
-// declarations writes the colours as CSS custom properties.
+// declarations writes the colors as CSS custom properties.
 func (c Colors) declarations() string {
 	scheme := "light"
 	if c.Dark {
@@ -123,7 +123,7 @@ func (c Colors) declarations() string {
 	return b.String()
 }
 
-// rule writes selector's colours for theme slug; Auto (or a slug that isn't
+// rule writes selector's colors for theme slug; Auto (or a slug that isn't
 // found) is Light, switching to Dark when the system prefers dark.
 func rule(selector, slug string, others []Theme) string {
 	if t, ok := Find(slug, others); ok {
@@ -134,7 +134,7 @@ func rule(selector, slug string, others []Theme) string {
 }
 
 // CSS is the stylesheet for the chosen theme. Every value in it is a
-// validated hex colour, so it's safe to put in a <style> element.
+// validated hex color, so it's safe to put in a <style> element.
 func CSS(slug string, others []Theme) string { return rule(":root", slug, others) }
 
 // PreviewCSS lets a page show any theme by setting data-preview on <html>,
@@ -150,8 +150,8 @@ func PreviewCSS(others []Theme) string {
 
 // ---- Base16 / Base24 ----
 
-// A Scheme is a Base16 colour scheme; Base24 schemes are read too, using
-// their first 16 colours.
+// A Scheme is a Base16 color scheme; Base24 schemes are read too, using
+// their first 16 colors.
 type Scheme struct {
 	Name    string
 	Author  string
@@ -159,7 +159,7 @@ type Scheme struct {
 	Palette map[string]string // base00 to base0F, as "#rrggbb"
 }
 
-// PaletteKeys are the Base16 colours, in order.
+// PaletteKeys are the Base16 colors, in order.
 var PaletteKeys = func() []string {
 	var keys []string
 	for i := 0; i < 16; i++ {
@@ -168,7 +168,7 @@ var PaletteKeys = func() []string {
 	return keys
 }()
 
-// Check normalises the scheme's colours to "#rrggbb" and reports anything
+// Check normalizes the scheme's colors to "#rrggbb" and reports anything
 // missing or malformed, and fills in Variant from the background if unset.
 func (s *Scheme) Check() error {
 	s.Name = strings.TrimSpace(s.Name)
@@ -216,10 +216,10 @@ func normalHex(s string) (string, error) {
 		h = string([]byte{h[0], h[0], h[1], h[1], h[2], h[2]})
 	}
 	if len(h) != 6 {
-		return "", fmt.Errorf("%q isn't a hex colour", s)
+		return "", fmt.Errorf("%q isn't a hex color", s)
 	}
 	if _, err := strconv.ParseUint(h, 16, 32); err != nil {
-		return "", fmt.Errorf("%q isn't a hex colour", s)
+		return "", fmt.Errorf("%q isn't a hex color", s)
 	}
 	return "#" + h, nil
 }
@@ -243,7 +243,7 @@ func mix(a, b string, t float64) string {
 }
 
 // Theme turns a checked scheme into a theme, using the roles Base16 gives
-// its colours: base00 background, base01 a lighter one, base02 selection,
+// its colors: base00 background, base01 a lighter one, base02 selection,
 // base03 comments, base05 text, base08 red, base0B green, base0D blue.
 func (s Scheme) Theme(slug string) Theme {
 	p := s.Palette
@@ -270,7 +270,7 @@ func (s Scheme) Theme(slug string) Theme {
 	}}
 }
 
-// Swatches are a few of a theme's colours, to show it at a glance.
+// Swatches are a few of a theme's colors, to show it at a glance.
 func (t Theme) Swatches() []string {
 	c := t.Colors
 	return []string{c.Paper, c.Ink, c.Primary, c.Link, c.Danger, c.Ok}

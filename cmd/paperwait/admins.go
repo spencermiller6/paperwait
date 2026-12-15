@@ -45,7 +45,7 @@ func (a *app) adminCmd(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		secret, step, err := enrol(name)
+		secret, step, err := enroll(name)
 		if err != nil {
 			return err
 		}
@@ -106,7 +106,7 @@ func (a *app) adminCmd(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		secret, step, err := enrol(ad.Name)
+		secret, step, err := enroll(ad.Name)
 		if err != nil {
 			return err
 		}
@@ -179,10 +179,10 @@ func (a *app) admin(ctx context.Context, name string) (store.Admin, error) {
 	return ad, err
 }
 
-// enrol makes a two-factor secret for the admin, shows it to scan into an
+// enroll makes a two-factor secret for the admin, shows it to scan into an
 // authenticator app, and asks for a code from the app to show it worked,
 // returning the secret and the code's time step.
-func enrol(name string) (string, int64, error) {
+func enroll(name string) (string, int64, error) {
 	key, err := twofactor.New(name)
 	if err != nil {
 		return "", 0, err

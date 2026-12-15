@@ -2,7 +2,7 @@
 //
 // Settings OPML has no place for are written in paperwait's own namespace,
 // which other readers ignore: a source's stories per edition as a
-// paperwait:maxPerSource attribute on its outline. Anything else unrecognised,
+// paperwait:maxPerSource attribute on its outline. Anything else unrecognized,
 // such as the stories per source older files have in the head, is ignored.
 package opml
 

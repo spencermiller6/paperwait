@@ -1,5 +1,5 @@
-// Package config exports a whole paperwait setup (settings, imported themes,
-// feeds, their sections and sources) as JSON, and imports it again, for backups, moving
+// Package config exports a whole paperwait setup (settings, imported color
+// and design themes, feeds, their sections and sources) as JSON, and imports it again, for backups, moving
 // between machines or keeping it in git. What paperwait learns by itself, such
 // as fetched stories and editions, isn't included, except each source's own
 // title, which keeps the file readable.
@@ -31,6 +31,7 @@ type Config struct {
 	Version  int      `json:"version"`
 	Settings Settings `json:"settings"`
 	Themes   []Theme  `json:"themes,omitempty"`
+	Designs  []Design `json:"designs,omitempty"`
 	Filters  []Filter `json:"filters,omitempty"` // every filter, available to every feed and source
 	Feeds    []Feed   `json:"feeds,omitempty"`   // left out of a settings-only file
 
@@ -46,7 +47,7 @@ func (cfg Config) Warning() string {
 		site.Name, cfg.unknown)
 }
 
-// SettingsOnly is cfg without its feeds: the settings, themes and filters,
+// SettingsOnly is cfg without its feeds: the settings, themes, designs and filters,
 // to share how paperwait looks and works without the subscriptions.
 func (cfg Config) SettingsOnly() Config {
 	cfg.Feeds = nil
@@ -60,7 +61,8 @@ func (cfg Config) SettingsOnly() Config {
 // Empty settings are left as they are on import.
 type Settings struct {
 	SkipEmpty  *bool  `json:"skipEmpty,omitempty"` // older and newer links skip empty editions
-	Theme      string `json:"theme,omitempty"`     // "auto", a built-in theme or one of Themes, by its slug
+	Theme      string `json:"theme,omitempty"`     // "auto", a built-in color theme or one of Themes, by its slug
+	Design     string `json:"design,omitempty"`    // a built-in design theme or one of Designs, by its slug
 	CustomCSS  string `json:"customCss,omitempty"`
 	Home       string `json:"home,omitempty"`       // "editions", "saved", "feeds", "filters", "settings" or "feed:" and a pinned feed's name: the page the site's address opens
 	Help       string `json:"help,omitempty"`       // "show" or "hide": whether the web UI shows its help text
@@ -76,13 +78,21 @@ type Settings struct {
 	Pinned []string `json:"pinned"`
 }
 
-// A Theme is an imported Base16 colour scheme, with its colours base00 to
+// A Theme is an imported Base16 color scheme, with its colors base00 to
 // base0F. Its slug comes from its name.
 type Theme struct {
 	Name    string            `json:"name"`
 	Author  string            `json:"author,omitempty"`
 	Variant string            `json:"variant,omitempty"` // "light" or "dark"
 	Palette map[string]string `json:"palette"`
+}
+
+// A Design is an imported design theme: its stylesheet, as imported. Its
+// slug comes from its name.
+type Design struct {
+	Name   string `json:"name"`
+	Author string `json:"author,omitempty"`
+	CSS    string `json:"css"`
 }
 
 // A Feed's sections are its top level. FilterChoices turn filters, by name, on or off for
@@ -123,7 +133,7 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 	if err != nil {
 		return cfg, err
 	}
-	cfg.Settings = Settings{SkipEmpty: &set.SkipEmpty, Theme: set.Theme, CustomCSS: set.CustomCSS,
+	cfg.Settings = Settings{SkipEmpty: &set.SkipEmpty, Theme: set.Theme, Design: set.Design, CustomCSS: set.CustomCSS,
 		Home: set.Home, Help: set.Help, Handles: set.Handles, DateOrder: set.DateOrder, Clock: set.Clock,
 		NewSaved: set.NewSaved, PickFolder: set.PickFolder, Pinned: set.Pinned, Timezone: set.Timezone}
 	if cfg.Settings.Pinned == nil {
@@ -135,6 +145,13 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 	}
 	for _, t := range themes {
 		cfg.Themes = append(cfg.Themes, Theme{Name: t.Name, Author: t.Author, Variant: t.Variant, Palette: t.Palette})
+	}
+	designs, err := st.ListDesigns(ctx)
+	if err != nil {
+		return cfg, err
+	}
+	for _, d := range designs {
+		cfg.Designs = append(cfg.Designs, Design{Name: d.Name, Author: d.Author, CSS: d.CSS})
 	}
 	filters, err := st.ListFilters(ctx)
 	if err != nil {
@@ -278,7 +295,7 @@ func decode(data []byte, cfg *Config, strict bool) error {
 	return nil
 }
 
-// check normalises the config (trimming names and the time zone) and
+// check normalizes the config (trimming names and the time zone) and
 // lists everything wrong with it.
 func (cfg *Config) check() []string {
 	var problems []string
@@ -331,6 +348,17 @@ func (cfg *Config) check() []string {
 			continue
 		}
 		*t = Theme{Name: s.Name, Author: strings.TrimSpace(s.Author), Variant: s.Variant, Palette: s.Palette}
+	}
+	for i := range cfg.Designs {
+		d := &cfg.Designs[i]
+		d.Name, d.Author = strings.TrimSpace(d.Name), strings.TrimSpace(d.Author)
+		if d.Name == "" {
+			fail("designs: every design needs a name")
+			continue
+		}
+		if err := theme.CheckDesign(d.CSS); err != nil {
+			fail("design %q: %v", d.Name, err)
+		}
 	}
 
 	problems = append(problems, checkFilters("filters", cfg.Filters)...)
@@ -421,7 +449,7 @@ type Result struct {
 
 func (r Result) String() string {
 	if r == (Result{}) {
-		return "settings, themes and filters; the file has no feeds"
+		return "settings, themes, designs and filters; the file has no feeds"
 	}
 	return fmt.Sprintf("%d %s added, %d updated; %d %s added, %d updated",
 		r.FeedsAdded, plural(r.FeedsAdded, "feed", "feeds"), r.FeedsUpdated,
@@ -436,7 +464,7 @@ func plural(n int, one, many string) string {
 }
 
 // Import makes the store match cfg (as returned by Read) for everything cfg
-// lists: the settings, each theme (matched by name), each feed (matched by
+// lists: the settings, each theme and design (matched by name), each feed (matched by
 // name) and each of its sources
 // (matched by URL), along with the sections they're in. It adds and updates
 // but never deletes; feeds and sources the file doesn't mention are left as
@@ -469,6 +497,20 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 			return res, fmt.Errorf("settings: there's no theme %q", slug)
 		}
 	}
+	// So must the chosen design.
+	if slug := cfg.Settings.Design; slug != "" {
+		_, known := theme.FindDesign(slug, nil)
+		for _, d := range cfg.Designs {
+			known = known || theme.DesignSlugFor(d.Name) == slug
+		}
+		if !known {
+			if _, err := st.GetDesign(ctx, slug); errors.Is(err, store.ErrNotFound) {
+				return res, fmt.Errorf("settings: there's no design %q", slug)
+			} else if err != nil {
+				return res, err
+			}
+		}
+	}
 	// So must every filter a choice is about.
 	fi, err := newFilterImport(ctx, st)
 	if err != nil {
@@ -487,11 +529,20 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 			return res, err
 		}
 	}
+	for _, d := range cfg.Designs {
+		if err := st.SaveDesign(ctx, store.Design{Slug: theme.DesignSlugFor(d.Name), Name: d.Name, Author: d.Author,
+			CSS: d.CSS}); err != nil {
+			return res, err
+		}
+	}
 	if cfg.Settings.SkipEmpty != nil {
 		set.SkipEmpty = *cfg.Settings.SkipEmpty
 	}
 	if cfg.Settings.Theme != "" {
 		set.Theme = cfg.Settings.Theme
+	}
+	if cfg.Settings.Design != "" {
+		set.Design = cfg.Settings.Design
 	}
 	if cfg.Settings.CustomCSS != "" {
 		set.CustomCSS = cfg.Settings.CustomCSS

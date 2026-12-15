@@ -1432,7 +1432,7 @@ func TestConfigFile(t *testing.T) {
 		strings.Contains(settingsOnly, `"feeds"`) || strings.Contains(settingsOnly, "http://a/feed") {
 		t.Errorf("settings-only export: %d %v\n%s", rec.Code, rec.Header(), settingsOnly)
 	}
-	if r := postConfig(t, h, settingsOnly); message(r) != "Imported: settings, themes and filters; the file has no feeds." {
+	if r := postConfig(t, h, settingsOnly); message(r) != "Imported: settings, themes, designs and filters; the file has no feeds." {
 		t.Errorf("settings-only import: %q", message(r))
 	}
 
@@ -1503,7 +1503,7 @@ func TestConfigFile(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		`<label for="scheme-file">Theme file</label>`,
+		`<label for="scheme-file">Color theme file</label>`,
 		`id="scheme-file" name="scheme" accept=".yaml,.yml,application/yaml,text/yaml" required
              data-picker="Choose file" form="theme-file">
       <button data-apply data-busy="Importing…" form="theme-file">Import</button>`,
@@ -1630,7 +1630,7 @@ func TestThemes(t *testing.T) {
 		t.Errorf("help: %q", message(r))
 	}
 	if page := get(t, h, "/settings").body; !strings.Contains(page, `data-help="hide"`) || !strings.Contains(page, `value="hide" checked`) ||
-		!strings.Contains(page, `<p class="hint">CSS can load things from other websites, so only add CSS you trust.</p>`) {
+		!strings.Contains(page, `<p class="hint">CSS can load things from other websites, and send them what's on the page`) {
 		t.Error("settings should show help text hidden, but not the CSS warning")
 	}
 	if r := post(t, h, "/settings", url.Values{"help": {"some"}}); message(r) != "Choose Show or Hide." {
@@ -1736,6 +1736,61 @@ func TestThemes(t *testing.T) {
 	}
 	if r := post(t, h, "/settings/themes/dracula-imported/delete", nil); message(r) != "That theme was already deleted." {
 		t.Errorf("delete twice: %q", message(r))
+	}
+
+	// Design themes: Plain until another is chosen; Soft is built in.
+	if settings := get(t, h, "/settings").body; !strings.Contains(settings, `name="design" value="plain" checked`) ||
+		!strings.Contains(settings, `<template data-design="soft">/* ==UserStyle==`) || strings.Contains(settings, `form="delete-design-soft"`) {
+		t.Error("settings should show Plain chosen, and Soft to preview, not deletable")
+	}
+	if page := get(t, h, "/editions").body; !strings.Contains(page, `<style id="design-css"></style>`) {
+		t.Error("Plain should add no stylesheet")
+	}
+	if r := post(t, h, "/settings", url.Values{"design": {"soft"}}); message(r) != "Settings applied." {
+		t.Errorf("choose soft: %q", message(r))
+	}
+	if page := get(t, h, "/editions").body; !strings.Contains(page, `<style id="design-css">/* ==UserStyle==`) {
+		t.Error("pages should use Soft")
+	}
+	if r := post(t, h, "/settings", url.Values{"design": {"missing"}}); message(r) != "That design theme no longer exists." {
+		t.Errorf("unknown design: %q", message(r))
+	}
+	// Importing one adds it and chooses it; one that sets colors isn't imported.
+	if r := postUpload(t, h, "/settings/designs", nil, "design", "bad.css", ":root { --paper: red }"); message(r) !=
+		"That isn't a design theme paperwait can use: a design can't set --paper: colors come from the color theme." {
+		t.Errorf("bad design: %q", message(r))
+	}
+	camo := "/* ==UserStyle==\n@name Camo\n@author Spec\n==/UserStyle== */\n:root { --radius: 9px; }"
+	if r := postUpload(t, h, "/settings/designs", nil, "design", "camo.css", camo); message(r) != "Imported Camo and switched to it." {
+		t.Fatalf("import design: %q", message(r))
+	}
+	postUpload(t, h, "/settings", url.Values{"custom_css": {"a { color: red }"}}, "", "", "")
+	page = get(t, h, "/editions").body
+	if i, j := strings.Index(page, ":root { --radius: 9px; }</style>"), strings.Index(page, "<style>a { color: red }</style>"); i < 0 || j < i ||
+		i < strings.Index(page, "--font-ui: Helvetica") {
+		t.Error("the design should come after the main stylesheet and before custom CSS")
+	}
+	// Neither is on pages that show secrets.
+	for _, path := range []string{"/account", "/account/two-factor"} {
+		if page := get(t, h, path).body; strings.Contains(page, "--radius: 9px") || strings.Contains(page, "color: red") ||
+			!strings.Contains(page, "--font-ui: Helvetica") {
+			t.Errorf("%s should leave off the design and custom CSS", path)
+		}
+	}
+	settings = get(t, h, "/settings").body
+	if !strings.Contains(settings, `name="design" value="camo" checked`) || !strings.Contains(settings, `form="delete-design-camo"`) ||
+		!strings.Contains(settings, "By Spec") {
+		t.Error("settings page should list the imported design, chosen and deletable")
+	}
+	// Deleting the chosen design goes back to Plain.
+	if r := post(t, h, "/settings/designs/camo/delete", nil); message(r) != "Design theme deleted." {
+		t.Errorf("delete design: %q", message(r))
+	}
+	if settings := get(t, h, "/settings").body; !strings.Contains(settings, `name="design" value="plain" checked`) {
+		t.Error("deleting the chosen design should go back to Plain")
+	}
+	if r := post(t, h, "/settings/designs/camo/delete", nil); message(r) != "That design theme was already deleted." {
+		t.Errorf("delete design twice: %q", message(r))
 	}
 
 	// Custom CSS goes after everything else, from the box or a file.
