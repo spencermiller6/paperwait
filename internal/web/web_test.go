@@ -256,9 +256,10 @@ func TestEditions(t *testing.T) {
 		t.Error("the feed's editions should say how long they're kept")
 	}
 
-	// An edition is rendered from the stories, with links either side.
+	// An edition is rendered from the stories, with links either side to the
+	// nearest editions with something in them: older skips the empty one.
 	r = get(t, h, at(0))
-	if r.code != 200 || !strings.Contains(r.body, "latest story") || !strings.Contains(r.body, `href="`+at(1)+`" rel="prev"`) ||
+	if r.code != 200 || !strings.Contains(r.body, "latest story") || !strings.Contains(r.body, `href="`+at(2)+`" rel="prev"`) ||
 		strings.Contains(r.body, `rel="next"`) || !strings.Contains(r.body, `href="`+path+`/editions"`) {
 		t.Errorf("latest edition: code=%d %s", r.code, r.body)
 	}
@@ -296,20 +297,13 @@ func TestEditions(t *testing.T) {
 	if r := get(t, h, at(0)); !strings.Contains(r.body, `<h5 class="source">Wire</h5>`) {
 		t.Errorf("the edition's headings shouldn't link: %s", r.body)
 	}
-	// Skipping empty editions, older and newer go past the empty block.
-	if r := post(t, h, "/settings", url.Values{"skip_empty": {"on"}}); message(r) != "Settings applied." {
-		t.Fatalf("save settings: %q", message(r))
-	}
-	if page := get(t, h, "/settings").body; !strings.Contains(page, `name="skip_empty" value="on" checked`) {
-		t.Error("the settings page should show it's on")
-	}
-	if r := get(t, h, at(0)); !strings.Contains(r.body, `href="`+at(2)+`" rel="prev"`) {
-		t.Errorf("older should skip the empty edition: %s", r.body)
-	}
+	// Newer skips the empty edition too, and an empty one links to both sides.
 	if r := get(t, h, at(2)); !strings.Contains(r.body, `href="`+at(0)+`" rel="next"`) || strings.Contains(r.body, `rel="prev"`) {
 		t.Errorf("newer should skip the empty block: %s", r.body)
 	}
-	post(t, h, "/settings", url.Values{})
+	if r := get(t, h, at(1)); !strings.Contains(r.body, `href="`+at(2)+`" rel="prev"`) || !strings.Contains(r.body, `href="`+at(0)+`" rel="next"`) {
+		t.Errorf("the empty edition's links: %s", r.body)
+	}
 
 	for _, p := range []string{"/nope", "/feeds/999", "/feeds/abc", "/editions/1", at(3), at(-1), path + "/editions/x",
 		at(0) + "/sources/" + itoa(srcs[0].ID), at(0) + "/sections/" + itoa(news.ID),
@@ -1812,12 +1806,12 @@ func TestThemes(t *testing.T) {
 		t.Errorf("clear css: %q", message(r))
 	}
 	// Changing appearance leaves other settings alone.
-	if set, _ := st.GetSettings(ctx); set.SkipEmpty || set.CustomCSS != "" {
+	if set, _ := st.GetSettings(ctx); set.Handles != "show" || set.CustomCSS != "" {
 		t.Errorf("settings: %+v", set)
 	}
-	post(t, h, "/settings", url.Values{"skip_empty": {"", "on"}})
-	if set, _ := st.GetSettings(ctx); set.Theme != "auto" || !set.SkipEmpty {
-		t.Errorf("saving editions settings changed the theme: %+v", set)
+	post(t, h, "/settings", url.Values{"handles": {"hide"}})
+	if set, _ := st.GetSettings(ctx); set.Theme != "auto" || set.Handles != "hide" {
+		t.Errorf("saving another setting changed the theme: %+v", set)
 	}
 }
 
@@ -2434,7 +2428,7 @@ func TestSettingsForm(t *testing.T) {
 	}
 	prefs := page[start:end]
 	for _, name := range []string{"theme", "custom_css", "css_file", "home", "help", "date_order", "clock",
-		"skip_empty", "email_to", "new_saved", "pick_folder", "pinned", "handles"} {
+		"email_to", "new_saved", "pick_folder", "pinned", "handles"} {
 		if !strings.Contains(prefs, `name="`+name+`"`) {
 			t.Errorf("the settings form should have %s", name)
 		}
@@ -2453,16 +2447,6 @@ func TestSettingsForm(t *testing.T) {
 	}
 	if set, _ := st.GetSettings(ctx); set.Handles != "show" {
 		t.Error("a wrong setting should leave the others as they were")
-	}
-
-	// Ticking skip_empty sends it twice, empty and on; unticked, only empty.
-	post(t, h, "/settings", url.Values{"skip_empty": {"", "on"}})
-	if set, _ := st.GetSettings(ctx); !set.SkipEmpty {
-		t.Error("skip_empty should be on")
-	}
-	post(t, h, "/settings", url.Values{"skip_empty": {""}})
-	if set, _ := st.GetSettings(ctx); set.SkipEmpty {
-		t.Error("skip_empty should be off")
 	}
 
 	// Drag handles show until hidden, and pages are told which.

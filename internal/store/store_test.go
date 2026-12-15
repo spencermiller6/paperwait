@@ -573,7 +573,7 @@ func TestThemeSettings(t *testing.T) {
 	if set, _ := st.GetSettings(ctx); set.Theme != "auto" || set.CustomCSS != "" || set.Home != "editions" || set.Help != "show" || set.Handles != "show" || set.Timezone != "UTC" {
 		t.Errorf("defaults: %+v", set)
 	}
-	saved := Settings{SkipEmpty: true, Theme: "nord", Design: "camo", CustomCSS: "body { margin: 0 }", Home: "saved", Help: "hide",
+	saved := Settings{Theme: "nord", Design: "camo", CustomCSS: "body { margin: 0 }", Home: "saved", Help: "hide",
 		DateOrder: "ymd", Clock: "12", NewSaved: "bottom", PickFolder: "on", Handles: "hide", Pinned: []string{"delete", "remove"}, Timezone: "Asia/Tokyo"}
 	if err := st.SaveSettings(ctx, saved); err != nil {
 		t.Fatal(err)
@@ -603,7 +603,7 @@ func TestThemeSettings(t *testing.T) {
 	if err := st.DeleteTheme(ctx, "nord"); err != nil {
 		t.Fatal(err)
 	}
-	if set, _ := st.GetSettings(ctx); set.Theme != "auto" || !set.SkipEmpty {
+	if set, _ := st.GetSettings(ctx); set.Theme != "auto" || set.Help != "hide" {
 		t.Errorf("after deleting the chosen theme: %+v", set)
 	}
 	if err := st.DeleteTheme(ctx, "nord"); !errors.Is(err, ErrNotFound) {
@@ -628,7 +628,7 @@ func TestThemeSettings(t *testing.T) {
 	if err := st.DeleteDesign(ctx, "camo"); err != nil {
 		t.Fatal(err)
 	}
-	if set, _ := st.GetSettings(ctx); set.Design != "plain" || !set.SkipEmpty {
+	if set, _ := st.GetSettings(ctx); set.Design != "plain" || set.Help != "hide" {
 		t.Errorf("after deleting the chosen design: %+v", set)
 	}
 	if _, err := st.GetDesign(ctx, "camo"); !errors.Is(err, ErrNotFound) {

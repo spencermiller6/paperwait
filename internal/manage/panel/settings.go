@@ -7,7 +7,6 @@ import (
 	"html/template"
 	"io"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -345,11 +344,6 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		*c.to = v
-	}
-	// A checkbox sends nothing when unticked, so the page also sends an
-	// empty value for skip_empty and pinned, to say they're there.
-	if r.Form.Has("skip_empty") {
-		set.SkipEmpty = slices.Contains(r.Form["skip_empty"], "on")
 	}
 	if r.Form.Has("timezone") {
 		tz := strings.TrimSpace(r.FormValue("timezone"))

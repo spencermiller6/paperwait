@@ -102,6 +102,10 @@ couldn't tell from the code alone.
   email does; it adds only what email can't do (story actions, arrows to the
   editions either side), never other views of its stories. Seeing more of a
   section or source is set up in the feed.
+- **Empty editions are skipped, not hidden.** An edition with no stories
+  isn't emailed, and the arrows on an edition go to the nearest ones with
+  stories (looking up to a year away). It still opens from its feed's list
+  of editions, saying nothing came in.
 - **The CLI covers what's needed without a browser:** accounts, admins,
   recovery, backups (`config` and OPML), and feeds and sources. Reading and
   the site's look are web only; `config export`/`import` scripts the rest.

@@ -518,6 +518,9 @@ CREATE TABLE designs (
 	css     TEXT NOT NULL,
 	PRIMARY KEY (user_id, slug)
 );
+`}, {sql: `
+-- Older and newer always skip empty editions: the setting is gone.
+DELETE FROM settings WHERE key = 'skip_empty';
 `}}
 
 // accountsOwnEverything gives everything an account: feeds (and with them

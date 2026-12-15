@@ -25,7 +25,7 @@ func newStore(t *testing.T) *store.Store {
 func TestRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	st.SaveSettings(ctx, store.Settings{SkipEmpty: true, Timezone: "Europe/London"})
+	st.SaveSettings(ctx, store.Settings{Timezone: "Europe/London"})
 	f, _ := st.CreateFeed(ctx, "Morning", "0 6 * * *")
 	music, _ := st.CreateSection(ctx, f.ID, 0, "Music")
 	bass, _ := st.CreateSection(ctx, f.ID, music.ID, "Bass")
@@ -46,7 +46,7 @@ func TestRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := buf.String()
-	for _, want := range []string{`"version": 1`, `"skipEmpty": true`, `"maxPerSource": 2`, `"url": "http://top?a=1&b=2"`, `"name": "Empty"`, `"timezone": "Europe/London"`, `"feedTitle": "Bass Weekly"`,
+	for _, want := range []string{`"version": 1`, `"maxPerSource": 2`, `"url": "http://top?a=1&b=2"`, `"name": "Empty"`, `"timezone": "Europe/London"`, `"feedTitle": "Bass Weekly"`,
 		`"sortSources": "name"`, `"sortSections": "name"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output should contain %s:\n%s", want, out)
@@ -100,7 +100,7 @@ func TestRoundTrip(t *testing.T) {
 func TestImportMerges(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	st.SaveSettings(ctx, store.Settings{SkipEmpty: true})
+	st.SaveSettings(ctx, store.Settings{Help: "hide"})
 	f, _ := st.CreateFeed(ctx, "Morning", "")
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://kept", Title: "Not in the file"})
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://moved", Title: "Old", MaxPerSource: 3})
@@ -122,7 +122,7 @@ func TestImportMerges(t *testing.T) {
 
 	// Settings the file leaves out keep their value; the feed and the sources
 	// it lists match the file; nothing else changes.
-	if set, _ := st.GetSettings(ctx); !set.SkipEmpty {
+	if set, _ := st.GetSettings(ctx); set.Help != "hide" {
 		t.Error("a setting the file leaves out was changed")
 	}
 	f, _ = st.GetFeed(ctx, "Morning")
@@ -147,7 +147,7 @@ func TestImportMerges(t *testing.T) {
 func TestSettingsOnly(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	st.SaveSettings(ctx, store.Settings{SkipEmpty: true, CustomCSS: "p { color: red }", Home: "saved", Help: "hide"})
+	st.SaveSettings(ctx, store.Settings{CustomCSS: "p { color: red }", Home: "saved", Help: "hide"})
 	f, _ := st.CreateFeed(ctx, "F", "")
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a"})
 	cfg, err := Export(ctx, st)
@@ -172,20 +172,14 @@ func TestSettingsOnly(t *testing.T) {
 	if err != nil || res != (Result{}) {
 		t.Fatalf("import: %+v, %v", res, err)
 	}
-	if set, _ := fresh.GetSettings(ctx); !set.SkipEmpty || set.CustomCSS != "p { color: red }" || set.Home != "saved" || set.Help != "hide" {
+	if set, _ := fresh.GetSettings(ctx); set.CustomCSS != "p { color: red }" || set.Home != "saved" || set.Help != "hide" {
 		t.Errorf("settings %+v", set)
 	}
-	// Turning it off is imported too, while leaving it out changes nothing.
-	off, _ := Read(strings.NewReader(`{"version": 1, "settings": {"skipEmpty": false}}`))
-	Import(ctx, fresh, off)
-	if set, _ := fresh.GetSettings(ctx); set.SkipEmpty {
-		t.Error("skipEmpty false should turn it off")
-	}
-	fresh.SaveSettings(ctx, store.Settings{SkipEmpty: true})
+	// Leaving a setting out changes nothing.
 	none, _ := Read(strings.NewReader(`{"version": 1, "settings": {}}`))
 	Import(ctx, fresh, none)
-	if set, _ := fresh.GetSettings(ctx); !set.SkipEmpty {
-		t.Error("leaving skipEmpty out should keep it")
+	if set, _ := fresh.GetSettings(ctx); set.Help != "hide" {
+		t.Error("leaving help out should keep it")
 	}
 	if feeds, _ := fresh.ListFeeds(ctx); len(feeds) != 0 {
 		t.Errorf("feeds %+v", feeds)

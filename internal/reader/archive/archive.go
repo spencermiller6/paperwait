@@ -307,9 +307,8 @@ func (s *Server) sendLatest(w http.ResponseWriter, r *http.Request) {
 }
 
 // edition renders a feed's edition of one of its blocks, with links to the
-// editions either side: the blocks next to it, or with SkipEmpty set the
-// nearest ones with something in them. It shows what the edition's email
-// does, with only what email can't do added.
+// nearest editions either side with something in them. It shows what the
+// edition's email does, with only what email can't do added.
 func (s *Server) edition(w http.ResponseWriter, r *http.Request) {
 	f, ok := s.FeedFromPath(w, r)
 	if !ok {
@@ -386,15 +385,15 @@ func (s *Server) edition(w http.ResponseWriter, r *http.Request) {
 	step := func(at time.Time) *reader.Step {
 		return &reader.Step{URL: EditionPath(f, at), Label: reader.DatesOf(settings).DayTime(at)}
 	}
-	prev, next := schedule.Prev(f.Schedule, settings.Timezone, end), schedule.Next(f.Schedule, settings.Timezone, end)
-	if settings.SkipEmpty {
-		if prev, err = reader.Nearest(r.Context(), s.Store(r), f, end, true); err == nil {
-			next, err = reader.Nearest(r.Context(), s.Store(r), f, end, false)
-		}
-		if err != nil {
-			s.Fail(w, err)
-			return
-		}
+	prev, err := reader.Nearest(r.Context(), s.Store(r), f, end, true)
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	next, err := reader.Nearest(r.Context(), s.Store(r), f, end, false)
+	if err != nil {
+		s.Fail(w, err)
+		return
 	}
 	var older, newer *reader.Step
 	if !prev.IsZero() && !prev.Before(first) {
