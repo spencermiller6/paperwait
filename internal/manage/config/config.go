@@ -60,9 +60,8 @@ func (cfg Config) SettingsOnly() Config {
 
 // Empty settings are left as they are on import.
 type Settings struct {
-	SkipEmpty  *bool  `json:"skipEmpty,omitempty"` // older and newer links skip empty editions
-	Theme      string `json:"theme,omitempty"`     // "auto", a built-in color theme or one of Themes, by its slug
-	Design     string `json:"design,omitempty"`    // a built-in design theme or one of Designs, by its slug
+	Theme      string `json:"theme,omitempty"`  // "auto", a built-in color theme or one of Themes, by its slug
+	Design     string `json:"design,omitempty"` // a built-in design theme or one of Designs, by its slug
 	CustomCSS  string `json:"customCss,omitempty"`
 	Home       string `json:"home,omitempty"`       // "editions", "saved", "feeds", "filters", "settings" or "feed:" and a pinned feed's name: the page the site's address opens
 	Help       string `json:"help,omitempty"`       // "show" or "hide": whether the web UI shows its help text
@@ -133,7 +132,7 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 	if err != nil {
 		return cfg, err
 	}
-	cfg.Settings = Settings{SkipEmpty: &set.SkipEmpty, Theme: set.Theme, Design: set.Design, CustomCSS: set.CustomCSS,
+	cfg.Settings = Settings{Theme: set.Theme, Design: set.Design, CustomCSS: set.CustomCSS,
 		Home: set.Home, Help: set.Help, Handles: set.Handles, DateOrder: set.DateOrder, Clock: set.Clock,
 		NewSaved: set.NewSaved, PickFolder: set.PickFolder, Pinned: set.Pinned, Timezone: set.Timezone}
 	if cfg.Settings.Pinned == nil {
@@ -534,9 +533,6 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 			CSS: d.CSS}); err != nil {
 			return res, err
 		}
-	}
-	if cfg.Settings.SkipEmpty != nil {
-		set.SkipEmpty = *cfg.Settings.SkipEmpty
 	}
 	if cfg.Settings.Theme != "" {
 		set.Theme = cfg.Settings.Theme

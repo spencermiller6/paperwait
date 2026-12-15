@@ -11,7 +11,6 @@ import (
 
 // Settings are an account's, and apply to every one of its feeds.
 type Settings struct {
-	SkipEmpty  bool     // older and newer links skip editions with nothing in them
 	Theme      string   // the web UI's color theme: a built-in or imported one's slug, or "auto"
 	Design     string   // the web UI's design theme: a built-in or imported one's slug
 	CustomCSS  string   // added after the themes, to restyle anything
@@ -45,8 +44,6 @@ func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
 			return out, err
 		}
 		switch key {
-		case "skip_empty":
-			out.SkipEmpty = value == "1"
 		case "theme":
 			if value != "" {
 				out.Theme = value
@@ -113,7 +110,6 @@ func (s *Store) SaveSettings(ctx context.Context, set Settings) error {
 	}
 	defer tx.Rollback()
 	for key, value := range map[string]string{
-		"skip_empty":  map[bool]string{true: "1", false: "0"}[set.SkipEmpty],
 		"theme":       set.Theme,
 		"design":      set.Design,
 		"custom_css":  set.CustomCSS,
