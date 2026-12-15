@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// The older layout, with unquoted colours that look like numbers.
+// The older layout, with unquoted colors that look like numbers.
 const oldLayout = `scheme: "Zeros"
 author: "Someone"
 base00: 000000
@@ -83,8 +83,8 @@ func TestParseSchemeRejects(t *testing.T) {
 		{`system: "base17"` + "\nname: x", "base17 scheme"},
 		{strings.Replace(oldLayout, `scheme: "Zeros"`, "", 1), "no name"},
 		{strings.Replace(strings.Replace(oldLayout, `base0F: "ffffff"`, "", 1), `base03: "333333"`, `base03: "33"`, 1),
-			`base03 "33" isn't a hex colour; base0F is missing`},
-		{strings.Replace(oldLayout, `"ff0000"`, `"red; } body { x"`, 1), `base08 "red; } body { x" isn't a hex colour`},
+			`base03 "33" isn't a hex color; base0F is missing`},
+		{strings.Replace(oldLayout, `"ff0000"`, `"red; } body { x"`, 1), `base08 "red; } body { x" isn't a hex color`},
 	} {
 		if _, err := ParseScheme(strings.NewReader(tt.file)); err == nil || !strings.Contains(err.Error(), tt.want) {
 			t.Errorf("%.30q: error %v, want %q", tt.file, err, tt.want)
@@ -117,10 +117,10 @@ func TestCSS(t *testing.T) {
 			t.Errorf("preview should contain %s", want)
 		}
 	}
-	// Every built-in sets every colour.
+	// Every built-in sets every color.
 	for _, th := range BuiltIns {
 		if decl := th.Colors.declarations(); strings.Contains(decl, ": ;") || strings.Count(decl, "#") != 18 {
-			t.Errorf("%s is missing colours: %s", th.Name, decl)
+			t.Errorf("%s is missing colors: %s", th.Name, decl)
 		}
 	}
 }

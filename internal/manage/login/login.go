@@ -527,7 +527,7 @@ func (s *Server) twoFactorPage(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
-	s.Render(w, r, setupPage, site.Page{Title: "Two-factor login", Nav: "account",
+	s.Render(w, r, setupPage, site.Page{Title: "Two-factor login", Nav: "account", Private: true,
 		Parent: &site.Link{URL: accountPage, Label: "Account"}, Data: struct {
 			Secret string
 			QR     template.URL
@@ -580,7 +580,7 @@ func (s *Server) newBackupCodes(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) renderBackupCodes(w http.ResponseWriter, r *http.Request, notice string, codes []string) {
-	s.Render(w, r, codesPage, site.Page{Title: "Backup codes", Nav: "account",
+	s.Render(w, r, codesPage, site.Page{Title: "Backup codes", Nav: "account", Private: true,
 		Parent: &site.Link{URL: accountPage, Label: "Account"}, Data: struct {
 			Notice string
 			Codes  []string

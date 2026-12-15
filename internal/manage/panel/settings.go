@@ -47,6 +47,17 @@ type themeChoice struct {
 	Imported    bool
 }
 
+// designChoice is one option in the settings page's design theme picker,
+// with its stylesheet to preview it.
+type designChoice struct {
+	Slug        string
+	Name        string
+	Description string
+	CSS         template.CSS
+	Checked     bool
+	Imported    bool
+}
+
 func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	set, themes, err := s.Appearance(r)
 	if err != nil {
@@ -72,6 +83,24 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	for i := range choices {
 		choices[i].Checked = choices[i].Slug == set.Theme
 	}
+	designs, err := s.Designs(r)
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	// An unknown choice (such as a deleted design) shows as Plain, which it acts as.
+	if _, ok := theme.FindDesign(set.Design, designs); !ok {
+		set.Design = theme.Plain.Slug
+	}
+	var designChoices []designChoice
+	for _, d := range append(theme.BuiltInDesigns[:len(theme.BuiltInDesigns):len(theme.BuiltInDesigns)], designs...) {
+		c := designChoice{Slug: d.Slug, Name: d.Name, Description: d.Description, CSS: template.CSS(site.SafeCSS(d.CSS)),
+			Checked: d.Slug == set.Design, Imported: !d.BuiltIn}
+		if c.Description == "" && d.Author != "" {
+			c.Description = "By " + d.Author
+		}
+		designChoices = append(designChoices, c)
+	}
 	pins, err := s.Store(r).PinnedFeeds(r.Context())
 	if err != nil {
 		s.Fail(w, err)
@@ -85,6 +114,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	data := struct {
 		store.Settings
 		Themes        []themeChoice
+		Designs       []designChoice
 		PreviewCSS    template.CSS
 		HomePages     []site.Choice
 		HelpChoices   []site.Choice
@@ -94,7 +124,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		PickFolders   []site.Choice
 		ItemActions   []site.Choice
 		HandleChoices []site.Choice
-	}{set, choices, template.CSS(theme.PreviewCSS(themes)), homes, site.HelpChoices, site.DateOrders, site.Clocks,
+	}{set, choices, designChoices, template.CSS(theme.PreviewCSS(themes)), homes, site.HelpChoices, site.DateOrders, site.Clocks,
 		site.SavedPlaces, site.PickFolders, site.ItemActions, site.HandleChoices}
 	s.render(w, r, "settings", site.Page{Title: "Settings", Nav: "settings", Data: data})
 }
@@ -127,7 +157,7 @@ func (s *Server) accountPage(w http.ResponseWriter, r *http.Request) {
 		Suspended   bool         // whether it's suspended
 		Feeds       []store.Feed // its feeds, to download as OPML, while it's suspended
 	}{account.Email, account.TwoFactor, backupCodes, account.Suspended, feeds}
-	s.render(w, r, "account", site.Page{Title: "Account", Nav: "account", Data: data})
+	s.render(w, r, "account", site.Page{Title: "Account", Nav: "account", Private: true, Data: data})
 }
 
 // updateSettings changes some settings and saves them all.
@@ -184,6 +214,53 @@ func (s *Server) deleteTheme(w http.ResponseWriter, r *http.Request) {
 	site.Redirect(w, r, "/settings#appearance", "Theme deleted.")
 }
 
+// importDesign adds a .css file as a design theme and switches to it.
+// Importing one with the same name again replaces it.
+func (s *Server) importDesign(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
+	file, header, err := r.FormFile("design")
+	if errors.Is(err, http.ErrMissingFile) {
+		site.RedirectErr(w, r, "/settings#design", "Choose a design theme file to import.")
+		return
+	} else if err != nil {
+		site.RedirectErr(w, r, "/settings#design", "Couldn't read the upload: "+err.Error())
+		return
+	}
+	defer file.Close()
+	body, err := io.ReadAll(file)
+	if err != nil {
+		site.RedirectErr(w, r, "/settings#design", "Couldn't read the upload: "+err.Error())
+		return
+	}
+	d, err := theme.ParseDesign(string(body), header.Filename)
+	if err != nil {
+		site.RedirectErr(w, r, "/settings#design", "That isn't a design theme paperwait can use: "+err.Error()+".")
+		return
+	}
+	slug := theme.DesignSlugFor(d.Name)
+	err = s.Store(r).SaveDesign(r.Context(), store.Design{Slug: slug, Name: d.Name, Author: d.Author, CSS: d.CSS})
+	if err == nil {
+		err = s.updateSettings(r, func(set *store.Settings) { set.Design = slug })
+	}
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	site.Redirect(w, r, "/settings#design", fmt.Sprintf("Imported %s and switched to it.", d.Name))
+}
+
+func (s *Server) deleteDesign(w http.ResponseWriter, r *http.Request) {
+	err := s.Store(r).DeleteDesign(r.Context(), r.PathValue("slug"))
+	if errors.Is(err, store.ErrNotFound) {
+		site.RedirectErr(w, r, "/settings#design", "That design theme was already deleted.")
+		return
+	} else if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	site.Redirect(w, r, "/settings#design", "Design theme deleted.")
+}
+
 // saveSettings applies the settings page's form. Every setting it sends is
 // checked first, so if any is wrong, nothing changes; one it leaves out stays
 // as it is. Custom CSS comes from its box or, if one was chosen, a file,
@@ -212,6 +289,19 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		set.Theme = slug
+	}
+	if r.Form.Has("design") {
+		slug := r.FormValue("design")
+		if _, builtIn := theme.FindDesign(slug, nil); !builtIn {
+			if _, err := s.Store(r).GetDesign(r.Context(), slug); errors.Is(err, store.ErrNotFound) {
+				fail("design", "That design theme no longer exists.")
+				return
+			} else if err != nil {
+				s.Fail(w, err)
+				return
+			}
+		}
+		set.Design = slug
 	}
 	file, _, err := r.FormFile("css_file")
 	if err == nil {

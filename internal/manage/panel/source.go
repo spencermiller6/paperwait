@@ -56,7 +56,7 @@ func (f sourceForm) Name() string {
 	return f.URL
 }
 
-// sectionOption is a section offered in a dropdown, labelled with its path.
+// sectionOption is a section offered in a dropdown, labeled with its path.
 type sectionOption struct {
 	ID    int64
 	Label string // "Tech / Go"

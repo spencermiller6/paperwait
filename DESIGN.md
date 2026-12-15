@@ -105,10 +105,13 @@ couldn't tell from the code alone.
 - **The CLI covers what's needed without a browser:** accounts, admins,
   recovery, backups (`config` and OPML), and feeds and sources. Reading and
   the site's look are web only; `config export`/`import` scripts the rest.
-- **Test each behaviour where it's cheapest to show.** Rules get their
+- **American English.** All text, from UI and messages to comments and docs,
+  uses American spelling (color, canceled, -ize). Names fixed elsewhere, like
+  `aria-labelledby`, keep theirs.
+- **Test each behavior where it's cheapest to show.** Rules get their
   package's tests; pages are tested through `internal/web`, against the whole
   site; CLI commands through `cmd/paperwait`, which runs `run` on a throwaway
-  database. Aim to cover behaviours, not every function.
+  database. Aim to cover behaviors, not every function.
 - **Interfaces only where something varies.** Add one when there are two
   implementations or a test needs a stand-in (like `deliver.Mode`), not
   ahead of time. Go has no inheritance; share code by composition.
@@ -145,7 +148,7 @@ couldn't tell from the code alone.
   twice. A pinned feed can be Home; once it's unpinned, Editions is.
 - **Picking up goes left, acting goes right.** Controls that pick an item up
   without changing it (its checkbox, its drag handle) go before it; actions on
-  it go after, with pinned ones just left of its ⋯. All are centred on the
+  it go after, with pinned ones just left of its ⋯. All are centered on the
   item, so titles line up and nothing that acts sits beside a checkbox.
   Drag handles have their own Show/Hide setting.
 - **Settings apply together.** The settings page is one form with one Cancel
@@ -160,7 +163,7 @@ couldn't tell from the code alone.
   saying what it sets; settings never share one. Buttons that act on their
   own, like Export, get a label too, so they don't read as part of the field
   above them. Controls that together make one action, like a filter's rule or
-  a dialog's one field, can be labelled for screen readers instead.
+  a dialog's one field, can be labeled for screen readers instead.
 - **File buttons say what they do.** When choosing a file and sending it
   are separate steps, the button that picks it says "Choose file" and only
   the one that sends it names the action ("Import", or the form's Save).
@@ -171,6 +174,22 @@ couldn't tell from the code alone.
   against them: hints under Help, item actions through `site.ItemActions`, and so on. When a
   change alters what a setting does, the setting's description on the
   settings page changes with it.
+- **Color themes color, design themes shape.** The stylesheet takes every
+  color from the color theme's variables (`--paper`, `--ink`, `--primary`
+  and the rest), and its corners, shadows and fonts from design variables
+  (`--radius`, `--radius-sm`, `--shadow-1` for raised controls, `--shadow-2`
+  for floating menus, `--shadow-3` for dialogs, `--shadow-sheet`,
+  `--font-body`, `--font-ui`), whose defaults are the plain look. Anything
+  new uses these instead of fixed values. A design theme is a .css file,
+  named by a UserCSS `==UserStyle==` block, added after the stylesheet: it
+  may use the color variables but never set them, and it can't use
+  background images or load anything from another site (`@import`, or a
+  `url()` that isn't `data:`), since CSS that loads from an address can send
+  the page's contents there. Pages that show secrets (Account, two-factor
+  setup and backup codes, setting a password, an email source's address) are
+  `Private`, and leave off both the design theme and Custom CSS. These variables are what design themes rely on, so
+  renaming or dropping one breaks them. The page loads the color theme,
+  then the stylesheet, then the design theme, then Custom CSS.
 - **Names left empty are filled in.** A source saved without a name takes
   its feed's title, and a filter its rule's, as real text that stays until
   edited.

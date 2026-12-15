@@ -110,6 +110,7 @@ type Page struct {
 	Nav     string     // which nav link is current: the reader's name for it, or its Label in Menu
 	Menu    []Link     // the site's links, for a site other than the reader's; nil for the reader's own
 	Bare    bool       // leaves out the nav, for the login page
+	Private bool       // shows secrets, like a two-factor key, so leaves off the design theme and Custom CSS, which could send them elsewhere
 	Parent  *Link      // the page listing what this one shows, named above its heading
 	Sidebar *Pages     // listed in the sidebar, with the page's sections under the current one
 	Feed    int64      // the feed whose editions the page shows, if any, which a pinned feed's link is current on
@@ -121,7 +122,8 @@ type Page struct {
 
 	SiteName string // what the bar and page titles call the site, if not Name
 
-	ThemeCSS  template.CSS // the chosen theme's colours
+	ThemeCSS  template.CSS // the chosen color theme's colors
+	DesignCSS template.CSS // the chosen design theme's stylesheet, after the UI's own
 	CustomCSS template.CSS // the user's own CSS, after everything else
 	Help      string       // whether help text shows, one of HelpChoices, unless set already
 	Handles   string       // whether drag handles show, one of HandleChoices, unless set already
@@ -194,7 +196,7 @@ var ItemActions = []Choice{{"select", "Select"}, {"save", "Save"}, {"delete", "D
 
 // icons are ItemActions' pictures (move has two, up and down), more,
 // which opens an item's ⋯ menu, and menu, the top bar's ☰, drawn in the
-// text colour.
+// text color.
 var icons = func() map[string]template.HTML {
 	paths := map[string]string{
 		"delete":   `<path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.5 7v4M9.5 7v4"/>`,
@@ -291,7 +293,15 @@ func (s *Site) Render(w http.ResponseWriter, r *http.Request, t *template.Templa
 		return
 	}
 	p.ThemeCSS = template.CSS(theme.CSS(set.Theme, themes))
-	p.CustomCSS = template.CSS(SafeCSS(set.CustomCSS))
+	if !p.Private {
+		design, err := s.Design(r, set.Design)
+		if err != nil {
+			s.Fail(w, err)
+			return
+		}
+		p.DesignCSS = template.CSS(SafeCSS(design.CSS))
+		p.CustomCSS = template.CSS(SafeCSS(set.CustomCSS))
+	}
 	if p.Help == "" {
 		p.Help = set.Help
 	}
@@ -395,6 +405,34 @@ func (s *Site) Appearance(r *http.Request) (store.Settings, []theme.Theme, error
 	return set, themes, nil
 }
 
+// Design returns the account's design theme with slug: a built-in one or
+// one it imported. One that isn't found (such as a deleted one) is Plain.
+func (s *Site) Design(r *http.Request, slug string) (theme.Design, error) {
+	if d, ok := theme.FindDesign(slug, nil); ok {
+		return d, nil
+	}
+	d, err := s.Store(r).GetDesign(r.Context(), slug)
+	if errors.Is(err, store.ErrNotFound) {
+		return theme.Plain, nil
+	}
+	return DesignFrom(d), err
+}
+
+// Designs returns the account's imported design themes, by name.
+func (s *Site) Designs(r *http.Request) ([]theme.Design, error) {
+	stored, err := s.Store(r).ListDesigns(r.Context())
+	designs := make([]theme.Design, len(stored))
+	for i, d := range stored {
+		designs[i] = DesignFrom(d)
+	}
+	return designs, err
+}
+
+// DesignFrom is a stored design theme as the UI uses it.
+func DesignFrom(d store.Design) theme.Design {
+	return theme.Design{Slug: d.Slug, Name: d.Name, Author: d.Author, CSS: d.CSS}
+}
+
 // SafeCSS keeps custom CSS from ending the <style> element it's put in.
 func SafeCSS(css string) string { return strings.ReplaceAll(css, "</", `<\/`) }
 
@@ -480,7 +518,7 @@ func ClientIP(r *http.Request) string {
 	return host
 }
 
-// Serve serves h on addr until ctx is cancelled, then shuts down gracefully.
+// Serve serves h on addr until ctx is canceled, then shuts down gracefully.
 func Serve(ctx context.Context, addr string, h http.Handler, log *slog.Logger) error {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {

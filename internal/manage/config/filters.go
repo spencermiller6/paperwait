@@ -30,7 +30,7 @@ func (f Filter) store() store.Filter {
 	return store.Filter{Name: f.Name, Action: f.Action, Field: f.Field, Match: f.Match, Pattern: f.Pattern, Enabled: f.On}
 }
 
-// checkFilters normalises a list of filters and lists what's wrong with them.
+// checkFilters normalizes a list of filters and lists what's wrong with them.
 func checkFilters(where string, filters []Filter) []string {
 	var problems []string
 	seen := map[string]bool{}

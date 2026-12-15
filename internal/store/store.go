@@ -1,8 +1,8 @@
 // Package store keeps paperwait's data in one SQLite database. Each side owns
 // its own tables, and its queries are in files named for it: builder_*.go
 // for feeds, sources and the stories fetched into them; reader_*.go for how
-// feeds are laid out and read (sections, filters, settings and
-// themes). transfer.go copies and moves sources with both sides' settings,
+// feeds are laid out and read (sections, filters, settings, color
+// themes and design themes). transfer.go copies and moves sources with both sides' settings,
 // for management, manage_accounts.go keeps the accounts, their
 // passwords, two-factor secrets, sessions and password links,
 // manage_admins.go keeps the admins who manage them, apart from any account,
@@ -10,8 +10,8 @@
 // both sides' columns, such as a source's section beside its URL.
 //
 // Everything belongs to an account: its feeds (and with them their
-// sources, sections and stories), filters, saved stories, settings and
-// themes. Open gives the whole database, as the builder needs to fetch every
+// sources, sections and stories), filters, saved stories, settings,
+// themes and designs. Open gives the whole database, as the builder needs to fetch every
 // feed; As gives one account's part of it, which is all the web UI and the
 // CLI's feed commands ever use.
 package store
@@ -90,7 +90,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	// One connection keeps SQLite writes serialised; never hold rows open
+	// One connection keeps SQLite writes serialized; never hold rows open
 	// while issuing another query.
 	db.SetMaxOpenConns(1)
 	return &Store{db: db, all: true}, nil

@@ -119,7 +119,7 @@ func (s *Server) passwordPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) renderPassword(w http.ResponseWriter, r *http.Request, token, problem string) {
-	s.Render(w, r, passwordPage, site.Page{Title: "Set your password", Bare: true, Error: problem,
+	s.Render(w, r, passwordPage, site.Page{Title: "Set your password", Bare: true, Private: true, Error: problem,
 		Data: passwordForm{Token: token}})
 }
 
