@@ -131,7 +131,6 @@ func TestLoginStaysOnSite(t *testing.T) {
 func TestAccountsKeepApart(t *testing.T) {
 	s, st := newServer(t)
 	ctx := context.Background()
-	h := s.Handler()
 	feed, err := st.CreateFeed(ctx, "Secretfeed", "0 6 * * *")
 	if err != nil {
 		t.Fatal(err)
@@ -152,7 +151,14 @@ func TestAccountsKeepApart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	post(t, h, "/settings", url.Values{"email_to": {"secret@example.com"}})
+	set, err := st.GetSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set.EmailTo = "secret@example.com"
+	if err := st.SaveSettings(ctx, set); err != nil {
+		t.Fatal(err)
+	}
 	feedPath := "/feeds/" + strconv.FormatInt(feed.ID, 10)
 	sourcePath := feedPath + "/sources/" + strconv.FormatInt(srcs[0].ID, 10)
 	filterPath := "/settings/filters/" + strconv.FormatInt(filter.ID, 10)

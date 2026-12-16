@@ -209,14 +209,19 @@ func (s *Server) logIn(w http.ResponseWriter, r *http.Request) {
 	problem := "That name, password and code don't match an admin."
 	var backup bool
 	if ok {
-		backup, err = twofactor.Verify(secret, r.FormValue("code"), last, time.Now(),
-			func(step int64) (bool, error) { return s.Accounts().UseAdminTOTPStep(ctx, a.ID, step) },
-			func(hash string) (bool, error) { return s.Accounts().UseAdminBackupCode(ctx, a.ID, hash) })
-		if errors.Is(err, twofactor.ErrUsed) {
-			problem = "That code was used already. Wait for the next one."
-		} else if err != nil && !twofactor.Wrong(err) {
+		now := time.Now()
+		err = twofactor.Limited(ctx, s.Accounts().AdminCodes(a.ID), now, func() (err error) {
+			backup, err = twofactor.Verify(secret, r.FormValue("code"), last, now,
+				func(step int64) (bool, error) { return s.Accounts().UseAdminTOTPStep(ctx, a.ID, step) },
+				func(hash string) (bool, error) { return s.Accounts().UseAdminBackupCode(ctx, a.ID, hash) })
+			return err
+		})
+		if err != nil && !twofactor.Refused(err) {
 			s.Fail(w, err)
 			return
+		}
+		if err != nil && !twofactor.Wrong(err) {
+			problem = capitalize(err.Error()) + "."
 		}
 		ok = err == nil
 	}
@@ -504,17 +509,25 @@ func (s *Server) newBackupCodes(w http.ResponseWriter, r *http.Request) {
 	problem := ""
 	if bcrypt.CompareHashAndPassword(hash, []byte(r.FormValue("password"))) != nil {
 		problem = "That isn't your password."
-	} else if step, err := twofactor.Check(secret, r.FormValue("code"), last, time.Now()); err != nil {
-		if !twofactor.Wrong(err) && !errors.Is(err, twofactor.ErrUsed) {
+	} else {
+		now := time.Now()
+		err := twofactor.Limited(ctx, s.Accounts().AdminCodes(a.ID), now, func() error {
+			step, err := twofactor.Check(secret, r.FormValue("code"), last, now)
+			if err != nil {
+				return err
+			}
+			fresh, err := s.Accounts().UseAdminTOTPStep(ctx, a.ID, step)
+			if err == nil && !fresh {
+				err = twofactor.ErrUsed
+			}
+			return err
+		})
+		if err != nil && !twofactor.Refused(err) {
 			s.Fail(w, err)
 			return
+		} else if err != nil {
+			problem = capitalize(err.Error()) + "."
 		}
-		problem = capitalize(err.Error()) + "."
-	} else if fresh, err := s.Accounts().UseAdminTOTPStep(ctx, a.ID, step); err != nil {
-		s.Fail(w, err)
-		return
-	} else if !fresh {
-		problem = capitalize(twofactor.ErrUsed.Error()) + "."
 	}
 	if problem != "" {
 		login.Failed(s.Log, r, "admin")

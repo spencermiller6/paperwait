@@ -521,7 +521,30 @@ CREATE TABLE designs (
 `}, {sql: `
 -- Older and newer always skip empty editions: the setting is gone.
 DELETE FROM settings WHERE key = 'skip_empty';
-`}, {code: customCSSToDesigns}}
+`}, {code: customCSSToDesigns}, {sql: `
+-- Wrong two-factor codes in a row make an account or admin wait longer and
+-- longer to try another, however it logs in, so a pending login no longer
+-- counts its own.
+ALTER TABLE users ADD COLUMN wrong_codes INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN code_after INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE admins ADD COLUMN wrong_codes INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE admins ADD COLUMN code_after INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE pending_logins DROP COLUMN attempts;
+-- The address an account's editions are emailed to has to be confirmed, with
+-- a code sent to it. Ones from before this are taken as confirmed. Codes are
+-- kept for a day, to limit how many are sent; open is whether one can still
+-- be used.
+CREATE TABLE email_codes (
+	id      INTEGER PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	address TEXT NOT NULL,
+	code    TEXT NOT NULL,
+	sent_at INTEGER NOT NULL,
+	tries   INTEGER NOT NULL DEFAULT 0,
+	open    INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX email_codes_user ON email_codes (user_id);
+`}}
 
 // customCSSToDesigns makes each account's custom CSS, a setting until now, an
 // imported CSS theme called Custom CSS. It becomes the chosen one, starting

@@ -91,8 +91,14 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	if _, ok := site.ChoiceName(homes, set.Home); !ok {
 		set.Home = store.DefaultSettings.Home
 	}
+	confirming, err := deliver.Confirming(r.Context(), s.Store(r))
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
 	data := struct {
 		store.Settings
+		Confirming    string // the address waiting for its code, if any
 		Themes        []themeChoice
 		Designs       []themeChoice
 		PreviewCSS    template.CSS
@@ -105,7 +111,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		ItemActions   []site.Choice
 		HandleChoices []site.Choice
 		Backdrops     []site.Choice
-	}{set, choices, designChoices, template.CSS(theme.PreviewCSS(themes)), homes, site.HelpChoices, site.DateOrders, site.Clocks,
+	}{set, confirming, choices, designChoices, template.CSS(theme.PreviewCSS(themes)), homes, site.HelpChoices, site.DateOrders, site.Clocks,
 		site.SavedPlaces, site.PickFolders, site.ItemActions, site.HandleChoices, site.Backdrops}
 	s.render(w, r, "settings", site.Page{Title: "Settings", Nav: "settings", Data: data})
 }
@@ -372,22 +378,60 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		set.Timezone = tz
 	}
+	var confirm string // a new address, to be confirmed before it's used
 	if r.Form.Has("email_to") {
 		emailTo, err := deliver.Recipient(r.FormValue("email_to"))
 		if err != nil {
 			fail("email", capitalize(err.Error())+".")
 			return
 		}
-		set.EmailTo = emailTo
+		if emailTo == "" {
+			set.EmailTo = ""
+		} else if emailTo != set.EmailTo {
+			confirm = emailTo
+		}
 	}
 	if r.Form.Has("pinned") {
 		set.Pinned = site.PinnedOnly(r.Form["pinned"])
+	}
+	// Sent before saving, so if it can't be, nothing changes.
+	if confirm != "" {
+		err := s.Deliver.SendCode(r.Context(), s.Store(r), confirm)
+		if errors.Is(err, deliver.ErrNoEmail) {
+			fail("email", "Sending email isn't set up on the server, so a new address can't be confirmed.")
+			return
+		} else if err != nil {
+			if notYet := deliver.CodeError(""); !errors.As(err, &notYet) {
+				s.Log.Error("sending a code to confirm an address", "account", site.AccountOf(r.Context()), "err", err)
+			}
+			fail("email", capitalize(err.Error())+".")
+			return
+		}
 	}
 	if err := s.Store(r).SaveSettings(r.Context(), set); err != nil {
 		s.Fail(w, err)
 		return
 	}
+	if confirm != "" {
+		site.Redirect(w, r, "/settings#email", "Settings applied. To have editions emailed to "+confirm+
+			", enter the code just sent there.")
+		return
+	}
 	site.Redirect(w, r, "/settings", "Settings applied.")
+}
+
+// confirmEmail has editions emailed to the address saveSettings sent a code
+// to, given the code.
+func (s *Server) confirmEmail(w http.ResponseWriter, r *http.Request) {
+	address, err := deliver.Confirm(r.Context(), s.Store(r), r.FormValue("code"))
+	if wrong := deliver.CodeError(""); errors.As(err, &wrong) {
+		site.RedirectErr(w, r, "/settings#email", capitalize(err.Error())+".")
+		return
+	} else if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	site.Redirect(w, r, "/settings#email", "Editions are now emailed to "+address+".")
 }
 
 // exportConfig downloads the whole setup, or with ?part=settings, only the

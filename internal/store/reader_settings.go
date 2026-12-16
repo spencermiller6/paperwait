@@ -22,7 +22,7 @@ type Settings struct {
 	PickFolder string   // whether saving a story opens its folder menu: "on" or "off"
 	Handles    string   // whether items that can be dragged show their handles: "show" or "hide"
 	Pinned     []string // the item actions shown on their items instead of in ⋯ menus, such as "delete"
-	EmailTo    string   // where feeds delivered by email are sent
+	EmailTo    string   // where feeds delivered by email are sent; only a confirmed address, see ConfirmEmail
 	Timezone   string   // the IANA zone the account's feeds' schedules run in, and its dates and times are shown in
 }
 

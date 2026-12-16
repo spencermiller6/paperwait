@@ -137,6 +137,11 @@ func TestBlock(t *testing.T) {
 
 // TestSend checks that an edition is sent when asked, even again, but only
 // by a mode that's set up and with something in it.
+// failing is a mode that can't send.
+type failing struct{ err error }
+
+func (f failing) Send(context.Context, *store.Store, reader.Rendered) error { return f.err }
+
 func TestSend(t *testing.T) {
 	ctx := context.Background()
 	st, err := openAccount(ctx, filepath.Join(t.TempDir(), "test.db"))
@@ -173,6 +178,11 @@ func TestSend(t *testing.T) {
 	if len(mode.editions) != 2 || !strings.Contains(mode.editions[1].Text, "Story") {
 		t.Fatalf("sent %+v", mode.editions)
 	}
+	// But not twice in a row.
+	if err, soon := d.Email(ctx, feed, day(22)), (TooSoon{}); !errors.As(err, &soon) || len(mode.editions) != 2 {
+		t.Errorf("sent again straight away: %v, sent %d", err, len(mode.editions))
+	}
+	d.emailed[feed.ID] = time.Now().Add(-emailGap)
 	// A feed read on the web only can be emailed too.
 	SetMode(ctx, st, feed.ID, Web)
 	if err := d.Email(ctx, feed, day(22)); err != nil || len(mode.editions) != 3 {
@@ -180,6 +190,15 @@ func TestSend(t *testing.T) {
 	}
 	if err := d.Email(ctx, feed, day(21)); !errors.Is(err, ErrEmpty) {
 		t.Errorf("empty block: %v", err)
+	}
+	// One that couldn't be sent can be tried again straight away.
+	d.emailed = nil
+	broken := errors.New("broken")
+	d.Modes[Email] = failing{broken}
+	for range 2 {
+		if err := d.Email(ctx, feed, day(22)); !errors.Is(err, broken) {
+			t.Errorf("a failed send: %v", err)
+		}
 	}
 	if (*Deliverer)(nil).Emails() {
 		t.Error("no deliverer emails")

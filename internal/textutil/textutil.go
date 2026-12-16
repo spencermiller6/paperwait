@@ -2,7 +2,9 @@
 package textutil
 
 import (
+	"fmt"
 	"strings"
+	"time"
 	"unicode"
 
 	"golang.org/x/net/html"
@@ -79,4 +81,16 @@ func Slug(s string) string {
 		return "feed"
 	}
 	return out
+}
+
+// Wait says how long d is, rounded up, such as "1 minute" or "3 hours".
+func Wait(d time.Duration) string {
+	n, unit := (d+time.Minute-1)/time.Minute, "minute"
+	if n > 90 {
+		n, unit = (d+time.Hour-1)/time.Hour, "hour"
+	}
+	if n <= 1 {
+		return "1 " + unit
+	}
+	return fmt.Sprintf("%d %ss", n, unit)
 }

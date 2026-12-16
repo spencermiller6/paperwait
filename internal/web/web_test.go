@@ -2264,6 +2264,10 @@ func TestEmailLatest(t *testing.T) {
 	if r := post(t, h, send, nil); message(r) != "Sent Morning's latest edition." || len(mode.editions) != 1 {
 		t.Errorf("send: %q, sent %d", message(r), len(mode.editions))
 	}
+	if r := post(t, h, send, nil); message(r) != "Morning's latest edition was just sent. You can send it again in 5 minutes." ||
+		len(mode.editions) != 1 {
+		t.Errorf("sending it again: %q, sent %d", message(r), len(mode.editions))
+	}
 	// The Feeds page doesn't offer it: that's the Editions page's job.
 	if r := get(t, h, "/feeds"); strings.Contains(r.body, "Email latest edition") {
 		t.Error("the Feeds page offers to email the latest edition")

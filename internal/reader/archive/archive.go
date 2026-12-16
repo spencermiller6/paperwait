@@ -20,6 +20,7 @@ import (
 	"paperwait/internal/reader/deliver"
 	"paperwait/internal/reader/site"
 	"paperwait/internal/store"
+	"paperwait/internal/textutil"
 )
 
 // A feed's editions are the blocks of its schedule that have ended, from
@@ -297,6 +298,9 @@ func (s *Server) sendLatest(w http.ResponseWriter, r *http.Request) {
 	err = s.Deliver.Email(r.Context(), f, last)
 	if errors.Is(err, deliver.ErrEmpty) {
 		site.RedirectErr(w, r, back, f.Name+"'s latest edition has nothing in it to send.")
+		return
+	} else if soon := (deliver.TooSoon{}); errors.As(err, &soon) {
+		site.RedirectErr(w, r, back, f.Name+"'s latest edition was just sent. You can send it again in "+textutil.Wait(soon.Wait)+".")
 		return
 	} else if err != nil {
 		s.Log.Error("sending the latest edition failed", "feed", f.Name, "err", err)

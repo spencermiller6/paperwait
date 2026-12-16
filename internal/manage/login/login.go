@@ -52,12 +52,8 @@ const cookie = "paperwait_session"
 // pendingCookie is the cookie of a login waiting for its code.
 const pendingCookie = "paperwait_pending"
 
-// pendingAge is how long a login waits for its code, and maxCodes how many
-// wrong ones it takes before the password has to be given again.
-const (
-	pendingAge = 5 * time.Minute
-	maxCodes   = 5
-)
+// pendingAge is how long a login waits for its code.
+const pendingAge = 5 * time.Minute
 
 // cookieAge is as long as browsers keep a cookie (Chrome's limit).
 const cookieAge = 400 * 24 * time.Hour
@@ -257,7 +253,6 @@ func (s *Server) startPending(w http.ResponseWriter, r *http.Request, account in
 // logInCode finishes a login waiting for its code.
 func (s *Server) logInCode(w http.ResponseWriter, r *http.Request) {
 	next := safeNext(r.FormValue("next"))
-	again := "/login?" + url.Values{"next": {next}}.Encode()
 	ctx := r.Context()
 	c, err := r.Cookie(pendingCookie)
 	var account int64
@@ -268,34 +263,17 @@ func (s *Server) logInCode(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if account == 0 {
-		site.RedirectErr(w, r, again, "That took too long. Log in again.")
-		return
-	}
-	const tooMany = "Too many wrong codes. Log in again."
-	// Counted before it's checked, so codes sent all at once can't get past
-	// the limit.
-	left, ok, err := s.Accounts().TryPendingLogin(ctx, TokenHash(c.Value), maxCodes)
-	if err != nil {
-		s.Fail(w, err)
-		return
-	}
-	if !ok {
-		site.RedirectErr(w, r, again, tooMany)
+		site.RedirectErr(w, r, "/login?"+url.Values{"next": {next}}.Encode(), "That took too long. Log in again.")
 		return
 	}
 	backup, err := s.verify(ctx, account, r.FormValue("code"))
-	if err != nil && !twofactor.Wrong(err) && !errors.Is(err, twofactor.ErrUsed) {
+	if err != nil && !twofactor.Refused(err) {
 		s.Fail(w, err)
 		return
 	}
 	if err != nil {
 		Failed(s.Log, r, "accounts")
 		if !s.wait(r) {
-			return
-		}
-		if left == 0 {
-			clearPending(w)
-			site.RedirectErr(w, r, again, tooMany)
 			return
 		}
 		s.renderCode(w, r, next, capitalize(err.Error())+".")
@@ -337,7 +315,8 @@ func backupNotice(left int) string {
 var errOff = errors.New("two-factor login is off")
 
 // verify checks input as a code from the account's app, or one of its
-// backup codes, using it up; see twofactor.Verify.
+// backup codes, using it up, unless it has to wait after too many wrong
+// ones; see twofactor.Verify and twofactor.Limited.
 func (s *Server) verify(ctx context.Context, account int64, input string) (backup bool, err error) {
 	secret, last, err := s.Accounts().TOTPSecret(ctx, account)
 	if err != nil {
@@ -346,9 +325,14 @@ func (s *Server) verify(ctx context.Context, account int64, input string) (backu
 	if secret == "" {
 		return false, errOff
 	}
-	return twofactor.Verify(secret, input, last, time.Now(),
-		func(step int64) (bool, error) { return s.Accounts().UseTOTPStep(ctx, account, step) },
-		func(hash string) (bool, error) { return s.Accounts().UseBackupCode(ctx, account, hash) })
+	now := time.Now()
+	err = twofactor.Limited(ctx, s.Accounts().AccountCodes(account), now, func() (err error) {
+		backup, err = twofactor.Verify(secret, input, last, now,
+			func(step int64) (bool, error) { return s.Accounts().UseTOTPStep(ctx, account, step) },
+			func(hash string) (bool, error) { return s.Accounts().UseBackupCode(ctx, account, hash) })
+		return err
+	})
+	return backup, err
 }
 
 func clearPending(w http.ResponseWriter) {
@@ -605,7 +589,7 @@ func (s *Server) checkCode(w http.ResponseWriter, r *http.Request) bool {
 	if err == nil {
 		return true
 	}
-	if !twofactor.Wrong(err) && !errors.Is(err, twofactor.ErrUsed) && !errors.Is(err, errOff) {
+	if !twofactor.Refused(err) && !errors.Is(err, errOff) {
 		s.Fail(w, err)
 		return false
 	}

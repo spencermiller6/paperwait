@@ -146,7 +146,7 @@ func (s *Store) SetPassword(ctx context.Context, id int64, hash []byte, keep str
 // setPassword is SetPassword in tx. It also drops the account's password
 // link, if it has one, as the password it was for is set.
 func setPassword(ctx context.Context, tx *sql.Tx, id int64, hash []byte, keep string) error {
-	res, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = ? WHERE id = ?`, string(hash), id)
+	res, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = ?, wrong_codes = 0, code_after = 0 WHERE id = ?`, string(hash), id)
 	if err != nil {
 		return err
 	}
@@ -303,7 +303,7 @@ func (s *Store) SetTOTPSecret(ctx context.Context, id int64, secret string, step
 		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `UPDATE users SET totp_secret = ?, totp_step = ? WHERE id = ?`, secret, step, id)
+	res, err := tx.ExecContext(ctx, `UPDATE users SET totp_secret = ?, totp_step = ?, wrong_codes = 0, code_after = 0 WHERE id = ?`, secret, step, id)
 	if err != nil {
 		return err
 	}
@@ -352,18 +352,6 @@ func (s *Store) PendingLogin(ctx context.Context, tokenHash string, since time.T
 		return 0, nil
 	}
 	return id, err
-}
-
-// TryPendingLogin counts a try at a code for the pending login, returning
-// how many it has left of max, or false if it has had them all already.
-func (s *Store) TryPendingLogin(ctx context.Context, tokenHash string, max int) (left int, ok bool, err error) {
-	var attempts int
-	err = s.db.QueryRowContext(ctx, `UPDATE pending_logins SET attempts = attempts + 1 WHERE token_hash = ? AND attempts < ?
-		RETURNING attempts`, tokenHash, max).Scan(&attempts)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, false, nil
-	}
-	return max - attempts, err == nil, err
 }
 
 // DeletePendingLogin forgets the pending login.

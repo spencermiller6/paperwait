@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"paperwait/internal/reader/deliver"
 	"paperwait/internal/reader/site"
 	"paperwait/internal/store"
 )
@@ -26,16 +27,11 @@ const (
 	LinkGap = 5 * time.Minute
 )
 
-// A Mailer sends an email: deliver.SMTP, or a stand-in in tests.
-type Mailer interface {
-	Mail(ctx context.Context, to, subject, text string) error
-}
-
 // Links emails password links: through Mail, pointing at the site at URL,
 // its public address, such as https://paperwait.example.com. It comes from
 // the site's settings, never from a request, which anyone can fake.
 type Links struct {
-	Mail Mailer
+	Mail deliver.Mailer
 	URL  string
 }
 

@@ -12,7 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"paperwait/internal/manage/login"
 	"paperwait/internal/manage/twofactor"
+	"paperwait/internal/store"
 )
 
 // postWith sends a form with the cookies, returning the response and the
@@ -130,16 +132,6 @@ func TestTwoFactorLogin(t *testing.T) {
 		t.Fatal("an old backup code still works after making new ones")
 	}
 
-	// Too many wrong codes end the pending login.
-	_, set = postWith(t, s.handler, "/login", url.Values{"email": {"me@example.com"}, "password": {testPassword}})
-	pending = &http.Cookie{Name: "paperwait_pending", Value: set["paperwait_pending"]}
-	for range 5 {
-		r, _ = code("000000")
-	}
-	if !strings.Contains(r.location, "Too+many") {
-		t.Fatalf("after %d wrong codes: got to %q", 5, r.location)
-	}
-
 	// Turning it off needs the password and a code.
 	off := func(c, pw string) response {
 		r, _ := as(t, s.handler, "POST", "/account/two-factor/off", s.session,
@@ -168,37 +160,86 @@ func backupCodesIn(body string) []string {
 	return strings.Fields(list)
 }
 
-// Codes sent all at once get no more tries than ones sent in turn.
-func TestCodesAtOnce(t *testing.T) {
-	s, st := newServer(t)
+// turnOnTwoFactor turns two-factor login on for the account, leaving the
+// browser with the session signed in, and returns its secret.
+func turnOnTwoFactor(t *testing.T, st *store.Store, session string) string {
+	t.Helper()
 	key, err := twofactor.New("me@example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.SetTOTPSecret(context.Background(), st.Account(), key.Secret(), 0, nil, ""); err != nil {
+	if err := st.SetTOTPSecret(context.Background(), st.Account(), key.Secret(), 0, nil, login.TokenHash(session)); err != nil {
 		t.Fatal(err)
 	}
-	_, set := postWith(t, s.handler, "/login", url.Values{"email": {"me@example.com"}, "password": {testPassword}})
+	return key.Secret()
+}
+
+// givePassword logs in as far as the code, returning a function to give one.
+func givePassword(t *testing.T, h http.Handler, pw string) func(code string) (response, map[string]string) {
+	t.Helper()
+	_, set := postWith(t, h, "/login", url.Values{"email": {"me@example.com"}, "password": {pw}})
 	pending := &http.Cookie{Name: "paperwait_pending", Value: set["paperwait_pending"]}
-	var checked atomic.Int64
+	return func(code string) (response, map[string]string) {
+		return postWith(t, h, "/login/code", url.Values{"code": {code}}, pending)
+	}
+}
+
+const tooManyCodes = "Too many wrong codes: try again in 1 minute."
+
+// Codes sent all at once get no more tries than ones sent in turn, and
+// giving the password again gets no more either, until it's changed.
+func TestTooManyCodes(t *testing.T) {
+	s, st := newServer(t)
+	secret := turnOnTwoFactor(t, st, s.session)
+	code := givePassword(t, s.handler, testPassword)
+	var checked, waits atomic.Int64
 	var wg sync.WaitGroup
 	for range 40 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			// A code that's checked and wrong shows the form again, or for
-			// the last one clears the cookie.
-			r, set := postWith(t, s.handler, "/login/code", url.Values{"code": {"not one"}}, pending)
-			if _, cleared := set["paperwait_pending"]; cleared || r.code == http.StatusOK {
+			r, _ := code("not one")
+			if strings.Contains(r.body, "the right code") {
 				checked.Add(1)
+			} else if strings.Contains(r.body, tooManyCodes) {
+				waits.Add(1)
 			}
 		}()
 	}
 	wg.Wait()
-	if n := checked.Load(); n != 5 {
-		t.Errorf("%d of 40 codes sent at once were checked, want 5", n)
+	if checked.Load() != 5 || waits.Load() != 35 {
+		t.Errorf("of 40 codes sent at once, %d were just wrong and %d have to wait, want 5 and 35", checked.Load(), waits.Load())
 	}
-	if _, set := postWith(t, s.handler, "/login/code", url.Values{"code": {twofactor.Code(key.Secret(), time.Now())}}, pending); set["paperwait_session"] != "" {
-		t.Error("the right code logged in after the tries ran out")
+	right := twofactor.Code(secret, time.Now())
+	for name, code := range map[string]func(string) (response, map[string]string){
+		"the same login": code, "a new login": givePassword(t, s.handler, testPassword)} {
+		if r, set := code(right); set["paperwait_session"] != "" || !strings.Contains(r.body, tooManyCodes) {
+			t.Errorf("%s: the right code should have to wait too", name)
+		}
+	}
+	// So do the Account page's forms that take a code.
+	if r, _ := as(t, s.handler, "POST", "/account/two-factor/off", s.session,
+		url.Values{"code": {right}, "current_password": {testPassword}}); !strings.Contains(message(r), tooManyCodes) {
+		t.Errorf("turning it off: %q, want to wait", message(r))
+	}
+	setPassword(t, st, st.Account(), "changed")
+	if _, set := givePassword(t, s.handler, "changed")(right); set["paperwait_session"] == "" {
+		t.Error("changing the password should end the wait")
+	}
+}
+
+// Only wrong codes in a row count.
+func TestRightCodeStartsCountAgain(t *testing.T) {
+	s, st := newServer(t)
+	secret := turnOnTwoFactor(t, st, s.session)
+	now := time.Now()
+	for i, at := range []time.Time{now.Add(-30 * time.Second), now} {
+		code := givePassword(t, s.handler, testPassword)
+		for range 4 {
+			code("000000")
+		}
+		if _, set := code(twofactor.Code(secret, at)); set["paperwait_session"] == "" {
+			t.Errorf("login %d: the right code after 4 wrong ones didn't log in", i+1)
+		}
 	}
 }

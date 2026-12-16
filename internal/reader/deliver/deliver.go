@@ -10,10 +10,12 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"sync"
 	"time"
 
 	"paperwait/internal/reader"
 	"paperwait/internal/store"
+	"paperwait/internal/textutil"
 )
 
 // The modes a feed can be delivered by.
@@ -66,8 +68,41 @@ func SetMode(ctx context.Context, st *store.Store, feedID int64, mode string) er
 type Deliverer struct {
 	Store *store.Store
 	Modes map[string]Mode // the modes set up to send, by name
+	Mail  Mailer          // sends codes confirming addresses; nil if email isn't set up
 	Log   *slog.Logger
+
+	mu      sync.Mutex
+	emailed map[int64]time.Time // when Email last sent each feed's, by its ID
 }
+
+// emailGap is how long after Email sends a feed's edition it can send
+// another of the feed's.
+const emailGap = 5 * time.Minute
+
+// claim reserves emailing the feed's edition now, returning how long is left
+// to wait if one was sent in the last emailGap.
+func (d *Deliverer) claim(feedID int64, now time.Time) (wait time.Duration) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for id, at := range d.emailed {
+		if now.Sub(at) >= emailGap {
+			delete(d.emailed, id)
+		}
+	}
+	if at, ok := d.emailed[feedID]; ok {
+		return emailGap - now.Sub(at)
+	}
+	if d.emailed == nil {
+		d.emailed = map[int64]time.Time{}
+	}
+	d.emailed[feedID] = now
+	return 0
+}
+
+// A TooSoon is Email's error for a feed whose edition was just sent.
+type TooSoon struct{ Wait time.Duration }
+
+func (e TooSoon) Error() string { return "it was just sent: try again in " + textutil.Wait(e.Wait) }
 
 // Block sends the feed's edition for the block ending at blockEnd, by its
 // mode. An edition with no stories isn't sent, and each block is sent at
@@ -108,7 +143,7 @@ func (d *Deliverer) Emails() bool {
 
 // Email emails the feed's edition for the block ending at blockEnd now,
 // whether the feed is delivered by email or not, and whether or not it was
-// sent already.
+// sent already, but at most once every emailGap.
 func (d *Deliverer) Email(ctx context.Context, feed store.Feed, blockEnd time.Time) error {
 	if !d.Emails() {
 		return ErrNoEmail
@@ -120,7 +155,16 @@ func (d *Deliverer) Email(ctx context.Context, feed store.Feed, blockEnd time.Ti
 	if digest.Count() == 0 {
 		return ErrEmpty
 	}
-	return d.send(ctx, feed, blockEnd, digest, d.Modes[Email], Email)
+	if wait := d.claim(feed.ID, time.Now()); wait > 0 {
+		return TooSoon{wait}
+	}
+	if err := d.send(ctx, feed, blockEnd, digest, d.Modes[Email], Email); err != nil {
+		d.mu.Lock()
+		delete(d.emailed, feed.ID)
+		d.mu.Unlock()
+		return err
+	}
+	return nil
 }
 
 // prepare builds the feed's edition for the block ending at blockEnd, with

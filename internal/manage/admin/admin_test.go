@@ -434,6 +434,35 @@ func TestOwnBackupCodes(t *testing.T) {
 	}
 }
 
+// Too many wrong codes make an admin wait, to log in or to make new backup
+// codes; the wrong password never does.
+func TestTooManyCodes(t *testing.T) {
+	h, st, secret := setup(t)
+	session := signIn(t, st)
+	logIn := func(pw, code string) response {
+		return do(t, h, "POST", "/login", "", url.Values{"name": {"boss"}, "password": {pw}, "code": {code}})
+	}
+	for range 7 {
+		logIn("wrong", "000000")
+	}
+	for range 5 {
+		if r := logIn("pw", "000000"); !strings.Contains(r.body, "don&#39;t match an admin") {
+			t.Fatalf("a wrong code: %s", r.body)
+		}
+	}
+	const wait = "Too many wrong codes: try again in 1 minute."
+	if r := logIn("pw", "000000"); !strings.Contains(r.body, wait) {
+		t.Error("the 6th wrong code should make the next wait")
+	}
+	code := twofactor.Code(secret, time.Now())
+	if r := logIn("pw", code); r.cookie != "" || !strings.Contains(r.body, wait) {
+		t.Error("the right code should have to wait too")
+	}
+	if r := do(t, h, "POST", "/me/backup-codes", session, url.Values{"password": {"pw"}, "code": {code}}); !strings.Contains(r.location, "Too+many+wrong+codes") {
+		t.Errorf("new backup codes: got %d to %q, want to wait", r.code, r.location)
+	}
+}
+
 func TestFailedLoginLogged(t *testing.T) {
 	_, st, _ := setup(t)
 	var buf strings.Builder

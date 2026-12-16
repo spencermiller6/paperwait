@@ -45,7 +45,9 @@ matched ignoring case.
 
 A feed can also be delivered by email: set it to Email on its settings page, and each edition is sent, as its block
 ends, to the address under its account's Settings. Editions with nothing in them aren't sent,
-and each is sent once. Sending goes through your SMTP server, which `run` reads
+and each is sent once. A new address is sent a code first, to enter in Settings within
+15 minutes; until then, editions go to the old one. An account can be sent a code every
+5 minutes, five a day. Email latest edition works once every 5 minutes per feed. Sending goes through your SMTP server, which `run` reads
 from the environment:
 
 ```sh
@@ -107,7 +109,9 @@ out your other browsers and shows 10 backup codes, each good once in place of a
 code from the app; keep them somewhere safe, as they aren't shown again. The
 Account page counts the ones left and makes new ones. If you lose your phone and
 your backup codes, an admin turns two-factor login off for you (`paperwait user
-2fa-off EMAIL`, or on the admin site).
+2fa-off EMAIL`, or on the admin site). After 5 wrong codes in a row, each one makes
+you wait longer before the next, from a minute up to a day. A right code or a new
+password ends the wait. Admins wait the same way.
 
 ## The admin site
 Admins manage accounts on a web UI of their own, apart from the one accounts

@@ -100,7 +100,7 @@ func (s *Store) GetAdmin(ctx context.Context, id int64) (Admin, error) {
 
 // SetAdminPassword saves the admin's password's hash and signs it out everywhere.
 func (s *Store) SetAdminPassword(ctx context.Context, id int64, hash []byte) error {
-	return s.changeAdmin(ctx, id, nil, `UPDATE admins SET password_hash = ? WHERE id = ?`, string(hash), id)
+	return s.changeAdmin(ctx, id, nil, `UPDATE admins SET password_hash = ?, wrong_codes = 0, code_after = 0 WHERE id = ?`, string(hash), id)
 }
 
 // SetAdminTOTPSecret gives the admin a new TOTP secret, whose code at step
@@ -109,7 +109,7 @@ func (s *Store) SetAdminPassword(ctx context.Context, id int64, hash []byte) err
 func (s *Store) SetAdminTOTPSecret(ctx context.Context, id int64, secret string, step int64, backups []string) error {
 	return s.changeAdmin(ctx, id, func(tx *sql.Tx) error {
 		return replaceCodes(ctx, tx, "admin_backup_codes", "admin_id", id, backups)
-	}, `UPDATE admins SET totp_secret = ?, totp_step = ? WHERE id = ?`, secret, step, id)
+	}, `UPDATE admins SET totp_secret = ?, totp_step = ?, wrong_codes = 0, code_after = 0 WHERE id = ?`, secret, step, id)
 }
 
 // SetAdminBackupCodes replaces the admin's backup codes with the hashes.

@@ -231,6 +231,13 @@ couldn't tell from the code alone.
   fetches, so `fetch.New`'s client refuses private addresses, except the
   servers the admin configured (RSSHub, Kill the Newsletter). Anything new
   that fetches an address from a user goes through it.
+- **Editions go only to confirmed addresses.** A new address is sent a code
+  to type into Settings, so nobody can have the server email a stranger.
+  Anything new that sends to an address from a user confirms it the same way.
+- **Wrong two-factor codes make the next one wait.** After 5 in a row, each
+  doubles the wait, up to a day, per account or admin rather than per
+  browser. It's a wait, not a lock: a right code, a new password or a new
+  secret ends it. Every check of a code goes through `twofactor.Limited`.
 - **Branches: `main` is releases, `develop` is work.** Commit to `develop`,
   never to `main`. Work that needs several commits goes on a
   `feature/<short-name>` branch cut from `develop`, merged back into

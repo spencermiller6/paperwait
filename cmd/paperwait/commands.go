@@ -115,6 +115,7 @@ func (a *app) runCmd(ctx context.Context, args []string) error {
 	d := &deliver.Deliverer{Store: a.root, Modes: map[string]deliver.Mode{}, Log: a.log}
 	if mail, ok := smtp(); ok {
 		d.Modes[deliver.Email] = &deliver.EmailMode{SMTP: mail}
+		d.Mail = mail
 	}
 	links, err := a.links()
 	if err != nil {
