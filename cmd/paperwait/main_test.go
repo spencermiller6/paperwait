@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"paperwait/internal/builder/schedule"
 	"paperwait/internal/manage/accounts"
 	"paperwait/internal/store"
 )
@@ -58,7 +59,7 @@ func cli(t *testing.T, db, input string, args ...string) (string, error) {
 	return string(printed), runErr
 }
 
-// mine runs a command on me's feeds, failing the test if it fails.
+// mine runs a command on me's account, failing the test if it fails.
 func mine(t *testing.T, db string, args ...string) string {
 	t.Helper()
 	out, err := cli(t, db, "", append([]string{"-user", me}, args...)...)
@@ -68,7 +69,7 @@ func mine(t *testing.T, db string, args ...string) string {
 	return out
 }
 
-// failsWith runs a command on me's feeds, which should fail with want in
+// failsWith runs a command on me's account, which should fail with want in
 // the error.
 func failsWith(t *testing.T, db, want string, args ...string) {
 	t.Helper()
@@ -76,6 +77,36 @@ func failsWith(t *testing.T, db, want string, args ...string) {
 	if err == nil || !strings.Contains(err.Error(), want) {
 		t.Errorf("paperwait %s: %v, want %q", strings.Join(args, " "), err, want)
 	}
+}
+
+// myStore opens me's part of the database at db, until the test ends.
+func myStore(t *testing.T, db string) *store.Store {
+	t.Helper()
+	st, err := store.Open(context.Background(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	account, _, err := st.FindAccount(context.Background(), me)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st.As(account.ID)
+}
+
+// addFeed gives me a feed with the sources at urls.
+func addFeed(t *testing.T, st *store.Store, name string, urls ...string) store.Feed {
+	t.Helper()
+	f, err := st.CreateFeed(context.Background(), name, schedule.Default)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range urls {
+		if _, err := st.AddSource(context.Background(), f.ID, store.SourceFields{URL: u}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return f
 }
 
 // rss serves a feed with one story.
@@ -91,11 +122,11 @@ func rss(t *testing.T) *httptest.Server {
 
 func TestWhichAccount(t *testing.T) {
 	db := newDB(t)
-	if _, err := cli(t, db, "", "feed", "list"); err == nil || !strings.Contains(err.Error(), "-user EMAIL") {
-		t.Errorf("feed list without -user: %v", err)
+	if _, err := cli(t, db, "", "config", "export"); err == nil || !strings.Contains(err.Error(), "-user EMAIL") {
+		t.Errorf("config export without -user: %v", err)
 	}
-	if _, err := cli(t, db, "", "-user", "nobody@example.com", "feed", "list"); err == nil || !strings.Contains(err.Error(), "no account") {
-		t.Errorf("feed list for no account: %v", err)
+	if _, err := cli(t, db, "", "-user", "nobody@example.com", "config", "export"); err == nil || !strings.Contains(err.Error(), "no account") {
+		t.Errorf("config export for no account: %v", err)
 	}
 	if _, err := cli(t, db, "", "-user", me, "user", "list"); err == nil || !strings.Contains(err.Error(), "doesn't take -user") {
 		t.Errorf("user list with -user: %v", err)
@@ -105,108 +136,10 @@ func TestWhichAccount(t *testing.T) {
 	}
 }
 
-func TestFeedCommands(t *testing.T) {
-	db := newDB(t)
-	if out := mine(t, db, "feed", "add", "Morning"); out != "created feed \"Morning\"\n" {
-		t.Errorf("feed add: %q", out)
-	}
-	mine(t, db, "feed", "add", "Evening", "-schedule", "0 18 * * 1-5")
-	failsWith(t, db, "already", "feed", "add", "Morning")
-	failsWith(t, db, "a feed needs a name", "feed", "add", "  ")
-	failsWith(t, db, "invalid schedule", "feed", "add", "Bad", "-schedule", "every day")
-
-	mine(t, db, "feed", "set", "Morning", "-schedule", "30 7 * * *", "-deliver", "email")
-	failsWith(t, db, "invalid schedule", "feed", "set", "Morning", "-schedule", "every day")
-	failsWith(t, db, "not found", "feed", "set", "Nope", "-schedule", "0 6 * * *")
-	out := mine(t, db, "feed", "list")
-	for _, want := range []string{"Morning  30 7 * * *", "Evening  0 18 * * 1-5"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("feed list should have %q: %s", want, out)
-		}
-	}
-
-	mine(t, db, "feed", "rm", "Evening")
-	if out := mine(t, db, "feed", "list"); strings.Contains(out, "Evening") {
-		t.Errorf("feed rm left it: %s", out)
-	}
-	failsWith(t, db, "unknown feed command", "feed", "nope")
-}
-
-func TestSourceCommands(t *testing.T) {
-	db := newDB(t)
-	srv := rss(t)
-	a, b := srv.URL+"/a.xml", srv.URL+"/b.xml"
-	mine(t, db, "feed", "add", "Morning")
-	mine(t, db, "feed", "add", "Evening")
-
-	// A new source is fetched straight away.
-	if out := mine(t, db, "source", "add", "Morning", a); out != "added Wire (1 new stories)\n" {
-		t.Errorf("source add: %q", out)
-	}
-	if out := mine(t, db, "source", "add", "Morning", a); out != "already in feed\n" {
-		t.Errorf("source add twice: %q", out)
-	}
-	if out := mine(t, db, "source", "add", "Morning", "http://127.0.0.1:1/feed"); !strings.HasPrefix(out, "added http://127.0.0.1:1/feed, but fetching it failed: ") {
-		t.Errorf("source add, unreachable: %q", out)
-	}
-	failsWith(t, db, "isn't a web address", "source", "add", "Morning", "ftp://example.com/feed")
-	failsWith(t, db, "not found", "source", "add", "Nope", b)
-	mine(t, db, "source", "add", "Morning", b)
-	out := mine(t, db, "source", "list", "Morning")
-	if !strings.Contains(out, a) || !strings.Contains(out, b) || !strings.Contains(out, "error: ") {
-		t.Errorf("source list: %s", out)
-	}
-
-	// Copying leaves them in both; moving takes them out of the first.
-	if out := mine(t, db, "source", "cp", "Morning", "Evening", a); out != "copied 1 to Evening\n" {
-		t.Errorf("source cp: %q", out)
-	}
-	if out := mine(t, db, "source", "mv", "Morning", "Evening", a, b); out != "moved 1 to Evening\nskipped "+a+": already in Evening\n" {
-		t.Errorf("source mv: %q", out)
-	}
-	failsWith(t, db, "not found", "source", "cp", "Morning", "Evening", "https://example.com/none")
-	if out := mine(t, db, "source", "list", "Evening"); !strings.Contains(out, a) || !strings.Contains(out, b) {
-		t.Errorf("Evening after cp and mv: %s", out)
-	}
-
-	mine(t, db, "source", "rm", "Evening", a)
-	if out := mine(t, db, "source", "list", "Evening"); strings.Contains(out, a) {
-		t.Errorf("source rm left it: %s", out)
-	}
-	failsWith(t, db, "unknown source command", "source", "nope")
-}
-
-func TestImportExport(t *testing.T) {
-	db := newDB(t)
-	srv := rss(t)
-	mine(t, db, "feed", "add", "Morning")
-	mine(t, db, "source", "add", "Morning", srv.URL+"/a.xml")
-	mine(t, db, "source", "add", "Morning", srv.URL+"/b.xml")
-
-	// Export writes OPML, to standard output or a file.
-	if out := mine(t, db, "export", "Morning"); !strings.Contains(out, "<opml") || !strings.Contains(out, srv.URL+"/b.xml") {
-		t.Errorf("export: %s", out)
-	}
-	file := filepath.Join(t.TempDir(), "morning.opml")
-	mine(t, db, "export", "Morning", file)
-
-	// Import makes the feed if it's missing, and skips sources it has.
-	if out := mine(t, db, "import", "Evening", file); out != "created feed \"Evening\"\nimported 2 sources into \"Evening\" (0 already present)\n" {
-		t.Errorf("import: %q", out)
-	}
-	if out := mine(t, db, "import", "Evening", file); out != "imported 0 sources into \"Evening\" (2 already present)\n" {
-		t.Errorf("import again: %q", out)
-	}
-	bad := filepath.Join(t.TempDir(), "bad.opml")
-	os.WriteFile(bad, []byte("not xml"), 0o600)
-	failsWith(t, db, "parse opml", "import", "Evening", bad)
-}
-
 func TestConfigCommands(t *testing.T) {
 	db := newDB(t)
-	srv := rss(t)
-	mine(t, db, "feed", "add", "Morning")
-	mine(t, db, "source", "add", "Morning", srv.URL+"/a.xml")
+	ctx, st, url := context.Background(), myStore(t, db), rss(t).URL+"/a.xml"
+	f := addFeed(t, st, "Morning", url)
 
 	// Export writes JSON, all of it or only the settings.
 	var cfg struct {
@@ -220,33 +153,26 @@ func TestConfigCommands(t *testing.T) {
 		t.Errorf("config export -settings: %+v, %v", cfg, err)
 	}
 
-	// Importing it into an account without the feed adds it.
+	// Importing it into an account without the feed adds it, and fetches it.
 	file := filepath.Join(t.TempDir(), "config.json")
 	mine(t, db, "config", "export", file)
-	mine(t, db, "feed", "rm", "Morning")
+	if err := st.DeleteFeed(ctx, f.ID); err != nil {
+		t.Fatal(err)
+	}
 	if out := mine(t, db, "config", "import", file); !strings.HasPrefix(out, "imported: ") {
 		t.Errorf("config import: %q", out)
 	}
-	if out := mine(t, db, "source", "list", "Morning"); !strings.Contains(out, srv.URL+"/a.xml") {
-		t.Errorf("after config import: %s", out)
+	if srcs, err := st.ListAllSources(ctx); err != nil || len(srcs) != 1 || srcs[0].URL != url || srcs[0].LastFetchedAt.IsZero() {
+		t.Errorf("after config import: %+v, %v", srcs, err)
 	}
 	bad := filepath.Join(t.TempDir(), "bad.json")
 	os.WriteFile(bad, []byte("{"), 0o600)
 	failsWith(t, db, "nothing imported", "config", "import", bad)
 }
 
-func TestLatest(t *testing.T) {
-	db := newDB(t)
-	mine(t, db, "feed", "add", "Morning")
-	if out := mine(t, db, "latest", "Morning"); out != "no edition with stories in the past year\n" {
-		t.Errorf("latest of a new feed: %q", out)
-	}
-	failsWith(t, db, "not found", "latest", "Nope")
-}
-
 func TestUserCommands(t *testing.T) {
 	db := newDB(t)
-	mine(t, db, "feed", "add", "Morning")
+	addFeed(t, myStore(t, db), "Morning")
 	out, err := cli(t, db, "", "user", "list")
 	if err != nil || !strings.Contains(out, me+"  1") {
 		t.Errorf("user list: %q, %v", out, err)

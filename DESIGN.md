@@ -41,8 +41,8 @@ that presents, and management, which coordinates both.
   `internal/manage`; `internal/store` is the shared database, with each
   side's queries in files named for it.
 - **The CLI and the web share each action.** When both can do something,
-  its rules and steps (checking input, storing, fetching) are one builder or
-  reader function they both call, like `builder.AddSource`. The CLI and the
+  its rules and steps (checking input, storing, fetching) are one function
+  they both call, like `accounts.Suspend`. The CLI and the
   web only read the input and show the result, so the two can't drift apart.
   The admin API is one more front end of the same kind: what it does to
   accounts is the `accounts` functions the CLI and the admin site call.
@@ -106,9 +106,10 @@ couldn't tell from the code alone.
   isn't emailed, and the arrows on an edition go to the nearest ones with
   stories (looking up to a year away). It still opens from its feed's list
   of editions, saying nothing came in.
-- **The CLI covers what's needed without a browser:** accounts, admins,
-  recovery, backups (`config` and OPML), and feeds and sources. Reading and
-  the site's look are web only; `config export`/`import` scripts the rest.
+- **The CLI is for running the server:** starting it, setting it up, accounts
+  and admins, recovery, and backups (`config export`/`import`). Everything else
+  is web only. An admin API endpoint doesn't need a matching command, or the
+  reverse.
 - **American English.** All text, from UI and messages to comments and docs,
   uses American spelling (color, canceled, -ize). Names fixed elsewhere, like
   `aria-labelledby`, keep theirs.

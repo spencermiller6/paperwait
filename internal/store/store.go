@@ -13,7 +13,7 @@
 // sources, sections and stories), filters, saved stories, settings,
 // themes and designs. Open gives the whole database, as the builder needs to fetch every
 // feed; As gives one account's part of it, which is all the web UI and the
-// CLI's feed commands ever use.
+// CLI's config commands ever use.
 package store
 
 import (

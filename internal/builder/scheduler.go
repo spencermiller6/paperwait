@@ -76,8 +76,8 @@ const expireEvery = 24 * time.Hour
 // ends, or as soon as paperwait is running again after missing it, the feed's
 // sources are fetched, so the block's stories are stored for reading, and
 // the block is announced. Feeds of suspended accounts are skipped.
-// Feeds are re-read every tick, so changes made through the CLI take effect
-// without a restart.
+// Feeds are re-read every tick, so changes made in the web UI or by
+// the CLI take effect without a restart.
 func (s *Scheduler) Run(ctx context.Context) error {
 	s.fetched = map[int64]time.Time{}
 	ticker := time.NewTicker(tick)

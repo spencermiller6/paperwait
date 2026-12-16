@@ -33,7 +33,7 @@ func (a *app) apiCmd(ctx context.Context, args []string) error {
 	case "serve":
 		fs := flag.NewFlagSet("api serve", flag.ContinueOnError)
 		addr := fs.String("addr", "localhost:8091", "address for the admin API")
-		if _, err := parse(fs, args); err != nil {
+		if err := fs.Parse(args); err != nil {
 			return err
 		}
 		links, err := a.links()

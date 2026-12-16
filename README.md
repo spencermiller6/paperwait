@@ -7,11 +7,11 @@ its runs.
 ```sh
 go build -o bin/paperwait ./cmd/paperwait
 bin/paperwait user add you@example.com              # asks for a password
-bin/paperwait -user you@example.com feed add Morning -schedule "0 6 * * *"
-bin/paperwait -user you@example.com import Morning subscriptions.opml   # or: source add Morning URL
 bin/paperwait run                                   # long-running scheduler + web UI
-bin/paperwait -user you@example.com latest Morning -open   # open the latest edition with stories
 ```
+
+Then log in at http://localhost:8080 to add a feed and its sources, or import
+them from an OPML file on the feed's settings page.
 
 Everything belongs to an account: its feeds, sources, filters, saved stories,
 themes and settings are its own, and nothing is shared between accounts. The CLI
@@ -43,8 +43,7 @@ including empty ones. It makes new folders, and each folder's ⋯ menu renames
 it or deletes it, which moves its stories to no folder. Folder names are
 matched ignoring case.
 
-A feed can also be delivered by email: set it to Email on its settings page (or
-`paperwait feed set NAME -deliver email`), and each edition is sent, as its block
+A feed can also be delivered by email: set it to Email on its settings page, and each edition is sent, as its block
 ends, to the address under its account's Settings. Editions with nothing in them aren't sent,
 and each is sent once. Sending goes through your SMTP server, which `run` reads
 from the environment:
@@ -83,7 +82,7 @@ into nested sections by dragging (every source is in a section; a new feed start
 with General), and copies or moves selected sources to another
 feed. Each source has its own page for its name, feed URL, website, section and
 stories per edition, and a feed's settings page holds its schedule and OPML
-import and export (`paperwait export FEED` does the same from the CLI). To save a link or
+import and export. To save a link or
 add it as a source from elsewhere, such as a bookmarklet or a phone's share
 menu, open `/add?url=…&title=…`: it saves the page for later, in a folder if
 you name one, or asks which feed and section, then opens that feed's form with
