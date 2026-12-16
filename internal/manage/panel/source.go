@@ -317,7 +317,7 @@ func (s *Server) updateSource(w http.ResponseWriter, r *http.Request) {
 			s.Fail(w, err)
 			return
 		}
-		site.Redirect(w, r, sourcePath(f, src.ID), fmt.Sprintf("Saved %s.", src.DisplayName()))
+		site.Redirect(w, r, sourcePath(f, src.ID), fmt.Sprintf("Saved %s.", noticeName(src)))
 		return
 	}
 	// A new feed URL is checked straight away, like a new source.
@@ -338,9 +338,9 @@ func (s *Server) deleteSource(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("back") == "failing" {
 		back = "/feeds/failing"
 	}
-	msg := fmt.Sprintf("Deleted %s.", src.DisplayName())
+	msg := fmt.Sprintf("Deleted %s.", noticeName(src))
 	if leftover != "" {
-		msg = fmt.Sprintf("Deleted %s, but its address may still take mail: delete it at %s.", src.DisplayName(), leftover)
+		msg = fmt.Sprintf("Deleted %s, but its address may still take mail: delete it at %s.", noticeName(src), leftover)
 	}
 	site.Redirect(w, r, back, msg)
 }
@@ -408,11 +408,21 @@ func (s *Server) fetchAndReturn(w http.ResponseWriter, r *http.Request, f store.
 // reportFetch shows a source's page with how fetching it just now went.
 func (s *Server) reportFetch(w http.ResponseWriter, r *http.Request, f store.Feed, src store.Source, stats builder.RefreshStats, done string) {
 	if stats.Failed > 0 {
-		site.RedirectErr(w, r, sourcePath(f, src.ID), fmt.Sprintf("%s %s, but fetching it failed: %s", done, src.DisplayName(), src.LastError))
+		site.RedirectErr(w, r, sourcePath(f, src.ID), fmt.Sprintf("%s %s, but fetching it failed: %s", done, noticeName(src), src.LastError))
 		return
 	}
-	site.Redirect(w, r, sourcePath(f, src.ID), fmt.Sprintf("%s %s (%d new %s).", done, src.DisplayName(),
+	site.Redirect(w, r, sourcePath(f, src.ID), fmt.Sprintf("%s %s (%d new %s).", done, noticeName(src),
 		stats.NewItems, plural(stats.NewItems, "story", "stories")))
+}
+
+// noticeName is what a message after a form post calls the source: its name,
+// or without one its host. Such a message goes in the next page's address,
+// which web servers log, and the source's URL can hold a secret.
+func noticeName(src store.Source) string {
+	if name := src.DisplayName(); name != src.URL {
+		return name
+	}
+	return builder.HostOf(src.URL)
 }
 
 // limitText shows a source's stories per edition in a field, empty for no cap.

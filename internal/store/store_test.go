@@ -1056,3 +1056,42 @@ func TestOpenTogether(t *testing.T) {
 		}
 	}
 }
+
+// Only the user Paperwait runs as can read the database, including one made
+// before that was so.
+func TestDatabaseIsOwnerOnly(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "test.db")
+	files := []string{path, path + "-wal", path + "-shm"}
+	check := func(when string) {
+		t.Helper()
+		for _, p := range files {
+			info, err := os.Stat(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if m := info.Mode().Perm(); m != 0o600 {
+				t.Errorf("%s: %s is %v, want 0600", when, filepath.Base(p), m)
+			}
+		}
+	}
+	st, err := Open(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if _, err := st.AddAccount(context.Background(), "me@example.com", nil); err != nil {
+		t.Fatal(err)
+	}
+	check("new")
+	for _, p := range files {
+		if err := os.Chmod(p, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	again, err := Open(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.Close()
+	check("from before")
+}

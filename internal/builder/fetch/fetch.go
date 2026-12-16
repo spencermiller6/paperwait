@@ -31,9 +31,12 @@ type Fetcher struct {
 	Workers   int
 }
 
-func New() *Fetcher {
+// New returns a Fetcher that connects only to public addresses, and to the
+// servers at the URLs in trusted (empty ones are ignored), such as an RSSHub
+// server on the same machine.
+func New(trusted ...string) *Fetcher {
 	return &Fetcher{
-		Client:    &http.Client{Timeout: 30 * time.Second},
+		Client:    &http.Client{Timeout: 30 * time.Second, Transport: transport(trusted)},
 		UserAgent: "paperwait/0.1",
 		Workers:   8,
 	}

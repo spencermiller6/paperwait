@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"paperwait/internal/manage/login"
 	"paperwait/internal/store"
 )
 
@@ -104,7 +105,8 @@ func TestAccountWithoutPasswordCantLogIn(t *testing.T) {
 	if _, err := st.AddAccount(context.Background(), "new@example.com", nil); err != nil {
 		t.Fatal(err)
 	}
-	for _, pw := range []string{"", "anything"} {
+	// The last is the one its login is compared against.
+	for _, pw := range []string{"", "anything", "no account has this password"} {
 		if _, session := as(t, s.handler, "POST", "/login", "", url.Values{"email": {"new@example.com"},
 			"password": {pw}}); session != "" {
 			t.Fatalf("password %q: an account without a password logged in", pw)
@@ -247,6 +249,10 @@ func TestChangeEmail(t *testing.T) {
 			t.Fatalf("%q: got to %q, want an error", bad, r.location)
 		}
 	}
+	link := login.NewToken()
+	if _, err := st.AddPasswordLink(context.Background(), st.Account(), login.TokenHash(link), time.Now()); err != nil {
+		t.Fatal(err)
+	}
 	if r := change("new@example.com", testPassword); strings.Contains(r.location, "err=") {
 		t.Fatalf("change: got to %q", r.location)
 	}
@@ -258,4 +264,9 @@ func TestChangeEmail(t *testing.T) {
 		"password": {testPassword}}); session != "" {
 		t.Fatal("the old email still logs in")
 	}
+	if r, _ := as(t, s.handler, "POST", "/login/password", "", url.Values{"token": {link}, "new_password": {"taken"},
+		"again": {"taken"}}); !strings.Contains(r.location, "err=") {
+		t.Fatalf("a password link sent to the old email: got to %q, want an error", r.location)
+	}
+	logIn(t, s.handler, "new@example.com", testPassword)
 }

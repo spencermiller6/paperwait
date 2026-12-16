@@ -162,8 +162,8 @@ func run(args []string) error {
 }
 
 func (a *app) pipeline() *builder.Builder {
-	return &builder.Builder{Store: a.root, Fetcher: fetch.New(), Log: a.log, RSSHub: os.Getenv("PAPERWAIT_RSSHUB"),
-		KTN: os.Getenv("PAPERWAIT_KTN")}
+	rsshub, ktn := os.Getenv("PAPERWAIT_RSSHUB"), os.Getenv("PAPERWAIT_KTN")
+	return &builder.Builder{Store: a.root, Fetcher: fetch.New(rsshub, ktn), Log: a.log, RSSHub: rsshub, KTN: ktn}
 }
 
 func dataDir() string {

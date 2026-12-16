@@ -139,7 +139,11 @@ func (s *Server) saveFilterChoices(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
-	site.Redirect(w, r, scope.Base, "Saved the filters for "+scope.Where+".")
+	where := scope.Where
+	if scope.Source.ID != 0 {
+		where = noticeName(scope.Source)
+	}
+	site.Redirect(w, r, scope.Base, "Saved the filters for "+where+".")
 }
 
 // filterUse is a feed or source that chose to turn a filter on or off.

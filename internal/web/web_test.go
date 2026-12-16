@@ -109,6 +109,7 @@ func newServerAt(t *testing.T, path string) (*testServer, *store.Store, *sql.DB)
 	t.Cleanup(func() { db.Close() })
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	p := &builder.Builder{Store: st, Fetcher: fetch.New(), Log: log}
+	p.Fetcher.Client = http.DefaultClient // the servers tests fetch from are on this machine, which New's client won't connect to
 	s := &testServer{handler: Handler(st, p, nil, nil, log), Builder: p, st: st}
 	setPassword(t, st, st.Account(), testPassword)
 	s.session = logIn(t, s.handler, "me@example.com", testPassword)

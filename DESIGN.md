@@ -225,6 +225,12 @@ couldn't tell from the code alone.
   subscriber's token or password, so logs name a source by its ID and host,
   never its URL, and fetch errors leave it out. The account's own pages, OPML
   and backups keep it whole, as moving or restoring the feed needs it.
+  Messages after a form post go in the next page's address, so they name a
+  source without its URL too.
+- **Only public addresses are fetched.** Accounts choose what the server
+  fetches, so `fetch.New`'s client refuses private addresses, except the
+  servers the admin configured (RSSHub, Kill the Newsletter). Anything new
+  that fetches an address from a user goes through it.
 - **Branches: `main` is releases, `develop` is work.** Commit to `develop`,
   never to `main`. Work that needs several commits goes on a
   `feature/<short-name>` branch cut from `develop`, merged back into

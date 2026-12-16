@@ -213,17 +213,26 @@ func (s *Store) PasswordLinkValid(ctx context.Context, tokenHash string, since t
 	return n > 0, err
 }
 
-// SetEmail changes the email the account logs in with. Another account with
-// it, ignoring case, fails with ErrExists.
+// SetEmail changes the email the account logs in with, dropping its password
+// link, if it has one, as that went to the old email. Another account with
+// the email, ignoring case, fails with ErrExists.
 func (s *Store) SetEmail(ctx context.Context, id int64, email string) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE users SET email = ? WHERE id = ?`, email, id)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `UPDATE users SET email = ? WHERE id = ?`, email, id)
 	if err != nil {
 		return accountErr(err, email)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return fmt.Errorf("account %d: %w", id, ErrNotFound)
 	}
-	return nil
+	if _, err := tx.ExecContext(ctx, `DELETE FROM password_links WHERE user_id = ?`, id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // SetSuspended suspends the account, or resumes it. Nobody is signed out.
@@ -345,21 +354,16 @@ func (s *Store) PendingLogin(ctx context.Context, tokenHash string, since time.T
 	return id, err
 }
 
-// FailPendingLogin counts a wrong code for the pending login, deleting it,
-// and returning false, once it has had max.
-func (s *Store) FailPendingLogin(ctx context.Context, tokenHash string, max int) (bool, error) {
+// TryPendingLogin counts a try at a code for the pending login, returning
+// how many it has left of max, or false if it has had them all already.
+func (s *Store) TryPendingLogin(ctx context.Context, tokenHash string, max int) (left int, ok bool, err error) {
 	var attempts int
-	err := s.db.QueryRowContext(ctx, `UPDATE pending_logins SET attempts = attempts + 1 WHERE token_hash = ?
-		RETURNING attempts`, tokenHash).Scan(&attempts)
+	err = s.db.QueryRowContext(ctx, `UPDATE pending_logins SET attempts = attempts + 1 WHERE token_hash = ? AND attempts < ?
+		RETURNING attempts`, tokenHash, max).Scan(&attempts)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	} else if err != nil {
-		return false, err
+		return 0, false, nil
 	}
-	if attempts < max {
-		return true, nil
-	}
-	return false, s.DeletePendingLogin(ctx, tokenHash)
+	return max - attempts, err == nil, err
 }
 
 // DeletePendingLogin forgets the pending login.

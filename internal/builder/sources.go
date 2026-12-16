@@ -15,10 +15,10 @@ func IsWebURL(s string) bool {
 	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }
 
-// hostOf is the host of a source's URL, for logs. The rest of a URL can hold
+// HostOf is the host of a source's URL, for logs. The rest of a URL can hold
 // a secret, such as a subscriber's token or a password, so logs never show
 // it whole.
-func hostOf(raw string) string {
+func HostOf(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil {
 		return ""
@@ -35,7 +35,7 @@ func (p *Builder) move(ctx context.Context, src store.Source, to string) error {
 	}
 	moved, err := p.Store.ChangeSourceURL(ctx, src.ID, to)
 	if moved {
-		p.Log.Info("source moved", "source", src.ID, "from", hostOf(src.URL), "to", hostOf(to))
+		p.Log.Info("source moved", "source", src.ID, "from", HostOf(src.URL), "to", HostOf(to))
 	}
 	return err
 }

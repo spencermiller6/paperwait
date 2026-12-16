@@ -67,6 +67,9 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
+	if err := ownerOnly(path); err != nil {
+		return nil, err
+	}
 	// busy_timeout comes first, so it also covers switching to WAL.
 	dsn := func(wait string) string {
 		return "file:" + path + "?_pragma=busy_timeout(" + wait + ")&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)"
@@ -94,6 +97,34 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	// while issuing another query.
 	db.SetMaxOpenConns(1)
 	return &Store{db: db, all: true}, nil
+}
+
+// ownerOnly makes the database at path, creating it if needed, readable only
+// by the user Paperwait runs as: it holds two-factor secrets, and source URLs
+// with tokens in them. SQLite gives the files it adds beside it the same
+// permissions; ones from before are changed too.
+func ownerOnly(path string) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
+	if err == nil {
+		return f.Close()
+	} else if !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	for _, p := range []string{path, path + "-wal", path + "-shm"} {
+		info, err := os.Stat(p)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return err
+		}
+		if info.Mode().Perm()&0o077 == 0 {
+			continue
+		}
+		if err := os.Chmod(p, 0o600); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }

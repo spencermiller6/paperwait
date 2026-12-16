@@ -47,7 +47,7 @@ func TestExpire(t *testing.T) {
 			old.Format(time.RFC1123Z), now.Add(-time.Hour).Format(time.RFC1123Z))
 	}))
 	defer rss.Close()
-	p := &Builder{Store: st, Fetcher: fetch.New(), Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	p := &Builder{Store: st, Fetcher: fetch.New(rss.URL), Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	f, _ := st.CreateFeed(ctx, "Morning", "0 6 * * *")
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: rss.URL})
 	srcs, _ := st.ListSources(ctx, f.ID)

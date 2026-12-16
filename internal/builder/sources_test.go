@@ -27,7 +27,7 @@ func TestAddSource(t *testing.T) {
 			<item><guid>1</guid><title>news</title><link>https://example.com/1</link></item></channel></rss>`)
 	}))
 	defer rss.Close()
-	p := &Builder{Store: st, Fetcher: fetch.New(), Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	p := &Builder{Store: st, Fetcher: fetch.New(rss.URL), Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	f, _ := st.CreateFeed(ctx, "Morning", "0 6 * * *")
 
 	// A new source is stored and fetched straight away.
@@ -83,7 +83,7 @@ func TestSourceMoves(t *testing.T) {
 	for _, path := range []string{"/old", "/taken", "/feeds/abc.xml"} {
 		mux.Handle(path, http.RedirectHandler(srv.URL+"/feed", http.StatusMovedPermanently))
 	}
-	p := &Builder{Store: st, Fetcher: fetch.New(), Log: slog.New(slog.NewTextHandler(io.Discard, nil)), KTN: srv.URL}
+	p := &Builder{Store: st, Fetcher: fetch.New(srv.URL), Log: slog.New(slog.NewTextHandler(io.Discard, nil)), KTN: srv.URL}
 
 	f, _ := st.CreateFeed(ctx, "Morning", "0 6 * * *")
 	src, stats, _, err := p.AddSource(ctx, st, f.ID, store.SourceFields{URL: srv.URL + "/old"})

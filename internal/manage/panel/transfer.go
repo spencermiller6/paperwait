@@ -123,7 +123,7 @@ func (s *Server) transferSources(w http.ResponseWriter, r *http.Request) {
 	if n := len(res.Skipped); n > 0 {
 		names := make([]string, n)
 		for i, src := range res.Skipped {
-			names[i] = src.DisplayName()
+			names[i] = noticeName(src)
 		}
 		notice += fmt.Sprintf(" %s already has %s: %s.", to.Name, plural(n, "this one", "these"), strings.Join(names, ", "))
 	}

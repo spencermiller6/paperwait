@@ -108,8 +108,9 @@ func redirect(to string, code int) func(w http.ResponseWriter, r *http.Request) 
 	return func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, to, code) }
 }
 
-func fetchURL(u string) Result {
-	return New().fetchOne(context.Background(), store.Source{URL: u})
+// fetchURL fetches u, which may redirect to the servers at others.
+func fetchURL(u string, others ...string) Result {
+	return New(append(others, u)...).fetchOne(context.Background(), store.Source{URL: u})
 }
 
 func TestErrorsLeaveOutTheURL(t *testing.T) {
@@ -142,7 +143,7 @@ func TestMovedAndGone(t *testing.T) {
 		{withLogin + "/permanent", withLogin + "/feed"},
 		{withLogin + "/elsewhere", ""},
 	} {
-		res := fetchURL(tt.from)
+		res := fetchURL(tt.from, other.URL)
 		if res.Err != nil || res.MovedTo != tt.want {
 			t.Errorf("%s: moved to %q (err %v), want %q", tt.from, res.MovedTo, res.Err, tt.want)
 		}

@@ -105,8 +105,9 @@ func CheckName(what, name string) error {
 	return nil
 }
 
-// noAccount is compared against when there's no account with the email, so
-// a wrong email takes as long as a wrong password.
+// noAccount is compared against when there's no account with the email, or it
+// has no password, so either takes as long as a wrong password. Matching it
+// never logs in.
 var noAccount, _ = Hash("no account has this password")
 
 // A Server serves the login and logout pages, and the forms that change an
@@ -215,9 +216,10 @@ func (s *Server) logIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if hash == nil {
-		hash = noAccount // an account without a password can't log in either
+		hash = noAccount
 	}
-	if bcrypt.CompareHashAndPassword(hash, []byte(r.FormValue("password"))) != nil || account.ID == 0 {
+	matches := bcrypt.CompareHashAndPassword(hash, []byte(r.FormValue("password"))) == nil
+	if !matches || !account.HasPassword {
 		Failed(s.Log, r, "accounts")
 		if !s.wait(r) {
 			return
@@ -255,6 +257,7 @@ func (s *Server) startPending(w http.ResponseWriter, r *http.Request, account in
 // logInCode finishes a login waiting for its code.
 func (s *Server) logInCode(w http.ResponseWriter, r *http.Request) {
 	next := safeNext(r.FormValue("next"))
+	again := "/login?" + url.Values{"next": {next}}.Encode()
 	ctx := r.Context()
 	c, err := r.Cookie(pendingCookie)
 	var account int64
@@ -265,7 +268,19 @@ func (s *Server) logInCode(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if account == 0 {
-		site.RedirectErr(w, r, "/login?"+url.Values{"next": {next}}.Encode(), "That took too long. Log in again.")
+		site.RedirectErr(w, r, again, "That took too long. Log in again.")
+		return
+	}
+	const tooMany = "Too many wrong codes. Log in again."
+	// Counted before it's checked, so codes sent all at once can't get past
+	// the limit.
+	left, ok, err := s.Accounts().TryPendingLogin(ctx, TokenHash(c.Value), maxCodes)
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	if !ok {
+		site.RedirectErr(w, r, again, tooMany)
 		return
 	}
 	backup, err := s.verify(ctx, account, r.FormValue("code"))
@@ -278,14 +293,9 @@ func (s *Server) logInCode(w http.ResponseWriter, r *http.Request) {
 		if !s.wait(r) {
 			return
 		}
-		more, ferr := s.Accounts().FailPendingLogin(ctx, TokenHash(c.Value), maxCodes)
-		if ferr != nil {
-			s.Fail(w, ferr)
-			return
-		}
-		if !more {
+		if left == 0 {
 			clearPending(w)
-			site.RedirectErr(w, r, "/login?"+url.Values{"next": {next}}.Encode(), "Too many wrong codes. Log in again.")
+			site.RedirectErr(w, r, again, tooMany)
 			return
 		}
 		s.renderCode(w, r, next, capitalize(err.Error())+".")
@@ -304,12 +314,12 @@ func (s *Server) logInCode(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, next, http.StatusSeeOther)
 		return
 	}
-	left, err := s.Accounts().BackupCodesLeft(ctx, account)
+	codes, err := s.Accounts().BackupCodesLeft(ctx, account)
 	if err != nil {
 		s.Fail(w, err)
 		return
 	}
-	site.Redirect(w, r, next, backupNotice(left))
+	site.Redirect(w, r, next, backupNotice(codes))
 }
 
 // backupNotice tells how many backup codes are left after using one.

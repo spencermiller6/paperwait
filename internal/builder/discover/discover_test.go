@@ -7,7 +7,10 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 const rss = `<?xml version="1.0"?><rss version="2.0"><channel><title>%s</title></channel></rss>`
@@ -114,5 +117,31 @@ func TestListedFeedsThatFail(t *testing.T) {
 	got := find(t, srv, "/")
 	if want := []Feed{{URL: srv.URL + "/down.xml", Title: "Videos"}}; !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+func TestPageListingManyFeeds(t *testing.T) {
+	var asked, now, most atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" {
+			for i := range 400 {
+				fmt.Fprintf(w, `<link rel="alternate" type="application/rss+xml" href="/%d.xml">`, i)
+			}
+			return
+		}
+		asked.Add(1)
+		n := now.Add(1)
+		for m := most.Load(); n > m && !most.CompareAndSwap(m, n); m = most.Load() {
+		}
+		time.Sleep(5 * time.Millisecond)
+		now.Add(-1)
+		fmt.Fprintf(w, rss, strings.TrimPrefix(r.URL.Path, "/"))
+	}))
+	defer srv.Close()
+	if got := find(t, srv, "/"); len(got) != maxListed {
+		t.Errorf("found %d feeds, want the first %d", len(got), maxListed)
+	}
+	if asked.Load() != maxListed || most.Load() > maxAtOnce {
+		t.Errorf("fetched %d feeds, %d at once; want %d, at most %d at once", asked.Load(), most.Load(), maxListed, maxAtOnce)
 	}
 }

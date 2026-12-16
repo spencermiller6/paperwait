@@ -76,6 +76,9 @@ keeps RSSHub's full address, so it fetches like any other feed, and anything a
 site needs, such as a login, is set up in RSSHub rather than Paperwait. On a server,
 `PAPERWAIT_RSSHUB` goes in `/etc/paperwait/rsshub.env` (see below).
 
+Paperwait only fetches from public addresses, apart from the RSSHub and Kill the
+Newsletter servers you set, so a feed on your own network won't load.
+
 The web UI also creates and deletes feeds, sets schedules, adds, removes and
 imports sources (which are fetched as they're added), arranges a feed's sources
 into nested sections by dragging (every source is in a section; a new feed starts

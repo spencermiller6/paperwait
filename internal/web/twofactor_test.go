@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -164,4 +166,39 @@ func backupCodesIn(body string) []string {
 	_, list, _ := strings.Cut(body, `<pre class="codes">`)
 	list, _, _ = strings.Cut(list, "</pre>")
 	return strings.Fields(list)
+}
+
+// Codes sent all at once get no more tries than ones sent in turn.
+func TestCodesAtOnce(t *testing.T) {
+	s, st := newServer(t)
+	key, err := twofactor.New("me@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetTOTPSecret(context.Background(), st.Account(), key.Secret(), 0, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	_, set := postWith(t, s.handler, "/login", url.Values{"email": {"me@example.com"}, "password": {testPassword}})
+	pending := &http.Cookie{Name: "paperwait_pending", Value: set["paperwait_pending"]}
+	var checked atomic.Int64
+	var wg sync.WaitGroup
+	for range 40 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			// A code that's checked and wrong shows the form again, or for
+			// the last one clears the cookie.
+			r, set := postWith(t, s.handler, "/login/code", url.Values{"code": {"not one"}}, pending)
+			if _, cleared := set["paperwait_pending"]; cleared || r.code == http.StatusOK {
+				checked.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if n := checked.Load(); n != 5 {
+		t.Errorf("%d of 40 codes sent at once were checked, want 5", n)
+	}
+	if _, set := postWith(t, s.handler, "/login/code", url.Values{"code": {twofactor.Code(key.Secret(), time.Now())}}, pending); set["paperwait_session"] != "" {
+		t.Error("the right code logged in after the tries ran out")
+	}
 }

@@ -22,6 +22,14 @@ import (
 
 const maxBody = 10 << 20
 
+// maxListed is how many of the feeds a page lists are looked at, and
+// maxAtOnce how many are fetched at a time, so a page listing thousands
+// doesn't have Paperwait flood a site.
+const (
+	maxListed = 50
+	maxAtOnce = 8
+)
+
 // commonPaths are where sites that don't announce their feed tend to keep it.
 var commonPaths = []string{"/feed", "/rss", "/rss.xml", "/atom.xml", "/feed.xml", "/index.xml"}
 
@@ -87,15 +95,18 @@ func (f *Finder) Find(ctx context.Context, link string) ([]Feed, error) {
 // ErrNoFeed is Find's error when link loads but leads to no feed.
 var ErrNoFeed = errors.New("no feed found")
 
-// verify fetches candidates at once, returning the ones that are feeds, in
-// order, titled by the feed where it names itself.
+// verify fetches candidates, maxAtOnce at a time, returning the ones that are
+// feeds, in order, titled by the feed where it names itself.
 func (f *Finder) verify(ctx context.Context, candidates []Feed) []Feed {
 	ok := make([]bool, len(candidates))
+	sem := make(chan struct{}, maxAtOnce)
 	var wg sync.WaitGroup
 	for i := range candidates {
 		wg.Add(1)
+		sem <- struct{}{}
 		go func() {
 			defer wg.Done()
+			defer func() { <-sem }()
 			body, _, err := f.get(ctx, candidates[i].URL)
 			if err != nil {
 				return
@@ -147,8 +158,8 @@ var feedTypes = map[string]bool{
 	"application/feed+json": true,
 }
 
-// announced returns the feeds a page lists in its <link rel="alternate">
-// tags, resolved against the page's address.
+// announced returns the first maxListed feeds a page lists in its
+// <link rel="alternate"> tags, resolved against the page's address.
 func announced(page []byte, base *url.URL) []Feed {
 	doc, err := html.Parse(bytes.NewReader(page))
 	if err != nil {
@@ -173,6 +184,9 @@ func announced(page []byte, base *url.URL) []Feed {
 		}
 		seen[ref.String()] = true
 		out = append(out, Feed{URL: ref.String(), Title: attr["title"]})
+		if len(out) == maxListed {
+			break
+		}
 	}
 	return out
 }
