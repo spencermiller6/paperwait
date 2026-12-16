@@ -165,7 +165,11 @@ func (a *app) adminCmd(ctx context.Context, args []string) error {
 		if len(admins) == 0 {
 			a.log.Warn("there are no admins, so nobody can log in; add one with paperwait admin add NAME")
 		}
-		return site.Serve(ctx, *addr, admin.Handler(a.root, a.pipeline(), a.log), a.log)
+		links, err := a.links()
+		if err != nil {
+			return err
+		}
+		return site.Serve(ctx, *addr, admin.Handler(a.root, a.pipeline(), links, a.log), a.log)
 	}
 	return fmt.Errorf("unknown admin command %q", sub)
 }

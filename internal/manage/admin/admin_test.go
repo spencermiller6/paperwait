@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 
 	"paperwait/internal/builder"
 	"paperwait/internal/builder/fetch"
+	"paperwait/internal/manage/login"
 	"paperwait/internal/manage/twofactor"
 	"paperwait/internal/store"
 )
@@ -72,7 +74,7 @@ func setup(t *testing.T) (http.Handler, *store.Store, string) {
 		t.Fatal(err)
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return Handler(st, &builder.Builder{Store: st, Fetcher: fetch.New(), Log: log}, log), st, key.Secret()
+	return Handler(st, &builder.Builder{Store: st, Fetcher: fetch.New(), Log: log}, nil, log), st, key.Secret()
 }
 
 func TestLogin(t *testing.T) {
@@ -259,6 +261,69 @@ func TestAccounts(t *testing.T) {
 	}
 }
 
+// mailer keeps what it's asked to send, or fails with err.
+type mailer struct {
+	to, text string // the last email's
+	err      error
+}
+
+func (m *mailer) Mail(_ context.Context, to, _, text string) error {
+	if m.err != nil {
+		return m.err
+	}
+	m.to, m.text = to, text
+	return nil
+}
+
+func TestInvite(t *testing.T) {
+	h, st, _ := setup(t)
+	ctx, session := context.Background(), signIn(t, st)
+	if r := do(t, h, "GET", "/", session, nil); !strings.Contains(r.body, `name="password"`) || strings.Contains(r.body, "Send invite") {
+		t.Fatal("without email set up, adding an account doesn't ask for its password")
+	}
+
+	var buf strings.Builder
+	log := slog.New(slog.NewTextHandler(&buf, nil))
+	m := &mailer{}
+	h = Handler(st, &builder.Builder{Store: st, Fetcher: fetch.New(), Log: log},
+		&login.Links{Mail: m, URL: "https://paperwait.example.com"}, log)
+	if r := do(t, h, "GET", "/", session, nil); strings.Contains(r.body, `name="password"`) || !strings.Contains(r.body, "Send invite") {
+		t.Fatal("with email set up, adding an account still asks for its password")
+	}
+	invite := func(email string) response {
+		return do(t, h, "POST", "/accounts", session, url.Values{"email": {email}})
+	}
+	if r := invite("not an email"); !strings.Contains(r.location, "err=") {
+		t.Fatalf("a bad email: got to %q, want an error", r.location)
+	}
+
+	// An email that can't be sent leaves no account, so it can be tried again.
+	m.err = errors.New("the mail server is down")
+	if r := invite("a@example.com"); !strings.Contains(r.location, "err=") || !strings.Contains(r.location, "mail+server+is+down") {
+		t.Fatalf("failing to send: got to %q, want an error saying why", r.location)
+	}
+	if _, _, err := st.FindAccount(ctx, "a@example.com"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("failing to send left an account: %v", err)
+	}
+	m.err = nil
+
+	if r := invite("a@example.com"); strings.Contains(r.location, "err=") {
+		t.Fatalf("inviting: got to %q", r.location)
+	}
+	if m.to != "a@example.com" || !strings.Contains(m.text, "https://paperwait.example.com/login/password?token=") {
+		t.Fatalf("the email to %q has no link: %s", m.to, m.text)
+	}
+	if _, hash, err := st.FindAccount(ctx, "a@example.com"); err != nil || len(hash) != 0 {
+		t.Fatalf("invited account: %v, or it has a password already", err)
+	}
+	if !strings.Contains(buf.String(), `action="invite account" account=a@example.com`) || strings.Contains(buf.String(), "token=") {
+		t.Fatalf("the log should have the invite and not its link: %s", buf.String())
+	}
+	if r := invite("A@example.com"); !strings.Contains(r.location, "already") {
+		t.Fatalf("inviting it again: got to %q", r.location)
+	}
+}
+
 func TestOwnBackupCodes(t *testing.T) {
 	h, st, secret := setup(t)
 	session := signIn(t, st)
@@ -297,7 +362,7 @@ func TestFailedLoginLogged(t *testing.T) {
 	_, st, _ := setup(t)
 	var buf strings.Builder
 	log := slog.New(slog.NewTextHandler(&buf, nil))
-	h := Handler(st, &builder.Builder{Store: st, Fetcher: fetch.New(), Log: log}, log)
+	h := Handler(st, &builder.Builder{Store: st, Fetcher: fetch.New(), Log: log}, nil, log)
 	req := httptest.NewRequest("POST", "/login", strings.NewReader("name=boss&password=wrong&code=000000"))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.RemoteAddr = "127.0.0.1:4000"
@@ -313,7 +378,7 @@ func TestActionsLogged(t *testing.T) {
 	_, st, _ := setup(t)
 	var buf strings.Builder
 	log := slog.New(slog.NewTextHandler(&buf, nil))
-	h := Handler(st, &builder.Builder{Store: st, Fetcher: fetch.New(), Log: log}, log)
+	h := Handler(st, &builder.Builder{Store: st, Fetcher: fetch.New(), Log: log}, nil, log)
 	do(t, h, "POST", "/accounts", signIn(t, st), url.Values{"email": {"a@example.com"}, "password": {"pw"}, "again": {"pw"}})
 	if !strings.Contains(buf.String(), `msg="admin action" admin=boss ip=192.0.2.1 action="add account" account=a@example.com`) {
 		t.Fatalf("log: %s", buf.String())

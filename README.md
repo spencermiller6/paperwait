@@ -118,6 +118,12 @@ bin/paperwait admin add boss       # asks for a password, shows a QR code to sca
 bin/paperwait admin serve          # the admin site, at http://localhost:8090 (change it with -addr)
 ```
 
+With email set up and `PAPERWAIT_URL` set (as for Forgot password, above), adding an
+account there takes only an email: it's sent a link to set its password, which
+works once, for a day; after that, Forgot password sends a new one. If the email
+can't be sent, the account isn't added, so you can try again. Without them, you
+set the account's password yourself.
+
 A session there ends 15 minutes after logging in, however much it's used. `admin
 passwd NAME` and `admin 2fa NAME` (a new QR code and backup codes, such as after
 losing your phone) sign the admin out; `admin codes NAME` makes new backup codes,
@@ -228,7 +234,7 @@ The service starts on boot and restarts if it crashes. On the server:
   `admin.example.com`, so it has its own cookies
 - the admin API is a third service, `deploy/paperwait-api.service`, also installed
   but not started. Put `PAPERWAIT_URL=https://…` (the web UI's public address) in
-  `/etc/paperwait/url.env`, which both services read; add a token with `sudo -u
+  `/etc/paperwait/url.env`, which all three services read; add a token with `sudo -u
   paperwait paperwait -db /var/lib/paperwait/paperwait.db api token add NAME`;
   then `sudo systemctl enable --now paperwait-api`. It listens on the server's
   `localhost:8091` only, for programs on the same server
