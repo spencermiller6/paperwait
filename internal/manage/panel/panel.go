@@ -1,5 +1,5 @@
 // Package panel is management's web pages: the control panel for feeds,
-// sources, sections, fields, filters, color and design themes and settings, and importing
+// sources, sections, fields, filters, color and CSS themes and settings, and importing
 // and exporting them. It only coordinates, calling on the builder and the
 // reader for what they own.
 package panel

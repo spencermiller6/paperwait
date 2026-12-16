@@ -622,10 +622,10 @@ func TestStoryLimits(t *testing.T) {
 func TestThemeSettings(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	if set, _ := st.GetSettings(ctx); set.Theme != "auto" || set.CustomCSS != "" || set.Home != "editions" || set.Help != "show" || set.Handles != "show" || set.Timezone != "UTC" {
+	if set, _ := st.GetSettings(ctx); set.Theme != "auto" || set.Home != "editions" || set.Help != "show" || set.Handles != "show" || set.Timezone != "UTC" {
 		t.Errorf("defaults: %+v", set)
 	}
-	saved := Settings{Theme: "nord", Design: "camo", CustomCSS: "body { margin: 0 }", Home: "saved", Help: "hide",
+	saved := Settings{Theme: "nord", Design: "camo", Home: "saved", Help: "hide",
 		DateOrder: "ymd", Clock: "12", NewSaved: "bottom", PickFolder: "on", Handles: "hide", Pinned: []string{"delete", "remove"}, Timezone: "Asia/Tokyo"}
 	if err := st.SaveSettings(ctx, saved); err != nil {
 		t.Fatal(err)

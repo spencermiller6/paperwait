@@ -13,7 +13,7 @@
           --ok-bg: color-mix(in srgb, var(--ok) 9%, var(--paper));
           --danger-bg: color-mix(in srgb, var(--danger) 10%, var(--paper));
           --shadow: rgb(0 0 0 / 15%); }
-  /* Shape and depth, which a design theme sets after this stylesheet:
+  /* Shape and depth, which a CSS theme sets after this stylesheet:
      corners for the sheet (--radius) and for controls, menus and notices
      (--radius-sm), and shadows for raised controls (1), floating menus (2),
      dialogs (3) and the sheet. These give the plain, flat look. */
@@ -340,7 +340,7 @@
   fieldset.rule input[type=text] { flex: 1; min-width: 160px; width: auto; }
   label.check { display: flex; gap: 8px; align-items: center; margin-top: 16px; font-size: 14px; }
   label.check input { accent-color: var(--primary); margin: 0; }
-  /* Pick lists (themes on the settings page, feeds found for a new source) and custom CSS. */
+  /* Pick lists (themes on the settings page, feeds found for a new source). */
   fieldset.picklist { border: 0; margin: 0; padding: 0; min-width: 0; }
   fieldset.picklist legend { font: 13px var(--font-ui); color: var(--text-2); padding: 0; margin: 12px 0 4px; }
   label.pick { display: flex; gap: 12px; align-items: center; margin: 0; padding: 8px 10px; cursor: pointer;
@@ -352,9 +352,6 @@
   label.pick input { accent-color: var(--primary); margin: 0; }
   .swatches { display: flex; border: 1px solid var(--rule-2); }
   .swatches i { width: 14px; height: 22px; }
-  textarea { box-sizing: border-box; width: 100%; padding: 8px 9px; font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace;
-             border: 1px solid var(--field-border); background: var(--field); color: var(--ink); border-radius: var(--radius-sm); resize: vertical; }
-  textarea + .inline { margin-top: 8px; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 8px; }
   /* Bars that show only once there's something to act on: pinned to the
      bottom of the window while their page is on screen. Cancel and Apply for
@@ -390,7 +387,7 @@
     header.bar:has(.open-sections:not([hidden])) nav.site { padding: 0 28px; }
     /* Phones zoom in on a field with text under 16px when it's tapped. */
     input[type=text], input[type=url], input[type=number], input[type=password], input[type=email],
-    input[type=time], select, textarea, :is(details.menu, dialog.act) .items form.newfolder input, :is(details.menu, dialog.act) .items form.secform input, :is(details.menu, dialog.act) .items form.secform select { font-size: 16px; }
+    input[type=time], select, :is(details.menu, dialog.act) .items form.newfolder input, :is(details.menu, dialog.act) .items form.secform input, :is(details.menu, dialog.act) .items form.secform select { font-size: 16px; }
   }
   /* Focused after a form replaces it (data-swap), only to keep the place for the keyboard. */
   .content:focus { outline: none; }
@@ -414,9 +411,6 @@
   }
 </style>
 <style id="design-css">{{.DesignCSS}}</style>
-{{- if .CustomCSS}}
-<style>{{.CustomCSS}}</style>
-{{- end}}
 </head>
 <body>
 <div class="paper">
@@ -900,9 +894,8 @@
     // File pickers: a file input marked data-picker="Label" gets a button like
     // our others in place of the browser's own, with the chosen file's name
     // beside it, or data-chosen with {file} standing for the name. The file is
-    // only sent when the form is, by its Apply button. data-load-into reads a
-    // text file into that field instead of uploading it. A file can also be
-    // dropped on the button. Without JavaScript the browser's own picker is used.
+    // only sent when the form is, by its Apply button. A file can also be dropped
+    // on the button. Without JavaScript the browser's own picker is used.
     for (const input of root.querySelectorAll("input[type=file][data-picker]")) {
       const button = document.createElement("label");
       button.htmlFor = input.id;
@@ -914,15 +907,9 @@
       input.classList.add("picker");
       input.after(button, status);
       input.form?.addEventListener("reset", () => (status.textContent = ""));
-      input.addEventListener("change", async () => {
+      input.addEventListener("change", () => {
         const file = input.files[0];
         status.textContent = file ? (input.dataset.chosen || "{file}").replace("{file}", file.name) : "";
-        if (!file) return;
-        if (input.dataset.loadInto) {
-          document.getElementById(input.dataset.loadInto).value = await file.text();
-          input.value = "";
-          status.textContent = `Loaded ${file.name}. Apply to use it.`;
-        }
       });
       button.addEventListener("dragover", e => {
         e.preventDefault();
@@ -962,7 +949,7 @@
       form.addEventListener("reset", () => { bar.hidden = true; });
     }
     // Choosing a theme on the settings page previews it straight away, until
-    // it's canceled: a color theme by its slug on <html>, a design theme by
+    // it's canceled: a color theme by its slug on <html>, a CSS theme by
     // putting its stylesheet (in a <template data-design>) in place of the
     // chosen one's.
     for (const radio of root.querySelectorAll("input[name=theme]")) {

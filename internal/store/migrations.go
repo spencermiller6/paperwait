@@ -521,7 +521,103 @@ CREATE TABLE designs (
 `}, {sql: `
 -- Older and newer always skip empty editions: the setting is gone.
 DELETE FROM settings WHERE key = 'skip_empty';
-`}}
+`}, {code: customCSSToDesigns}}
+
+// customCSSToDesigns makes each account's custom CSS, a setting until now, an
+// imported CSS theme called Custom CSS. It becomes the chosen one, starting
+// with the CSS of the one chosen before, as both applied.
+func customCSSToDesigns(ctx context.Context, tx *sql.Tx) error {
+	rows, err := tx.QueryContext(ctx, `SELECT c.user_id, c.value, COALESCE(s.value, ''), COALESCE(d.css, '') FROM settings c
+		LEFT JOIN settings s ON s.user_id = c.user_id AND s.key = 'design'
+		LEFT JOIN designs d ON d.user_id = c.user_id AND d.slug = s.value
+		WHERE c.key = 'custom_css' AND TRIM(c.value) != ''`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	type custom struct {
+		user                int64
+		css, design, before string
+	}
+	var all []custom
+	for rows.Next() {
+		var c custom
+		if err := rows.Scan(&c.user, &c.css, &c.design, &c.before); err != nil {
+			return err
+		}
+		all = append(all, c)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, c := range all {
+		if c.design == "soft" {
+			c.before = softDesign
+		}
+		css := "/* ==UserStyle==\n@name Custom CSS\n==/UserStyle== */\n\n"
+		if c.before != "" {
+			css += c.before + "\n\n"
+		}
+		// Importing a file called Custom CSS may have taken the name.
+		name, slug := "Custom CSS", "custom-css"
+		for n := 2; ; n++ {
+			var taken bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM designs WHERE user_id = ? AND slug = ?)`,
+				c.user, slug).Scan(&taken); err != nil {
+				return err
+			}
+			if !taken {
+				break
+			}
+			name, slug = fmt.Sprintf("Custom CSS %d", n), fmt.Sprintf("custom-css-%d", n)
+		}
+		css = strings.Replace(css, "@name Custom CSS", "@name "+name, 1)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO designs (user_id, slug, name, css) VALUES (?, ?, ?, ?)`,
+			c.user, slug, name, css+c.css); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO settings (user_id, key, value) VALUES (?, 'design', ?)
+			ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value`, c.user, slug); err != nil {
+			return err
+		}
+	}
+	_, err = tx.ExecContext(ctx, `DELETE FROM settings WHERE key = 'custom_css'`)
+	return err
+}
+
+// softDesign is the built-in Soft's CSS as it was for customCSSToDesigns, but
+// for its blur behind dialogs. It stays as it is when Soft changes.
+const softDesign = `:root {
+  --radius: 14px;
+  --radius-sm: 8px;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 14%), 0 2px 6px rgb(0 0 0 / 8%);
+  --shadow-2: 0 2px 6px rgb(0 0 0 / 12%), 0 10px 24px rgb(0 0 0 / 16%);
+  --shadow-3: 0 4px 12px rgb(0 0 0 / 16%), 0 24px 56px rgb(0 0 0 / 26%);
+  --shadow-sheet: 0 1px 3px rgb(0 0 0 / 8%), 0 12px 40px rgb(0 0 0 / 12%);
+}
+
+/* The sheet, menus and dialogs stand out by their shadows, not a border. */
+.paper, details.menu .items, dialog.act { border-color: transparent; }
+header.bar.scrolled { box-shadow: var(--shadow-2); }
+
+/* Buttons press in when clicked. */
+:is(button, a.button, summary.button, label.button):active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
+/* Fields sit slightly into the page. */
+input[type=text], input[type=url], input[type=number], input[type=password], input[type=email],
+input[type=time], select, textarea {
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 10%);
+}
+
+/* A row lights up under the pointer. */
+ul.rows > li { margin: 0 -10px; padding-left: 10px; padding-right: 10px; border-radius: var(--radius-sm);
+               transition: background-color .15s; }
+ul.rows > li:hover { background-color: var(--tint); }
+
+code { border-radius: 4px; }`
 
 // accountsOwnEverything gives everything an account: feeds (and with them
 // their sources, sections and stories), filters, saved stories, settings,

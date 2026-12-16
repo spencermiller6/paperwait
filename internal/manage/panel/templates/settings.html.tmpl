@@ -33,44 +33,33 @@
       Importing one with the same name replaces it.</p>
 
     <fieldset class="picklist" id="design">
-      <legend>Design theme</legend>
+      <legend>CSS theme</legend>
 {{- range .Designs}}
       <label class="pick">
         <input type="radio" name="design" value="{{.Slug}}" {{if .Checked}}checked{{end}}>
         <span class="grow"><span class="name">{{.Name}}</span>{{if .Description}} <span class="meta">{{.Description}}</span>{{end}}</span>
 {{- if .Imported}}
-        <button class="small danger" form="delete-design-{{.Slug}}" title="Delete this imported design theme">Delete</button>
+        <button class="small danger" form="delete-design-{{.Slug}}" title="Delete this imported CSS theme">Delete</button>
 {{- end}}
       </label>
 {{- end}}
     </fieldset>
-    <p class="hint help">The shape of things: corners, shadows and fonts. Colors come from the color theme. Choosing
-      one previews it here; Apply uses it everywhere.</p>
+    <p class="hint help">How everything looks beyond its colors, such as corners, shadows and fonts. Choosing one previews
+      it here; Apply uses it everywhere.</p>
 
-    <label for="design-file">Design theme file</label>
+    <label for="design-file">CSS theme file</label>
     <div class="inline">
       <input type="file" id="design-file" name="design" accept=".css,text/css" required
              data-picker="Choose file" form="design-import">
       <button data-apply data-busy="Importing…" form="design-import">Import</button>
     </div>
     <p class="hint help">A .css file, named by an <code>@name</code> in a <code>==UserStyle==</code> comment, or else by
-      its file name. It can set <code>--radius</code>, <code>--radius-sm</code>, <code>--shadow-1</code> to
-      <code>--shadow-3</code>, <code>--shadow-sheet</code>, <code>--font-body</code> and <code>--font-ui</code>, and restyle
-      anything else, but not set colors, use background images or load anything from another site: fonts are ones your
-      device has, or are in the file as <code>data:</code> URLs. Importing one with the same name replaces it.</p>
-
-    <label for="custom_css" id="css">Custom CSS</label>
-    <textarea id="custom_css" name="custom_css" rows="8" spellcheck="false"
-              placeholder=":root { --font-body: &quot;Iowan Old Style&quot;, serif; }">{{.CustomCSS}}</textarea>
-    <div class="inline">
-      <input type="file" id="css-file" name="css_file" accept=".css,text/css" aria-label="Import a CSS file into the box"
-             data-picker="Import" data-load-into="custom_css">
-    </div>
-    <p class="hint help">Added after both themes, so it can override anything, including the variables <code>--paper</code>,
-      <code>--ink</code>, <code>--primary</code>, <code>--link</code>, <code>--font-body</code> and <code>--font-ui</code>.
-      Import replaces the box with a .css file.</p>
-    <p class="hint">CSS can load things from other websites, and send them what's on the page, so only add CSS you trust.
-      Neither it nor the design theme is used on pages that show secrets, like Account.</p>
+      its file name. It can restyle anything, and is added after the color theme, so it can change colors too. Its
+      variables include <code>--radius</code>, <code>--shadow-1</code>, <code>--font-body</code>, <code>--font-ui</code>,
+      <code>--paper</code>, <code>--ink</code> and <code>--primary</code>. Fonts and images have to be in the file, as
+      <code>data:</code> URLs: nothing loads from other websites. Importing one with the same name replaces it.</p>
+    <p class="hint">A CSS theme can hide or disguise parts of the site, so only import ones you trust. It isn't used on
+      pages that show secrets, like Account.</p>
 
     <fieldset class="picklist" id="home">
       <legend>Home page</legend>
@@ -198,9 +187,9 @@
   <form method="post" action="/settings/designs" enctype="multipart/form-data" id="design-import"></form>
 {{- range .Designs}}{{if .Imported}}
   <form method="post" action="/settings/designs/{{.Slug}}/delete" id="delete-design-{{.Slug}}"
-        onsubmit="return confirm({{printf "Delete the %s design theme?" .Name}})"></form>
+        onsubmit="return confirm({{printf "Delete the %s CSS theme?" .Name}})"></form>
 {{- end}}{{end}}
-{{- /* Each design theme's stylesheet, for previewing it. */}}
+{{- /* Each CSS theme's stylesheet, for previewing it. */}}
 {{- range .Designs}}
   <template data-design="{{.Slug}}">{{.CSS}}</template>
 {{- end}}

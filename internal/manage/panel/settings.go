@@ -46,7 +46,7 @@ type themeChoice struct {
 	Imported    bool
 }
 
-// designChoice is one option in the settings page's design theme picker,
+// designChoice is one option in the settings page's CSS theme picker,
 // with its stylesheet to preview it.
 type designChoice struct {
 	Slug        string
@@ -213,13 +213,13 @@ func (s *Server) deleteTheme(w http.ResponseWriter, r *http.Request) {
 	site.Redirect(w, r, "/settings#appearance", "Theme deleted.")
 }
 
-// importDesign adds a .css file as a design theme and switches to it.
+// importDesign adds a .css file as a CSS theme and switches to it.
 // Importing one with the same name again replaces it.
 func (s *Server) importDesign(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
 	file, header, err := r.FormFile("design")
 	if errors.Is(err, http.ErrMissingFile) {
-		site.RedirectErr(w, r, "/settings#design", "Choose a design theme file to import.")
+		site.RedirectErr(w, r, "/settings#design", "Choose a CSS theme file to import.")
 		return
 	} else if err != nil {
 		site.RedirectErr(w, r, "/settings#design", "Couldn't read the upload: "+err.Error())
@@ -233,7 +233,7 @@ func (s *Server) importDesign(w http.ResponseWriter, r *http.Request) {
 	}
 	d, err := theme.ParseDesign(string(body), header.Filename)
 	if err != nil {
-		site.RedirectErr(w, r, "/settings#design", "That isn't a design theme paperwait can use: "+err.Error()+".")
+		site.RedirectErr(w, r, "/settings#design", "That isn't a CSS theme paperwait can use: "+err.Error()+".")
 		return
 	}
 	slug := theme.DesignSlugFor(d.Name)
@@ -251,19 +251,18 @@ func (s *Server) importDesign(w http.ResponseWriter, r *http.Request) {
 func (s *Server) deleteDesign(w http.ResponseWriter, r *http.Request) {
 	err := s.Store(r).DeleteDesign(r.Context(), r.PathValue("slug"))
 	if errors.Is(err, store.ErrNotFound) {
-		site.RedirectErr(w, r, "/settings#design", "That design theme was already deleted.")
+		site.RedirectErr(w, r, "/settings#design", "That CSS theme was already deleted.")
 		return
 	} else if err != nil {
 		s.Fail(w, err)
 		return
 	}
-	site.Redirect(w, r, "/settings#design", "Design theme deleted.")
+	site.Redirect(w, r, "/settings#design", "CSS theme deleted.")
 }
 
 // saveSettings applies the settings page's form. Every setting it sends is
 // checked first, so if any is wrong, nothing changes; one it leaves out stays
-// as it is. Custom CSS comes from its box or, if one was chosen, a file,
-// which replaces it.
+// as it is.
 func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 	fail := func(anchor, msg string) { site.RedirectErr(w, r, "/settings#"+anchor, msg) }
 	r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
@@ -293,7 +292,7 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 		slug := r.FormValue("design")
 		if _, builtIn := theme.FindDesign(slug, nil); !builtIn {
 			if _, err := s.Store(r).GetDesign(r.Context(), slug); errors.Is(err, store.ErrNotFound) {
-				fail("design", "That design theme no longer exists.")
+				fail("design", "That CSS theme no longer exists.")
 				return
 			} else if err != nil {
 				s.Fail(w, err)
@@ -301,24 +300,6 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		set.Design = slug
-	}
-	file, _, err := r.FormFile("css_file")
-	if err == nil {
-		body, err := io.ReadAll(file)
-		file.Close()
-		if err != nil {
-			fail("css", "Couldn't read the file: "+err.Error())
-			return
-		}
-		r.Form.Set("custom_css", string(body))
-	}
-	if r.Form.Has("custom_css") {
-		css := strings.TrimSpace(strings.ReplaceAll(r.FormValue("custom_css"), "\r\n", "\n"))
-		if err := theme.CheckCSS(css); err != nil {
-			fail("css", capitalize(err.Error())+".")
-			return
-		}
-		set.CustomCSS = css
 	}
 	for _, c := range []struct {
 		field   string

@@ -5,7 +5,6 @@
 package theme
 
 import (
-	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -93,14 +92,6 @@ func SlugFor(name string) string {
 		slug += "-imported"
 	}
 	return slug
-}
-
-// CheckCSS rejects custom CSS that would end its <style> element early.
-func CheckCSS(css string) error {
-	if strings.Contains(strings.ToLower(css), "</style") {
-		return errors.New("the CSS can't contain </style>")
-	}
-	return nil
 }
 
 // declarations writes the colors as CSS custom properties.
