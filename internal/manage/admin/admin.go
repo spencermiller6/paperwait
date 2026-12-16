@@ -59,11 +59,14 @@ var noAdmin, _ = login.Hash("no admin has this password")
 type Server struct {
 	site.Site
 	Builder *builder.Builder // deletes the feeds of accounts being deleted
+	Links   *login.Links     // emails new accounts a link to set their password; nil if email isn't set up
 }
 
-// Handler serves the admin site over the whole store st.
-func Handler(st *store.Store, b *builder.Builder, log *slog.Logger) http.Handler {
-	s := &Server{Site: site.New(st, log), Builder: b}
+// Handler serves the admin site over the whole store st. New accounts are
+// emailed a link to set their password through links; with none, the admin
+// sets it when adding them.
+func Handler(st *store.Store, b *builder.Builder, links *login.Links, log *slog.Logger) http.Handler {
+	s := &Server{Site: site.New(st, log), Builder: b, Links: links}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /login", s.loginPage)
 	mux.HandleFunc("POST /login", s.logIn)
@@ -268,6 +271,11 @@ type accountRow struct {
 	Feeds int
 }
 
+type accountsView struct {
+	Rows    []accountRow
+	Invites bool // adding an account emails it a link, instead of asking for its password
+}
+
 func (s *Server) accounts(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	list, err := s.Accounts().ListAccounts(ctx)
@@ -284,10 +292,20 @@ func (s *Server) accounts(w http.ResponseWriter, r *http.Request) {
 		}
 		rows[i] = accountRow{acc, len(feeds)}
 	}
-	s.render(w, r, accountsPage, "Accounts", "Accounts", "", rows)
+	s.render(w, r, accountsPage, "Accounts", "Accounts", "", accountsView{rows, s.Links != nil})
 }
 
 func (s *Server) addAccount(w http.ResponseWriter, r *http.Request) {
+	if s.Links != nil {
+		acc, err := accounts.Invite(r.Context(), s.Accounts(), s.Links, r.FormValue("email"))
+		if err != nil {
+			site.RedirectErr(w, r, "/#add", capitalize(err.Error())+".")
+			return
+		}
+		s.audit(r, "invite account", "account", acc.Email)
+		site.Redirect(w, r, "/", "Added "+acc.Email+" and emailed it a link to set its password.")
+		return
+	}
 	pw := r.FormValue("password")
 	if pw != r.FormValue("again") {
 		site.RedirectErr(w, r, "/#add", "The passwords don't match.")

@@ -69,7 +69,8 @@ that presents, and management, which coordinates both.
   saved stories and settings are its own, and nothing is shared between
   accounts. Accounts are made by an admin, from the CLI or the admin site, or
   by a program holding an API token, through the admin API; paperwait has no
-  sign-up page of its own. An admin can suspend an account: its feeds stop,
+  sign-up page of its own. With email set up, the admin site and the API
+  email a new account a link to set its own password. An admin can suspend an account: its feeds stop,
   and it can only reach its Account page, to take its data away; nothing is
   deleted beyond the usual: editions still expire after a year, and saved
   stories are kept. Admins aren't accounts: they're made from the CLI only, and log in

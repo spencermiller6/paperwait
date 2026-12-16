@@ -75,7 +75,8 @@ Email goes to the address under each account's Settings in the web UI, through t
 $PAPERWAIT_SMTP_HOST, $PAPERWAIT_SMTP_PORT (587), $PAPERWAIT_SMTP_USER, $PAPERWAIT_SMTP_PASS and
 $PAPERWAIT_SMTP_FROM (the user, unless set).
 With SMTP and $PAPERWAIT_URL, the web UI's public address (such as https://paperwait.example.com),
-the login page offers Forgot password, which emails a link to set a new one.
+the login page offers Forgot password, which emails a link to set a new one, and adding an account
+on the admin site emails it a link to set its password, instead of asking you for one.
 Find feed also asks the RSSHub server at $PAPERWAIT_RSSHUB, if set, for feeds of sites without good ones.
 Email sources are made at the Kill the Newsletter server at $PAPERWAIT_KTN, if set,
 such as https://kill-the-newsletter.com.
