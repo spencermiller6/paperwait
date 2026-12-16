@@ -125,6 +125,7 @@ type Page struct {
 	ThemeCSS  template.CSS // the chosen color theme's colors
 	DesignCSS template.CSS // the chosen CSS theme's stylesheet, after everything else
 	Help      string       // whether help text shows, one of HelpChoices, unless set already
+	Backdrop  string       // what happens to the page behind a popup, one of Backdrops
 	Handles   string       // whether drag handles show, one of HandleChoices, unless set already
 }
 
@@ -159,6 +160,10 @@ var HelpChoices = []Choice{{"show", "Show"}, {"hide", "Hide"}}
 // HandleChoices are the choices for whether items that can be dragged into
 // another place show their ☰ handles.
 var HandleChoices = []Choice{{"show", "Show"}, {"hide", "Hide"}}
+
+// Backdrops are the choices for what happens to the page behind a popup,
+// such as the one renaming a section.
+var Backdrops = []Choice{{"off", "Off"}, {"blur", "Blur"}, {"dim", "Dim"}}
 
 // HomePages are the choices for the page the site's address opens: any of
 // the site's own pages the sidebar links to. A feed pinned there
@@ -310,6 +315,7 @@ func (s *Site) Render(w http.ResponseWriter, r *http.Request, t *template.Templa
 	if p.Help == "" {
 		p.Help = set.Help
 	}
+	p.Backdrop = set.Backdrop
 	if p.Handles == "" {
 		p.Handles = set.Handles
 	}

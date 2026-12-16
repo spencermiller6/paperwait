@@ -1613,7 +1613,7 @@ func TestThemes(t *testing.T) {
 	}
 
 	// Every page is told the settings its script follows.
-	if page := get(t, h, "/editions").body; !strings.Contains(page, `<html lang="en" data-help="show" data-handles="show">`) {
+	if page := get(t, h, "/editions").body; !strings.Contains(page, `<html lang="en" data-help="show" data-handles="show" data-backdrop="dim">`) {
 		t.Error("pages should know the help and handles settings")
 	}
 
@@ -2415,7 +2415,7 @@ func TestSettingsForm(t *testing.T) {
 	}
 	prefs := page[start:end]
 	for _, name := range []string{"theme", "design", "home", "help", "date_order", "clock",
-		"email_to", "new_saved", "pick_folder", "pinned", "handles"} {
+		"email_to", "new_saved", "pick_folder", "pinned", "handles", "backdrop"} {
 		if !strings.Contains(prefs, `name="`+name+`"`) {
 			t.Errorf("the settings form should have %s", name)
 		}
@@ -2441,7 +2441,7 @@ func TestSettingsForm(t *testing.T) {
 		t.Errorf("bad handles: %q", message(r))
 	}
 	post(t, h, "/settings", url.Values{"handles": {"hide"}})
-	if page := get(t, h, "/feeds").body; !strings.Contains(page, `data-handles="hide">`) {
+	if page := get(t, h, "/feeds").body; !strings.Contains(page, `data-handles="hide"`) {
 		t.Error("pages should know drag handles are hidden")
 	}
 	if r := get(t, h, "/account/export?part=settings"); !strings.Contains(r.body, `"handles": "hide"`) {
@@ -2743,5 +2743,38 @@ func TestThemeMenus(t *testing.T) {
 		if r, _ := as(t, s.handler, "GET", path, session, nil); r.code != http.StatusSeeOther {
 			t.Errorf("another account's %s: %d", path, r.code)
 		}
+	}
+}
+
+// The page behind a popup is dimmed until the account chooses otherwise,
+// and a backup keeps the choice.
+func TestBackdrop(t *testing.T) {
+	s, _ := newServer(t)
+	h := s.Handler()
+	if page := get(t, h, "/settings").body; !strings.Contains(page, `name="backdrop" value="dim" checked`) {
+		t.Error("Dim should be chosen to begin with")
+	}
+	for _, v := range []string{"off", "dim", "blur"} {
+		if r := post(t, h, "/settings", url.Values{"backdrop": {v}}); message(r) != "Settings applied." {
+			t.Errorf("%s: %q", v, message(r))
+		}
+		if page := get(t, h, "/feeds").body; !strings.Contains(page, `data-backdrop="`+v+`">`) {
+			t.Errorf("pages should have %s", v)
+		}
+	}
+	if r := post(t, h, "/settings", url.Values{"backdrop": {"both"}}); message(r) != "Choose Off, Blur or Dim." {
+		t.Errorf("unknown choice: %q", message(r))
+	}
+	backup := get(t, h, "/account/export?part=settings").body
+	if !strings.Contains(backup, `"backdrop": "blur"`) {
+		t.Errorf("backup: %s", backup)
+	}
+	post(t, h, "/settings", url.Values{"backdrop": {"off"}})
+	postConfig(t, h, backup)
+	if page := get(t, h, "/feeds").body; !strings.Contains(page, `data-backdrop="blur">`) {
+		t.Error("restoring the backup should bring Blur back")
+	}
+	if r := postConfig(t, h, `{"version": 1, "settings": {"backdrop": "both"}}`); !strings.Contains(message(r), `backdrop should be "off", "blur" or "dim"`) {
+		t.Errorf("bad backup: %q", message(r))
 	}
 }

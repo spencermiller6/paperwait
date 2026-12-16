@@ -35,4 +35,3 @@ ul.rows > li { margin: 0 -10px; padding-left: 10px; padding-right: 10px; border-
 ul.rows > li:hover { background-color: var(--tint); }
 
 code { border-radius: 4px; }
-dialog.act::backdrop { backdrop-filter: blur(2px); }

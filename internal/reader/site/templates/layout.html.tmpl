@@ -1,5 +1,5 @@
 {{define "layout"}}<!doctype html>
-<html lang="en" data-help="{{.Help}}" data-handles="{{.Handles}}">
+<html lang="en" data-help="{{.Help}}" data-handles="{{.Handles}}" data-backdrop="{{.Backdrop}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -157,7 +157,10 @@
      item it's for, which say what a list's own label would. */
   dialog.act { padding: 0; min-width: min(280px, 90vw); max-width: 90vw; max-height: 80dvh; background: var(--paper); color: var(--ink);
                border: 1px solid var(--rule-2); border-radius: var(--radius-sm); box-shadow: var(--shadow-3); }
-  dialog.act::backdrop { background: rgb(0 0 0 / 35%); }
+  /* What its Behind popups setting does to the page: nothing, when it's off. */
+  dialog.act::backdrop { background: none; }
+  :where(:root[data-backdrop=dim]) dialog.act::backdrop { background: rgb(0 0 0 / 35%); }
+  :where(:root[data-backdrop=blur]) dialog.act::backdrop { -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
   dialog.act .head { display: flex; align-items: start; gap: 12px; padding: 12px 8px 8px 12px; border-bottom: 1px solid var(--rule); }
   dialog.act .head div { flex: 1; min-width: 0; }
   dialog.act .caption { margin: 0; font: 15px var(--font-ui); }

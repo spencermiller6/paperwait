@@ -116,8 +116,9 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		PickFolders   []site.Choice
 		ItemActions   []site.Choice
 		HandleChoices []site.Choice
+		Backdrops     []site.Choice
 	}{set, choices, designChoices, template.CSS(theme.PreviewCSS(themes)), homes, site.HelpChoices, site.DateOrders, site.Clocks,
-		site.SavedPlaces, site.PickFolders, site.ItemActions, site.HandleChoices}
+		site.SavedPlaces, site.PickFolders, site.ItemActions, site.HandleChoices, site.Backdrops}
 	s.render(w, r, "settings", site.Page{Title: "Settings", Nav: "settings", Data: data})
 }
 
@@ -358,6 +359,7 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 	}{
 		{"home", site.HomeChoices(pins), &set.Home, "home", "Choose Editions, Saved, Feeds, Filters, Settings or a pinned feed."},
 		{"help", site.HelpChoices, &set.Help, "help", "Choose Show or Hide."},
+		{"backdrop", site.Backdrops, &set.Backdrop, "backdrop", "Choose Off, Blur or Dim."},
 		{"date_order", site.DateOrders, &set.DateOrder, "dates", "Choose Month first, Day first or Year first."},
 		{"clock", site.Clocks, &set.Clock, "times", "Choose 12-hour or 24-hour."},
 		{"new_saved", site.SavedPlaces, &set.NewSaved, "saved", "Choose Top or Bottom."},

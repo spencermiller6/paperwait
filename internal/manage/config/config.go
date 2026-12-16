@@ -65,6 +65,7 @@ type Settings struct {
 	Home       string `json:"home,omitempty"`       // "editions", "saved", "feeds", "filters", "settings" or "feed:" and a pinned feed's name: the page the site's address opens
 	Help       string `json:"help,omitempty"`       // "show" or "hide": whether the web UI shows its help text
 	Handles    string `json:"handles,omitempty"`    // "show" or "hide": whether items that can be dragged show their handles
+	Backdrop   string `json:"backdrop,omitempty"`   // "off", "blur" or "dim": what happens to the page behind a popup
 	DateOrder  string `json:"dateOrder,omitempty"`  // "mdy", "dmy" or "ymd": the order dates are shown in
 	Clock      string `json:"clock,omitempty"`      // "12" or "24": how times are shown
 	NewSaved   string `json:"newSaved,omitempty"`   // "top" or "bottom": where a newly saved story goes
@@ -132,7 +133,7 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 		return cfg, err
 	}
 	cfg.Settings = Settings{Theme: set.Theme, Design: set.Design,
-		Home: set.Home, Help: set.Help, Handles: set.Handles, DateOrder: set.DateOrder, Clock: set.Clock,
+		Home: set.Home, Help: set.Help, Handles: set.Handles, Backdrop: set.Backdrop, DateOrder: set.DateOrder, Clock: set.Clock,
 		NewSaved: set.NewSaved, PickFolder: set.PickFolder, Pinned: set.Pinned, Timezone: set.Timezone}
 	if cfg.Settings.Pinned == nil {
 		cfg.Settings.Pinned = []string{}
@@ -308,6 +309,9 @@ func (cfg *Config) check() []string {
 	}
 	if _, ok := site.ChoiceName(site.HandleChoices, cfg.Settings.Handles); cfg.Settings.Handles != "" && !ok {
 		fail(`settings: handles should be "show" or "hide", or left out`)
+	}
+	if _, ok := site.ChoiceName(site.Backdrops, cfg.Settings.Backdrop); cfg.Settings.Backdrop != "" && !ok {
+		fail(`settings: backdrop should be "off", "blur" or "dim", or left out`)
 	}
 	if _, ok := site.ChoiceName(site.DateOrders, cfg.Settings.DateOrder); cfg.Settings.DateOrder != "" && !ok {
 		fail(`settings: dateOrder should be "mdy", "dmy" or "ymd", or left out`)
@@ -546,6 +550,9 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 	}
 	if cfg.Settings.Handles != "" {
 		set.Handles = cfg.Settings.Handles
+	}
+	if cfg.Settings.Backdrop != "" {
+		set.Backdrop = cfg.Settings.Backdrop
 	}
 	if cfg.Settings.DateOrder != "" {
 		set.DateOrder = cfg.Settings.DateOrder

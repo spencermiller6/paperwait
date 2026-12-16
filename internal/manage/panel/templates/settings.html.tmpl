@@ -39,6 +39,17 @@
     <p class="hint">A CSS theme can hide or disguise parts of the site, so only import ones you trust. It isn't used on
       pages that show secrets, like Account.</p>
 
+    <fieldset class="picklist" id="backdrop">
+      <legend>Behind popups</legend>
+      <div class="segmented">
+{{- $backdrop := .Backdrop}}
+{{- range .Backdrops}}
+        <label><input type="radio" name="backdrop" value="{{.Value}}" {{if eq .Value $backdrop}}checked{{end}}><span>{{.Name}}</span></label>
+{{- end}}
+      </div>
+    </fieldset>
+    <p class="hint help">What happens to the page behind a popup, like the one for renaming a section.</p>
+
     <fieldset class="picklist" id="home">
       <legend>Home page</legend>
       <div class="segmented">
