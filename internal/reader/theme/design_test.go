@@ -45,11 +45,11 @@ func TestBuiltInDesigns(t *testing.T) {
 	if Plain.CSS != "" {
 		t.Error("Plain should add nothing")
 	}
-	if Soft.Name != "Soft" || Soft.Slug != "soft" || !strings.Contains(Soft.CSS, "--radius:") {
-		t.Errorf("soft: %+v", Soft)
+	if Rounded.Name != "Rounded" || Rounded.Slug != "soft" || !strings.Contains(Rounded.CSS, "--radius:") {
+		t.Errorf("rounded: %+v", Rounded)
 	}
 	if d, ok := FindDesign("soft", nil); !ok || !d.BuiltIn {
-		t.Error("soft should be found")
+		t.Error("Rounded should be found by its slug")
 	}
 	if _, ok := FindDesign("camo", []Design{{Slug: "camo"}}); !ok {
 		t.Error("an imported design should be found")
@@ -62,8 +62,8 @@ func TestBuiltInDesigns(t *testing.T) {
 // An exported design reads back the same, and Plain's file is one to start
 // a theme from.
 func TestDesignFile(t *testing.T) {
-	if d, err := ParseDesign(Soft.File(), "x.css"); err != nil || d.Name != "Soft" || d.CSS != Soft.CSS {
-		t.Errorf("soft: %+v %v", d, err)
+	if d, err := ParseDesign(Rounded.File(), "x.css"); err != nil || d.Name != "Rounded" || d.CSS != Rounded.CSS {
+		t.Errorf("rounded: %+v %v", d, err)
 	}
 	if d, err := ParseDesign(Plain.File(), "x.css"); err != nil || d.Name != "My theme" || !strings.Contains(d.CSS, "--radius: 0;") {
 		t.Errorf("plain: %+v %v", d, err)

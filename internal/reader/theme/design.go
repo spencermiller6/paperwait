@@ -15,16 +15,15 @@ import (
 // (the --radius and --shadow variables), fonts, and colors too. Slug
 // identifies it in settings.
 type Design struct {
-	Slug        string
-	Name        string
-	Author      string
-	Description string // for a built-in one, what it looks like
-	CSS         string
-	BuiltIn     bool
+	Slug    string
+	Name    string
+	Author  string
+	CSS     string
+	BuiltIn bool
 }
 
-//go:embed designs/soft.css
-var softCSS string
+//go:embed designs/rounded.css
+var roundedCSS string
 
 // starter is what Plain, with no CSS of its own, is exported as: a file
 // setting the variables to their defaults, to start a theme from.
@@ -34,17 +33,19 @@ var starter string
 
 var (
 	// Plain is the UI's own look, flat and square, with nothing added.
-	Plain = Design{Slug: "plain", Name: "Plain", Description: "Flat and square, like a printed page", BuiltIn: true}
-	// Soft rounds the corners and lifts the sheet, menus and buttons off the page.
-	Soft = func() Design {
-		d, err := ParseDesign(softCSS, "soft.css")
+	Plain = Design{Slug: "plain", Name: "Plain", BuiltIn: true}
+	// Rounded rounds the corners and lifts the sheet, menus and buttons off the
+	// page. It was called Soft, and its slug still is, as settings and backups
+	// hold it.
+	Rounded = func() Design {
+		d, err := ParseDesign(roundedCSS, "rounded.css")
 		if err != nil {
-			panic("the Soft design: " + err.Error())
+			panic("the Rounded design: " + err.Error())
 		}
-		d.Slug, d.Description, d.BuiltIn = "soft", "Rounded corners and gentle depth", true
+		d.Slug, d.BuiltIn = "soft", true
 		return d
 	}()
-	BuiltInDesigns = []Design{Plain, Soft}
+	BuiltInDesigns = []Design{Plain, Rounded}
 )
 
 // File is the design as a .css file, as it was imported.

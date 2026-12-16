@@ -585,8 +585,9 @@ func customCSSToDesigns(ctx context.Context, tx *sql.Tx) error {
 	return err
 }
 
-// softDesign is the built-in Soft's CSS as it was for customCSSToDesigns, but
-// for its blur behind dialogs. It stays as it is when Soft changes.
+// softDesign is the CSS of the built-in Rounded, then called Soft, as it was for
+// customCSSToDesigns, but for its blur behind dialogs. It stays as it is when
+// Rounded changes.
 const softDesign = `:root {
   --radius: 14px;
   --radius-sm: 8px;

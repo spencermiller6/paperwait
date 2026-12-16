@@ -40,14 +40,13 @@ func parseLimit(raw, what string) (int, error) {
 
 // themeChoice is one option in the settings page's color or CSS theme picker.
 type themeChoice struct {
-	Slug        string
-	Name        string
-	Description string
-	Swatches    []string     // a color theme's, to show it at a glance
-	CSS         template.CSS // a CSS theme's, to preview it
-	Checked     bool
-	Imported    bool
-	HasFile     bool // can be exported
+	Slug     string
+	Name     string
+	Swatches []string     // a color theme's, to show it at a glance
+	CSS      template.CSS // a CSS theme's, to preview it
+	Checked  bool
+	Imported bool
+	HasFile  bool // can be exported
 }
 
 func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
@@ -56,17 +55,10 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
-	choices := []themeChoice{{Slug: theme.Auto, Name: "Automatic", Description: "Light or Dark, following your system",
+	choices := []themeChoice{{Slug: theme.Auto, Name: "Automatic",
 		Swatches: []string{theme.Light.Colors.Paper, theme.Light.Colors.Ink, theme.Dark.Colors.Paper, theme.Dark.Colors.Ink}}}
 	for _, t := range append(theme.BuiltIns[:len(theme.BuiltIns):len(theme.BuiltIns)], themes...) {
-		c := themeChoice{Slug: t.Slug, Name: t.Name, Swatches: t.Swatches(), Imported: !t.BuiltIn, HasFile: true}
-		switch {
-		case t.Slug == theme.Light.Slug:
-			c.Description = "The newspaper look"
-		case t.Author != "":
-			c.Description = "By " + t.Author
-		}
-		choices = append(choices, c)
+		choices = append(choices, themeChoice{Slug: t.Slug, Name: t.Name, Swatches: t.Swatches(), Imported: !t.BuiltIn, HasFile: true})
 	}
 	// An unknown choice (such as a deleted theme) shows as Automatic, which it acts as.
 	if _, ok := theme.Find(set.Theme, themes); !ok {
@@ -86,12 +78,8 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	var designChoices []themeChoice
 	for _, d := range append(theme.BuiltInDesigns[:len(theme.BuiltInDesigns):len(theme.BuiltInDesigns)], designs...) {
-		c := themeChoice{Slug: d.Slug, Name: d.Name, Description: d.Description, CSS: template.CSS(site.SafeCSS(d.CSS)),
-			Checked: d.Slug == set.Design, Imported: !d.BuiltIn, HasFile: true}
-		if c.Description == "" && d.Author != "" {
-			c.Description = "By " + d.Author
-		}
-		designChoices = append(designChoices, c)
+		designChoices = append(designChoices, themeChoice{Slug: d.Slug, Name: d.Name, CSS: template.CSS(site.SafeCSS(d.CSS)),
+			Checked: d.Slug == set.Design, Imported: !d.BuiltIn, HasFile: true})
 	}
 	pins, err := s.Store(r).PinnedFeeds(r.Context())
 	if err != nil {

@@ -196,7 +196,7 @@
 {{- if .Swatches}}
           <span class="swatches" aria-hidden="true">{{range .Swatches}}<i style="background: {{.}}"></i>{{end}}</span>
 {{- end}}
-          <span class="grow"><span class="name">{{.Name}}</span>{{if .Description}} <span class="meta">{{.Description}}</span>{{end}}</span>
+          <span class="grow name">{{.Name}}</span>
         </label>
 {{- if .HasFile}}
         <span class="pins">{{template "theme-actions" (list . $field $path true)}}</span>

@@ -1714,7 +1714,7 @@ func TestThemes(t *testing.T) {
 	}
 	settings = get(t, h, "/settings").body
 	if !strings.Contains(settings, `value="night-owl" checked`) || !strings.Contains(settings, `form="delete-theme-night-owl"`) ||
-		!strings.Contains(settings, `By Owl`) || strings.Contains(settings, `form="delete-theme-dracula"`) {
+		strings.Contains(settings, `By Owl`) || strings.Contains(settings, `form="delete-theme-dracula"`) {
 		t.Error("settings page should list the imported theme, deletable, and built-ins not")
 	}
 	// A scheme named like a built-in doesn't replace it.
@@ -1734,19 +1734,19 @@ func TestThemes(t *testing.T) {
 		t.Errorf("delete twice: %q", message(r))
 	}
 
-	// CSS themes: Plain until another is chosen; Soft is built in.
+	// CSS themes: Plain until another is chosen; Rounded is built in.
 	if settings := get(t, h, "/settings").body; !strings.Contains(settings, `name="design" value="plain" checked`) ||
 		!strings.Contains(settings, `<template data-design="soft">/* ==UserStyle==`) || strings.Contains(settings, `form="delete-design-soft"`) {
-		t.Error("settings should show Plain chosen, and Soft to preview, not deletable")
+		t.Error("settings should show Plain chosen, and Rounded to preview, not deletable")
 	}
 	if page := get(t, h, "/editions").body; !strings.Contains(page, `<style id="design-css"></style>`) {
 		t.Error("Plain should add no stylesheet")
 	}
 	if r := post(t, h, "/settings", url.Values{"design": {"soft"}}); message(r) != "Settings applied." {
-		t.Errorf("choose soft: %q", message(r))
+		t.Errorf("choose Rounded: %q", message(r))
 	}
 	if page := get(t, h, "/editions").body; !strings.Contains(page, `<style id="design-css">/* ==UserStyle==`) {
-		t.Error("pages should use Soft")
+		t.Error("pages should use Rounded")
 	}
 	if r := post(t, h, "/settings", url.Values{"design": {"missing"}}); message(r) != "That CSS theme no longer exists." {
 		t.Errorf("unknown design: %q", message(r))
@@ -1768,7 +1768,7 @@ func TestThemes(t *testing.T) {
 	}
 	settings = get(t, h, "/settings").body
 	if !strings.Contains(settings, `name="design" value="camo" checked`) || !strings.Contains(settings, `form="delete-design-camo"`) ||
-		!strings.Contains(settings, "By Spec") {
+		strings.Contains(settings, "By Spec") {
 		t.Error("settings page should list the imported design, chosen and deletable")
 	}
 	// Deleting the chosen design goes back to Plain.
