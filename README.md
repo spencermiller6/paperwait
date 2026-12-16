@@ -121,8 +121,11 @@ bin/paperwait admin serve          # the admin site, at http://localhost:8090 (c
 With email set up and `PAPERWAIT_URL` set (as for Forgot password, above), adding an
 account there takes only an email: it's sent a link to set its password, which
 works once, for a day; after that, Forgot password sends a new one. If the email
-can't be sent, the account isn't added, so you can try again. Without them, you
-set the account's password yourself.
+can't be sent, the account isn't added, so you can try again. The list shows who
+hasn't set a password yet, and an account's page has Resend invite for them, or
+Send password reset for an account with a password; either sends a new link, at
+most every 5 minutes, and the last one stops working. Without email set up, you set
+the account's password yourself.
 
 A session there ends 15 minutes after logging in, however much it's used. `admin
 passwd NAME` and `admin 2fa NAME` (a new QR code and backup codes, such as after

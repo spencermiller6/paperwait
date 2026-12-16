@@ -263,15 +263,15 @@ func TestAccounts(t *testing.T) {
 
 // mailer keeps what it's asked to send, or fails with err.
 type mailer struct {
-	to, text string // the last email's
-	err      error
+	to, subject, text string // the last email's
+	err               error
 }
 
-func (m *mailer) Mail(_ context.Context, to, _, text string) error {
+func (m *mailer) Mail(_ context.Context, to, subject, text string) error {
 	if m.err != nil {
 		return m.err
 	}
-	m.to, m.text = to, text
+	m.to, m.subject, m.text = to, subject, text
 	return nil
 }
 
@@ -321,6 +321,82 @@ func TestInvite(t *testing.T) {
 	}
 	if r := invite("A@example.com"); !strings.Contains(r.location, "already") {
 		t.Fatalf("inviting it again: got to %q", r.location)
+	}
+}
+
+func TestSendLink(t *testing.T) {
+	plain, st, _ := setup(t)
+	ctx, session := context.Background(), signIn(t, st)
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	m := &mailer{}
+	h := Handler(st, &builder.Builder{Store: st, Fetcher: fetch.New(), Log: log},
+		&login.Links{Mail: m, URL: "https://paperwait.example.com"}, log)
+	acc, err := st.AddAccount(ctx, "a@example.com", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := "/accounts/" + strconv.FormatInt(acc.ID, 10)
+	send := func(h http.Handler) response { return do(t, h, "POST", page+"/password/link", session, url.Values{}) }
+
+	// Without email set up, there's no link to send.
+	if r := do(t, plain, "GET", page, session, nil); strings.Contains(r.body, "/password/link") {
+		t.Fatal("offers to send a link without email set up")
+	}
+	if r := send(plain); r.code != http.StatusNotFound {
+		t.Fatalf("sending without email set up: got %d, want 404", r.code)
+	}
+	if r := do(t, plain, "GET", "/", session, nil); !strings.Contains(r.body, "no password: can't log in") {
+		t.Fatal("without email set up, the list doesn't say it can't log in")
+	}
+
+	// One without a password is sent its welcome again.
+	if r := do(t, h, "GET", "/", session, nil); !strings.Contains(r.body, "invited, hasn't set a password yet") {
+		t.Fatal("the list doesn't say it's invited")
+	}
+	if r := do(t, h, "GET", page, session, nil); !strings.Contains(r.body, "Resend invite") || strings.Contains(r.body, "Send password reset") {
+		t.Fatal("the account page doesn't offer Resend invite alone")
+	}
+	if r := send(h); strings.Contains(r.location, "err=") {
+		t.Fatalf("resending: got to %q", r.location)
+	}
+	_, token, _ := strings.Cut(m.text, "?token=")
+	token, _, _ = strings.Cut(token, "\n")
+	if m.to != "a@example.com" || m.subject != "Set your paperwait password" || token == "" {
+		t.Fatalf("resent %q to %q: %s", m.subject, m.to, m.text)
+	}
+
+	// Another straight after has to wait, and the one sent still works.
+	m.to = ""
+	if r := send(h); !strings.Contains(r.location, "err=") || !strings.Contains(r.location, "5+minutes") || m.to != "" {
+		t.Fatalf("sending again straight away: got to %q, emailing %q", r.location, m.to)
+	}
+	hash, _ := bcrypt.GenerateFromPassword([]byte("secret"), bcrypt.MinCost)
+	if id, err := st.UsePasswordLink(ctx, login.TokenHash(token), time.Now().Add(-login.LinkAge), hash); err != nil || id != acc.ID {
+		t.Fatalf("using the link: account %d, %v", id, err)
+	}
+
+	// One with a password is sent a reset, which changes nothing yet.
+	if r := do(t, h, "GET", page, session, nil); !strings.Contains(r.body, "Send password reset") || strings.Contains(r.body, "Resend invite") {
+		t.Fatal("the account page doesn't offer Send password reset alone")
+	}
+	if r := do(t, h, "GET", "/", session, nil); strings.Contains(r.body, "hasn't set a password yet") {
+		t.Fatal("the list still says it has no password")
+	}
+	if r := send(h); strings.Contains(r.location, "err=") || m.subject != "Reset your paperwait password" {
+		t.Fatalf("sending a reset: got to %q, sending %q", r.location, m.subject)
+	}
+	if _, now, _ := st.FindAccount(ctx, "a@example.com"); string(now) != string(hash) {
+		t.Fatal("sending a reset changed the password")
+	}
+
+	other, err := st.AddAccount(ctx, "b@example.com", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.err = errors.New("the mail server is down")
+	if r := do(t, h, "POST", "/accounts/"+strconv.FormatInt(other.ID, 10)+"/password/link", session, url.Values{}); !strings.Contains(r.location, "err=") ||
+		!strings.Contains(r.location, "mail+server+is+down") {
+		t.Fatalf("failing to send: got to %q, want an error saying why", r.location)
 	}
 }
 

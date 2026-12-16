@@ -75,6 +75,9 @@ func Handler(st *store.Store, b *builder.Builder, links *login.Links, log *slog.
 	mux.HandleFunc("POST /accounts", s.addAccount)
 	mux.HandleFunc("GET /accounts/{id}", s.account)
 	mux.HandleFunc("POST /accounts/{id}/password", s.setPassword)
+	if links != nil {
+		mux.HandleFunc("POST /accounts/{id}/password/link", s.sendLink)
+	}
 	mux.HandleFunc("POST /accounts/{id}/two-factor/off", s.turnOffTwoFactor)
 	mux.HandleFunc("POST /accounts/{id}/suspend", s.suspend)
 	mux.HandleFunc("POST /accounts/{id}/resume", s.resume)
@@ -273,7 +276,7 @@ type accountRow struct {
 
 type accountsView struct {
 	Rows    []accountRow
-	Invites bool // adding an account emails it a link, instead of asking for its password
+	Invites bool // email is set up, so adding an account emails it a link, instead of asking for its password
 }
 
 func (s *Server) accounts(w http.ResponseWriter, r *http.Request) {
@@ -353,8 +356,9 @@ func (s *Server) account(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, r, accountPage, acc.Email, "Accounts", "", struct {
 		accountRow
-		Path string
-	}{accountRow{acc, len(feeds)}, path(acc)})
+		Path  string
+		Links bool // email is set up, so it can be sent a password link
+	}{accountRow{acc, len(feeds)}, path(acc), s.Links != nil})
 }
 
 func (s *Server) setPassword(w http.ResponseWriter, r *http.Request) {
@@ -377,6 +381,26 @@ func (s *Server) setPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, "set password", "account", acc.Email)
 	site.Redirect(w, r, path(acc), "Password set for "+acc.Email+". Its browsers are signed out.")
+}
+
+// sendLink emails the account a link to set its password.
+func (s *Server) sendLink(w http.ResponseWriter, r *http.Request) {
+	acc, ok := s.accountFromPath(w, r)
+	if !ok {
+		return
+	}
+	wait := fmt.Sprintf("%d minutes", int(login.LinkGap/time.Minute))
+	sent, err := accounts.SendLink(r.Context(), s.Accounts(), s.Links, acc)
+	if err != nil {
+		site.RedirectErr(w, r, path(acc), capitalize(err.Error())+". You can try again in "+wait+".")
+		return
+	}
+	if !sent {
+		site.RedirectErr(w, r, path(acc), acc.Email+" was sent a link less than "+wait+" ago. Wait a little, then try again.")
+		return
+	}
+	s.audit(r, "send password link", "account", acc.Email)
+	site.Redirect(w, r, path(acc), "Emailed "+acc.Email+" a link to set its password.")
 }
 
 func (s *Server) turnOffTwoFactor(w http.ResponseWriter, r *http.Request) {

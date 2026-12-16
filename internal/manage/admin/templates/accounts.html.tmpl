@@ -9,7 +9,7 @@
         <div class="meta">
           {{- .Feeds}} {{if eq .Feeds 1}}feed{{else}}feeds{{end}} · added {{.CreatedAt.Format "2006-01-02"}}
           {{- if .TwoFactor}} · two-factor login{{end}}
-          {{- if not .HasPassword}} · no password: can't log in{{end}}
+          {{- if not .HasPassword}} · {{if $.Page.Invites}}invited, hasn't set a password yet{{else}}no password: can't log in{{end}}{{end}}
           {{- if .Suspended}} · suspended{{end -}}
         </div>
       </a>

@@ -1,5 +1,6 @@
 // Package accounts is what admins do to accounts, from the CLI, the admin
-// site or the admin API: adding them, setting their passwords, turning off
+// site or the admin API: adding them, setting their passwords or emailing
+// links to set them, turning off
 // their two-factor login, suspending them and deleting them.
 package accounts
 
@@ -40,6 +41,18 @@ func Invite(ctx context.Context, st *store.Store, links *login.Links, email stri
 		return store.Account{}, fmt.Errorf("emailing %s a link to set its password: %w", acc.Email, err)
 	}
 	return acc, nil
+}
+
+// SendLink emails the account a link to set its password: its welcome again
+// if it has none yet, and otherwise the one Forgot password sends. The last
+// link stops working. If one was sent in the last login.LinkGap, it sends
+// nothing and returns false.
+func SendLink(ctx context.Context, st *store.Store, links *login.Links, acc store.Account) (bool, error) {
+	sent, err := links.Send(ctx, st, acc, !acc.HasPassword)
+	if err != nil {
+		return false, fmt.Errorf("emailing %s a link to set its password: %w", acc.Email, err)
+	}
+	return sent, nil
 }
 
 // add adds an account with the email, checked first, and the password's hash.
