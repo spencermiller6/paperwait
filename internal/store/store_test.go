@@ -87,6 +87,58 @@ func TestFeedLifecycle(t *testing.T) {
 	}
 }
 
+// Deleting the feed that's Home makes Editions home, for good: a new feed
+// can be given the deleted one's ID, and pinning it shouldn't make it home.
+func TestDeleteHomeFeed(t *testing.T) {
+	ctx := context.Background()
+	st := newStore(t)
+	pin := func(name string) Feed {
+		t.Helper()
+		f, err := st.CreateFeed(ctx, name, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.SetFeedPinned(ctx, f.ID, true); err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	home := func() string {
+		t.Helper()
+		set, err := st.GetSettings(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return set.Home
+	}
+	pin("First") // keeps the IDs from starting over
+	f, other := pin("Morning"), pin("Other")
+	set, err := st.GetSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set.Home = HomeFeed(f.ID)
+	if err := st.SaveSettings(ctx, set); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := st.DeleteFeed(ctx, other.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := home(); got != HomeFeed(f.ID) {
+		t.Errorf("home after deleting another feed = %q, want %q", got, HomeFeed(f.ID))
+	}
+	if err := st.DeleteFeed(ctx, f.ID); err != nil {
+		t.Fatal(err)
+	}
+	if next := pin("Evening"); next.ID != f.ID {
+		t.Fatalf("new feed's ID = %d, want the deleted feed's, %d", next.ID, f.ID)
+	}
+	if got := home(); got != DefaultSettings.Home {
+		t.Errorf("home after pinning a new feed with the deleted one's ID = %q, want %q", got, DefaultSettings.Home)
+	}
+}
+
 func TestPeriodItems(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)

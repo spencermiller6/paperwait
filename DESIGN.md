@@ -149,7 +149,8 @@ couldn't tell from the code alone.
   before Editions, in the sidebar, opening its latest edition. On
   its editions its link is the current one, with their sections under it,
   and the sidebar doesn't list it under Editions too: no page is listed
-  twice. A pinned feed can be Home; once it's unpinned, Editions is.
+  twice. A pinned feed can be Home; once it's unpinned or deleted, Editions
+  is.
 - **Picking up goes left, acting goes right.** Controls that pick an item up
   without changing it (its checkbox, its drag handle) go before it; actions on
   it go after, with pinned ones just left of its ⋯. All are centered on the

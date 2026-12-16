@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"strconv"
 	"strings"
 )
@@ -63,9 +64,17 @@ func (s *Store) SetFeedPinned(ctx context.Context, feedID int64, pinned bool) er
 		feedID, s.user); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE settings SET value = ? WHERE user_id = ? AND key = 'home' AND value = ?`,
-		DefaultSettings.Home, s.user, HomeFeed(feedID)); err != nil {
+	if err := s.resetHome(ctx, tx, feedID); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+// resetHome makes Editions the Home page of the feed's account if the feed
+// is, for when it's unpinned or about to be deleted.
+func (s *Store) resetHome(ctx context.Context, tx *sql.Tx, feedID int64) error {
+	_, err := tx.ExecContext(ctx, `UPDATE settings SET value = ? WHERE key = 'home' AND value = ?
+		AND user_id IN (SELECT f.user_id FROM feeds f WHERE f.id = ? AND `+owned+`)`,
+		append([]any{DefaultSettings.Home, HomeFeed(feedID), feedID}, s.ownedArgs()...)...)
+	return err
 }
