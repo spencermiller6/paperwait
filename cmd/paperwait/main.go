@@ -58,41 +58,19 @@ API tokens, which let a program (such as a hosted sign-up) manage accounts throu
                                                 it a link to set its password, so it needs
                                                 $PAPERWAIT_URL and SMTP
 
-Every command below works on one account's feeds and settings, so it needs
--user EMAIL, such as "paperwait -user you@example.com feed list".
-
-Feeds:
-  feed add NAME [-schedule CRON]                schedule defaults to "0 6 * * *" (daily at 06:00)
-  feed set NAME [-schedule CRON] [-deliver web|email]
-                                                email sends each edition as its block ends
-  feed list
-  feed rm NAME
-
-Sources:
-  source add FEED URL
-  source rm FEED URL
-  source list FEED
-  source cp FEED OTHER [URL...]                 copy sources (default: all) to feed OTHER,
-                                                skipping ones it already has
-  source mv FEED OTHER [URL...]                 likewise, but take them out of FEED
-  import FEED FILE.opml                         (creates FEED if missing)
-  export FEED [FILE.opml]                       write FEED's sources as OPML (default: stdout)
-
-Configuration:
+Backups of one account's settings and feeds, named with -user, such as
+"paperwait -user you@example.com config export":
   config export [-settings] [FILE.json]         write settings, feeds, sections and sources
                                                 as JSON (default: stdout); -settings leaves
                                                 out the feeds
   config import FILE.json                       add and update from such a file (never deletes)
 
 Running:
-  latest FEED [-addr ADDR] [-open]              print (or open) the address of FEED's latest edition
-                                                with stories in it
   run [-addr localhost:8080]                    fetch every account's feeds as their blocks
                                                 end and serve the web UI ("-addr ''" turns
                                                 it off); logging in to it needs an account
 
-Schedules are standard 5-field cron expressions, evaluated in the account's time zone: UTC, unless
-set under Settings in the web UI or by config import ("timezone" in its settings).
+Feeds, sources and everything else are managed in the web UI.
 Email goes to the address under each account's Settings in the web UI, through the SMTP server in
 $PAPERWAIT_SMTP_HOST, $PAPERWAIT_SMTP_PORT (587), $PAPERWAIT_SMTP_USER, $PAPERWAIT_SMTP_PASS and
 $PAPERWAIT_SMTP_FROM (the user, unless set).
@@ -153,9 +131,9 @@ func run(args []string) error {
 		if *user != "" {
 			return fmt.Errorf("%s works on every account, so it doesn't take -user", cmd)
 		}
-	case "feed", "source", "import", "export", "config", "latest":
+	case "config":
 		if *user == "" {
-			return fmt.Errorf("%s works on one account's feeds: say which with -user EMAIL (see paperwait user list)", cmd)
+			return fmt.Errorf("%s works on one account: say which with -user EMAIL (see paperwait user list)", cmd)
 		}
 		account, _, err := st.FindAccount(ctx, *user)
 		if errors.Is(err, store.ErrNotFound) {
@@ -172,18 +150,8 @@ func run(args []string) error {
 		return a.adminCmd(ctx, cmdArgs)
 	case "api":
 		return a.apiCmd(ctx, cmdArgs)
-	case "feed":
-		return a.feedCmd(ctx, cmdArgs)
-	case "source":
-		return a.sourceCmd(ctx, cmdArgs)
-	case "import":
-		return a.importCmd(ctx, cmdArgs)
-	case "export":
-		return a.exportCmd(ctx, cmdArgs)
 	case "config":
 		return a.configCmd(ctx, cmdArgs)
-	case "latest":
-		return a.latestCmd(ctx, cmdArgs)
 	case "run":
 		return a.runCmd(ctx, cmdArgs)
 	default:

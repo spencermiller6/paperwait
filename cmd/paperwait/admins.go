@@ -155,7 +155,7 @@ func (a *app) adminCmd(ctx context.Context, args []string) error {
 	case "serve":
 		fs := flag.NewFlagSet("admin serve", flag.ContinueOnError)
 		addr := fs.String("addr", "localhost:8090", "address for the admin site")
-		if _, err := parse(fs, args); err != nil {
+		if err := fs.Parse(args); err != nil {
 			return err
 		}
 		admins, err := a.root.ListAdmins(ctx)
