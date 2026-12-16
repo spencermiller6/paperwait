@@ -13,17 +13,17 @@ import (
 )
 
 // Password links set an account's password from its email: one is sent
-// when an account is made without a password, such as on the
-// admin site or through the admin API, and when someone asks for one on the Forgot password page. A link
-// works once, within LinkAge, and a new one replaces the last. Setting the
+// when an account is made without a password, such as on the admin site or
+// through the admin API, when an admin sends one again, and when someone
+// asks for one on the Forgot password page. A link works once, within LinkAge, and a new one replaces the last. Setting the
 // password signs out all the account's browsers; two-factor login still
 // asks for its code after.
 
-// LinkAge is how long a password link works, and linkGap how long after
-// one is sent before Forgot password will send another to the account.
+// LinkAge is how long a password link works, and LinkGap how long after
+// one is sent before the account can be sent another.
 const (
 	LinkAge = 24 * time.Hour
-	linkGap = 5 * time.Minute
+	LinkGap = 5 * time.Minute
 )
 
 // A Mailer sends an email: deliver.SMTP, or a stand-in in tests.
@@ -40,10 +40,10 @@ type Links struct {
 }
 
 // Send emails a password link to the account, welcoming it if it's new.
-// It sends nothing and returns false if one was sent in the last linkGap.
+// It sends nothing and returns false if one was sent in the last LinkGap.
 func (l *Links) Send(ctx context.Context, st *store.Store, acc store.Account, welcome bool) (bool, error) {
 	token := NewToken()
-	added, err := st.AddPasswordLink(ctx, acc.ID, TokenHash(token), time.Now().Add(-linkGap))
+	added, err := st.AddPasswordLink(ctx, acc.ID, TokenHash(token), time.Now().Add(-LinkGap))
 	if err != nil || !added {
 		return false, err
 	}
@@ -74,7 +74,7 @@ func (s *Server) forgotPage(w http.ResponseWriter, r *http.Request) {
 const sentNotice = "If there's an account for that email, a link to set its password is on its way."
 
 // forgot emails a password link to the account with the email, if there
-// is one and it wasn't sent one in the last linkGap. Sending happens after
+// is one and it wasn't sent one in the last LinkGap. Sending happens after
 // the reply, so how long the reply takes doesn't tell either.
 func (s *Server) forgot(w http.ResponseWriter, r *http.Request) {
 	email := strings.TrimSpace(r.FormValue("email"))

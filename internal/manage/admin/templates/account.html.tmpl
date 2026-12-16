@@ -10,6 +10,19 @@
   {{- end}}
 
   <h2 id="password" data-toc>Password</h2>
+  {{- if .Links}}
+  <form method="post" action="{{.Path}}/password/link">
+    {{- if .HasPassword}}
+    <p class="hint">Email them a link to set a new password themselves. It works once, for a day, and their password
+      stays the same until they use it.</p>
+    <div class="submit"><button class="secondary" data-busy="Sending…">Send password reset</button></div>
+    {{- else}}
+    <p class="hint">Email them a new link to set their password. It works once, for a day, and the last one stops
+      working.</p>
+    <div class="submit"><button class="secondary" data-busy="Sending…">Resend invite</button></div>
+    {{- end}}
+  </form>
+  {{- end}}
   <form method="post" action="{{.Path}}/password">
     <input type="text" name="username" value="{{.Email}}" autocomplete="off" hidden>
     <label for="new-password">New password</label>
