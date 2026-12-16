@@ -1,5 +1,5 @@
 // Package site is the frame every page of paperwait's web UI shares: its
-// layout, the chosen theme and custom CSS, and the helpers pages use to
+// layout, the chosen color and CSS themes, and the helpers pages use to
 // render, redirect and fail. The reader's pages and management's are both
 // drawn in it.
 package site
@@ -110,7 +110,7 @@ type Page struct {
 	Nav     string     // which nav link is current: the reader's name for it, or its Label in Menu
 	Menu    []Link     // the site's links, for a site other than the reader's; nil for the reader's own
 	Bare    bool       // leaves out the nav, for the login page
-	Private bool       // shows secrets, like a two-factor key, so leaves off the design theme and Custom CSS, which could send them elsewhere
+	Private bool       // shows secrets, like a two-factor key, so leaves off the CSS theme, which could disguise the page
 	Parent  *Link      // the page listing what this one shows, named above its heading
 	Sidebar *Pages     // listed in the sidebar, with the page's sections under the current one
 	Feed    int64      // the feed whose editions the page shows, if any, which a pinned feed's link is current on
@@ -123,9 +123,9 @@ type Page struct {
 	SiteName string // what the bar and page titles call the site, if not Name
 
 	ThemeCSS  template.CSS // the chosen color theme's colors
-	DesignCSS template.CSS // the chosen design theme's stylesheet, after the UI's own
-	CustomCSS template.CSS // the user's own CSS, after everything else
+	DesignCSS template.CSS // the chosen CSS theme's stylesheet, after everything else
 	Help      string       // whether help text shows, one of HelpChoices, unless set already
+	Backdrop  string       // what happens to the page behind a popup, one of Backdrops
 	Handles   string       // whether drag handles show, one of HandleChoices, unless set already
 }
 
@@ -161,6 +161,10 @@ var HelpChoices = []Choice{{"show", "Show"}, {"hide", "Hide"}}
 // another place show their ☰ handles.
 var HandleChoices = []Choice{{"show", "Show"}, {"hide", "Hide"}}
 
+// Backdrops are the choices for what happens to the page behind a popup,
+// such as the one renaming a section.
+var Backdrops = []Choice{{"off", "Off"}, {"blur", "Blur"}, {"dim", "Dim"}}
+
 // HomePages are the choices for the page the site's address opens: any of
 // the site's own pages the sidebar links to. A feed pinned there
 // can be home too (see HomeChoices).
@@ -181,7 +185,7 @@ var SavedPlaces = []Choice{{"top", "Top"}, {"bottom", "Bottom"}}
 // opens its folder menu straight away.
 var PickFolders = []Choice{{"on", "On"}, {"off", "Off"}}
 
-// ItemActions are the actions on items (a feed, a source, a saved story...)
+// ItemActions are the actions on items (a feed, a source, a theme, a saved story...)
 // that can be pinned to items: shown on each item instead of in its ⋯ menu.
 // One setting places an action on every page it's on, and its name labels it
 // everywhere. Any action can be pinned: one that needs more than a press,
@@ -192,7 +196,7 @@ var PickFolders = []Choice{{"on", "On"}, {"off", "Off"}}
 // story stands: once it's saved, its folder.
 var ItemActions = []Choice{{"select", "Select"}, {"save", "Save"}, {"delete", "Delete"}, {"remove", "Remove"}, {"rename", "Rename"}, {"folder", "Move to folder"},
 	{"section", "Section"}, {"move", "Move up and down"}, {"settings", "Settings"}, {"editions", "All editions"},
-	{"email", "Email latest edition"}, {"pin", "Pin to sidebar"}, {"add", "Add source"}}
+	{"email", "Email latest edition"}, {"export", "Export"}, {"pin", "Pin to sidebar"}, {"add", "Add source"}}
 
 // icons are ItemActions' pictures (move has two, up and down), more,
 // which opens an item's ⋯ menu, and menu, the top bar's ☰, drawn in the
@@ -207,6 +211,7 @@ var icons = func() map[string]template.HTML {
 		"editions": `<rect x="3.5" y="2" width="9" height="12"/><path d="M5.5 5h5M5.5 8h5M5.5 11h3"/>`,
 		"pin":      `<path d="M6 2h4l-.5 4 2.5 2.5v1h-7v-1L6.5 6z"/><path d="M8 9.5V14"/>`,
 		"email":    `<rect x="1.5" y="3.5" width="13" height="9" rx="1"/><path d="M2 4.5l6 4.5 6-4.5"/>`,
+		"export":   `<path d="M8 2v8M4.5 6.5L8 10l3.5-3.5M2.5 13.5h11"/>`,
 		"add":      `<path d="M8 3v10M3 8h10"/>`,
 		"rename":   `<path d="M10.5 2.5l3 3L5.5 13.5H2.5v-3z"/>`,
 		"folder":   `<path d="M1.5 3.5h4.5l1.5 2h7v7.5h-13z"/>`,
@@ -279,6 +284,12 @@ type Link struct {
 	Label string
 }
 
+// contentPolicy has the browser load images, fonts and stylesheets only from
+// the site itself or from within the page. A CSS theme can be a file from
+// someone else, and one that loaded from an address could send what's on the
+// page there.
+const contentPolicy = "img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'"
+
 // Render writes the page t, drawn in the shared layout.
 func (s *Site) Render(w http.ResponseWriter, r *http.Request, t *template.Template, p Page) {
 	q := r.URL.Query()
@@ -300,11 +311,11 @@ func (s *Site) Render(w http.ResponseWriter, r *http.Request, t *template.Templa
 			return
 		}
 		p.DesignCSS = template.CSS(SafeCSS(design.CSS))
-		p.CustomCSS = template.CSS(SafeCSS(set.CustomCSS))
 	}
 	if p.Help == "" {
 		p.Help = set.Help
 	}
+	p.Backdrop = set.Backdrop
 	if p.Handles == "" {
 		p.Handles = set.Handles
 	}
@@ -320,6 +331,7 @@ func (s *Site) Render(w http.ResponseWriter, r *http.Request, t *template.Templa
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Security-Policy", contentPolicy)
 	if err := t.ExecuteTemplate(w, "layout", p); err != nil {
 		s.Log.Error("render", "page", t.Name(), "err", err)
 	}
@@ -405,7 +417,7 @@ func (s *Site) Appearance(r *http.Request) (store.Settings, []theme.Theme, error
 	return set, themes, nil
 }
 
-// Design returns the account's design theme with slug: a built-in one or
+// Design returns the account's CSS theme with slug: a built-in one or
 // one it imported. One that isn't found (such as a deleted one) is Plain.
 func (s *Site) Design(r *http.Request, slug string) (theme.Design, error) {
 	if d, ok := theme.FindDesign(slug, nil); ok {
@@ -418,7 +430,7 @@ func (s *Site) Design(r *http.Request, slug string) (theme.Design, error) {
 	return DesignFrom(d), err
 }
 
-// Designs returns the account's imported design themes, by name.
+// Designs returns the account's imported CSS themes, by name.
 func (s *Site) Designs(r *http.Request) ([]theme.Design, error) {
 	stored, err := s.Store(r).ListDesigns(r.Context())
 	designs := make([]theme.Design, len(stored))
@@ -428,12 +440,12 @@ func (s *Site) Designs(r *http.Request) ([]theme.Design, error) {
 	return designs, err
 }
 
-// DesignFrom is a stored design theme as the UI uses it.
+// DesignFrom is a stored CSS theme as the UI uses it.
 func DesignFrom(d store.Design) theme.Design {
 	return theme.Design{Slug: d.Slug, Name: d.Name, Author: d.Author, CSS: d.CSS}
 }
 
-// SafeCSS keeps custom CSS from ending the <style> element it's put in.
+// SafeCSS keeps a CSS theme from ending the <style> element it's put in.
 func SafeCSS(css string) string { return strings.ReplaceAll(css, "</", `<\/`) }
 
 // Fail logs err and answers with a plain error.

@@ -147,7 +147,7 @@ func TestImportMerges(t *testing.T) {
 func TestSettingsOnly(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	st.SaveSettings(ctx, store.Settings{CustomCSS: "p { color: red }", Home: "saved", Help: "hide"})
+	st.SaveSettings(ctx, store.Settings{Home: "saved", Help: "hide"})
 	f, _ := st.CreateFeed(ctx, "F", "")
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a"})
 	cfg, err := Export(ctx, st)
@@ -172,7 +172,7 @@ func TestSettingsOnly(t *testing.T) {
 	if err != nil || res != (Result{}) {
 		t.Fatalf("import: %+v, %v", res, err)
 	}
-	if set, _ := fresh.GetSettings(ctx); set.CustomCSS != "p { color: red }" || set.Home != "saved" || set.Help != "hide" {
+	if set, _ := fresh.GetSettings(ctx); set.Home != "saved" || set.Help != "hide" {
 		t.Errorf("settings %+v", set)
 	}
 	// Leaving a setting out changes nothing.
@@ -239,13 +239,13 @@ func TestThemesRoundTrip(t *testing.T) {
 		palette[key] = fmt.Sprintf("#%02x%02x%02x", i*16, i*16, i*16)
 	}
 	st.SaveTheme(ctx, store.Theme{Slug: "nord", Name: "Nord", Author: "Arctic", Variant: "dark", Palette: palette})
-	st.SaveSettings(ctx, store.Settings{Theme: "nord", CustomCSS: "body { margin: 0 }"})
+	st.SaveSettings(ctx, store.Settings{Theme: "nord"})
 
 	cfg, _ := Export(ctx, st)
 	var buf bytes.Buffer
 	Write(&buf, cfg)
 	out := buf.String()
-	for _, want := range []string{`"theme": "nord"`, `"customCss": "body { margin: 0 }"`, `"name": "Nord"`, `"base0F": "#f0f0f0"`} {
+	for _, want := range []string{`"theme": "nord"`, `"name": "Nord"`, `"base0F": "#f0f0f0"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("export should contain %s:\n%s", want, out)
 		}
@@ -278,10 +278,10 @@ func TestThemesRoundTrip(t *testing.T) {
 		t.Errorf("a rejected import changed the theme to %q", set.Theme)
 	}
 
-	// Themes and custom CSS are checked like everything else.
-	_, err = Read(strings.NewReader(`{"version": 1, "feeds": [], "settings": {"customCss": "</style>"},
+	// Themes are checked like everything else.
+	_, err = Read(strings.NewReader(`{"version": 1, "feeds": [], "settings": {},
 		"themes": [{"name": "Bad", "palette": {"base00": "red"}}]}`))
-	for _, want := range []string{"the CSS can't contain </style>", `theme "Bad": base00 "red" isn't a hex color`, "base0F is missing"} {
+	for _, want := range []string{`theme "Bad": base00 "red" isn't a hex color`, "base0F is missing"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("error %v should contain %q", err, want)
 		}
@@ -335,8 +335,8 @@ func TestDesignsRoundTrip(t *testing.T) {
 
 	// Designs are checked like everything else.
 	_, err = Read(strings.NewReader(`{"version": 1, "settings": {}, "designs": [{"name": " ", "css": "a {}"},
-		{"name": "Bad", "css": ":root { --ink: red }"}]}`))
-	for _, want := range []string{"designs: every design needs a name", `design "Bad": a design can't set --ink`} {
+		{"name": "Bad", "css": "</style>"}]}`))
+	for _, want := range []string{"designs: every CSS theme needs a name", `CSS theme "Bad": the CSS can't contain </style>`} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("error %v should contain %q", err, want)
 		}

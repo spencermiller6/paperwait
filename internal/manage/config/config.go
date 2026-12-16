@@ -1,5 +1,5 @@
 // Package config exports a whole paperwait setup (settings, imported color
-// and design themes, feeds, their sections and sources) as JSON, and imports it again, for backups, moving
+// and CSS themes, feeds, their sections and sources) as JSON, and imports it again, for backups, moving
 // between machines or keeping it in git. What paperwait learns by itself, such
 // as fetched stories and editions, isn't included, except each source's own
 // title, which keeps the file readable.
@@ -60,12 +60,12 @@ func (cfg Config) SettingsOnly() Config {
 
 // Empty settings are left as they are on import.
 type Settings struct {
-	Theme      string `json:"theme,omitempty"`  // "auto", a built-in color theme or one of Themes, by its slug
-	Design     string `json:"design,omitempty"` // a built-in design theme or one of Designs, by its slug
-	CustomCSS  string `json:"customCss,omitempty"`
+	Theme      string `json:"theme,omitempty"`      // "auto", a built-in color theme or one of Themes, by its slug
+	Design     string `json:"design,omitempty"`     // a built-in CSS theme or one of Designs, by its slug
 	Home       string `json:"home,omitempty"`       // "editions", "saved", "feeds", "filters", "settings" or "feed:" and a pinned feed's name: the page the site's address opens
 	Help       string `json:"help,omitempty"`       // "show" or "hide": whether the web UI shows its help text
 	Handles    string `json:"handles,omitempty"`    // "show" or "hide": whether items that can be dragged show their handles
+	Backdrop   string `json:"backdrop,omitempty"`   // "off", "blur" or "dim": what happens to the page behind a popup
 	DateOrder  string `json:"dateOrder,omitempty"`  // "mdy", "dmy" or "ymd": the order dates are shown in
 	Clock      string `json:"clock,omitempty"`      // "12" or "24": how times are shown
 	NewSaved   string `json:"newSaved,omitempty"`   // "top" or "bottom": where a newly saved story goes
@@ -86,7 +86,7 @@ type Theme struct {
 	Palette map[string]string `json:"palette"`
 }
 
-// A Design is an imported design theme: its stylesheet, as imported. Its
+// A Design is an imported CSS theme: its stylesheet, as imported. Its
 // slug comes from its name.
 type Design struct {
 	Name   string `json:"name"`
@@ -132,8 +132,8 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 	if err != nil {
 		return cfg, err
 	}
-	cfg.Settings = Settings{Theme: set.Theme, Design: set.Design, CustomCSS: set.CustomCSS,
-		Home: set.Home, Help: set.Help, Handles: set.Handles, DateOrder: set.DateOrder, Clock: set.Clock,
+	cfg.Settings = Settings{Theme: set.Theme, Design: set.Design,
+		Home: set.Home, Help: set.Help, Handles: set.Handles, Backdrop: set.Backdrop, DateOrder: set.DateOrder, Clock: set.Clock,
 		NewSaved: set.NewSaved, PickFolder: set.PickFolder, Pinned: set.Pinned, Timezone: set.Timezone}
 	if cfg.Settings.Pinned == nil {
 		cfg.Settings.Pinned = []string{}
@@ -304,14 +304,14 @@ func (cfg *Config) check() []string {
 			fail("%s: %s should be from 1 to %d, or left out", where, name, maxLimit)
 		}
 	}
-	if err := theme.CheckCSS(cfg.Settings.CustomCSS); err != nil {
-		fail("settings: %v", err)
-	}
 	if _, ok := site.ChoiceName(site.HelpChoices, cfg.Settings.Help); cfg.Settings.Help != "" && !ok {
 		fail(`settings: help should be "show" or "hide", or left out`)
 	}
 	if _, ok := site.ChoiceName(site.HandleChoices, cfg.Settings.Handles); cfg.Settings.Handles != "" && !ok {
 		fail(`settings: handles should be "show" or "hide", or left out`)
+	}
+	if _, ok := site.ChoiceName(site.Backdrops, cfg.Settings.Backdrop); cfg.Settings.Backdrop != "" && !ok {
+		fail(`settings: backdrop should be "off", "blur" or "dim", or left out`)
 	}
 	if _, ok := site.ChoiceName(site.DateOrders, cfg.Settings.DateOrder); cfg.Settings.DateOrder != "" && !ok {
 		fail(`settings: dateOrder should be "mdy", "dmy" or "ymd", or left out`)
@@ -352,11 +352,11 @@ func (cfg *Config) check() []string {
 		d := &cfg.Designs[i]
 		d.Name, d.Author = strings.TrimSpace(d.Name), strings.TrimSpace(d.Author)
 		if d.Name == "" {
-			fail("designs: every design needs a name")
+			fail("designs: every CSS theme needs a name")
 			continue
 		}
 		if err := theme.CheckDesign(d.CSS); err != nil {
-			fail("design %q: %v", d.Name, err)
+			fail("CSS theme %q: %v", d.Name, err)
 		}
 	}
 
@@ -448,7 +448,7 @@ type Result struct {
 
 func (r Result) String() string {
 	if r == (Result{}) {
-		return "settings, themes, designs and filters; the file has no feeds"
+		return "settings, color and CSS themes and filters; the file has no feeds"
 	}
 	return fmt.Sprintf("%d %s added, %d updated; %d %s added, %d updated",
 		r.FeedsAdded, plural(r.FeedsAdded, "feed", "feeds"), r.FeedsUpdated,
@@ -504,7 +504,7 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 		}
 		if !known {
 			if _, err := st.GetDesign(ctx, slug); errors.Is(err, store.ErrNotFound) {
-				return res, fmt.Errorf("settings: there's no design %q", slug)
+				return res, fmt.Errorf("settings: there's no CSS theme %q", slug)
 			} else if err != nil {
 				return res, err
 			}
@@ -540,9 +540,6 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 	if cfg.Settings.Design != "" {
 		set.Design = cfg.Settings.Design
 	}
-	if cfg.Settings.CustomCSS != "" {
-		set.CustomCSS = cfg.Settings.CustomCSS
-	}
 	// A feed as home is set once the feeds are in.
 	homeFeed, isFeed := strings.CutPrefix(cfg.Settings.Home, store.HomeFeedPrefix)
 	if cfg.Settings.Home != "" && !isFeed {
@@ -553,6 +550,9 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 	}
 	if cfg.Settings.Handles != "" {
 		set.Handles = cfg.Settings.Handles
+	}
+	if cfg.Settings.Backdrop != "" {
+		set.Backdrop = cfg.Settings.Backdrop
 	}
 	if cfg.Settings.DateOrder != "" {
 		set.DateOrder = cfg.Settings.DateOrder

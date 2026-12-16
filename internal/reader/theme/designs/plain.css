@@ -1,0 +1,30 @@
+/* ==UserStyle==
+@name My theme
+==/UserStyle== */
+
+/* A starting point: these are the defaults, so nothing looks different until
+   you change one. Importing a theme with the same @name replaces it. */
+
+:root {
+  /* Corners: the sheet's, and those of buttons, fields, menus and notices. */
+  --radius: 0;
+  --radius-sm: 0;
+
+  /* Shadows: raised controls, floating menus, dialogs and the sheet. */
+  --shadow-1: none;
+  --shadow-2: 0 2px 10px var(--shadow);
+  --shadow-3: 0 4px 24px var(--shadow);
+  --shadow-sheet: none;
+
+  /* Fonts: reading text, and buttons, labels and details. */
+  --font-body: Georgia, "Times New Roman", serif;
+  --font-ui: Helvetica, Arial, sans-serif;
+
+  /* Colors come from the color theme. Setting one here, such as
+     --primary: #8a1c1c; overrides it. They are --page, --paper, --ink,
+     --text-2, --text-3, --muted, --faint, --rule, --rule-2, --field,
+     --field-border, --tint, --link, --primary, --on-primary, --danger,
+     --ok and --focus. */
+}
+
+/* Any other CSS can go here. */

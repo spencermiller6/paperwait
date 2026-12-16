@@ -1,5 +1,5 @@
 {{define "layout"}}<!doctype html>
-<html lang="en" data-help="{{.Help}}" data-handles="{{.Handles}}">
+<html lang="en" data-help="{{.Help}}" data-handles="{{.Handles}}" data-backdrop="{{.Backdrop}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -13,7 +13,7 @@
           --ok-bg: color-mix(in srgb, var(--ok) 9%, var(--paper));
           --danger-bg: color-mix(in srgb, var(--danger) 10%, var(--paper));
           --shadow: rgb(0 0 0 / 15%); }
-  /* Shape and depth, which a design theme sets after this stylesheet:
+  /* Shape and depth, which a CSS theme sets after this stylesheet:
      corners for the sheet (--radius) and for controls, menus and notices
      (--radius-sm), and shadows for raised controls (1), floating menus (2),
      dialogs (3) and the sheet. These give the plain, flat look. */
@@ -157,7 +157,10 @@
      item it's for, which say what a list's own label would. */
   dialog.act { padding: 0; min-width: min(280px, 90vw); max-width: 90vw; max-height: 80dvh; background: var(--paper); color: var(--ink);
                border: 1px solid var(--rule-2); border-radius: var(--radius-sm); box-shadow: var(--shadow-3); }
-  dialog.act::backdrop { background: rgb(0 0 0 / 35%); }
+  /* What its Behind popups setting does to the page: nothing, when it's off. */
+  dialog.act::backdrop { background: none; }
+  :where(:root[data-backdrop=dim]) dialog.act::backdrop { background: rgb(0 0 0 / 35%); }
+  :where(:root[data-backdrop=blur]) dialog.act::backdrop { -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
   dialog.act .head { display: flex; align-items: start; gap: 12px; padding: 12px 8px 8px 12px; border-bottom: 1px solid var(--rule); }
   dialog.act .head div { flex: 1; min-width: 0; }
   dialog.act .caption { margin: 0; font: 15px var(--font-ui); }
@@ -203,12 +206,12 @@
   /* A saved story's folder menu (reader's folders.html.tmpl), or a source's sections on the feed page, ticking the one it's in. */
   :is(details.menu, dialog.act) .items .label { margin: 0; padding: 8px 12px 2px; font: 11px var(--font-ui); text-transform: uppercase;
                                letter-spacing: 1px; color: var(--muted); }
-  :is(details.menu, dialog.act) .items :is(form.folders button, button.act-select) { display: block; width: 100%; text-align: left; padding: 8px 12px; font: 14px var(--font-ui);
+  :is(details.menu, dialog.act) .items :is(form.folders button, button.act-select, button.act-form) { display: block; width: 100%; text-align: left; padding: 8px 12px; font: 14px var(--font-ui);
           color: var(--ink); background: none; border: 0; white-space: nowrap; text-decoration: none; }
-  :is(details.menu, dialog.act) .items :is(form.folders button, button.act-select):hover { background: var(--tint); }
+  :is(details.menu, dialog.act) .items :is(form.folders button, button.act-select, button.act-form):hover { background: var(--tint); }
   :is(details.menu, dialog.act) .items form.folders button:is([name=folder], [name=group])::before { content: ""; display: inline-block; width: 1.2em; }
   :is(details.menu, dialog.act) .items form.folders button[aria-pressed=true]::before { content: "✓"; }
-  :is(details.menu, dialog.act) .items form.folders button.red { color: var(--danger); }
+  :is(details.menu, dialog.act) .items :is(form.folders button, button.act-form).red { color: var(--danger); }
   :is(details.menu, dialog.act) .items form.sections + form.folders { border-top: 1px solid var(--rule); }
   :is(details.menu, dialog.act) .items form.newfolder + form.folders { border-top: 1px solid var(--rule); }
   :is(details.menu, dialog.act) .items form.newfolder { display: flex; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--rule); }
@@ -340,21 +343,23 @@
   fieldset.rule input[type=text] { flex: 1; min-width: 160px; width: auto; }
   label.check { display: flex; gap: 8px; align-items: center; margin-top: 16px; font-size: 14px; }
   label.check input { accent-color: var(--primary); margin: 0; }
-  /* Pick lists (themes on the settings page, feeds found for a new source) and custom CSS. */
+  /* Pick lists (themes on the settings page, feeds found for a new source). */
   fieldset.picklist { border: 0; margin: 0; padding: 0; min-width: 0; }
   fieldset.picklist legend { font: 13px var(--font-ui); color: var(--text-2); padding: 0; margin: 12px 0 4px; }
-  label.pick { display: flex; gap: 12px; align-items: center; margin: 0; padding: 8px 10px; cursor: pointer;
-              font: 15px var(--font-body); color: var(--ink); border: 1px solid var(--rule); border-top-width: 0; }
-  label.pick:first-of-type { border-top-width: 1px; border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
-  label.pick:last-of-type { border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
-  label.pick:has(input:checked) { border-color: var(--primary); box-shadow: inset 3px 0 0 var(--primary); }
-  label.pick + label.pick:has(input:checked) { margin-top: -1px; border-top-width: 1px; }
-  label.pick input { accent-color: var(--primary); margin: 0; }
+  .pick { --gap: 12px; display: flex; gap: var(--gap); align-items: center; margin: 0; padding: 8px 10px;
+          font: 15px var(--font-body); color: var(--ink); border: 1px solid var(--rule); border-top-width: 0; }
+  .pick:first-of-type { border-top-width: 1px; border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+  .pick:last-of-type { border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
+  .pick:has(input:checked) { border-color: var(--primary); box-shadow: inset 3px 0 0 var(--primary); }
+  .pick + .pick:has(input:checked) { margin-top: -1px; border-top-width: 1px; }
+  .pick input { accent-color: var(--primary); margin: 0; }
+  label.pick, .pick > label { cursor: pointer; }
+  /* One with actions: the label is all of the row but them. */
+  div.pick { padding-top: 0; padding-bottom: 0; padding-left: 0; }
+  .pick > label { flex: 1; min-width: 0; display: flex; gap: var(--gap); align-items: center; margin: 0; padding: 8px 0 8px 10px;
+                  font: inherit; color: inherit; }
   .swatches { display: flex; border: 1px solid var(--rule-2); }
   .swatches i { width: 14px; height: 22px; }
-  textarea { box-sizing: border-box; width: 100%; padding: 8px 9px; font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace;
-             border: 1px solid var(--field-border); background: var(--field); color: var(--ink); border-radius: var(--radius-sm); resize: vertical; }
-  textarea + .inline { margin-top: 8px; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 8px; }
   /* Bars that show only once there's something to act on: pinned to the
      bottom of the window while their page is on screen. Cancel and Apply for
@@ -390,7 +395,7 @@
     header.bar:has(.open-sections:not([hidden])) nav.site { padding: 0 28px; }
     /* Phones zoom in on a field with text under 16px when it's tapped. */
     input[type=text], input[type=url], input[type=number], input[type=password], input[type=email],
-    input[type=time], select, textarea, :is(details.menu, dialog.act) .items form.newfolder input, :is(details.menu, dialog.act) .items form.secform input, :is(details.menu, dialog.act) .items form.secform select { font-size: 16px; }
+    input[type=time], select, :is(details.menu, dialog.act) .items form.newfolder input, :is(details.menu, dialog.act) .items form.secform input, :is(details.menu, dialog.act) .items form.secform select { font-size: 16px; }
   }
   /* Focused after a form replaces it (data-swap), only to keep the place for the keyboard. */
   .content:focus { outline: none; }
@@ -404,7 +409,7 @@
     button.open-sections { padding: 12px 8px; }
     [id] { scroll-margin-top: 72px; }
     details.menu > summary { padding: 10px 10px; margin: -10px 0; }
-    :is(details.menu, dialog.act) .items a, :is(details.menu, dialog.act) .items :is(form.folders button, button.act-select), :is(details.menu, dialog.act) .items details.sub > summary { padding: 12px 14px; }
+    :is(details.menu, dialog.act) .items a, :is(details.menu, dialog.act) .items :is(form.folders button, button.act-select, button.act-form), :is(details.menu, dialog.act) .items details.sub > summary { padding: 12px 14px; }
     /* A menu line drawn by an action's shared template is also a .pin: it keeps
        inside the menu, without the pinned icon's negative margin below. */
     :is(details.menu, dialog.act) .items .pin { margin: 0; }
@@ -414,9 +419,6 @@
   }
 </style>
 <style id="design-css">{{.DesignCSS}}</style>
-{{- if .CustomCSS}}
-<style>{{.CustomCSS}}</style>
-{{- end}}
 </head>
 <body>
 <div class="paper">
@@ -900,9 +902,8 @@
     // File pickers: a file input marked data-picker="Label" gets a button like
     // our others in place of the browser's own, with the chosen file's name
     // beside it, or data-chosen with {file} standing for the name. The file is
-    // only sent when the form is, by its Apply button. data-load-into reads a
-    // text file into that field instead of uploading it. A file can also be
-    // dropped on the button. Without JavaScript the browser's own picker is used.
+    // only sent when the form is, by its Apply button. A file can also be dropped
+    // on the button. Without JavaScript the browser's own picker is used.
     for (const input of root.querySelectorAll("input[type=file][data-picker]")) {
       const button = document.createElement("label");
       button.htmlFor = input.id;
@@ -914,15 +915,9 @@
       input.classList.add("picker");
       input.after(button, status);
       input.form?.addEventListener("reset", () => (status.textContent = ""));
-      input.addEventListener("change", async () => {
+      input.addEventListener("change", () => {
         const file = input.files[0];
         status.textContent = file ? (input.dataset.chosen || "{file}").replace("{file}", file.name) : "";
-        if (!file) return;
-        if (input.dataset.loadInto) {
-          document.getElementById(input.dataset.loadInto).value = await file.text();
-          input.value = "";
-          status.textContent = `Loaded ${file.name}. Apply to use it.`;
-        }
       });
       button.addEventListener("dragover", e => {
         e.preventDefault();
@@ -962,7 +957,7 @@
       form.addEventListener("reset", () => { bar.hidden = true; });
     }
     // Choosing a theme on the settings page previews it straight away, until
-    // it's canceled: a color theme by its slug on <html>, a design theme by
+    // it's canceled: a color theme by its slug on <html>, a CSS theme by
     // putting its stylesheet (in a <template data-design>) in place of the
     // chosen one's.
     for (const radio of root.querySelectorAll("input[name=theme]")) {
@@ -1071,10 +1066,25 @@
 {{- end}}
 {{- else}}
 <form class="folders" method="post" data-swap action="{{index . 2}}"{{with index . 3}} onsubmit="return confirm({{.}})"{{end}}>
-  <button class="pin{{if or (eq $act "delete") (eq $act "remove")}} red{{end}}" aria-label="{{actionName $act}}" title="{{actionName $act}}">{{icon $act}}<span class="act-name">{{actionName $act}}</span></button>
+  {{template "act-button" (list $act "")}}
 </form>
 {{- end}}
 {{- end}}{{end}}
+
+{{- /* An action that posts, given (list row action form), for an item inside
+       another form, like a theme on the settings page, which can't hold one
+       of its own: form is the id of the form it sends, elsewhere on the
+       page, which asks first if it needs to. */}}
+{{define "act-submit"}}{{$act := index . 1}}
+{{- if eq (pinned $act) (index . 0)}}
+{{template "act-button" (list $act (index . 2))}}
+{{- end}}{{end}}
+
+{{- /* The button both are drawn with, given (list action form): form is empty
+       for the form the button is in. */}}
+{{define "act-button"}}{{$act := index . 0}}{{$form := index . 1 -}}
+<button class="pin{{if or (eq $act "delete") (eq $act "remove")}} red{{end}}{{if $form}} act-form{{end}}"{{with $form}} form="{{.}}"{{end}} aria-label="{{actionName $act}}" title="{{actionName $act}}">{{icon $act}}<span class="act-name">{{actionName $act}}</span></button>
+{{- end}}
 
 {{- /* An action that's on or off for its item, like pinning a feed, given
        (list row action address undo): undo is empty while it's off, and

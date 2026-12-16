@@ -1,5 +1,5 @@
 // Package panel is management's web pages: the control panel for feeds,
-// sources, sections, fields, filters, color and design themes and settings, and importing
+// sources, sections, fields, filters, color and CSS themes and settings, and importing
 // and exporting them. It only coordinates, calling on the builder and the
 // reader for what they own.
 package panel
@@ -39,8 +39,10 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /settings", s.settingsPage)
 	mux.HandleFunc("POST /settings", s.saveSettings)
 	mux.HandleFunc("POST /settings/themes", s.importTheme)
+	mux.HandleFunc("GET /settings/themes/{slug}/export", s.exportTheme)
 	mux.HandleFunc("POST /settings/themes/{slug}/delete", s.deleteTheme)
 	mux.HandleFunc("POST /settings/designs", s.importDesign)
+	mux.HandleFunc("GET /settings/designs/{slug}/export", s.exportDesign)
 	mux.HandleFunc("POST /settings/designs/{slug}/delete", s.deleteDesign)
 	mux.HandleFunc("GET /account", s.accountPage)
 	mux.HandleFunc("GET /account/export", s.exportConfig)

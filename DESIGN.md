@@ -134,7 +134,8 @@ couldn't tell from the code alone.
   what it needs in a dialog in the middle of the screen, from its line in
   the menu or its pinned icon. A page's own actions that need typing, like
   Saved's Add story and New folder, are buttons opening their form in the
-  same dialog; it opens with nothing in it picked. Select is the item's checkbox: pinned, it
+  same dialog; it opens with nothing in it picked. What the page behind it does
+  (nothing, blur or dim) is the Behind popups setting's, not a CSS theme's. Select is the item's checkbox: pinned, it
   always shows; otherwise Select in a ⋯ menu selects the item and shows every
   checkbox until none is selected. Forms acting on selected items show only
   while one is selected, pinned to the bottom of the window like the
@@ -175,29 +176,33 @@ couldn't tell from the code alone.
 - **File buttons say what they do.** When choosing a file and sending it
   are separate steps, the button that picks it says "Choose file" and only
   the one that sends it names the action ("Import", or the form's Save).
-  When picking the file is the whole action, like loading a .css file into
-  its box, its one button names it.
+  When picking the file is the whole action, its one button names it.
 - **New UI follows the reader's settings.** The settings in `store.Settings`,
   all on the settings page, shape the whole site. Anything new is checked
   against them: hints under Help, item actions through `site.ItemActions`, and so on. When a
   change alters what a setting does, the setting's description on the
   settings page changes with it.
-- **Color themes color, design themes shape.** The stylesheet takes every
+- **Color themes color, CSS themes restyle.** The stylesheet takes every
   color from the color theme's variables (`--paper`, `--ink`, `--primary`
   and the rest), and its corners, shadows and fonts from design variables
   (`--radius`, `--radius-sm`, `--shadow-1` for raised controls, `--shadow-2`
   for floating menus, `--shadow-3` for dialogs, `--shadow-sheet`,
   `--font-body`, `--font-ui`), whose defaults are the plain look. Anything
-  new uses these instead of fixed values. A design theme is a .css file,
-  named by a UserCSS `==UserStyle==` block, added after the stylesheet: it
-  may use the color variables but never set them, and it can't use
-  background images or load anything from another site (`@import`, or a
-  `url()` that isn't `data:`), since CSS that loads from an address can send
-  the page's contents there. Pages that show secrets (Account, two-factor
-  setup and backup codes, setting a password, an email source's address) are
-  `Private`, and leave off both the design theme and Custom CSS. These variables are what design themes rely on, so
-  renaming or dropping one breaks them. The page loads the color theme,
-  then the stylesheet, then the design theme, then Custom CSS.
+  new uses these instead of fixed values: CSS themes rely on them, so
+  renaming or dropping one breaks them. A CSS theme (a `Design` in the code)
+  is a .css file, named by a UserCSS `==UserStyle==` block, that can restyle
+  anything, colors included. Every theme of either kind but Automatic can be
+  exported from its ⋯ menu: imported ones as they came, a built-in color
+  theme as the nearest Base16 scheme, and Plain as a file of the variables'
+  defaults to start from (`designs/plain.css`). The page loads the color theme, then the
+  stylesheet, then the CSS theme.
+- **CSS themes stay in their account, and load nothing.** A CSS theme is only
+  on its own account's pages, never another's or the admin site's. CSS that
+  loads from an address can send the page's contents there, so every page's
+  Content-Security-Policy limits images, fonts and stylesheets to the site
+  and `data:` URLs; the files themselves aren't searched for it. Pages that
+  show secrets (Account, two-factor setup and backup codes, setting a
+  password, an email source's address) are `Private`, and leave CSS themes off.
 - **Names left empty are filled in.** A source saved without a name takes
   its feed's title, and a filter its rule's, as real text that stays until
   edited.

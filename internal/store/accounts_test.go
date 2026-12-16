@@ -503,3 +503,51 @@ func TestMigrationAccountTimezone(t *testing.T) {
 		}
 	}
 }
+
+// Custom CSS becomes a CSS theme, chosen, starting with the one chosen
+// before.
+func TestMigrationMakesCustomCSSATheme(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "old.db")
+	db, err := sql.Open("sqlite", path+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	migrateTo(t, db, slices.IndexFunc(migrations, func(m migration) bool { return strings.Contains(m.sql, "key = 'skip_empty'") })+1)
+	for _, q := range []string{
+		`INSERT INTO users (email, created_at) VALUES ('a@example.com', 0), ('b@example.com', 0), ('c@example.com', 0), ('d@example.com', 0)`,
+		`INSERT INTO designs (user_id, slug, name, css) VALUES (2, 'camo', 'Camo', 'camo {}'), (2, 'custom-css', 'Custom CSS', 'old {}')`,
+		`INSERT INTO settings (user_id, key, value) VALUES (1, 'custom_css', 'one {}'),
+			(2, 'custom_css', 'two {}'), (2, 'design', 'camo'),
+			(3, 'custom_css', 'three {}'), (3, 'design', 'soft'),
+			(4, 'custom_css', ''), (4, 'design', 'soft')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	db.Close()
+	root, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	for user, want := range map[int64]Design{
+		1: {Slug: "custom-css", Name: "Custom CSS", CSS: "/* ==UserStyle==\n@name Custom CSS\n==/UserStyle== */\n\none {}"},
+		2: {Slug: "custom-css-2", Name: "Custom CSS 2", CSS: "/* ==UserStyle==\n@name Custom CSS 2\n==/UserStyle== */\n\ncamo {}\n\ntwo {}"},
+		3: {Slug: "custom-css", Name: "Custom CSS", CSS: "/* ==UserStyle==\n@name Custom CSS\n==/UserStyle== */\n\n" + softDesign + "\n\nthree {}"},
+	} {
+		set, _ := root.As(user).GetSettings(ctx)
+		if d, err := root.As(user).GetDesign(ctx, set.Design); err != nil || d != want {
+			t.Errorf("account %d's CSS theme = %+v (err %v), want %+v", user, d, err, want)
+		}
+	}
+	if set, _ := root.As(4).GetSettings(ctx); set.Design != "soft" {
+		t.Errorf("without custom CSS, the theme should stay: %q", set.Design)
+	}
+	var n int
+	root.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM settings WHERE key = 'custom_css'`).Scan(&n)
+	if n != 0 {
+		t.Error("the setting should be gone")
+	}
+}

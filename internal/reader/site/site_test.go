@@ -2,7 +2,11 @@ package site
 
 import (
 	"net/http/httptest"
+	"regexp"
+	"strings"
 	"testing"
+
+	"paperwait/internal/reader/theme"
 )
 
 func TestClientIP(t *testing.T) {
@@ -20,6 +24,24 @@ func TestClientIP(t *testing.T) {
 		}
 		if got := ClientIP(r); got != tc.want {
 			t.Errorf("%s with X-Real-IP %q: got %s, want %s", tc.remote, tc.real, got, tc.want)
+		}
+	}
+}
+
+// The file Plain is exported as sets the variables to the stylesheet's own
+// defaults, so starting a theme from it changes nothing by itself.
+func TestStarterMatchesDefaults(t *testing.T) {
+	layout, err := templates.ReadFile("templates/layout.html.tmpl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	decls := regexp.MustCompile(`(?m)^  (--[a-z0-9-]+: .*;)$`).FindAllStringSubmatch(theme.Plain.File(), -1)
+	if len(decls) != 8 {
+		t.Errorf("the file sets %d variables, want 8", len(decls))
+	}
+	for _, d := range decls {
+		if !strings.Contains(string(layout), d[1]) {
+			t.Errorf("%s isn't the stylesheet's default", d[1])
 		}
 	}
 }

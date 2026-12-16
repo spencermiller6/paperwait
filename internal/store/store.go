@@ -2,7 +2,7 @@
 // its own tables, and its queries are in files named for it: builder_*.go
 // for feeds, sources and the stories fetched into them; reader_*.go for how
 // feeds are laid out and read (sections, filters, settings, color
-// themes and design themes). transfer.go copies and moves sources with both sides' settings,
+// themes and CSS themes). transfer.go copies and moves sources with both sides' settings,
 // for management, manage_accounts.go keeps the accounts, their
 // passwords, two-factor secrets, sessions and password links,
 // manage_admins.go keeps the admins who manage them, apart from any account,

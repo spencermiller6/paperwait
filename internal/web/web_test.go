@@ -1426,7 +1426,7 @@ func TestConfigFile(t *testing.T) {
 		strings.Contains(settingsOnly, `"feeds"`) || strings.Contains(settingsOnly, "http://a/feed") {
 		t.Errorf("settings-only export: %d %v\n%s", rec.Code, rec.Header(), settingsOnly)
 	}
-	if r := postConfig(t, h, settingsOnly); message(r) != "Imported: settings, themes, designs and filters; the file has no feeds." {
+	if r := postConfig(t, h, settingsOnly); message(r) != "Imported: settings, color and CSS themes and filters; the file has no feeds." {
 		t.Errorf("settings-only import: %q", message(r))
 	}
 
@@ -1501,8 +1501,10 @@ func TestConfigFile(t *testing.T) {
 		`id="scheme-file" name="scheme" accept=".yaml,.yml,application/yaml,text/yaml" required
              data-picker="Choose file" form="theme-file">
       <button data-apply data-busy="Importing…" form="theme-file">Import</button>`,
-		`data-picker="Import" data-load-into="custom_css">
-    </div>`,
+		`<label for="design-file">CSS theme file</label>`,
+		`id="design-file" name="design" accept=".css,text/css" required
+             data-picker="Choose file" form="design-import">
+      <button data-apply data-busy="Importing…" form="design-import">Import</button>`,
 	} {
 		if !strings.Contains(settingsPage, want) {
 			t.Errorf("settings page should contain %q", want)
@@ -1611,7 +1613,7 @@ func TestThemes(t *testing.T) {
 	}
 
 	// Every page is told the settings its script follows.
-	if page := get(t, h, "/editions").body; !strings.Contains(page, `<html lang="en" data-help="show" data-handles="show">`) {
+	if page := get(t, h, "/editions").body; !strings.Contains(page, `<html lang="en" data-help="show" data-handles="show" data-backdrop="dim">`) {
 		t.Error("pages should know the help and handles settings")
 	}
 
@@ -1624,7 +1626,7 @@ func TestThemes(t *testing.T) {
 		t.Errorf("help: %q", message(r))
 	}
 	if page := get(t, h, "/settings").body; !strings.Contains(page, `data-help="hide"`) || !strings.Contains(page, `value="hide" checked`) ||
-		!strings.Contains(page, `<p class="hint">CSS can load things from other websites, and send them what's on the page`) {
+		!strings.Contains(page, `<p class="hint">A CSS theme can hide or disguise parts of the site`) {
 		t.Error("settings should show help text hidden, but not the CSS warning")
 	}
 	if r := post(t, h, "/settings", url.Values{"help": {"some"}}); message(r) != "Choose Show or Hide." {
@@ -1732,7 +1734,7 @@ func TestThemes(t *testing.T) {
 		t.Errorf("delete twice: %q", message(r))
 	}
 
-	// Design themes: Plain until another is chosen; Soft is built in.
+	// CSS themes: Plain until another is chosen; Soft is built in.
 	if settings := get(t, h, "/settings").body; !strings.Contains(settings, `name="design" value="plain" checked`) ||
 		!strings.Contains(settings, `<template data-design="soft">/* ==UserStyle==`) || strings.Contains(settings, `form="delete-design-soft"`) {
 		t.Error("settings should show Plain chosen, and Soft to preview, not deletable")
@@ -1746,29 +1748,22 @@ func TestThemes(t *testing.T) {
 	if page := get(t, h, "/editions").body; !strings.Contains(page, `<style id="design-css">/* ==UserStyle==`) {
 		t.Error("pages should use Soft")
 	}
-	if r := post(t, h, "/settings", url.Values{"design": {"missing"}}); message(r) != "That design theme no longer exists." {
+	if r := post(t, h, "/settings", url.Values{"design": {"missing"}}); message(r) != "That CSS theme no longer exists." {
 		t.Errorf("unknown design: %q", message(r))
 	}
-	// Importing one adds it and chooses it; one that sets colors isn't imported.
-	if r := postUpload(t, h, "/settings/designs", nil, "design", "bad.css", ":root { --paper: red }"); message(r) !=
-		"That isn't a design theme paperwait can use: a design can't set --paper: colors come from the color theme." {
-		t.Errorf("bad design: %q", message(r))
-	}
-	camo := "/* ==UserStyle==\n@name Camo\n@author Spec\n==/UserStyle== */\n:root { --radius: 9px; }"
+	// Importing one adds it and chooses it. It can set colors.
+	camo := "/* ==UserStyle==\n@name Camo\n@author Spec\n==/UserStyle== */\n:root { --radius: 9px; --paper: red }"
 	if r := postUpload(t, h, "/settings/designs", nil, "design", "camo.css", camo); message(r) != "Imported Camo and switched to it." {
 		t.Fatalf("import design: %q", message(r))
 	}
-	postUpload(t, h, "/settings", url.Values{"custom_css": {"a { color: red }"}}, "", "", "")
 	page = get(t, h, "/editions").body
-	if i, j := strings.Index(page, ":root { --radius: 9px; }</style>"), strings.Index(page, "<style>a { color: red }</style>"); i < 0 || j < i ||
-		i < strings.Index(page, "--font-ui: Helvetica") {
-		t.Error("the design should come after the main stylesheet and before custom CSS")
+	if i := strings.Index(page, ":root { --radius: 9px; --paper: red }</style>"); i < strings.Index(page, "--font-ui: Helvetica") {
+		t.Error("the CSS theme should come after the main stylesheet")
 	}
-	// Neither is on pages that show secrets.
+	// It isn't on pages that show secrets.
 	for _, path := range []string{"/account", "/account/two-factor"} {
-		if page := get(t, h, path).body; strings.Contains(page, "--radius: 9px") || strings.Contains(page, "color: red") ||
-			!strings.Contains(page, "--font-ui: Helvetica") {
-			t.Errorf("%s should leave off the design and custom CSS", path)
+		if page := get(t, h, path).body; strings.Contains(page, "--radius: 9px") || !strings.Contains(page, "--font-ui: Helvetica") {
+			t.Errorf("%s should leave off the CSS theme", path)
 		}
 	}
 	settings = get(t, h, "/settings").body
@@ -1777,36 +1772,28 @@ func TestThemes(t *testing.T) {
 		t.Error("settings page should list the imported design, chosen and deletable")
 	}
 	// Deleting the chosen design goes back to Plain.
-	if r := post(t, h, "/settings/designs/camo/delete", nil); message(r) != "Design theme deleted." {
+	if r := post(t, h, "/settings/designs/camo/delete", nil); message(r) != "CSS theme deleted." {
 		t.Errorf("delete design: %q", message(r))
 	}
 	if settings := get(t, h, "/settings").body; !strings.Contains(settings, `name="design" value="plain" checked`) {
 		t.Error("deleting the chosen design should go back to Plain")
 	}
-	if r := post(t, h, "/settings/designs/camo/delete", nil); message(r) != "That design theme was already deleted." {
+	if r := post(t, h, "/settings/designs/camo/delete", nil); message(r) != "That CSS theme was already deleted." {
 		t.Errorf("delete design twice: %q", message(r))
 	}
 
-	// Custom CSS goes after everything else, from the box or a file.
-	if r := postUpload(t, h, "/settings", url.Values{"custom_css": {":root { --ink: #123456; }\r\n"}}, "", "", ""); message(r) != "Settings applied." {
-		t.Errorf("save css: %q", message(r))
-	}
-	page = get(t, h, "/editions").body
-	if i, j := strings.Index(page, "--font-ui: Helvetica"), strings.Index(page, "<style>:root { --ink: #123456; }</style>"); i < 0 || j < i {
-		t.Error("custom CSS should come after the main stylesheet")
-	}
-	postUpload(t, h, "/settings", url.Values{"custom_css": {"ignored"}}, "css_file", "my.css", `a::after { content: "</b>" }`)
-	if page := get(t, h, "/editions").body; !strings.Contains(page, `<style>a::after { content: "<\/b>" }</style>`) {
-		t.Error("a file should replace the box, with </ kept inside the style element")
-	}
-	if r := postUpload(t, h, "/settings", url.Values{"custom_css": {"</STYLE><script>"}}, "", "", ""); message(r) != "The CSS can't contain </style>." {
+	// CSS can't end its style element, and its </ is kept inside it.
+	if r := postUpload(t, h, "/settings/designs", nil, "design", "bad.css", "</STYLE><script>"); message(r) !=
+		"That isn't a CSS theme paperwait can use: the CSS can't contain </style>." {
 		t.Errorf("style break-out: %q", message(r))
 	}
-	if r := postUpload(t, h, "/settings", url.Values{"custom_css": {"  "}}, "", "", ""); message(r) != "Settings applied." {
-		t.Errorf("clear css: %q", message(r))
+	postUpload(t, h, "/settings/designs", nil, "design", "mine.css", `a::after { content: "</b>" }`)
+	if page := get(t, h, "/editions").body; !strings.Contains(page, `<style id="design-css">a::after { content: "<\/b>" }</style>`) {
+		t.Error("</ should be kept inside the style element")
 	}
+	post(t, h, "/settings/designs/mine/delete", nil)
 	// Changing appearance leaves other settings alone.
-	if set, _ := st.GetSettings(ctx); set.Handles != "show" || set.CustomCSS != "" {
+	if set, _ := st.GetSettings(ctx); set.Handles != "show" {
 		t.Errorf("settings: %+v", set)
 	}
 	post(t, h, "/settings", url.Values{"handles": {"hide"}})
@@ -2427,8 +2414,8 @@ func TestSettingsForm(t *testing.T) {
 		t.Fatalf("settings page should start with one form of settings, before About: %s", page)
 	}
 	prefs := page[start:end]
-	for _, name := range []string{"theme", "custom_css", "css_file", "home", "help", "date_order", "clock",
-		"email_to", "new_saved", "pick_folder", "pinned", "handles"} {
+	for _, name := range []string{"theme", "design", "home", "help", "date_order", "clock",
+		"email_to", "new_saved", "pick_folder", "pinned", "handles", "backdrop"} {
 		if !strings.Contains(prefs, `name="`+name+`"`) {
 			t.Errorf("the settings form should have %s", name)
 		}
@@ -2454,7 +2441,7 @@ func TestSettingsForm(t *testing.T) {
 		t.Errorf("bad handles: %q", message(r))
 	}
 	post(t, h, "/settings", url.Values{"handles": {"hide"}})
-	if page := get(t, h, "/feeds").body; !strings.Contains(page, `data-handles="hide">`) {
+	if page := get(t, h, "/feeds").body; !strings.Contains(page, `data-handles="hide"`) {
 		t.Error("pages should know drag handles are hidden")
 	}
 	if r := get(t, h, "/account/export?part=settings"); !strings.Contains(r.body, `"handles": "hide"`) {
@@ -2676,5 +2663,118 @@ func TestFeedPins(t *testing.T) {
 	}
 	if pins, _ := st.PinnedFeeds(ctx); len(pins) != 1 || pins[0].ID != a.ID {
 		t.Errorf("pinned after import: %v", pins)
+	}
+}
+
+// Pages have the browser load images, fonts and stylesheets only from the
+// site, whatever a CSS theme says, and one account's theme is on no other
+// account's pages.
+func TestCSSThemeKeptIn(t *testing.T) {
+	s, st := newServer(t)
+	h := s.Handler()
+	if r := postUpload(t, h, "/settings/designs", nil, "design", "mine.css", "a { color: red }"); message(r) != "Imported mine and switched to it." {
+		t.Fatalf("import: %q", message(r))
+	}
+	req := httptest.NewRequest("GET", "/editions", nil)
+	req.AddCookie(&http.Cookie{Name: "paperwait_session", Value: s.session})
+	rec := httptest.NewRecorder()
+	s.handler.ServeHTTP(rec, req)
+	if !strings.Contains(rec.Body.String(), "a { color: red }") {
+		t.Error("the page should use the CSS theme")
+	}
+	policy := rec.Header().Get("Content-Security-Policy")
+	for _, want := range []string{"img-src 'self' data:;", "font-src 'self' data:;", "style-src 'self' 'unsafe-inline'"} {
+		if !strings.Contains(policy, want) {
+			t.Errorf("policy %q should have %s", policy, want)
+		}
+	}
+
+	addAccount(t, st, "other@example.com", testPassword)
+	session := logIn(t, s.handler, "other@example.com", testPassword)
+	for _, path := range []string{"/editions", "/settings"} {
+		if r, _ := as(t, s.handler, "GET", path, session, nil); r.code != http.StatusOK || strings.Contains(r.body, "a { color: red }") {
+			t.Errorf("another account's %s has the theme", path)
+		}
+	}
+}
+
+// Every theme but Automatic can be exported, from its ⋯ menu or pinned, and
+// imported ones deleted there too. An account exports only its own.
+func TestThemeMenus(t *testing.T) {
+	s, st := newServer(t)
+	h := s.Handler()
+	css := "/* ==UserStyle==\n@name A/B\n==/UserStyle== */\na::after { content: \"</b>\" }\n"
+	postUpload(t, h, "/settings/designs", nil, "design", "ab.css", css)
+	if r := get(t, h, "/settings/designs/a-b/export"); r.body != css {
+		t.Errorf("exported CSS: %q", r.body)
+	}
+	scheme := get(t, h, "/settings/themes/dark/export").body
+	if !strings.Contains(scheme, "system: base16") || !strings.Contains(scheme, `base00: "#1e1c19"`) {
+		t.Errorf("exported scheme: %s", scheme)
+	}
+	if r := postUpload(t, h, "/settings/themes", nil, "scheme", "dark.yaml", scheme); message(r) != "Imported Dark and switched to it." {
+		t.Errorf("import the exported scheme: %q", message(r))
+	}
+	if again := get(t, h, "/settings/themes/dark-imported/export").body; again != scheme {
+		t.Errorf("exported again: %s", again)
+	}
+
+	for _, pinned := range []string{"", "export,delete"} {
+		post(t, h, "/settings", url.Values{"pinned": strings.Split(pinned, ",")})
+		page := get(t, h, "/settings").body
+		for _, slug := range []string{"themes/light", "themes/dark-imported", "designs/plain", "designs/soft", "designs/a-b"} {
+			if strings.Count(page, `href="/settings/`+slug+`/export"`) != 1 {
+				t.Errorf("pinned %q: %s should have one Export", pinned, slug)
+			}
+		}
+		for form, want := range map[string]int{"theme-dark-imported": 1, "design-a-b": 1, "theme-dark": 0, "design-soft": 0, "design-plain": 0} {
+			if strings.Count(page, `form="delete-`+form+`"`) != want || strings.Count(page, `id="delete-`+form+`"`) != want {
+				t.Errorf("pinned %q: %s should have %d Delete", pinned, form, want)
+			}
+		}
+		if strings.Contains(page, "/settings/themes/auto/export") {
+			t.Error("Automatic has no file to export")
+		}
+	}
+
+	addAccount(t, st, "other@example.com", testPassword)
+	session := logIn(t, s.handler, "other@example.com", testPassword)
+	for _, path := range []string{"/settings/designs/a-b/export", "/settings/themes/dark-imported/export"} {
+		if r, _ := as(t, s.handler, "GET", path, session, nil); r.code != http.StatusSeeOther {
+			t.Errorf("another account's %s: %d", path, r.code)
+		}
+	}
+}
+
+// The page behind a popup is dimmed until the account chooses otherwise,
+// and a backup keeps the choice.
+func TestBackdrop(t *testing.T) {
+	s, _ := newServer(t)
+	h := s.Handler()
+	if page := get(t, h, "/settings").body; !strings.Contains(page, `name="backdrop" value="dim" checked`) {
+		t.Error("Dim should be chosen to begin with")
+	}
+	for _, v := range []string{"off", "dim", "blur"} {
+		if r := post(t, h, "/settings", url.Values{"backdrop": {v}}); message(r) != "Settings applied." {
+			t.Errorf("%s: %q", v, message(r))
+		}
+		if page := get(t, h, "/feeds").body; !strings.Contains(page, `data-backdrop="`+v+`">`) {
+			t.Errorf("pages should have %s", v)
+		}
+	}
+	if r := post(t, h, "/settings", url.Values{"backdrop": {"both"}}); message(r) != "Choose Off, Blur or Dim." {
+		t.Errorf("unknown choice: %q", message(r))
+	}
+	backup := get(t, h, "/account/export?part=settings").body
+	if !strings.Contains(backup, `"backdrop": "blur"`) {
+		t.Errorf("backup: %s", backup)
+	}
+	post(t, h, "/settings", url.Values{"backdrop": {"off"}})
+	postConfig(t, h, backup)
+	if page := get(t, h, "/feeds").body; !strings.Contains(page, `data-backdrop="blur">`) {
+		t.Error("restoring the backup should bring Blur back")
+	}
+	if r := postConfig(t, h, `{"version": 1, "settings": {"backdrop": "both"}}`); !strings.Contains(message(r), `backdrop should be "off", "blur" or "dim"`) {
+		t.Errorf("bad backup: %q", message(r))
 	}
 }

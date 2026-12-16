@@ -12,10 +12,10 @@ import (
 // Settings are an account's, and apply to every one of its feeds.
 type Settings struct {
 	Theme      string   // the web UI's color theme: a built-in or imported one's slug, or "auto"
-	Design     string   // the web UI's design theme: a built-in or imported one's slug
-	CustomCSS  string   // added after the themes, to restyle anything
+	Design     string   // the web UI's CSS theme: a built-in or imported one's slug
 	Home       string   // the web UI's page the site's address opens: "editions", "saved", "feeds", "filters", "settings" or a pinned feed's latest edition (see HomeFeed)
 	Help       string   // whether the web UI shows its help text, such as hints under fields: "show" or "hide"
+	Backdrop   string   // what happens to the page behind a popup: "off" (nothing), "blur" or "dim"
 	DateOrder  string   // the order dates are shown in: "mdy", "dmy" or "ymd"
 	Clock      string   // how times are shown: "12" (3:04 PM) or "24" (15:04)
 	NewSaved   string   // where a newly saved story goes in its folder: "top" or "bottom"
@@ -28,7 +28,7 @@ type Settings struct {
 
 // DefaultSettings are used for any setting that hasn't been saved.
 var DefaultSettings = Settings{Theme: "auto", Design: "plain", Home: "editions", Help: "show",
-	Handles: "show", DateOrder: "mdy", Clock: "24", NewSaved: "top", PickFolder: "off", Pinned: []string{"save"}, Timezone: "UTC"}
+	Handles: "show", Backdrop: "dim", DateOrder: "mdy", Clock: "24", NewSaved: "top", PickFolder: "off", Pinned: []string{"save"}, Timezone: "UTC"}
 
 // GetSettings returns the account's saved settings, with defaults for the rest.
 func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
@@ -52,8 +52,6 @@ func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
 			if value != "" {
 				out.Design = value
 			}
-		case "custom_css":
-			out.CustomCSS = value
 		case "home":
 			if value != "" {
 				out.Home = value
@@ -65,6 +63,10 @@ func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
 		case "handles":
 			if value != "" {
 				out.Handles = value
+			}
+		case "backdrop":
+			if value != "" {
+				out.Backdrop = value
 			}
 		case "date_order":
 			if value != "" {
@@ -112,10 +114,10 @@ func (s *Store) SaveSettings(ctx context.Context, set Settings) error {
 	for key, value := range map[string]string{
 		"theme":       set.Theme,
 		"design":      set.Design,
-		"custom_css":  set.CustomCSS,
 		"home":        set.Home,
 		"help":        set.Help,
 		"handles":     set.Handles,
+		"backdrop":    set.Backdrop,
 		"date_order":  set.DateOrder,
 		"clock":       set.Clock,
 		"new_saved":   set.NewSaved,
@@ -199,7 +201,7 @@ func (s *Store) DeleteTheme(ctx context.Context, slug string) error {
 
 // ---- imported designs ----
 
-// A Design is an imported design theme: a stylesheet, kept as it was
+// A Design is an imported CSS theme: a stylesheet, kept as it was
 // imported.
 type Design struct {
 	Slug   string

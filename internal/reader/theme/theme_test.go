@@ -1,6 +1,9 @@
 package theme
 
 import (
+	"bytes"
+	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -121,6 +124,39 @@ func TestCSS(t *testing.T) {
 	for _, th := range BuiltIns {
 		if decl := th.Colors.declarations(); strings.Contains(decl, ": ;") || strings.Count(decl, "#") != 18 {
 			t.Errorf("%s is missing colors: %s", th.Name, decl)
+		}
+	}
+}
+
+func TestSchemeFile(t *testing.T) {
+	// A scheme reads back the same, whatever its name.
+	palette := map[string]string{}
+	for i, key := range PaletteKeys {
+		palette[key] = fmt.Sprintf("#%06d", i)
+	}
+	want := Scheme{Name: `Odd: "name" #1`, Author: "A <a@example.com>", Variant: "dark", Palette: palette}
+	file, err := want.File()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ParseScheme(bytes.NewReader(file)); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("read back %+v (%v) from:\n%s", got, err, file)
+	}
+	// A built-in theme's keeps its main colors.
+	for _, b := range BuiltIns {
+		file, err := b.Scheme().File()
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := ParseScheme(bytes.NewReader(file))
+		if err != nil {
+			t.Errorf("%s: %v", b.Name, err)
+			continue
+		}
+		got, c := s.Theme(b.Slug).Colors, b.Colors
+		if got.Dark != c.Dark || got.Page != c.Page || got.Paper != c.Paper || got.Ink != c.Ink || got.Primary != c.Primary ||
+			got.Danger != c.Danger || got.Ok != c.Ok || got.Rule != c.Rule {
+			t.Errorf("%s came back as %+v", b.Name, got)
 		}
 	}
 }
