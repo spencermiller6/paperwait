@@ -58,11 +58,12 @@ that presents, and management, which coordinates both.
   each one deleted.
 - **Don't expose the machinery.** The reader shouldn't reveal whether an
   edition was generated on time, later, or not yet.
-- **No algorithmic ranking.** What an edition shows depends only on its
-  stories, their dates and the reader's own filters. Nothing is learned from
-  reading, clicking or saving, and filters have no weights or scores. A
-  Prefer filter only decides which stories fill an edition's caps first; it
-  never adds or reorders them.
+- **Algorithm-free.** paperwait is deterministic: it does what the user tells
+  it to, nothing more and nothing less. It doesn't keep track of what users
+  do, or learn from it. What an edition shows depends only on its stories,
+  their dates and the user's own settings and filters, and filters have no
+  weights or scores. A Prefer filter only decides which stories fill an
+  edition's caps first; it never adds or reorders them.
 - **The builder checks in reliably.** Design for an always-on server; don't
   build machinery for catching up after long downtime.
 - **Accounts keep apart.** Each account is its own paperwait: its feeds, filters,
