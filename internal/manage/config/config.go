@@ -1,6 +1,6 @@
-// Package config exports a whole paperwait setup (settings, imported color
+// Package config exports a whole Paperwait setup (settings, imported color
 // and CSS themes, feeds, their sections and sources) as JSON, and imports it again, for backups, moving
-// between machines or keeping it in git. What paperwait learns by itself, such
+// between machines or keeping it in git. What Paperwait learns by itself, such
 // as fetched stories and editions, isn't included, except each source's own
 // title, which keeps the file readable.
 package config
@@ -48,7 +48,7 @@ func (cfg Config) Warning() string {
 }
 
 // SettingsOnly is cfg without its feeds: the settings, themes, designs and filters,
-// to share how paperwait looks and works without the subscriptions.
+// to share how Paperwait looks and works without the subscriptions.
 func (cfg Config) SettingsOnly() Config {
 	cfg.Feeds = nil
 	// A home that's one of the feeds goes with them.

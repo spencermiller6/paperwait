@@ -1,6 +1,6 @@
 # Design
 
-How paperwait is put together, the principles it's built on, and the
+How Paperwait is put together, the principles it's built on, and the
 conventions settled as it goes. Read this before changing the code. When a
 change settles something worth keeping, or makes a line here wrong, update this
 file in the same commit. Keep each line short, and drop ones that stop being
@@ -8,7 +8,7 @@ true. This isn't a history; that's git's job.
 
 ## Architecture
 
-paperwait has three parts: a builder that aggregates, a reader
+Paperwait has three parts: a builder that aggregates, a reader
 that presents, and management, which coordinates both.
 - `internal/builder` – fetching feeds as their blocks end; `fetch` (RSS/Atom,
   gofeed), `ktn` (making email sources with Kill the Newsletter) and
@@ -58,7 +58,7 @@ that presents, and management, which coordinates both.
   each one deleted.
 - **Don't expose the machinery.** The reader shouldn't reveal whether an
   edition was generated on time, later, or not yet.
-- **Algorithm-free.** paperwait is deterministic: it does what the user tells
+- **Algorithm-free.** Paperwait is deterministic: it does what the user tells
   it to, nothing more and nothing less. It doesn't keep track of what users
   do, or learn from it. What an edition shows depends only on its stories,
   their dates and the user's own settings and filters, and filters have no
@@ -66,10 +66,10 @@ that presents, and management, which coordinates both.
   edition's caps first; it never adds or reorders them.
 - **The builder checks in reliably.** Design for an always-on server; don't
   build machinery for catching up after long downtime.
-- **Accounts keep apart.** Each account is its own paperwait: its feeds, filters,
+- **Accounts keep apart.** Each account is its own Paperwait: its feeds, filters,
   saved stories and settings are its own, and nothing is shared between
   accounts. Accounts are made by an admin, from the CLI or the admin site, or
-  by a program holding an API token, through the admin API; paperwait has no
+  by a program holding an API token, through the admin API; Paperwait has no
   sign-up page of its own. With email set up, the admin site and the API
   email a new account a link to set its own password. An admin can suspend an account: its feeds stop,
   and it can only reach its Account page, to take its data away; nothing is
@@ -112,6 +112,9 @@ couldn't tell from the code alone.
   and admins, recovery, and backups (`config export`/`import`). Everything else
   is web only. An admin API endpoint doesn't need a matching command, or the
   reverse.
+- **Paperwait is capitalized as a name.** Text and comments say "Paperwait".
+  The command, and what's named after it (files, paths, services, cookies,
+  the OPML namespace), stay lowercase.
 - **American English.** All text, from UI and messages to comments and docs,
   uses American spelling (color, canceled, -ize). Names fixed elsewhere, like
   `aria-labelledby`, keep theirs.
@@ -204,10 +207,10 @@ couldn't tell from the code alone.
   show secrets (Account, two-factor setup and backup codes, setting a
   password, an email source's address) are `Private`, and leave CSS themes off.
 - **The logo is Durandus's P.** The icons are the capital P of Durandus
-  118G, upright, and the name in the top bar is set in the same font,
-  lowercase; nothing else uses it. The font is under the SIL Open Font
-  License, kept beside it in `internal/reader/site/static`, which both the
-  site and the admin site serve without a login.
+  118G, upright, and the name in the top bar is set in the same font;
+  nothing else uses it. The font is under the SIL Open Font License, kept
+  beside it in `internal/reader/site/static`, which both the site and the
+  admin site serve without a login.
 - **Names left empty are filled in.** A source saved without a name takes
   its feed's title, and a filter its rule's, as real text that stays until
   edited.

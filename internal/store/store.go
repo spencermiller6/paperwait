@@ -1,4 +1,4 @@
-// Package store keeps paperwait's data in one SQLite database. Each side owns
+// Package store keeps Paperwait's data in one SQLite database. Each side owns
 // its own tables, and its queries are in files named for it: builder_*.go
 // for feeds, sources and the stories fetched into them; reader_*.go for how
 // feeds are laid out and read (sections, filters, settings, color
@@ -73,7 +73,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	}
 	// Migrations run on a connection of their own, whose transactions take
 	// the write lock as they begin, waiting up to a minute for it. So two
-	// processes opening the database at once, such as paperwait and the
+	// processes opening the database at once, such as Paperwait and the
 	// admin site after a deploy, take turns, and the second finds the
 	// first's migrations done.
 	mdb, err := sql.Open("sqlite", dsn("60000")+"&_txlock=immediate")

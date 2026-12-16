@@ -50,7 +50,7 @@ func TestQR(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(k.URL(), "secret="+k.Secret()) || !strings.Contains(k.URL(), "issuer=paperwait") {
+	if !strings.Contains(k.URL(), "secret="+k.Secret()) || !strings.Contains(k.URL(), "issuer=Paperwait") {
 		t.Errorf("URL %q doesn't hold the secret and issuer", k.URL())
 	}
 	if uri, err := k.QRDataURI(); err != nil || !strings.HasPrefix(uri, "data:image/png;base64,") {

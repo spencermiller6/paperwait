@@ -73,7 +73,7 @@ type Scheduler struct {
 const expireEvery = 24 * time.Hour
 
 // Run blocks until ctx is canceled. When a block of a feed's schedule
-// ends, or as soon as paperwait is running again after missing it, the feed's
+// ends, or as soon as Paperwait is running again after missing it, the feed's
 // sources are fetched, so the block's stories are stored for reading, and
 // the block is announced. Feeds of suspended accounts are skipped.
 // Feeds are re-read every tick, so changes made in the web UI or by
@@ -93,7 +93,7 @@ func (s *Scheduler) Run(ctx context.Context) error {
 	}
 }
 
-// expire deletes the stories of expired editions, when paperwait starts and
+// expire deletes the stories of expired editions, when Paperwait starts and
 // then daily. A failure is logged and tried again the next day.
 func (s *Scheduler) expire(ctx context.Context, now time.Time) {
 	if !s.expired.IsZero() && now.Sub(s.expired) < expireEvery {

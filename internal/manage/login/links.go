@@ -49,11 +49,11 @@ func (l *Links) Send(ctx context.Context, st *store.Store, acc store.Account, we
 	}
 	base := strings.TrimRight(l.URL, "/")
 	link := base + "/login/password?" + url.Values{"token": {token}}.Encode()
-	subject, text := "Reset your paperwait password",
+	subject, text := "Reset your Paperwait password",
 		"Someone asked to set a new password for "+acc.Email+" on "+base+". Set one here:\n\n"+link+"\n\n"+
 			"The link works once, for the next 24 hours. If it wasn't you, ignore this email: your password hasn't changed.\n"
 	if welcome {
-		subject, text = "Set your paperwait password",
+		subject, text = "Set your Paperwait password",
 			"An account for "+acc.Email+" has been made on "+base+". Set its password here:\n\n"+link+"\n\n"+
 				"The link works once, for the next 24 hours. After that, ask for a new one with Forgot password on the login page.\n"
 	}

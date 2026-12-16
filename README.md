@@ -1,4 +1,4 @@
-# paperwait
+# Paperwait
 
 Curated RSS digests on a schedule: group sources into named feeds (newspapers),
 give each a cron schedule, and read an edition for every stretch between two of
@@ -17,7 +17,7 @@ Everything belongs to an account: its feeds, sources, filters, saved stories,
 themes and settings are its own, and nothing is shared between accounts. The CLI
 adds and removes accounts (`user add`, `user list`, `user passwd`, `user 2fa-off`,
 `user suspend`, `user resume`, `user rm`), and so do the admin site and the admin
-API (below); paperwait has no sign-up page of its own. A suspended account's feeds
+API (below); Paperwait has no sign-up page of its own. A suspended account's feeds
 aren't fetched and no editions are sent; logging in to it shows only its Account
 page, saying it's suspended, where it can still change its login and download its
 backup and each feed's OPML, but not restore a backup. Its browsers stay signed
@@ -63,7 +63,7 @@ restart.
 
 Sites without good feeds of their own, such as YouTube channels (whose own
 feeds often fail for hours), can be read through [RSSHub](https://docs.rsshub.app),
-which makes feeds for them. Run an RSSHub server and point paperwait at it:
+which makes feeds for them. Run an RSSHub server and point Paperwait at it:
 
 ```sh
 PAPERWAIT_RSSHUB=http://localhost:1200   # Find feed only asks RSSHub with it
@@ -73,7 +73,7 @@ Then Find feed asks RSSHub first: paste a link such as
 `https://www.youtube.com/@name` and it finds RSSHub's feed for it, falling back
 to the site's own feed if RSSHub has none or can't make it just now. The source
 keeps RSSHub's full address, so it fetches like any other feed, and anything a
-site needs, such as a login, is set up in RSSHub rather than paperwait. On a server,
+site needs, such as a login, is set up in RSSHub rather than Paperwait. On a server,
 `PAPERWAIT_RSSHUB` goes in `/etc/paperwait/rsshub.env` (see below).
 
 The web UI also creates and deletes feeds, sets schedules, adds, removes and
@@ -86,7 +86,7 @@ import and export. To save a link or
 add it as a source from elsewhere, such as a bookmarklet or a phone's share
 menu, open `/add?url=…&title=…`: it saves the page for later, in a folder if
 you name one, or asks which feed and section, then opens that feed's form with
-the address filled in, or makes an email source named after the title. On Android, installing paperwait from Chrome (Add to home screen) puts it in
+the address filled in, or makes an email source named after the title. On Android, installing Paperwait from Chrome (Add to home screen) puts it in
 the share menu, which opens that page with the shared link. Every page needs
 logging in with an account's email and password. The Account page changes
 them (either needs the current password) and logs out. A new password signs
@@ -182,8 +182,8 @@ link confirming a subscription works from the edition it arrives in. Deleting
 the source unsubscribes from everything sent to it: its address stops taking
 mail, unless a copy of the source in another feed still has it.
 
-paperwait makes these with [Kill the Newsletter](https://kill-the-newsletter.com),
-which turns the mail sent to an address into a feed. Point paperwait at it:
+Paperwait makes these with [Kill the Newsletter](https://kill-the-newsletter.com),
+which turns the mail sent to an address into a feed. Point Paperwait at it:
 
 ```sh
 PAPERWAIT_KTN=https://kill-the-newsletter.com   # or your own server
@@ -198,11 +198,11 @@ sources in them to yourself. On a server, `PAPERWAIT_KTN` goes in
 `/etc/paperwait/ktn.env` (see below).
 
 ## Running on a server
-`deploy/deploy.sh [user@]host` builds paperwait for linux/amd64, installs it as
+`deploy/deploy.sh [user@]host` builds Paperwait for linux/amd64, installs it as
 `/usr/local/bin/paperwait` with a systemd service (`deploy/paperwait.service`) that
 runs as its own `paperwait` user, and restarts it. The remote user needs sudo; the
 script asks for its password once. Run it again to deploy each new version:
-database changes are applied when paperwait starts, and a restart never resends an
+database changes are applied when Paperwait starts, and a restart never resends an
 edition that was already emailed.
 
 Upgrading from before accounts puts everything there was into one account
@@ -218,11 +218,11 @@ The service starts on boot and restarts if it crashes. On the server:
 - RSSHub runs best in Docker, on the server's localhost only so it needs no
   password: `sudo docker run -d --name rsshub --restart unless-stopped -p
   127.0.0.1:1200:1200 diygod/rsshub`, then put `PAPERWAIT_RSSHUB=http://localhost:1200`
-  in `/etc/paperwait/rsshub.env` and restart paperwait. Update RSSHub now and then, as
+  in `/etc/paperwait/rsshub.env` and restart Paperwait. Update RSSHub now and then, as
   its fixes for sites that change are the point of it: `sudo docker pull
   diygod/rsshub`, then remove the container and run it again
 - for email sources, put `PAPERWAIT_KTN=https://kill-the-newsletter.com` in
-  `/etc/paperwait/ktn.env` and restart paperwait
+  `/etc/paperwait/ktn.env` and restart Paperwait
 - `systemctl status paperwait`, and `sudo journalctl -u paperwait -f` for the log
   (`delivered` and `delivery failed` lines are about email)
 - the web UI is on the server's `localhost:8080`; reach it from your machine
@@ -269,17 +269,17 @@ The architecture, design principles and conventions are in
 ## License
 Copyright (C) 2026 Spencer Miller
 
-paperwait is free software: you can redistribute it and/or modify it under the
+Paperwait is free software: you can redistribute it and/or modify it under the
 terms of the GNU Affero General Public License as published by the Free Software
 Foundation, either version 3 of the License, or (at your option) any later
 version.
 
-paperwait is distributed in the hope that it will be useful, but WITHOUT ANY
+Paperwait is distributed in the hope that it will be useful, but WITHOUT ANY
 WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
 PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
 
 You should have received a copy of the GNU Affero General Public License along
-with paperwait, in [LICENSE](LICENSE). If not, see <https://www.gnu.org/licenses/>.
+with Paperwait, in [LICENSE](LICENSE). If not, see <https://www.gnu.org/licenses/>.
 
-The name paperwait is a trademark, which the license doesn't cover: see
+The name Paperwait is a trademark, which the license doesn't cover: see
 [TRADEMARKS.md](TRADEMARKS.md).

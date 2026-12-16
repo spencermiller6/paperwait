@@ -23,7 +23,7 @@ import (
 )
 
 // Issuer is what authenticator apps call the site the codes are for.
-const Issuer = "paperwait"
+const Issuer = "Paperwait"
 
 // period is how long each code lasts.
 const period = 30 * time.Second

@@ -1,4 +1,4 @@
-// Package web puts paperwait's web UI together: the reader's pages and
+// Package web puts Paperwait's web UI together: the reader's pages and
 // management's, in one site.
 package web
 

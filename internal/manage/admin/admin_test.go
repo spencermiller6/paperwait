@@ -361,7 +361,7 @@ func TestSendLink(t *testing.T) {
 	}
 	_, token, _ := strings.Cut(m.text, "?token=")
 	token, _, _ = strings.Cut(token, "\n")
-	if m.to != "a@example.com" || m.subject != "Set your paperwait password" || token == "" {
+	if m.to != "a@example.com" || m.subject != "Set your Paperwait password" || token == "" {
 		t.Fatalf("resent %q to %q: %s", m.subject, m.to, m.text)
 	}
 
@@ -382,7 +382,7 @@ func TestSendLink(t *testing.T) {
 	if r := do(t, h, "GET", "/", session, nil); strings.Contains(r.body, "hasn't set a password yet") {
 		t.Fatal("the list still says it has no password")
 	}
-	if r := send(h); strings.Contains(r.location, "err=") || m.subject != "Reset your paperwait password" {
+	if r := send(h); strings.Contains(r.location, "err=") || m.subject != "Reset your Paperwait password" {
 		t.Fatalf("sending a reset: got to %q, sending %q", r.location, m.subject)
 	}
 	if _, now, _ := st.FindAccount(ctx, "a@example.com"); string(now) != string(hash) {

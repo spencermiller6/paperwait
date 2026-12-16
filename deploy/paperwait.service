@@ -1,5 +1,5 @@
 [Unit]
-Description=paperwait scheduled RSS digests
+Description=Paperwait scheduled RSS digests
 After=network-online.target
 Wants=network-online.target
 

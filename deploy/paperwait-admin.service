@@ -1,6 +1,6 @@
 [Unit]
-Description=paperwait admin site (manages accounts)
-# After paperwait, so on boot it starts second (opening the database at
+Description=Paperwait admin site (manages accounts)
+# After Paperwait, so on boot it starts second (opening the database at
 # the same time is safe too: they take turns applying database changes).
 After=network-online.target paperwait.service
 Wants=network-online.target

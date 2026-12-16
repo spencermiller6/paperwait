@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build paperwait for linux/amd64 and install it on a server over SSH, with
+# Build Paperwait for linux/amd64 and install it on a server over SSH, with
 # its service, the admin site's and the admin API's (installed, but run only
 # once enabled), and, if fail2ban is installed, a jail banning addresses that
 # keep failing to log in.

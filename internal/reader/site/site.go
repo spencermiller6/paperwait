@@ -1,4 +1,4 @@
-// Package site is the frame every page of paperwait's web UI shares: its
+// Package site is the frame every page of Paperwait's web UI shares: its
 // layout, the chosen color and CSS themes, and the helpers pages use to
 // render, redirect and fail. The reader's pages and management's are both
 // drawn in it.
@@ -46,7 +46,7 @@ func Static() http.Handler {
 
 // Name is the program's name as the web UI shows it, in page titles,
 // headings and the installed app.
-const Name = "paperwait"
+const Name = "Paperwait"
 
 // SourceURL is where the web UI says its source code is, as the AGPL asks of
 // a program people use over a network. A modified version should point it at

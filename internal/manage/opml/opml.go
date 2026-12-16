@@ -1,6 +1,6 @@
 // Package opml reads and writes feed subscription lists in OPML.
 //
-// Settings OPML has no place for are written in paperwait's own namespace,
+// Settings OPML has no place for are written in Paperwait's own namespace,
 // which other readers ignore: a source's stories per edition as a
 // paperwait:maxPerSource attribute on its outline. Anything else unrecognized,
 // such as the stories per source older files have in the head, is ignored.
@@ -20,7 +20,7 @@ import (
 	"paperwait/internal/store"
 )
 
-// Namespace is the XML namespace of paperwait's own elements and attributes.
+// Namespace is the XML namespace of Paperwait's own elements and attributes.
 const Namespace = "https://spencermiller.net/ns/paperwait"
 
 // A Document is a whole OPML file.
@@ -76,7 +76,7 @@ func (o outline) attr(name string) string {
 	return ""
 }
 
-// ownAttr returns one of paperwait's own attributes.
+// ownAttr returns one of Paperwait's own attributes.
 func (o outline) ownAttr(name string) string {
 	for _, a := range o.Attrs {
 		if a.Name.Space == Namespace && a.Name.Local == name {

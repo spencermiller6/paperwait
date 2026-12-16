@@ -105,7 +105,7 @@ func TestAddAccount(t *testing.T) {
 	if err != nil || acc.HasPassword {
 		t.Fatalf("the account: %+v, %v; want it with no password", acc, err)
 	}
-	if len(m.sent) != 1 || !strings.HasPrefix(m.sent[0], "New@Example.com\nSet your paperwait password\n") ||
+	if len(m.sent) != 1 || !strings.HasPrefix(m.sent[0], "New@Example.com\nSet your Paperwait password\n") ||
 		!strings.Contains(m.sent[0], "https://paperwait.example.com/login/password?token=") {
 		t.Fatalf("emailed %q, want one link to set the password", m.sent)
 	}

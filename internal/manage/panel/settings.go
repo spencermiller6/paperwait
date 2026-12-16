@@ -179,7 +179,7 @@ func (s *Server) importTheme(w http.ResponseWriter, r *http.Request) {
 	defer file.Close()
 	scheme, err := theme.ParseScheme(file)
 	if err != nil {
-		site.RedirectErr(w, r, "/settings#appearance", "That isn't a theme paperwait can use: "+err.Error()+".")
+		site.RedirectErr(w, r, "/settings#appearance", "That isn't a theme Paperwait can use: "+err.Error()+".")
 		return
 	}
 	slug := theme.SlugFor(scheme.Name)
@@ -282,7 +282,7 @@ func (s *Server) importDesign(w http.ResponseWriter, r *http.Request) {
 	}
 	d, err := theme.ParseDesign(string(body), header.Filename)
 	if err != nil {
-		site.RedirectErr(w, r, "/settings#design", "That isn't a CSS theme paperwait can use: "+err.Error()+".")
+		site.RedirectErr(w, r, "/settings#design", "That isn't a CSS theme Paperwait can use: "+err.Error()+".")
 		return
 	}
 	slug := theme.DesignSlugFor(d.Name)
@@ -410,9 +410,9 @@ func (s *Server) exportConfig(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
-	name := site.Name
+	name := "paperwait"
 	if r.URL.Query().Get("part") == "settings" {
-		cfg, name = cfg.SettingsOnly(), site.Name+"-settings"
+		cfg, name = cfg.SettingsOnly(), "paperwait-settings"
 	}
 	var buf bytes.Buffer
 	if err := config.Write(&buf, cfg); err != nil {

@@ -593,7 +593,7 @@ func TestSortOutline(t *testing.T) {
 	}
 }
 
-// migrateTo applies the first n migrations, as an older paperwait would have,
+// migrateTo applies the first n migrations, as an older Paperwait would have,
 // carrying on from those already applied.
 func migrateTo(t *testing.T, db *sql.DB, n int) {
 	t.Helper()
@@ -801,7 +801,7 @@ func TestFilters(t *testing.T) {
 		t.Errorf("describe: %s", got)
 	}
 	if err := (Filter{Name: "x", Action: Hide, Field: FieldSummary, Match: MatchRegex, Pattern: "(a"}).Check(); err == nil ||
-		!strings.HasPrefix(err.Error(), `"(a" isn't a regular expression paperwait understands (missing closing )`) {
+		!strings.HasPrefix(err.Error(), `"(a" isn't a regular expression Paperwait understands (missing closing )`) {
 		t.Errorf("bad regex: %v", err)
 	}
 
@@ -1027,7 +1027,7 @@ func TestEverySourceInASection(t *testing.T) {
 }
 
 // Two processes opening a database with migrations to run at once, such as
-// paperwait and the admin site after a deploy, both get it migrated.
+// Paperwait and the admin site after a deploy, both get it migrated.
 func TestOpenTogether(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "test.db")
 	// A database in WAL mode already, as one in use is, with every migration

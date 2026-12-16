@@ -23,7 +23,7 @@ type emailForm struct {
 	FeedPath  string
 	Action    string
 	New       bool
-	Makes     bool // whether paperwait is set up to make email sources
+	Makes     bool // whether Paperwait is set up to make email sources
 	Title     string
 	SectionID int64
 	Sections  []sectionOption

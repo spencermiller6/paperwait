@@ -8,7 +8,7 @@ import (
 	"paperwait/internal/reader/theme"
 )
 
-// The web app manifest lets a phone install paperwait like an app, and puts it
+// The web app manifest lets a phone install Paperwait like an app, and puts it
 // in the share menu: sharing a page opens /add with its link. Browsers
 // fetch the manifest and icons without the session cookie, so they're
 // served without a login; they hold nothing private.

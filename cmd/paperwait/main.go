@@ -18,7 +18,7 @@ import (
 	"paperwait/internal/store"
 )
 
-const usageText = `paperwait - curated RSS digests on a schedule
+const usageText = `Paperwait - curated RSS digests on a schedule
 
 Usage: paperwait [-db PATH] [-user EMAIL] COMMAND [ARGS]
 

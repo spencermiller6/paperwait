@@ -122,7 +122,7 @@ func reply(w http.ResponseWriter, status int, v any) {
 // fail logs an error that isn't the caller's and says only that it happened.
 func (s *server) fail(w http.ResponseWriter, err error) {
 	s.log.Error("api", "err", err)
-	reply(w, http.StatusInternalServerError, problem{"something went wrong; it's in paperwait's log"})
+	reply(w, http.StatusInternalServerError, problem{"something went wrong; it's in Paperwait's log"})
 }
 
 func (s *server) addAccount(w http.ResponseWriter, r *http.Request) {

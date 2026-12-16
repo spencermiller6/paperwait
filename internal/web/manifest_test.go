@@ -32,7 +32,7 @@ func TestManifestWithoutLogin(t *testing.T) {
 	if err := json.Unmarshal([]byte(r.body), &m); err != nil {
 		t.Fatal(err)
 	}
-	if m.ID != "/" || m.Name != "paperwait" || m.Share.Action != "/add" || m.Share.Method != "GET" ||
+	if m.ID != "/" || m.Name != "Paperwait" || m.Share.Action != "/add" || m.Share.Method != "GET" ||
 		m.Share.Params["url"] != "url" || m.Share.Params["text"] != "text" || len(m.Icons) == 0 {
 		t.Fatalf("manifest: %s", r.body)
 	}

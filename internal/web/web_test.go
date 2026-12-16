@@ -1437,7 +1437,7 @@ func TestConfigFile(t *testing.T) {
 	if set, _ := st.GetSettings(ctx); !strings.HasPrefix(message(r), "Imported:") || set.Clock != "12" {
 		t.Errorf("import with an unknown field: %q", message(r))
 	}
-	if page := get(t, h, r.location).body; !strings.Contains(page, `<p class="warning">This file has fields paperwait doesn&#39;t recognize, such as &#34;breadcrumbs&#34;.`) ||
+	if page := get(t, h, r.location).body; !strings.Contains(page, `<p class="warning">This file has fields Paperwait doesn&#39;t recognize, such as &#34;breadcrumbs&#34;.`) ||
 		strings.Index(page, `class="warning"`) < strings.Index(page, `id="config"`) {
 		t.Errorf("the warning should show at the bottom: %s", page)
 	}
@@ -1700,7 +1700,7 @@ func TestThemes(t *testing.T) {
 	}
 
 	// Import a Base16 scheme: it's added and chosen.
-	if r := postUpload(t, h, "/settings/themes", nil, "scheme", "x.yaml", "base00: 123"); !strings.HasPrefix(message(r), "That isn't a theme paperwait can use: the scheme has no name") {
+	if r := postUpload(t, h, "/settings/themes", nil, "scheme", "x.yaml", "base00: 123"); !strings.HasPrefix(message(r), "That isn't a theme Paperwait can use: the scheme has no name") {
 		t.Errorf("bad scheme: %q", message(r))
 	}
 	if r := postUpload(t, h, "/settings/themes", nil, "scheme", "night-owl.yaml", testScheme); message(r) != "Imported Night Owl and switched to it." {
@@ -1784,7 +1784,7 @@ func TestThemes(t *testing.T) {
 
 	// CSS can't end its style element, and its </ is kept inside it.
 	if r := postUpload(t, h, "/settings/designs", nil, "design", "bad.css", "</STYLE><script>"); message(r) !=
-		"That isn't a CSS theme paperwait can use: the CSS can't contain </style>." {
+		"That isn't a CSS theme Paperwait can use: the CSS can't contain </style>." {
 		t.Errorf("style break-out: %q", message(r))
 	}
 	postUpload(t, h, "/settings/designs", nil, "design", "mine.css", `a::after { content: "</b>" }`)
@@ -1853,7 +1853,7 @@ func TestFilters(t *testing.T) {
 	}{
 		{url.Values{"name": {"x"}, "action": {"hide"}, "field": {"link"}, "match": {"contains"}, "pattern": {" "}}, "A filter needs some text to look for."},
 		{url.Values{"name": {"hide youtube shorts"}, "action": {"hide"}, "field": {"link"}, "match": {"contains"}, "pattern": {"x"}}, `There's already a filter called "hide youtube shorts". Filter names are shared`},
-		{url.Values{"name": {"x"}, "action": {"hide"}, "field": {"summary"}, "match": {"regex"}, "pattern": {"(sponsor"}}, `"(sponsor" isn't a regular expression paperwait understands (missing closing )`},
+		{url.Values{"name": {"x"}, "action": {"hide"}, "field": {"summary"}, "match": {"regex"}, "pattern": {"(sponsor"}}, `"(sponsor" isn't a regular expression Paperwait understands (missing closing )`},
 	} {
 		if r := post(t, h, "/settings/filters", tt.form); r.code != http.StatusUnprocessableEntity || !strings.HasPrefix(formError(r), tt.want) {
 			t.Errorf("%v: %d %q, want %q", tt.form, r.code, formError(r), tt.want)
@@ -1886,7 +1886,7 @@ func TestFilters(t *testing.T) {
 	// and links to its own list of filters, for the rest.
 	contains("feed settings", get(t, h, path+"/settings").body, `name="filter_`+shorts+`" value="inherit" checked`,
 		"Default (on)", "On by default, from Filters", `href="`+path+`/filters">Manage filters</a>`)
-	contains("feed's filters", get(t, h, path+"/filters").body, `<h1>Filters</h1>`, `<a href="`+path+`" rel="up">NFL</a>`, `<title>Filters for NFL · paperwait</title>`,
+	contains("feed's filters", get(t, h, path+"/filters").body, `<h1>Filters</h1>`, `<a href="`+path+`" rel="up">NFL</a>`, `<title>Filters for NFL · Paperwait</title>`,
 		`action="`+path+`/filters/choices"`, `name="filter_`+shorts+`" value="inherit" checked`, "Default (on)", "On by default, from Filters",
 		`href="`+path+`/filters/new">+ Add filter</a>`)
 	if r := post(t, h, path+"/filters/choices", url.Values{"filter_" + shorts: {"off"}}); r.location != path+"/filters?msg=Saved+the+filters+for+NFL." {
