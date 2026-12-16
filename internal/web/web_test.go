@@ -2697,3 +2697,51 @@ func TestCSSThemeKeptIn(t *testing.T) {
 		}
 	}
 }
+
+// Every theme but Automatic can be exported, from its ⋯ menu or pinned, and
+// imported ones deleted there too. An account exports only its own.
+func TestThemeMenus(t *testing.T) {
+	s, st := newServer(t)
+	h := s.Handler()
+	css := "/* ==UserStyle==\n@name A/B\n==/UserStyle== */\na::after { content: \"</b>\" }\n"
+	postUpload(t, h, "/settings/designs", nil, "design", "ab.css", css)
+	if r := get(t, h, "/settings/designs/a-b/export"); r.body != css {
+		t.Errorf("exported CSS: %q", r.body)
+	}
+	scheme := get(t, h, "/settings/themes/dark/export").body
+	if !strings.Contains(scheme, "system: base16") || !strings.Contains(scheme, `base00: "#1e1c19"`) {
+		t.Errorf("exported scheme: %s", scheme)
+	}
+	if r := postUpload(t, h, "/settings/themes", nil, "scheme", "dark.yaml", scheme); message(r) != "Imported Dark and switched to it." {
+		t.Errorf("import the exported scheme: %q", message(r))
+	}
+	if again := get(t, h, "/settings/themes/dark-imported/export").body; again != scheme {
+		t.Errorf("exported again: %s", again)
+	}
+
+	for _, pinned := range []string{"", "export,delete"} {
+		post(t, h, "/settings", url.Values{"pinned": strings.Split(pinned, ",")})
+		page := get(t, h, "/settings").body
+		for _, slug := range []string{"themes/light", "themes/dark-imported", "designs/plain", "designs/soft", "designs/a-b"} {
+			if strings.Count(page, `href="/settings/`+slug+`/export"`) != 1 {
+				t.Errorf("pinned %q: %s should have one Export", pinned, slug)
+			}
+		}
+		for form, want := range map[string]int{"theme-dark-imported": 1, "design-a-b": 1, "theme-dark": 0, "design-soft": 0, "design-plain": 0} {
+			if strings.Count(page, `form="delete-`+form+`"`) != want || strings.Count(page, `id="delete-`+form+`"`) != want {
+				t.Errorf("pinned %q: %s should have %d Delete", pinned, form, want)
+			}
+		}
+		if strings.Contains(page, "/settings/themes/auto/export") {
+			t.Error("Automatic has no file to export")
+		}
+	}
+
+	addAccount(t, st, "other@example.com", testPassword)
+	session := logIn(t, s.handler, "other@example.com", testPassword)
+	for _, path := range []string{"/settings/designs/a-b/export", "/settings/themes/dark-imported/export"} {
+		if r, _ := as(t, s.handler, "GET", path, session, nil); r.code != http.StatusSeeOther {
+			t.Errorf("another account's %s: %d", path, r.code)
+		}
+	}
+}

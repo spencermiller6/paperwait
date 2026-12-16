@@ -58,3 +58,14 @@ func TestBuiltInDesigns(t *testing.T) {
 		t.Error("slugs")
 	}
 }
+
+// An exported design reads back the same, and Plain's file is one to start
+// a theme from.
+func TestDesignFile(t *testing.T) {
+	if d, err := ParseDesign(Soft.File(), "x.css"); err != nil || d.Name != "Soft" || d.CSS != Soft.CSS {
+		t.Errorf("soft: %+v %v", d, err)
+	}
+	if d, err := ParseDesign(Plain.File(), "x.css"); err != nil || d.Name != "My theme" || !strings.Contains(d.CSS, "--radius: 0;") {
+		t.Errorf("plain: %+v %v", d, err)
+	}
+}

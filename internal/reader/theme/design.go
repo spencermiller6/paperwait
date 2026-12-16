@@ -26,6 +26,12 @@ type Design struct {
 //go:embed designs/soft.css
 var softCSS string
 
+// starter is what Plain, with no CSS of its own, is exported as: a file
+// setting the variables to their defaults, to start a theme from.
+//
+//go:embed designs/plain.css
+var starter string
+
 var (
 	// Plain is the UI's own look, flat and square, with nothing added.
 	Plain = Design{Slug: "plain", Name: "Plain", Description: "Flat and square, like a printed page", BuiltIn: true}
@@ -40,6 +46,14 @@ var (
 	}()
 	BuiltInDesigns = []Design{Plain, Soft}
 )
+
+// File is the design as a .css file, as it was imported.
+func (d Design) File() string {
+	if d.CSS == "" {
+		return starter
+	}
+	return d.CSS + "\n"
+}
 
 // FindDesign returns the design with slug, from the built-ins or others.
 func FindDesign(slug string, others []Design) (Design, bool) {

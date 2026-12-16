@@ -7,19 +7,7 @@
          theme, which only adds a choice to the form. */}}
   <form method="post" action="/settings" enctype="multipart/form-data" id="prefs">
   <h2 id="appearance" data-toc>Appearance</h2>
-    <fieldset class="picklist">
-      <legend>Color theme</legend>
-{{- range .Themes}}
-      <label class="pick">
-        <input type="radio" name="theme" value="{{.Slug}}" {{if .Checked}}checked{{end}}>
-        <span class="swatches" aria-hidden="true">{{range .Swatches}}<i style="background: {{.}}"></i>{{end}}</span>
-        <span class="grow"><span class="name">{{.Name}}</span>{{if .Description}} <span class="meta">{{.Description}}</span>{{end}}</span>
-{{- if .Imported}}
-        <button class="small danger" form="delete-theme-{{.Slug}}" title="Delete this imported theme">Delete</button>
-{{- end}}
-      </label>
-{{- end}}
-    </fieldset>
+    {{template "theme-list" (list "Color theme" "theme" "/settings/themes" .Themes)}}
     <p class="hint help">Choosing a color theme previews it here; Apply uses it everywhere.</p>
 
     <label for="scheme-file">Color theme file</label>
@@ -32,18 +20,7 @@
       <a href="https://github.com/tinted-theming/schemes" rel="noreferrer">Tinted Theming collection</a>.
       Importing one with the same name replaces it.</p>
 
-    <fieldset class="picklist" id="design">
-      <legend>CSS theme</legend>
-{{- range .Designs}}
-      <label class="pick">
-        <input type="radio" name="design" value="{{.Slug}}" {{if .Checked}}checked{{end}}>
-        <span class="grow"><span class="name">{{.Name}}</span>{{if .Description}} <span class="meta">{{.Description}}</span>{{end}}</span>
-{{- if .Imported}}
-        <button class="small danger" form="delete-design-{{.Slug}}" title="Delete this imported CSS theme">Delete</button>
-{{- end}}
-      </label>
-{{- end}}
-    </fieldset>
+    {{template "theme-list" (list "CSS theme" "design" "/settings/designs" .Designs)}}
     <p class="hint help">How everything looks beyond its colors, such as corners, shadows and fonts. Choosing one previews
       it here; Apply uses it everywhere.</p>
 
@@ -57,7 +34,8 @@
       its file name. It can restyle anything, and is added after the color theme, so it can change colors too. Its
       variables include <code>--radius</code>, <code>--shadow-1</code>, <code>--font-body</code>, <code>--font-ui</code>,
       <code>--paper</code>, <code>--ink</code> and <code>--primary</code>. Fonts and images have to be in the file, as
-      <code>data:</code> URLs: nothing loads from other websites. Importing one with the same name replaces it.</p>
+      <code>data:</code> URLs: nothing loads from other websites. Importing one with the same name replaces it. To
+      make your own, start from Plain's: Export is in its ⋯ menu.</p>
     <p class="hint">A CSS theme can hide or disguise parts of the site, so only import ones you trust. It isn't used on
       pages that show secrets, like Account.</p>
 
@@ -158,8 +136,8 @@
       <label class="check"><input type="checkbox" name="pinned" value="{{.Value}}" {{if has $pinned .Value}}checked{{end}}> {{.Name}}</label>
 {{- end}}
     </fieldset>
-    <p class="hint help">An action pinned to items shows as an icon on each feed, source, filter, section, folder or story it
-      applies to, on every page. Ones that need more than a press, like renaming or choosing a folder, open from their
+    <p class="hint help">An action pinned to items shows as an icon on each feed, source, filter, section, folder, theme or
+      story it applies to, on every page. Ones that need more than a press, like renaming or choosing a folder, open from their
       icon. Pinned to items, Select shows a checkbox beside every feed, source and saved story, to act on several at once; in
       ⋯ menus, it selects one and shows the checkboxes until none is selected.</p>
 
@@ -180,15 +158,9 @@
     </div>
   </form>
   <form method="post" action="/settings/themes" enctype="multipart/form-data" id="theme-file"></form>
-{{- range .Themes}}{{if .Imported}}
-  <form method="post" action="/settings/themes/{{.Slug}}/delete" id="delete-theme-{{.Slug}}"
-        onsubmit="return confirm({{printf "Delete the %s theme?" .Name}})"></form>
-{{- end}}{{end}}
+{{- template "theme-deletes" (list "color theme" "theme" "/settings/themes" .Themes)}}
   <form method="post" action="/settings/designs" enctype="multipart/form-data" id="design-import"></form>
-{{- range .Designs}}{{if .Imported}}
-  <form method="post" action="/settings/designs/{{.Slug}}/delete" id="delete-design-{{.Slug}}"
-        onsubmit="return confirm({{printf "Delete the %s CSS theme?" .Name}})"></form>
-{{- end}}{{end}}
+{{- template "theme-deletes" (list "CSS theme" "design" "/settings/designs" .Designs)}}
 {{- /* Each CSS theme's stylesheet, for previewing it. */}}
 {{- range .Designs}}
   <template data-design="{{.Slug}}">{{.CSS}}</template>
@@ -200,3 +172,43 @@
     License</a>, version 3 or any later version. It comes with no warranty.</p>
   <p><a href="{{sourceURL}}">Source code</a></p>
 {{end}}
+
+{{- /* The color or CSS themes to choose from, given (list legend field path
+       themes): field is the setting's, and path where its themes' actions are. */}}
+{{define "theme-list"}}{{$field := index . 1}}{{$path := index . 2 -}}
+<fieldset class="picklist" id="{{$field}}">
+      <legend>{{index . 0}}</legend>
+{{- range index . 3}}
+      <div class="pick">
+        <label>
+          <input type="radio" name="{{$field}}" value="{{.Slug}}" {{if .Checked}}checked{{end}}>
+{{- if .Swatches}}
+          <span class="swatches" aria-hidden="true">{{range .Swatches}}<i style="background: {{.}}"></i>{{end}}</span>
+{{- end}}
+          <span class="grow"><span class="name">{{.Name}}</span>{{if .Description}} <span class="meta">{{.Description}}</span>{{end}}</span>
+        </label>
+{{- if .HasFile}}
+        <span class="pins">{{template "theme-actions" (list . $field $path true)}}</span>
+        <details class="menu">
+          <summary aria-label="More for {{.Name}}">{{icon "more"}}</summary>
+          <div class="items">{{template "theme-actions" (list . $field $path false)}}</div>
+        </details>
+{{- end}}
+      </div>
+{{- end}}
+    </fieldset>
+{{- end}}
+
+{{- /* A theme's actions, given (list theme field path row): see act-post. */}}
+{{define "theme-actions"}}{{$field := index . 1}}{{$path := index . 2}}{{$row := index . 3}}{{with index . 0}}
+{{- template "act-link" (list $row "export" (printf "%s/%s/export" $path .Slug))}}
+{{- if .Imported}}{{template "act-submit" (list $row "delete" (printf "delete-%s-%s" $field .Slug))}}{{end}}
+{{- end}}{{end}}
+
+{{- /* The forms deleting imported themes, which can't go inside the settings'
+       own, given (list kind field path themes). */}}
+{{define "theme-deletes"}}{{$kind := index . 0}}{{$field := index . 1}}{{$path := index . 2}}
+{{- range index . 3}}{{if .Imported}}
+  <form method="post" action="{{$path}}/{{.Slug}}/delete" id="delete-{{$field}}-{{.Slug}}"
+        onsubmit="return confirm({{printf "Delete the %s %s?" .Name $kind}})"></form>
+{{- end}}{{end}}{{end}}

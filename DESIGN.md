@@ -190,7 +190,10 @@ couldn't tell from the code alone.
   new uses these instead of fixed values: CSS themes rely on them, so
   renaming or dropping one breaks them. A CSS theme (a `Design` in the code)
   is a .css file, named by a UserCSS `==UserStyle==` block, that can restyle
-  anything, colors included. The page loads the color theme, then the
+  anything, colors included. Every theme of either kind but Automatic can be
+  exported from its ⋯ menu: imported ones as they came, a built-in color
+  theme as the nearest Base16 scheme, and Plain as a file of the variables'
+  defaults to start from (`designs/plain.css`). The page loads the color theme, then the
   stylesheet, then the CSS theme.
 - **CSS themes stay in their account, and load nothing.** A CSS theme is only
   on its own account's pages, never another's or the admin site's. CSS that

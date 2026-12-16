@@ -55,3 +55,36 @@ func ParseScheme(r io.Reader) (Scheme, error) {
 	}
 	return s, nil
 }
+
+// File is the scheme as a Base16 .yaml file, which ParseScheme reads back.
+func (s Scheme) File() ([]byte, error) {
+	palette := yaml.Node{Kind: yaml.MappingNode}
+	for _, key := range PaletteKeys {
+		palette.Content = append(palette.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: key},
+			&yaml.Node{Kind: yaml.ScalarNode, Style: yaml.DoubleQuotedStyle, Value: s.Palette[key]})
+	}
+	return yaml.Marshal(struct {
+		System  string
+		Name    string
+		Author  string `yaml:",omitempty"`
+		Variant string
+		Palette *yaml.Node
+	}{"base16", s.Name, s.Author, s.Variant, &palette})
+}
+
+// Scheme is the nearest Base16 scheme to a built-in theme, which has more
+// shades than one can hold: the other way round from Scheme.Theme, with the
+// colors it doesn't use filled in from the nearest that it does.
+func (t Theme) Scheme() Scheme {
+	c := t.Colors
+	s := Scheme{Name: t.Name, Author: t.Author, Variant: "light", Palette: map[string]string{
+		"base00": c.Paper, "base01": c.Page, "base02": c.Rule, "base03": c.Faint,
+		"base04": c.Muted, "base05": c.Ink, "base06": c.Ink, "base07": c.Ink,
+		"base08": c.Danger, "base09": c.Danger, "base0A": c.Ok, "base0B": c.Ok,
+		"base0C": c.Link, "base0D": c.Primary, "base0E": c.Link, "base0F": c.Danger,
+	}}
+	if c.Dark {
+		s.Variant = "dark"
+	}
+	return s
+}

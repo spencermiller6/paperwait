@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"html/template"
 	"io"
+	"mime"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -36,25 +38,16 @@ func parseLimit(raw, what string) (int, error) {
 	return n, nil
 }
 
-// themeChoice is one option in the settings page's theme picker.
+// themeChoice is one option in the settings page's color or CSS theme picker.
 type themeChoice struct {
 	Slug        string
 	Name        string
 	Description string
-	Swatches    []string
+	Swatches    []string     // a color theme's, to show it at a glance
+	CSS         template.CSS // a CSS theme's, to preview it
 	Checked     bool
 	Imported    bool
-}
-
-// designChoice is one option in the settings page's CSS theme picker,
-// with its stylesheet to preview it.
-type designChoice struct {
-	Slug        string
-	Name        string
-	Description string
-	CSS         template.CSS
-	Checked     bool
-	Imported    bool
+	HasFile     bool // can be exported
 }
 
 func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
@@ -66,7 +59,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	choices := []themeChoice{{Slug: theme.Auto, Name: "Automatic", Description: "Light or Dark, following your system",
 		Swatches: []string{theme.Light.Colors.Paper, theme.Light.Colors.Ink, theme.Dark.Colors.Paper, theme.Dark.Colors.Ink}}}
 	for _, t := range append(theme.BuiltIns[:len(theme.BuiltIns):len(theme.BuiltIns)], themes...) {
-		c := themeChoice{Slug: t.Slug, Name: t.Name, Swatches: t.Swatches(), Imported: !t.BuiltIn}
+		c := themeChoice{Slug: t.Slug, Name: t.Name, Swatches: t.Swatches(), Imported: !t.BuiltIn, HasFile: true}
 		switch {
 		case t.Slug == theme.Light.Slug:
 			c.Description = "The newspaper look"
@@ -91,10 +84,10 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	if _, ok := theme.FindDesign(set.Design, designs); !ok {
 		set.Design = theme.Plain.Slug
 	}
-	var designChoices []designChoice
+	var designChoices []themeChoice
 	for _, d := range append(theme.BuiltInDesigns[:len(theme.BuiltInDesigns):len(theme.BuiltInDesigns)], designs...) {
-		c := designChoice{Slug: d.Slug, Name: d.Name, Description: d.Description, CSS: template.CSS(site.SafeCSS(d.CSS)),
-			Checked: d.Slug == set.Design, Imported: !d.BuiltIn}
+		c := themeChoice{Slug: d.Slug, Name: d.Name, Description: d.Description, CSS: template.CSS(site.SafeCSS(d.CSS)),
+			Checked: d.Slug == set.Design, Imported: !d.BuiltIn, HasFile: true}
 		if c.Description == "" && d.Author != "" {
 			c.Description = "By " + d.Author
 		}
@@ -113,7 +106,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	data := struct {
 		store.Settings
 		Themes        []themeChoice
-		Designs       []designChoice
+		Designs       []themeChoice
 		PreviewCSS    template.CSS
 		HomePages     []site.Choice
 		HelpChoices   []site.Choice
@@ -211,6 +204,61 @@ func (s *Server) deleteTheme(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	site.Redirect(w, r, "/settings#appearance", "Theme deleted.")
+}
+
+// exportTheme downloads a color theme as a Base16 scheme: an imported one's
+// own, or the nearest to a built-in one.
+func (s *Server) exportTheme(w http.ResponseWriter, r *http.Request) {
+	slug := r.PathValue("slug")
+	var scheme theme.Scheme
+	if t, ok := theme.Find(slug, nil); ok {
+		scheme = t.Scheme()
+	} else {
+		stored, err := s.Store(r).ListThemes(r.Context())
+		if err != nil {
+			s.Fail(w, err)
+			return
+		}
+		i := slices.IndexFunc(stored, func(t store.Theme) bool { return t.Slug == slug })
+		if i < 0 {
+			site.RedirectErr(w, r, "/settings#appearance", "That theme no longer exists.")
+			return
+		}
+		t := stored[i]
+		scheme = theme.Scheme{Name: t.Name, Author: t.Author, Variant: t.Variant, Palette: t.Palette}
+	}
+	file, err := scheme.File()
+	if err != nil {
+		s.Fail(w, err)
+		return
+	}
+	sendFile(w, "application/yaml", scheme.Name+".yaml", file)
+}
+
+// exportDesign downloads a CSS theme as it was imported, a built-in one's
+// CSS, or for Plain, a file to start one from.
+func (s *Server) exportDesign(w http.ResponseWriter, r *http.Request) {
+	d, ok := theme.FindDesign(r.PathValue("slug"), nil)
+	if !ok {
+		stored, err := s.Store(r).GetDesign(r.Context(), r.PathValue("slug"))
+		if errors.Is(err, store.ErrNotFound) {
+			site.RedirectErr(w, r, "/settings#design", "That CSS theme no longer exists.")
+			return
+		} else if err != nil {
+			s.Fail(w, err)
+			return
+		}
+		d = site.DesignFrom(stored)
+	}
+	sendFile(w, "text/css; charset=utf-8", d.Name+".css", []byte(d.File()))
+}
+
+// sendFile has the browser download data as a file called name.
+func sendFile(w http.ResponseWriter, contentType, name string, data []byte) {
+	name = strings.NewReplacer("/", "-", "\\", "-").Replace(name)
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
+	w.Write(data)
 }
 
 // importDesign adds a .css file as a CSS theme and switches to it.

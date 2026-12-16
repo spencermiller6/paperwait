@@ -203,12 +203,12 @@
   /* A saved story's folder menu (reader's folders.html.tmpl), or a source's sections on the feed page, ticking the one it's in. */
   :is(details.menu, dialog.act) .items .label { margin: 0; padding: 8px 12px 2px; font: 11px var(--font-ui); text-transform: uppercase;
                                letter-spacing: 1px; color: var(--muted); }
-  :is(details.menu, dialog.act) .items :is(form.folders button, button.act-select) { display: block; width: 100%; text-align: left; padding: 8px 12px; font: 14px var(--font-ui);
+  :is(details.menu, dialog.act) .items :is(form.folders button, button.act-select, button.act-form) { display: block; width: 100%; text-align: left; padding: 8px 12px; font: 14px var(--font-ui);
           color: var(--ink); background: none; border: 0; white-space: nowrap; text-decoration: none; }
-  :is(details.menu, dialog.act) .items :is(form.folders button, button.act-select):hover { background: var(--tint); }
+  :is(details.menu, dialog.act) .items :is(form.folders button, button.act-select, button.act-form):hover { background: var(--tint); }
   :is(details.menu, dialog.act) .items form.folders button:is([name=folder], [name=group])::before { content: ""; display: inline-block; width: 1.2em; }
   :is(details.menu, dialog.act) .items form.folders button[aria-pressed=true]::before { content: "✓"; }
-  :is(details.menu, dialog.act) .items form.folders button.red { color: var(--danger); }
+  :is(details.menu, dialog.act) .items :is(form.folders button, button.act-form).red { color: var(--danger); }
   :is(details.menu, dialog.act) .items form.sections + form.folders { border-top: 1px solid var(--rule); }
   :is(details.menu, dialog.act) .items form.newfolder + form.folders { border-top: 1px solid var(--rule); }
   :is(details.menu, dialog.act) .items form.newfolder { display: flex; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--rule); }
@@ -343,13 +343,18 @@
   /* Pick lists (themes on the settings page, feeds found for a new source). */
   fieldset.picklist { border: 0; margin: 0; padding: 0; min-width: 0; }
   fieldset.picklist legend { font: 13px var(--font-ui); color: var(--text-2); padding: 0; margin: 12px 0 4px; }
-  label.pick { display: flex; gap: 12px; align-items: center; margin: 0; padding: 8px 10px; cursor: pointer;
-              font: 15px var(--font-body); color: var(--ink); border: 1px solid var(--rule); border-top-width: 0; }
-  label.pick:first-of-type { border-top-width: 1px; border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
-  label.pick:last-of-type { border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
-  label.pick:has(input:checked) { border-color: var(--primary); box-shadow: inset 3px 0 0 var(--primary); }
-  label.pick + label.pick:has(input:checked) { margin-top: -1px; border-top-width: 1px; }
-  label.pick input { accent-color: var(--primary); margin: 0; }
+  .pick { --gap: 12px; display: flex; gap: var(--gap); align-items: center; margin: 0; padding: 8px 10px;
+          font: 15px var(--font-body); color: var(--ink); border: 1px solid var(--rule); border-top-width: 0; }
+  .pick:first-of-type { border-top-width: 1px; border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+  .pick:last-of-type { border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
+  .pick:has(input:checked) { border-color: var(--primary); box-shadow: inset 3px 0 0 var(--primary); }
+  .pick + .pick:has(input:checked) { margin-top: -1px; border-top-width: 1px; }
+  .pick input { accent-color: var(--primary); margin: 0; }
+  label.pick, .pick > label { cursor: pointer; }
+  /* One with actions: the label is all of the row but them. */
+  div.pick { padding-top: 0; padding-bottom: 0; padding-left: 0; }
+  .pick > label { flex: 1; min-width: 0; display: flex; gap: var(--gap); align-items: center; margin: 0; padding: 8px 0 8px 10px;
+                  font: inherit; color: inherit; }
   .swatches { display: flex; border: 1px solid var(--rule-2); }
   .swatches i { width: 14px; height: 22px; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 8px; }
@@ -401,7 +406,7 @@
     button.open-sections { padding: 12px 8px; }
     [id] { scroll-margin-top: 72px; }
     details.menu > summary { padding: 10px 10px; margin: -10px 0; }
-    :is(details.menu, dialog.act) .items a, :is(details.menu, dialog.act) .items :is(form.folders button, button.act-select), :is(details.menu, dialog.act) .items details.sub > summary { padding: 12px 14px; }
+    :is(details.menu, dialog.act) .items a, :is(details.menu, dialog.act) .items :is(form.folders button, button.act-select, button.act-form), :is(details.menu, dialog.act) .items details.sub > summary { padding: 12px 14px; }
     /* A menu line drawn by an action's shared template is also a .pin: it keeps
        inside the menu, without the pinned icon's negative margin below. */
     :is(details.menu, dialog.act) .items .pin { margin: 0; }
@@ -1058,10 +1063,25 @@
 {{- end}}
 {{- else}}
 <form class="folders" method="post" data-swap action="{{index . 2}}"{{with index . 3}} onsubmit="return confirm({{.}})"{{end}}>
-  <button class="pin{{if or (eq $act "delete") (eq $act "remove")}} red{{end}}" aria-label="{{actionName $act}}" title="{{actionName $act}}">{{icon $act}}<span class="act-name">{{actionName $act}}</span></button>
+  {{template "act-button" (list $act "")}}
 </form>
 {{- end}}
 {{- end}}{{end}}
+
+{{- /* An action that posts, given (list row action form), for an item inside
+       another form, like a theme on the settings page, which can't hold one
+       of its own: form is the id of the form it sends, elsewhere on the
+       page, which asks first if it needs to. */}}
+{{define "act-submit"}}{{$act := index . 1}}
+{{- if eq (pinned $act) (index . 0)}}
+{{template "act-button" (list $act (index . 2))}}
+{{- end}}{{end}}
+
+{{- /* The button both are drawn with, given (list action form): form is empty
+       for the form the button is in. */}}
+{{define "act-button"}}{{$act := index . 0}}{{$form := index . 1 -}}
+<button class="pin{{if or (eq $act "delete") (eq $act "remove")}} red{{end}}{{if $form}} act-form{{end}}"{{with $form}} form="{{.}}"{{end}} aria-label="{{actionName $act}}" title="{{actionName $act}}">{{icon $act}}<span class="act-name">{{actionName $act}}</span></button>
+{{- end}}
 
 {{- /* An action that's on or off for its item, like pinning a feed, given
        (list row action address undo): undo is empty while it's off, and

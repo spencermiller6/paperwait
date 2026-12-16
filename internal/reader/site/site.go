@@ -180,7 +180,7 @@ var SavedPlaces = []Choice{{"top", "Top"}, {"bottom", "Bottom"}}
 // opens its folder menu straight away.
 var PickFolders = []Choice{{"on", "On"}, {"off", "Off"}}
 
-// ItemActions are the actions on items (a feed, a source, a saved story...)
+// ItemActions are the actions on items (a feed, a source, a theme, a saved story...)
 // that can be pinned to items: shown on each item instead of in its ⋯ menu.
 // One setting places an action on every page it's on, and its name labels it
 // everywhere. Any action can be pinned: one that needs more than a press,
@@ -191,7 +191,7 @@ var PickFolders = []Choice{{"on", "On"}, {"off", "Off"}}
 // story stands: once it's saved, its folder.
 var ItemActions = []Choice{{"select", "Select"}, {"save", "Save"}, {"delete", "Delete"}, {"remove", "Remove"}, {"rename", "Rename"}, {"folder", "Move to folder"},
 	{"section", "Section"}, {"move", "Move up and down"}, {"settings", "Settings"}, {"editions", "All editions"},
-	{"email", "Email latest edition"}, {"pin", "Pin to sidebar"}, {"add", "Add source"}}
+	{"email", "Email latest edition"}, {"export", "Export"}, {"pin", "Pin to sidebar"}, {"add", "Add source"}}
 
 // icons are ItemActions' pictures (move has two, up and down), more,
 // which opens an item's ⋯ menu, and menu, the top bar's ☰, drawn in the
@@ -206,6 +206,7 @@ var icons = func() map[string]template.HTML {
 		"editions": `<rect x="3.5" y="2" width="9" height="12"/><path d="M5.5 5h5M5.5 8h5M5.5 11h3"/>`,
 		"pin":      `<path d="M6 2h4l-.5 4 2.5 2.5v1h-7v-1L6.5 6z"/><path d="M8 9.5V14"/>`,
 		"email":    `<rect x="1.5" y="3.5" width="13" height="9" rx="1"/><path d="M2 4.5l6 4.5 6-4.5"/>`,
+		"export":   `<path d="M8 2v8M4.5 6.5L8 10l3.5-3.5M2.5 13.5h11"/>`,
 		"add":      `<path d="M8 3v10M3 8h10"/>`,
 		"rename":   `<path d="M10.5 2.5l3 3L5.5 13.5H2.5v-3z"/>`,
 		"folder":   `<path d="M1.5 3.5h4.5l1.5 2h7v7.5h-13z"/>`,
