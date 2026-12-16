@@ -127,8 +127,20 @@ func (s *Store) UpdateFeed(ctx context.Context, id int64, name, schedule string)
 }
 
 // DeleteFeed deletes the feed, its sources and its record of what it has
-// published. Its editions are the archive's, and stay.
+// published. Its editions are the archive's, and stay. If the feed is the
+// Home page, Editions is instead.
 func (s *Store) DeleteFeed(ctx context.Context, id int64) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM feeds WHERE id IN (SELECT id FROM feeds f WHERE f.id = ? AND `+owned+`)`, append([]any{id}, s.ownedArgs()...)...)
-	return err
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := s.resetHome(ctx, tx, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM feeds WHERE id IN (SELECT id FROM feeds f WHERE f.id = ? AND `+owned+`)`,
+		append([]any{id}, s.ownedArgs()...)...); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
