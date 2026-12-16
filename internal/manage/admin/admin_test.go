@@ -481,3 +481,13 @@ func TestCheckName(t *testing.T) {
 		}
 	}
 }
+
+func TestStaticWithoutLogin(t *testing.T) {
+	h, _, _ := setup(t)
+	if r := do(t, h, "GET", "/static/favicon.svg", "", nil); r.code != http.StatusOK || !strings.HasPrefix(r.body, "<svg") {
+		t.Errorf("icon while signed out: got %d", r.code)
+	}
+	if r := do(t, h, "GET", "/me", "", nil); r.code != http.StatusSeeOther {
+		t.Errorf("a page while signed out: got %d, want a redirect", r.code)
+	}
+}

@@ -86,7 +86,10 @@ func Handler(st *store.Store, b *builder.Builder, links *login.Links, log *slog.
 	mux.HandleFunc("POST /me/backup-codes", s.newBackupCodes)
 	// Reject form posts made from other sites, which a browser would
 	// otherwise send along with the session cookie for this one.
-	return http.NewCrossOriginProtection().Handler(s.gate(mux))
+	public := http.NewServeMux()
+	public.Handle("GET /static/", site.Static())
+	public.Handle("/", s.gate(mux))
+	return http.NewCrossOriginProtection().Handler(public)
 }
 
 type sessionKey struct{}

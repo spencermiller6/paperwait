@@ -187,7 +187,7 @@ couldn't tell from the code alone.
   and the rest), and its corners, shadows and fonts from design variables
   (`--radius`, `--radius-sm`, `--shadow-1` for raised controls, `--shadow-2`
   for floating menus, `--shadow-3` for dialogs, `--shadow-sheet`,
-  `--font-body`, `--font-ui`), whose defaults are the plain look. Anything
+  `--font-body`, `--font-ui`, and `--font-name` for the site's name), whose defaults are the plain look. Anything
   new uses these instead of fixed values: CSS themes rely on them, so
   renaming or dropping one breaks them. A CSS theme (a `Design` in the code)
   is a .css file, named by a UserCSS `==UserStyle==` block, that can restyle
@@ -203,6 +203,11 @@ couldn't tell from the code alone.
   and `data:` URLs; the files themselves aren't searched for it. Pages that
   show secrets (Account, two-factor setup and backup codes, setting a
   password, an email source's address) are `Private`, and leave CSS themes off.
+- **The logo is Durandus's P.** The icons are the capital P of Durandus
+  118G, upright, and the name in the top bar is set in the same font,
+  lowercase; nothing else uses it. The font is under the SIL Open Font
+  License, kept beside it in `internal/reader/site/static`, which both the
+  site and the admin site serve without a login.
 - **Names left empty are filled in.** A source saved without a name takes
   its feed's title, and a filter its rule's, as real text that stays until
   edited.

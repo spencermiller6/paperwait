@@ -1,9 +1,7 @@
 package web
 
 import (
-	"embed"
 	"encoding/json"
-	"io/fs"
 	"net/http"
 
 	"paperwait/internal/reader/site"
@@ -14,9 +12,6 @@ import (
 // in the share menu: sharing a page opens /add with its link. Browsers
 // fetch the manifest and icons without the session cookie, so they're
 // served without a login; they hold nothing private.
-
-//go:embed static
-var static embed.FS
 
 // manifest is the web app manifest. Its id stays "/" so the installed app
 // is still the same one if its name changes.
@@ -56,10 +51,9 @@ func manifest(w http.ResponseWriter, r *http.Request) {
 // public serves what browsers fetch without signing in, and passes the
 // rest on to rest.
 func public(rest http.Handler) http.Handler {
-	files, _ := fs.Sub(static, "static")
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /manifest.webmanifest", manifest)
-	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(files)))
+	mux.Handle("GET /static/", site.Static())
 	mux.Handle("/", rest)
 	return mux
 }

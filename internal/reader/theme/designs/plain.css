@@ -16,9 +16,11 @@
   --shadow-3: 0 4px 24px var(--shadow);
   --shadow-sheet: none;
 
-  /* Fonts: reading text, and buttons, labels and details. */
+  /* Fonts: reading text; buttons, labels and details; and the site's name
+     in the top bar. */
   --font-body: Georgia, "Times New Roman", serif;
   --font-ui: Helvetica, Arial, sans-serif;
+  --font-name: Durandus, var(--font-body);
 
   /* Colors come from the color theme. Setting one here, such as
      --primary: #8a1c1c; overrides it. They are --page, --paper, --ink,

@@ -28,6 +28,22 @@ import (
 //go:embed templates/*
 var templates embed.FS
 
+//go:embed static
+var static embed.FS
+
+// Static serves the files under /static/ that every page's frame uses: the
+// icons, and the font of the site's name. Browsers fetch them without the
+// session cookie, or on the login page, so they're served without a login.
+func Static() http.Handler {
+	files := http.FileServerFS(static)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Embedded files have no date to check for changes by, so without
+		// this each page would fetch the font again.
+		w.Header().Set("Cache-Control", "max-age=86400")
+		files.ServeHTTP(w, r)
+	})
+}
+
 // Name is the program's name as the web UI shows it, in page titles,
 // headings and the installed app.
 const Name = "paperwait"

@@ -5,11 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}} · {{or .SiteName name}}</title>
 <link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icon-192.png" type="image/png" sizes="192x192">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
 <style>{{.ThemeCSS}}</style>
 <style>
+  /* The site's name is set in Durandus, the font its icon's P is from. */
+  @font-face { font-family: Durandus; src: url(/static/durandus.woff2) format("woff2"); }
   /* Colors come from the theme, as variables set on :root before this
      stylesheet; these are derived from them, and the fonts are shared. */
   :root { --font-body: Georgia, "Times New Roman", serif; --font-ui: Helvetica, Arial, sans-serif;
+          --font-name: Durandus, var(--font-body);
           --ok-bg: color-mix(in srgb, var(--ok) 9%, var(--paper));
           --danger-bg: color-mix(in srgb, var(--danger) 10%, var(--paper));
           --shadow: rgb(0 0 0 / 15%); }
@@ -83,8 +89,7 @@
   }
   /* Once JavaScript has moved the links into the sidebar (side-links), the
      bar keeps only the ☰ and the name. */
-  header.bar a.name { display: none; text-align: center; font: 12px var(--font-ui); text-transform: uppercase;
-                      letter-spacing: 2px; color: var(--ink); text-decoration: none; }
+  header.bar a.name { display: none; text-align: center; font: 26px/1 var(--font-name); color: var(--ink); text-decoration: none; }
   .side-links header.bar nav.site { display: none; }
   .side-links header.bar a.name { display: block; width: fit-content; margin: 0 auto; }
   .sections nav a.page { font: 12px/1.3 var(--font-ui); text-transform: uppercase; letter-spacing: 2px; color: var(--muted);

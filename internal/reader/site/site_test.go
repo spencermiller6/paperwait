@@ -36,8 +36,8 @@ func TestStarterMatchesDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	decls := regexp.MustCompile(`(?m)^  (--[a-z0-9-]+: .*;)$`).FindAllStringSubmatch(theme.Plain.File(), -1)
-	if len(decls) != 8 {
-		t.Errorf("the file sets %d variables, want 8", len(decls))
+	if len(decls) != 9 {
+		t.Errorf("the file sets %d variables, want 9", len(decls))
 	}
 	for _, d := range decls {
 		if !strings.Contains(string(layout), d[1]) {

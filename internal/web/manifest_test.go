@@ -42,6 +42,11 @@ func TestManifestWithoutLogin(t *testing.T) {
 			t.Errorf("icon %s while signed out: got %d", icon.Src, req.code)
 		}
 	}
+	for path, starts := range map[string]string{"favicon.svg": "<svg", "apple-touch-icon.png": "\x89PNG", "durandus.woff2": "wOF2"} {
+		if r = get(t, h, "/static/"+path); r.code != http.StatusOK || !strings.HasPrefix(r.body, starts) {
+			t.Errorf("%s while signed out: got %d", path, r.code)
+		}
+	}
 	if r = get(t, h, "/static/nothing.png"); r.code != http.StatusNotFound {
 		t.Errorf("missing static file: got %d, want 404", r.code)
 	}
@@ -49,8 +54,12 @@ func TestManifestWithoutLogin(t *testing.T) {
 	if r = get(t, h, "/"); r.code != http.StatusSeeOther {
 		t.Errorf("front page while signed out: got %d, want a redirect", r.code)
 	}
-	if r = get(t, h, "/login"); !strings.Contains(r.body, `<link rel="manifest" href="/manifest.webmanifest">`) {
-		t.Error("pages don't link the manifest")
+	r = get(t, h, "/login")
+	for _, link := range []string{`rel="manifest" href="/manifest.webmanifest"`, `rel="icon" href="/static/favicon.svg"`,
+		`rel="apple-touch-icon" href="/static/apple-touch-icon.png"`} {
+		if !strings.Contains(r.body, "<link "+link) {
+			t.Errorf("pages don't have the link %s", link)
+		}
 	}
 }
 
