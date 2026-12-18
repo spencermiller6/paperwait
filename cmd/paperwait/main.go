@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"syscall"
 	_ "time/tzdata" // every zone the UI offers works even without system tzdata
 
@@ -73,6 +74,8 @@ Running:
   run [-addr localhost:8080]                    fetch every account's feeds as their blocks
                                                 end and serve the web UI ("-addr ''" turns
                                                 it off); logging in to it needs an account
+  version                                       print this build's version and the database
+                                                version it knows
 
 Feeds, sources and everything else are managed in the web UI.
 Email goes to the address under each account's Settings in the web UI, through the SMTP server in
@@ -88,6 +91,20 @@ Data lives in $XDG_DATA_HOME/paperwait (override the database with -db or $PAPER
 `
 
 func usage() { fmt.Fprint(os.Stderr, usageText) }
+
+// version is this build's version, which Go takes from the git tag it was
+// built at, such as v1.0.0, or from the commit after it.
+func version() string {
+	if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
+		return bi.Main.Version
+	}
+	return "development build"
+}
+
+// started logs that a service is starting, and which version it is.
+func (a *app) started(what string, args ...any) {
+	a.log.Info(what+" started", append([]any{"version", version()}, args...)...)
+}
 
 type app struct {
 	root *store.Store // every account's data
@@ -118,6 +135,10 @@ func run(args []string) error {
 		usage()
 		return nil
 	}
+	if rest[0] == "version" { // before opening the database, which would update it
+		fmt.Printf("paperwait %s (database version %d)\n", version(), store.SchemaVersion())
+		return nil
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -129,6 +150,9 @@ func run(args []string) error {
 	defer st.Close()
 
 	a := &app{root: st, log: slog.New(slog.NewTextHandler(os.Stderr, nil))}
+	if copied := st.UpdateCopy(); copied != "" {
+		a.log.Info("copied the database before updating it", "copy", copied)
+	}
 
 	cmd, cmdArgs := rest[0], rest[1:]
 	switch cmd {

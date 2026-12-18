@@ -24,6 +24,9 @@ Paperwait's first release, 1.0.0.
 - Backups of one account's setup (`config export` and `config import`), OPML
   import and export, and `paperwait backup FILE`, a copy of the whole database
   made while Paperwait runs.
+- Paperwait copies the database before updating it, keeping the newest three
+  copies, and won't open a database a newer Paperwait has updated.
+- `paperwait version`, and each service logs its version as it starts.
 
 ### Security
 - An account without a password can't be logged in to.
@@ -41,9 +44,10 @@ Paperwait's first release, 1.0.0.
 
 ### Upgrade notes
 For a server running a build from before 1.0:
-- Deploy as usual: the database is updated when Paperwait starts. Make a copy
-  first (see Backups in the README): an older build doesn't work with the
-  updated database, so going back means putting the copy back too.
+- Deploy as usual: the database is updated when Paperwait starts, which first
+  copies it to `paperwait-before-update-DATE.db` beside it. A build from before
+  1.0 doesn't refuse a newer database, but doesn't work with it either, so going
+  back to one means putting that copy back too.
 - Delivery addresses already saved keep working; only new ones need a code.
 - Custom CSS becomes a CSS theme, and the time zone moves to each account's
   Settings.

@@ -169,6 +169,7 @@ func (a *app) adminCmd(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
+		a.started("admin site")
 		return site.Serve(ctx, *addr, admin.Handler(a.root, a.pipeline(), links, a.log), a.log)
 	}
 	return fmt.Errorf("unknown admin command %q", sub)

@@ -56,6 +56,11 @@ that presents, and management, which coordinates both.
   Fetching doesn't store a story again once its edition has expired: dated
   ones by their date, undated ones (dated when first fetched) by a record of
   each one deleted.
+- **The database only moves forward.** Its version (one per migration) only
+  goes up. Before updating a database, Paperwait copies it beside itself,
+  keeping the newest three such copies, and doesn't update it if the copy
+  fails. A Paperwait older than a database refuses to open it, so going back
+  means putting the copy back.
 - **Don't expose the machinery.** The reader shouldn't reveal whether an
   edition was generated on time, later, or not yet.
 - **Algorithm-free.** Paperwait is deterministic: it does what the user tells

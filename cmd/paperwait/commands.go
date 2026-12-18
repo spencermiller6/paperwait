@@ -135,7 +135,7 @@ func (a *app) runCmd(ctx context.Context, args []string) error {
 		return err
 	}
 	s := &builder.Scheduler{Store: a.root, Builder: p, Log: a.log, Announce: d.Block}
-	a.log.Info("scheduler started", "time", time.Now().Format(time.RFC1123))
+	a.started("scheduler", "time", time.Now().Format(time.RFC1123))
 	go func() { errc <- s.Run(ctx) }()
 	if *addr != "" {
 		h := web.Handler(a.root, p, d, links, a.log)

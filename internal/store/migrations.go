@@ -952,17 +952,41 @@ func foldersToSections(ctx context.Context, tx *sql.Tx) error {
 	return err
 }
 
-func migrate(ctx context.Context, db *sql.DB) error {
+func migrate(ctx context.Context, db *sql.DB, path string, now time.Time) (copied string, err error) {
 	var v int
 	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil {
-		return err
+		return "", err
+	}
+	if v > len(migrations) {
+		return "", newerError{have: v, know: len(migrations)}
+	}
+	// A database with something in it is copied before it's changed, so
+	// going back to the Paperwait that made it only takes putting the copy
+	// back. Without a copy, it isn't changed.
+	if v > 0 && v < len(migrations) {
+		if copied, err = copyBeforeUpdate(ctx, db, path, now); err != nil {
+			return "", fmt.Errorf("copy the database before updating it: %w", err)
+		}
 	}
 	for i := v; i < len(migrations); i++ {
 		if err := runMigration(ctx, db, migrations[i], i+1); err != nil {
-			return err
+			return copied, err
 		}
 	}
-	return nil
+	return copied, nil
+}
+
+// SchemaVersion is the database version this build makes and knows: one
+// for each migration. It only goes up.
+func SchemaVersion() int { return len(migrations) }
+
+// newerError is a database a newer Paperwait has updated past what this one
+// knows, so this one leaves it alone.
+type newerError struct{ have, know int }
+
+func (e newerError) Error() string {
+	return fmt.Sprintf("this database was updated by a newer Paperwait (database version %d; this one knows up to %d): "+
+		"run that version or a newer one, or put back the copy made before the update", e.have, e.know)
 }
 
 // runMigration applies m and sets the schema version to version.

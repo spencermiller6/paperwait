@@ -210,7 +210,13 @@ sources in them to yourself. On a server, `PAPERWAIT_KTN` goes in
 runs as its own `paperwait` user, and restarts it. The remote user needs sudo; the
 script asks for its password once. Run it again to deploy each new version:
 database changes are applied when Paperwait starts, and a restart never resends an
-edition that was already emailed.
+edition that was already emailed. Before applying them, Paperwait copies the
+database beside it, as `paperwait-before-update-DATE.db`, keeping the newest three,
+and logs where; if it can't make the copy, it stops without changing anything. An
+older Paperwait won't open a database a newer one has updated, so to go back,
+deploy the older version and put that copy back (see Backups, below).
+`paperwait version` prints the version and the database version it knows, and each
+service logs its version as it starts.
 
 Upgrading from before accounts puts everything there was into one account
 called `owner`, with the password that was set, if any, and browsers stay
@@ -294,8 +300,9 @@ sudo chmod 600 /var/lib/paperwait/paperwait.db
 sudo systemctl start paperwait     # and the admin site and API, if you run them
 ```
 
-Restore a copy with the same version of Paperwait or a newer one, which
-updates it as it starts.
+A copy made before an update goes back the same way. Restore a copy with the
+same version of Paperwait or a newer one, which updates it as it starts; an older
+one refuses it.
 
 ## Changes and security
 What changed in each release, with notes for upgrading, is in

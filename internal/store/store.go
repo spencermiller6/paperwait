@@ -23,6 +23,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -36,6 +39,8 @@ type Store struct {
 	db   *sql.DB
 	all  bool  // every account's data, as Open gives it
 	user int64 // otherwise the account whose data this is; zero for none
+
+	updateCopy string // the copy Open made before updating the database
 }
 
 // errNoAccount is a change that has to belong to an account, made without one.
@@ -84,9 +89,11 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		return nil, err
 	}
 	mdb.SetMaxOpenConns(1)
-	err = migrate(ctx, mdb)
+	copied, err := migrate(ctx, mdb, path, time.Now())
 	mdb.Close()
-	if err != nil {
+	if errors.As(err, new(newerError)) {
+		return nil, err
+	} else if err != nil {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
 	db, err := sql.Open("sqlite", dsn("5000"))
@@ -96,8 +103,12 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	// One connection keeps SQLite writes serialized; never hold rows open
 	// while issuing another query.
 	db.SetMaxOpenConns(1)
-	return &Store{db: db, all: true}, nil
+	return &Store{db: db, all: true, updateCopy: copied}, nil
 }
+
+// UpdateCopy is the copy of the database Open made before updating it, or
+// "" if it made none.
+func (s *Store) UpdateCopy() string { return s.updateCopy }
 
 // ownerOnly makes the database at path, creating it if needed, readable only
 // by the user Paperwait runs as: it holds two-factor secrets, and source URLs
@@ -140,6 +151,10 @@ func (s *Store) Backup(ctx context.Context, path string) error {
 	if !s.all {
 		return errPartBackup
 	}
+	return backup(ctx, s.db, path)
+}
+
+func backup(ctx context.Context, db *sql.DB, path string) error {
 	// VACUUM INTO takes an empty file, so making it first sets its
 	// permissions and refuses one that's there.
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
@@ -147,9 +162,37 @@ func (s *Store) Backup(ctx context.Context, path string) error {
 		return err
 	}
 	f.Close()
-	if _, err := s.db.ExecContext(ctx, `VACUUM INTO ?`, path); err != nil {
+	if _, err := db.ExecContext(ctx, `VACUUM INTO ?`, path); err != nil {
 		os.Remove(path)
 		return fmt.Errorf("backup: %w", err)
 	}
 	return nil
+}
+
+// updateCopies is how many of the copies made before updating the database
+// are kept; older ones are deleted as a new one is made.
+const updateCopies = 3
+
+// copyBeforeUpdate copies the database at path, which db has open, to a
+// file beside it named for now, such as paperwait-before-update-2026-12-17-153000.db,
+// and deletes all but the newest updateCopies such copies. Other files,
+// such as backups made with Backup, are left alone. If two processes
+// update it in the same second, the second finds the first's copy and
+// makes none.
+func copyBeforeUpdate(ctx context.Context, db *sql.DB, path string, now time.Time) (string, error) {
+	prefix := strings.TrimSuffix(path, filepath.Ext(path)) + "-before-update-"
+	copied := prefix + now.Format("2006-01-02-150405") + ".db"
+	if err := backup(ctx, db, copied); errors.Is(err, os.ErrExist) {
+		return "", nil
+	} else if err != nil {
+		return "", err
+	}
+	// Their names sort by when they were made. Deleting is tidying, so
+	// a copy that can't be deleted is left for next time.
+	old, _ := filepath.Glob(prefix + "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9].db")
+	slices.Sort(old)
+	for _, p := range old[:max(len(old)-updateCopies, 0)] {
+		os.Remove(p)
+	}
+	return copied, nil
 }

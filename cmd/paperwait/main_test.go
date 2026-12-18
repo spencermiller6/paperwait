@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -272,4 +273,15 @@ func TestBackup(t *testing.T) {
 		t.Errorf("backup over a file: %v", err)
 	}
 	failsWith(t, db, "doesn't take -user", "backup", filepath.Join(t.TempDir(), "mine.db"))
+}
+
+func TestVersion(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "none.db")
+	out, err := cli(t, db, "", "version")
+	if err != nil || !strings.HasPrefix(out, "paperwait ") || !strings.Contains(out, fmt.Sprintf("(database version %d)", store.SchemaVersion())) {
+		t.Errorf("version: %q, %v", out, err)
+	}
+	if _, err := os.Stat(db); !os.IsNotExist(err) {
+		t.Errorf("version opened the database: %v", err)
+	}
 }

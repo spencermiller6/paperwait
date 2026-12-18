@@ -51,6 +51,7 @@ func (a *app) apiCmd(ctx context.Context, args []string) error {
 		if len(tokens) == 0 {
 			a.log.Warn("there are no API tokens, so nothing can use the API; add one with paperwait api token add NAME")
 		}
+		a.started("admin API")
 		return site.Serve(ctx, *addr, api.Handler(a.root, a.pipeline(), links, a.log), a.log)
 	}
 	return errors.New(usage)
