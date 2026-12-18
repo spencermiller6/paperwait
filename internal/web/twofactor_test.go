@@ -232,13 +232,12 @@ func TestTooManyCodes(t *testing.T) {
 func TestRightCodeStartsCountAgain(t *testing.T) {
 	s, st := newServer(t)
 	secret := turnOnTwoFactor(t, st, s.session)
-	now := time.Now()
-	for i, at := range []time.Time{now.Add(-30 * time.Second), now} {
+	for i, ago := range []time.Duration{30 * time.Second, 0} { // a code can't be used twice
 		code := givePassword(t, s.handler, testPassword)
 		for range 4 {
 			code("000000")
 		}
-		if _, set := code(twofactor.Code(secret, at)); set["paperwait_session"] == "" {
+		if _, set := code(twofactor.Code(secret, time.Now().Add(-ago))); set["paperwait_session"] == "" {
 			t.Errorf("login %d: the right code after 4 wrong ones didn't log in", i+1)
 		}
 	}
