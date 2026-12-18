@@ -1830,7 +1830,7 @@ func TestFilters(t *testing.T) {
 
 	// The Filters page lists every filter, starting with Hide YouTube Shorts.
 	contains("Filters page", get(t, h, "/settings/filters").body, `<a href="/settings/filters" class="current">Filters</a>`, "Hide YouTube Shorts",
-		`· off by default · not on anywhere`,
+		`<h2 id="nowhere" data-toc>Not on anywhere</h2>`,
 		`<a class="rowlink grow" href="/settings/filters/`+shorts+`">`, `href="/settings/filters/new">+ Add filter</a>`)
 	// Settings leaves filters to the Filters page.
 	if page := get(t, h, "/settings").body; strings.Contains(page, `<h2 id="filters"`) {
@@ -1887,8 +1887,12 @@ func TestFilters(t *testing.T) {
 	// and links to its own list of filters, for the rest.
 	contains("feed settings", get(t, h, path+"/settings").body, `name="filter_`+shorts+`" value="inherit" checked`,
 		"Default (on)", "On by default, from Filters", `href="`+path+`/filters">Manage filters</a>`)
+	// Its list says where defaults come from in its headings, not on each filter.
+	if strings.Contains(get(t, h, path+"/filters").body, "On by default, from Filters") {
+		t.Error("the feed's list shouldn't repeat where each default comes from")
+	}
 	contains("feed's filters", get(t, h, path+"/filters").body, `<h1>Filters</h1>`, `<a href="`+path+`" rel="up">NFL</a>`, `<title>Filters for NFL · Paperwait</title>`,
-		`action="`+path+`/filters/choices"`, `name="filter_`+shorts+`" value="inherit" checked`, "Default (on)", "On by default, from Filters",
+		`action="`+path+`/filters/choices"`, `<h2 id="default" data-toc>On by default</h2>`, `name="filter_`+shorts+`" value="inherit" checked`, "Default (on)",
 		`href="`+path+`/filters/new">+ Add filter</a>`)
 	if r := post(t, h, path+"/filters/choices", url.Values{"filter_" + shorts: {"off"}}); r.location != path+"/filters?msg=Saved+the+filters+for+NFL." {
 		t.Errorf("saving the feed's choices: %s", r.location)
@@ -1897,6 +1901,7 @@ func TestFilters(t *testing.T) {
 		t.Errorf("feed choices: %v", c)
 	}
 	contains("feed settings", get(t, h, path+"/settings").body, `name="filter_`+shorts+`" value="off" checked`)
+	contains("feed's filters", get(t, h, path+"/filters").body, `<h2 id="here" data-toc>Set for this feed</h2>`)
 	// Saving the feed's form keeps choices it didn't post.
 	postFile(t, h, path, url.Values{"name": {"NFL"}, "frequency": {"daily"}}, "")
 	if c, _ := st.FeedChoices(ctx, f.ID); len(c) != 1 || c[shortsID] {
@@ -1905,7 +1910,7 @@ func TestFilters(t *testing.T) {
 
 	// The NFL channel turns Shorts back on, and adds a filter for one series.
 	contains("source page", get(t, h, nflPath).body, "No filters apply here.", `href="`+nflPath+`/filters">Manage filters</a>`)
-	contains("source's filters", get(t, h, nflPath+"/filters").body, "Default (off)", "off by default, from NFL")
+	contains("source's filters", get(t, h, nflPath+"/filters").body, `<h2 id="feed" data-toc>Set for NFL</h2>`, "Default (off)")
 	post(t, h, nflPath+"/filters/choices", url.Values{"filter_" + shorts: {"on"}})
 	// The page for a new filter is the same from every list, except that
 	// from a feed's or source's it can be turned on there too.
@@ -1945,7 +1950,43 @@ func TestFilters(t *testing.T) {
 		t.Error("another source's page only shows filters that apply to it")
 	}
 	contains("another source's filters", get(t, h, otherPath+"/filters").body, `name="filter_`+top+`" value="inherit" checked`)
-	contains("Filters page", get(t, h, "/settings/filters").body, `<span class="name">Top 100 only</span> <span class="meta">· off by default · on for 1 source</span>`)
+	// Its list puts the filters set for it first, then the feed's, then
+	// those on by default, then the rest.
+	inOrder := func(what, body string, wants ...string) {
+		t.Helper()
+		at := 0
+		for _, want := range wants {
+			i := strings.Index(body[at:], want)
+			if i < 0 {
+				t.Errorf("%s should contain %q after %q", what, want, body[:at][max(0, at-40):])
+				return
+			}
+			at += i + len(want)
+		}
+	}
+	nflList := get(t, h, nflPath+"/filters").body
+	inOrder("source's filters", nflList, `<h2 id="here" data-toc>Set for this source</h2>`, "Hide YouTube Shorts", "Top 100 only")
+	if strings.Contains(nflList, `<h2 id="feed"`) {
+		t.Error("the NFL channel's own choices should take its filters out of NFL's group")
+	}
+	inOrder("another source's filters", get(t, h, otherPath+"/filters").body, `<h2 id="feed" data-toc>Set for NFL</h2>`,
+		"Hide YouTube Shorts", `<h2 id="other" data-toc>Other</h2>`, "Top 100 only")
+	// The NFL channel's page lists them without its list's headings.
+	if strings.Contains(get(t, h, nflPath).body, `data-toc>Set for this source</h2>`) {
+		t.Error("a source's page shouldn't group its filters")
+	}
+	// The Filters page groups them: on by default (Shorts, even though
+	// NFL turns it off), on for some feeds, on for some sources, then the
+	// rest. One on for a feed and a source counts as on for some feeds.
+	filtersPage := get(t, h, "/settings/filters").body
+	inOrder("Filters page", filtersPage, `<h2 id="default" data-toc>On by default</h2>`,
+		"Hide YouTube Shorts", `<h2 id="sources" data-toc>On for some sources</h2>`, `<span class="name">Top 100 only</span>`)
+	if strings.Contains(filtersPage, `<h2 id="feeds"`) {
+		t.Error("no filter is on for some feeds yet")
+	}
+	st.SetFeedChoice(ctx, f.ID, top100.ID, true)
+	inOrder("Filters page", get(t, h, "/settings/filters").body, `<h2 id="feeds" data-toc>On for some feeds</h2>`, `<span class="name">Top 100 only</span>`)
+	st.SetFeedChoices(ctx, f.ID, store.Choices{shortsID: false})
 	edit := get(t, h, "/settings/filters/"+top).body
 	contains("filter page", edit, `Turned on for: <a href="`+nflPath+`#filters">NFL channel (in NFL)</a>`)
 	if strings.Contains(edit, "Turned off for") {

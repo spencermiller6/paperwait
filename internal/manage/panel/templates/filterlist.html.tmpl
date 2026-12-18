@@ -8,9 +8,10 @@
   <p class="hint help">Default follows {{if .Scope.Source.ID}}{{.Scope.Feed.Name}}{{else}}<a href="/settings/filters">Filters</a>,
     and each source can still choose for itself{{end}}. Filters added here are shared with every feed and source.</p>
   <form method="post" action="{{$base}}/choices">
-{{- if .Choices}}
+{{- range .Groups}}
+    <h2 id="{{.ID}}" data-toc>{{.Name}}</h2>
     <div class="choices">
-{{- range .Choices}}{{template "filter-choice" (list . $base)}}{{end}}
+{{- range .Choices}}{{template "filter-choice" (list . $base false)}}{{end}}
     </div>
 {{- end}}
     <div class="formactions">
@@ -21,12 +22,13 @@
 {{- else}}
   <p class="hint help">Filters hide stories from editions, or show only some. Ones on by default apply everywhere, and
     any feed or source can turn a filter on or off for itself.</p>
-{{- if .Rows}}
+{{- range .Groups}}
+  <h2 id="{{.ID}}" data-toc>{{.Name}}</h2>
   <ul class="rows">
-{{- range .Rows}}
+{{- range .Filters}}
     <li class="row">
       <a class="rowlink grow" href="{{$base}}/{{.ID}}">
-        <div><span class="name">{{.Name}}</span> <span class="meta{{if .Unused}} unused{{end}}">· {{.Summary}}</span></div>
+        <div><span class="name">{{.Name}}</span></div>
       </a>
       <span class="pins">{{template "filter-actions" (list . $base true)}}</span>
       <details class="menu">

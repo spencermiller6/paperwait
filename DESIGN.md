@@ -105,6 +105,9 @@ couldn't tell from the code alone.
   belongs to the Editions pages; Feeds and a feed's page are for managing.
   A page doesn't repeat another page's contents as a section either; it
   links to that page.
+- **Lists are grouped most relevant first.** A long list, like Editions or a
+  list of filters, is split under `data-toc` headings, the most relevant group
+  first, and a group with nothing in it is left out.
 - **The web edition is the email's.** An edition on the web shows what its
   email does; it adds only what email can't do (story actions, arrows to the
   editions either side), never other views of its stories. Seeing more of a

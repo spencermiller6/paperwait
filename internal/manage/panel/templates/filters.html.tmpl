@@ -7,7 +7,7 @@
 {{- $list := .List}}
 {{- if .Choices}}
     <div class="choices">
-{{- range .Choices}}{{template "filter-choice" (list . $list)}}{{end}}
+{{- range .Choices}}{{template "filter-choice" (list . $list true)}}{{end}}
     </div>
 {{- end}}
 {{- if not .Choices}}
@@ -18,14 +18,18 @@
 {{- end}}
 {{- end}}
 
-{{/* One filter with a Default/On/Off choice, given (list choice base), where
-     base is the URL of the list its Edit link is under, if any. */}}
+{{/* One filter with a Default/On/Off choice, given (list choice base note),
+     where base is the URL of the list its Edit link is under, if any, and
+     note says whether to say where its default comes from: lists of
+     filters say so in their headings instead. */}}
 {{define "filter-choice"}}
-{{- $c := index . 0}}{{$base := index . 1}}
+{{- $c := index . 0}}{{$base := index . 1}}{{$note := index . 2}}
       <div class="choice">
         <div class="grow">
           <div>{{$c.Name}}{{if $base}} <a class="meta" href="{{$base}}/{{$c.ID}}">Edit</a>{{end}}</div>
+{{- if $note}}
           <div class="meta">{{if $c.Default}}On{{else}}off{{end}} by default, from {{$c.From}}</div>
+{{- end}}
         </div>
         <div class="segmented small" role="radiogroup" aria-label="{{$c.Name}}">
           <label><input type="radio" name="filter_{{$c.ID}}" value="inherit" {{if eq $c.Choice "inherit"}}checked{{end}}><span>Default ({{if $c.Default}}on{{else}}off{{end}})</span></label>

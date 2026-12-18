@@ -28,6 +28,13 @@ Paperwait's first release, 1.0.0.
   copies, and won't open a database a newer Paperwait has updated.
 - `paperwait version`, and each service logs its version as it starts.
 
+### Changed
+- A feed's or source's list of filters groups them by where each one's setting
+  comes from, most specific first: set for this source, set for its feed, on by
+  default, then the rest. Filters groups them into on by default, on for some
+  feeds, on for some sources, and not on anywhere, in place of a summary on
+  each filter.
+
 ### Security
 - An account without a password can't be logged in to.
 - Only public addresses are fetched, besides the RSSHub and Kill the Newsletter

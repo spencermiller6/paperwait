@@ -75,12 +75,21 @@ func (s *Server) scopeChoices(r *http.Request, sc filterScope) (own, above store
 	return bySource[sc.Source.ID], feed, sc.Feed.Name, err
 }
 
-// filterList is what the "filterlist" template needs: every filter, with
-// where it's on (under Settings) or the scope's choice about it.
+// filterList is what the "filterlist" template needs: every filter, in
+// groups by where its setting there comes from, the most specific first.
+// Under Settings that's whether it's on by default or turned on somewhere.
 type filterList struct {
-	Scope   filterScope
-	Rows    []filterRow    // under Settings
-	Choices []filterChoice // under a feed or source
+	Scope  filterScope
+	Groups []filterGroup
+}
+
+// filterGroup is a heading on a list of filters, with the filters under it:
+// Filters under Settings, Choices under a feed or source.
+type filterGroup struct {
+	ID      string // its anchor
+	Name    string
+	Filters []store.Filter
+	Choices []filterChoice
 }
 
 // filtersPage lists every filter, under a feed or source with its choices.
@@ -101,18 +110,87 @@ func (s *Server) filtersPage(w http.ResponseWriter, r *http.Request) {
 			s.Fail(w, err)
 			return
 		}
-		list.Rows = filterRows(filters, uses)
+		list.Groups = settingsGroups(filters, uses)
 	} else {
 		own, above, from, err := s.scopeChoices(r, scope)
 		if err != nil {
 			s.Fail(w, err)
 			return
 		}
-		for _, f := range filters {
-			list.Choices = append(list.Choices, choiceOf(f, own, above, from))
-		}
+		list.Groups = choiceGroups(filters, own, above, from, scope.Source.ID != 0)
 	}
 	s.render(w, r, "filterlist", site.Page{Title: scope.Title(), Nav: scope.Nav, Data: list, Parent: scope.Parent})
+}
+
+// settingsGroups groups every filter for Settings' list: on by default,
+// off by default but turned on for some feed, or else for some source, and
+// the rest.
+func settingsGroups(filters []store.Filter, uses map[int64][]store.Use) []filterGroup {
+	groups := []filterGroup{
+		{ID: "default", Name: "On by default"},
+		{ID: "feeds", Name: "On for some feeds"},
+		{ID: "sources", Name: "On for some sources"},
+		{ID: "nowhere", Name: "Not on anywhere"},
+	}
+	for _, f := range filters {
+		i := 3
+		if f.Enabled {
+			i = 0
+		} else {
+			for _, u := range uses[f.ID] {
+				switch {
+				case u.On && u.SourceID == 0:
+					i = 1
+				case u.On && i > 2:
+					i = 2
+				}
+			}
+		}
+		groups[i].Filters = append(groups[i].Filters, f)
+	}
+	return nonEmpty(groups)
+}
+
+// choiceGroups groups every filter for a feed's or source's list, by where
+// its setting there comes from: its own choice, the feed's (for a source,
+// whose feed from names), on by default, or none of those ("other").
+func choiceGroups(filters []store.Filter, own, above store.Choices, from string, source bool) []filterGroup {
+	here := "Set for this feed"
+	if source {
+		here = "Set for this source"
+	}
+	groups := []filterGroup{
+		{ID: "here", Name: here},
+		{ID: "feed", Name: "Set for " + from},
+		{ID: "default", Name: "On by default"},
+		{ID: "other", Name: "Other"},
+	}
+	for _, f := range filters {
+		c := choiceOf(f, own, above, from)
+		_, byFeed := above[f.ID]
+		i := 3
+		switch {
+		case c.Choice != "inherit":
+			i = 0
+		case byFeed:
+			i = 1
+		case c.Default:
+			i = 2
+		}
+		groups[i].Choices = append(groups[i].Choices, c)
+	}
+	return nonEmpty(groups)
+}
+
+// nonEmpty drops the groups with no filters in them.
+func nonEmpty(groups []filterGroup) []filterGroup {
+	var out []filterGroup
+	for _, g := range groups {
+		if len(g.Filters) > 0 || len(g.Choices) > 0 {
+			out = append(out, g)
+		}
+	}
+	return out
 }
 
 // saveFilterChoices saves a feed's or source's choices from its list.
@@ -295,63 +373,6 @@ func (s *Server) deleteFilter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	site.Redirect(w, r, scope.Base, fmt.Sprintf("Deleted the %s filter.", f.Name))
-}
-
-// ---- listing filters ----
-
-// filterRow is a filter in Settings' list, with where it's on.
-type filterRow struct {
-	store.Filter
-	Summary string // such as "off by default · on for 1 feed and 2 sources"
-	Unused  bool   // off by default, and not turned on anywhere
-}
-
-// filterRows lists every filter for Settings' list.
-func filterRows(filters []store.Filter, uses map[int64][]store.Use) []filterRow {
-	var out []filterRow
-	for _, f := range filters {
-		var feeds, sources [2]int // [off, on]
-		for _, u := range uses[f.ID] {
-			i := 0
-			if u.On {
-				i = 1
-			}
-			if u.SourceID != 0 {
-				sources[i]++
-			} else {
-				feeds[i]++
-			}
-		}
-		row := filterRow{Filter: f}
-		if f.Enabled {
-			row.Summary = "on by default"
-			if n := places(feeds[0], sources[0]); n != "" {
-				row.Summary += " · off for " + n
-			}
-		} else {
-			row.Summary = "off by default"
-			if n := places(feeds[1], sources[1]); n != "" {
-				row.Summary += " · on for " + n
-			} else {
-				row.Summary += " · not on anywhere"
-				row.Unused = true
-			}
-		}
-		out = append(out, row)
-	}
-	return out
-}
-
-// places counts feeds and sources, as in "1 feed and 2 sources"; empty for none.
-func places(feeds, sources int) string {
-	var parts []string
-	if feeds > 0 {
-		parts = append(parts, fmt.Sprintf("%d %s", feeds, plural(feeds, "feed", "feeds")))
-	}
-	if sources > 0 {
-		parts = append(parts, fmt.Sprintf("%d %s", sources, plural(sources, "source", "sources")))
-	}
-	return strings.Join(parts, " and ")
 }
 
 // ---- filters on a feed's or source's page ----
