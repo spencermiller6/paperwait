@@ -96,6 +96,19 @@ func (a *app) configCmd(ctx context.Context, args []string) error {
 	return errors.New("usage: paperwait config export [-settings] [FILE.json] | config import FILE.json")
 }
 
+// ---- backup ----
+
+func (a *app) backupCmd(ctx context.Context, args []string) error {
+	if err := needArgs(args, 1, "backup FILE"); err != nil {
+		return err
+	}
+	if err := a.root.Backup(ctx, args[0]); err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "wrote a copy of the database to %s\n", args[0])
+	return nil
+}
+
 // ---- run ----
 
 func (a *app) runCmd(ctx context.Context, args []string) error {

@@ -1,0 +1,55 @@
+# Changelog
+
+Changes people running or using Paperwait would notice, newest first. Each
+release lists what was added, changed, fixed and made more secure, with notes
+for upgrading. The format follows [Keep a Changelog](https://keepachangelog.com),
+and version numbers follow [Semantic Versioning](https://semver.org).
+
+## [Unreleased]
+
+Paperwait's first release, 1.0.0.
+
+### Added
+- Feeds (newspapers) of RSS and Atom sources, each fetched on its own schedule,
+  with an edition for every block between two runs, read on the web or sent by
+  email.
+- Sections, filters and stories per edition for each feed, and color and CSS
+  themes and a Home page setting for each account.
+- Saved stories in folders, with any web page savable from `/add`, a
+  bookmarklet or Android's share menu.
+- Find feed, which also asks an RSSHub server, and email sources made with Kill
+  the Newsletter.
+- Accounts with passwords, two-factor login, backup codes and Forgot password.
+- The admin site and the admin API for managing accounts, and the CLI.
+- Backups of one account's setup (`config export` and `config import`), OPML
+  import and export, and `paperwait backup FILE`, a copy of the whole database
+  made while Paperwait runs.
+
+### Security
+- An account without a password can't be logged in to.
+- Only public addresses are fetched, besides the RSSHub and Kill the Newsletter
+  servers you set.
+- After 5 wrong two-factor codes in a row, accounts and admins wait before the
+  next, from a minute up to a day, and codes sent all at once count as many.
+- A new address for emailed editions has to be confirmed with a code first.
+- Email latest edition works once every 5 minutes per feed, and Find feed
+  checks at most 50 of a page's feeds.
+- Changing an account's email cancels its password link.
+- Only Paperwait's user can read the database.
+- Messages leave out source URLs, which can hold tokens.
+- Built with Go 1.27.5, which fixes 20 known vulnerabilities in Go 1.27.1.
+
+### Upgrade notes
+For a server running a build from before 1.0:
+- Deploy as usual: the database is updated when Paperwait starts. Make a copy
+  first (see Backups in the README): an older build doesn't work with the
+  updated database, so going back means putting the copy back too.
+- Delivery addresses already saved keep working; only new ones need a code.
+- Custom CSS becomes a CSS theme, and the time zone moves to each account's
+  Settings.
+- A JSON backup from before 1.0 imports without its custom CSS and time zone, so
+  set those again after restoring one.
+- A source on your own network, such as `http://192.168.1.5/feed`, stops being
+  fetched.
+- An account without a password, such as the `owner` account an earlier upgrade
+  made, can't log in until it's given one (`paperwait user passwd EMAIL`).

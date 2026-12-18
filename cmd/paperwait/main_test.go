@@ -252,3 +252,24 @@ func TestAPICommands(t *testing.T) {
 		t.Errorf("rm left it: %q", out)
 	}
 }
+
+func TestBackup(t *testing.T) {
+	db := newDB(t)
+	addFeed(t, myStore(t, db), "Morning") // and keeps the database open, as a running Paperwait would
+
+	file := filepath.Join(t.TempDir(), "copy.db")
+	if _, err := cli(t, db, "", "backup", file); err != nil {
+		t.Fatalf("backup: %v", err)
+	}
+	if info, err := os.Stat(file); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("the copy's permissions: %v, %v", info.Mode(), err)
+	}
+	if feeds, err := myStore(t, file).ListFeeds(context.Background()); err != nil || len(feeds) != 1 || feeds[0].Name != "Morning" {
+		t.Errorf("the copy's feeds: %+v, %v", feeds, err)
+	}
+
+	if _, err := cli(t, db, "", "backup", file); err == nil || !strings.Contains(err.Error(), "exists") {
+		t.Errorf("backup over a file: %v", err)
+	}
+	failsWith(t, db, "doesn't take -user", "backup", filepath.Join(t.TempDir(), "mine.db"))
+}

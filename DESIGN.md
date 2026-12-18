@@ -109,9 +109,12 @@ couldn't tell from the code alone.
   stories (looking up to a year away). It still opens from its feed's list
   of editions, saying nothing came in.
 - **The CLI is for running the server:** starting it, setting it up, accounts
-  and admins, recovery, and backups (`config export`/`import`). Everything else
+  and admins, recovery, and backups (`config export`/`import`, and `backup`
+  for the whole database). Everything else
   is web only. An admin API endpoint doesn't need a matching command, or the
   reverse.
+- **Changes go in the changelog as they're made.** Each change people would
+  notice gets a line under Unreleased in `CHANGELOG.md`, in the same commit.
 - **Paperwait is capitalized as a name.** Text and comments say "Paperwait".
   The command, and what's named after it (files, paths, services, cookies,
   the OPML namespace), stay lowercase.

@@ -269,6 +269,39 @@ go run ./cmd/paperwait -user you@example.com config import backup.json   # or -d
 go test ./...                                   # before deploying
 ```
 
+### Backups
+There are two kinds. `config export` (above) writes one account's setup as
+JSON: its settings, themes, filters, feeds and sources, but not its stories,
+editions, saved stories, login or delivery. It's for moving an account or
+keeping its setup in git. A copy of the database has everything, every account
+included, so make one before each deploy and now and then:
+
+```sh
+sudo -u paperwait paperwait -db /var/lib/paperwait/paperwait.db backup /var/lib/paperwait/paperwait-$(date +%F).db
+```
+
+Paperwait keeps running while it's made, and the copy is readable only by the
+`paperwait` user. It holds two-factor secrets and source addresses with tokens
+in them, so keep copies you move off the server to yourself. To put one back,
+with DATE the one in its name:
+
+```sh
+sudo systemctl stop paperwait paperwait-admin paperwait-api
+sudo cp /var/lib/paperwait/paperwait-DATE.db /var/lib/paperwait/paperwait.db
+sudo rm -f /var/lib/paperwait/paperwait.db-wal /var/lib/paperwait/paperwait.db-shm
+sudo chown paperwait:paperwait /var/lib/paperwait/paperwait.db
+sudo chmod 600 /var/lib/paperwait/paperwait.db
+sudo systemctl start paperwait     # and the admin site and API, if you run them
+```
+
+Restore a copy with the same version of Paperwait or a newer one, which
+updates it as it starts.
+
+## Changes and security
+What changed in each release, with notes for upgrading, is in
+[CHANGELOG.md](CHANGELOG.md). To report a security problem, see
+[SECURITY.md](SECURITY.md).
+
 ## Layout
 The architecture, design principles and conventions are in
 [DESIGN.md](DESIGN.md).

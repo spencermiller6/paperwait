@@ -65,6 +65,10 @@ Backups of one account's settings and feeds, named with -user, such as
                                                 out the feeds
   config import FILE.json                       add and update from such a file (never deletes)
 
+A copy of the whole database, every account and everything it has:
+  backup FILE                                   write it to FILE, which mustn't exist yet, while
+                                                Paperwait keeps running; only you can read it
+
 Running:
   run [-addr localhost:8080]                    fetch every account's feeds as their blocks
                                                 end and serve the web UI ("-addr ''" turns
@@ -128,7 +132,7 @@ func run(args []string) error {
 
 	cmd, cmdArgs := rest[0], rest[1:]
 	switch cmd {
-	case "user", "admin", "api", "run":
+	case "user", "admin", "api", "backup", "run":
 		if *user != "" {
 			return fmt.Errorf("%s works on every account, so it doesn't take -user", cmd)
 		}
@@ -153,6 +157,8 @@ func run(args []string) error {
 		return a.apiCmd(ctx, cmdArgs)
 	case "config":
 		return a.configCmd(ctx, cmdArgs)
+	case "backup":
+		return a.backupCmd(ctx, cmdArgs)
 	case "run":
 		return a.runCmd(ctx, cmdArgs)
 	default:

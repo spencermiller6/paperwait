@@ -128,3 +128,28 @@ func ownerOnly(path string) error {
 }
 
 func (s *Store) Close() error { return s.db.Close() }
+
+// errPartBackup is a backup asked of one account's part of the store.
+var errPartBackup = errors.New("only the whole database can be backed up")
+
+// Backup writes a copy of the whole database to path, which mustn't exist
+// yet, while Paperwait keeps using it: SQLite copies it as of one moment,
+// so the copy is whole even mid-write. Like the database, the copy is
+// readable only by its owner. If the copy fails, no file is left behind.
+func (s *Store) Backup(ctx context.Context, path string) error {
+	if !s.all {
+		return errPartBackup
+	}
+	// VACUUM INTO takes an empty file, so making it first sets its
+	// permissions and refuses one that's there.
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	f.Close()
+	if _, err := s.db.ExecContext(ctx, `VACUUM INTO ?`, path); err != nil {
+		os.Remove(path)
+		return fmt.Errorf("backup: %w", err)
+	}
+	return nil
+}
