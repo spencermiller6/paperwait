@@ -21,8 +21,6 @@
 {{- define "section"}}
   <section id="section-{{.ID}}" data-toc>
   <h2 class="section">{{.Name}}</h2>
-{{- range .Sources}}
-  <h5 class="source">{{.Source}}</h5>
 {{- range .Entries}}
   <div class="story" id="story-{{.ID}}">
 {{- if .Actions}}
@@ -37,7 +35,6 @@
     <p class="summary">{{.Summary}}</p>
 {{- end}}
   </div>
-{{- end}}
 {{- end}}
   </section>
 {{- end}}

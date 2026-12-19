@@ -39,6 +39,9 @@ Paperwait's first release, 1.0.0.
   a shadow once the page scrolls.
 - Sections no longer go inside other sections. Importing OPML or a backup with
   folders inside folders makes a section named for both, like "Tech – Go".
+- Editions and emails no longer head each source's stories with its name:
+  each story names its source at the start of its meta line, like
+  "Up First · Dec 18, 05:00".
 
 ### Security
 - An account without a password can't be logged in to.

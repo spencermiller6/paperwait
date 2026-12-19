@@ -45,11 +45,11 @@ func TestBuildAndRender(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var n []int
-		for _, g := range allGroups(d) {
-			n = append(n, len(g.Entries))
+		n := map[string]int{}
+		for _, e := range allEntries(d) {
+			n[e.Source]++
 		}
-		return n
+		return []int{n["Wire"], n["Chatty"]}
 	}
 	if got := count(); fmt.Sprint(got) != "[15 2]" {
 		t.Errorf("every story: %v", got)
@@ -70,7 +70,9 @@ func TestBuildAndRender(t *testing.T) {
 	if strings.Contains(msg.HTML, "<script>alert") || strings.Contains(msg.HTML, "Morning <Post>") {
 		t.Error("HTML output is not escaped")
 	}
-	if !strings.Contains(msg.Text, "WIRE") || !strings.Contains(msg.Subject, "Morning <Post>") {
+	// Each story's meta line starts with its source.
+	if !strings.Contains(msg.Text, "\n  Wire · ") || !strings.Contains(msg.HTML, `<p class="meta">Chatty · `) ||
+		strings.Contains(msg.HTML, `class="source"`) || !strings.Contains(msg.Subject, "Morning <Post>") {
 		t.Errorf("unexpected text/subject: %q / %q", msg.Text, msg.Subject)
 	}
 	// The email is a whole page with its own styles, and no footer; the
@@ -128,8 +130,8 @@ func TestBuildSections(t *testing.T) {
 	var got []string
 	for _, sec := range d.Sections {
 		got = append(got, "#"+sec.Name)
-		for _, g := range sec.Sources {
-			got = append(got, g.Source)
+		for _, e := range sec.Entries {
+			got = append(got, e.Source)
 		}
 	}
 	// Sections come in order, and ones with nothing new (Empty, Quiet) are left out.
@@ -139,7 +141,7 @@ func TestBuildSections(t *testing.T) {
 	}
 
 	msg, _ := d.Render()
-	if !strings.Contains(msg.Text, "# Tech\n\n== GO BLOG ==") {
+	if !strings.Contains(msg.Text, "# Tech\n\n* Go Blog story\n  Go Blog · ") {
 		t.Errorf("text should head each section:\n%s", msg.Text)
 	}
 	// Each section is a <section> of its own, so the web edition can keep its heading in view.
@@ -273,10 +275,8 @@ func TestBuildFilters(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got []string
-	for _, g := range allGroups(d) {
-		for _, e := range g.Entries {
-			got = append(got, g.Source+":"+e.Title)
-		}
+	for _, e := range allEntries(d) {
+		got = append(got, e.Source+":"+e.Title)
 	}
 	// Filtering happens before the cap of 2, so Tube still gets its video.
 	if want := "Tube:video,Fan:short 1,Fan:short 2"; strings.Join(got, ",") != want {
@@ -317,10 +317,8 @@ func TestBuildPrefers(t *testing.T) {
 			t.Fatal(err)
 		}
 		var got []string
-		for _, g := range allGroups(d) {
-			for _, e := range g.Entries {
-				got = append(got, g.Source+":"+e.Title)
-			}
+		for _, e := range allEntries(d) {
+			got = append(got, e.Source+":"+e.Title)
 		}
 		return strings.Join(got, ",")
 	}
@@ -370,16 +368,16 @@ func TestCopiedSourceBacklog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Count() != 1 || allGroups(d)[0].Entries[0].Title != "story 0" {
-		t.Errorf("want only today's story, got %+v", allGroups(d))
+	if d.Count() != 1 || allEntries(d)[0].Title != "story 0" {
+		t.Errorf("want only today's story, got %+v", allEntries(d))
 	}
 }
 
-// allGroups is every source's group in d, wherever its section.
-func allGroups(d *Digest) []SourceGroup {
-	var out []SourceGroup
+// allEntries is every story in d, wherever its section.
+func allEntries(d *Digest) []Entry {
+	var out []Entry
 	for _, sec := range d.Sections {
-		out = append(out, sec.Sources...)
+		out = append(out, sec.Entries...)
 	}
 	return out
 }

@@ -1,9 +1,6 @@
 {{define "section"}}
 
 # {{.Name}}
-{{- range .Sources}}
-
-== {{upper .Source}} ==
 {{- range .Entries}}
 
 * {{.Title}}
@@ -13,7 +10,6 @@
 {{- end}}
 {{- if .Summary}}
   {{.Summary}}
-{{- end}}
 {{- end}}
 {{- end}}
 {{- end -}}

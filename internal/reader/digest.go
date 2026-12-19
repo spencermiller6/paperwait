@@ -26,9 +26,7 @@ var templates embed.FS
 var (
 	htmlTmpl = htmltemplate.Must(htmltemplate.ParseFS(templates, "templates/digest.html.tmpl", "templates/edition.html.tmpl",
 		"templates/folders.html.tmpl"))
-	textTmpl = texttemplate.Must(texttemplate.New("digest.txt.tmpl").
-			Funcs(texttemplate.FuncMap{"upper": strings.ToUpper}).
-			ParseFS(templates, "templates/digest.txt.tmpl"))
+	textTmpl = texttemplate.Must(texttemplate.ParseFS(templates, "templates/digest.txt.tmpl"))
 )
 
 const summaryLen = 300
@@ -39,26 +37,21 @@ func Excerpt(summary string) string { return textutil.Truncate(summary, summaryL
 // Entry is one story in a section, with display strings precomputed.
 type Entry struct {
 	ID      int64 // the stored story's
+	Source  string
 	Title   string
 	Link    string
 	Summary string
-	Meta    string            // "Author · Sep 19, 08:15"
+	Meta    string            // "Source · Author · Sep 19, 08:15"
 	Actions htmltemplate.HTML // what can be done with it, beside its headline, if anything
 	Note    string            // where it stands, like "Saved in Reading", added to its meta line
 }
 
-// SourceGroup holds the entries of one source.
-type SourceGroup struct {
-	ID      int64
-	Source  string
-	Entries []Entry
-}
-
-// Section is one of the feed's sections, with its sources' stories.
+// Section is one of the feed's sections, with its sources' stories in one
+// list: each source's in the order the feed keeps its sources.
 type Section struct {
 	ID      int64
 	Name    string
-	Sources []SourceGroup
+	Entries []Entry
 }
 
 // Digest is a single edition of a feed.
@@ -110,7 +103,7 @@ func Build(ctx context.Context, st *store.Store, feed store.Feed, blockEnd time.
 		dates:  DatesOf(in.settings),
 	}
 	for _, g := range in.groups {
-		if sec := d.section(in, g); len(sec.Sources) > 0 {
+		if sec := d.section(in, g); len(sec.Entries) > 0 {
 			d.Sections = append(d.Sections, sec)
 		}
 	}
@@ -261,13 +254,11 @@ func load(ctx context.Context, st *store.Store, feed store.Feed, settings store.
 // given it, and stops at the first error.
 func (d *Digest) Act(act func(e Entry) (htmltemplate.HTML, string, error)) error {
 	for _, sec := range d.Sections {
-		for _, group := range sec.Sources {
-			for j := range group.Entries {
-				e := &group.Entries[j]
-				var err error
-				if e.Actions, e.Note, err = act(*e); err != nil {
-					return err
-				}
+		for j := range sec.Entries {
+			e := &sec.Entries[j]
+			var err error
+			if e.Actions, e.Note, err = act(*e); err != nil {
+				return err
 			}
 		}
 	}
@@ -284,25 +275,22 @@ func passes(filters []store.Filter, it store.Item) bool {
 	return true
 }
 
-// section turns one of the feed's sections into a Section, leaving out
-// sources with nothing to show. Each source is capped at its own number,
-// keeping the stories that come first (see first).
+// section turns one of the feed's sections into a Section. Each source is
+// capped at its own number, keeping the stories that come first (see first).
 func (d *Digest) section(in *stories, g store.Group) Section {
 	sec := Section{ID: g.Section.ID, Name: g.Section.Name}
 	for _, src := range g.Sources {
-		group := SourceGroup{ID: src.ID, Source: src.DisplayName()}
+		name := src.DisplayName()
 		for _, it := range first(in.bySource[src.ID], src.MaxPerSource, in.preferred) {
-			group.Entries = append(group.Entries, Entry{
+			sec.Entries = append(sec.Entries, Entry{
 				ID:      it.ID,
+				Source:  name,
 				Title:   it.Title,
 				Link:    it.Link,
 				Summary: Excerpt(it.Summary),
-				Meta:    d.meta(it),
+				Meta:    d.meta(name, it),
 			})
 			d.itemCount++
-		}
-		if len(group.Entries) > 0 {
-			sec.Sources = append(sec.Sources, group)
 		}
 	}
 	return sec
@@ -332,12 +320,14 @@ func first(items []store.Item, n int, preferred map[int64]bool) []store.Item {
 	return slices.DeleteFunc(slices.Clone(items), func(it store.Item) bool { return !kept[it.ID] })
 }
 
-func (d *Digest) meta(it store.Item) string {
-	when := d.dates.DateTime(it.PublishedAt)
+// meta is a story's meta line: its source, its author if it has one, and when
+// it was published.
+func (d *Digest) meta(source string, it store.Item) string {
+	parts := []string{source}
 	if it.Author != "" {
-		return it.Author + " · " + when
+		parts = append(parts, it.Author)
 	}
-	return when
+	return strings.Join(append(parts, d.dates.DateTime(it.PublishedAt)), " · ")
 }
 
 // Subject is the title used for the email subject line and HTML <title>.

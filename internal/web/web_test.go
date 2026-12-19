@@ -295,9 +295,9 @@ func TestEditions(t *testing.T) {
 		t.Errorf("the edition should show the new section: %s", r.body)
 	}
 	// Its headings are plain, as in the email: there are no pages of one
-	// section's or source's stories.
-	if r := get(t, h, at(0)); !strings.Contains(r.body, `<h5 class="source">Wire</h5>`) {
-		t.Errorf("the edition's headings shouldn't link: %s", r.body)
+	// section's stories. Each story names its source in its meta line.
+	if r := get(t, h, at(0)); !strings.Contains(r.body, `<h2 class="section">News</h2>`) || !strings.Contains(r.body, `<p class="meta">Wire · `) {
+		t.Errorf("the edition's headings shouldn't link, and stories should name their source: %s", r.body)
 	}
 	// Newer skips the empty edition too, and an empty one links to both sides.
 	if r := get(t, h, at(2)); !strings.Contains(r.body, `href="`+at(0)+`" rel="next"`) || strings.Contains(r.body, `rel="prev"`) {

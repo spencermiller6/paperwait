@@ -114,6 +114,10 @@ couldn't tell from the code alone.
   from before this, become one section named for their path ("Tech – Go",
   by `store.SectionName`), so any OPML file still imports whole; export
   writes one folder per section.
+- **An edition's only headings are its sections.** A section's stories are
+  one list, each source's in the feed's order of its sources, and each story
+  names its source first in its meta line, like its author. A source that
+  should come first gets a section of its own.
 - **Lists are grouped most relevant first.** A long list, like Editions or a
   list of filters, is split into `data-toc` sections, the most relevant group
   first, and a group with nothing in it is left out.
