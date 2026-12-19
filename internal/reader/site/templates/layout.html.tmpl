@@ -41,8 +41,7 @@
   header.bar { position: relative; display: flex; flex-direction: column; justify-content: center;
                margin: -12px -36px 8px; padding: 12px 36px 10px; background: var(--paper);
                border-radius: var(--radius) var(--radius) 0 0; }
-  header.bar.pinned { position: sticky; top: 0; z-index: 3; }
-  header.bar.scrolled { box-shadow: 0 2px 8px var(--shadow); }
+  header.bar.pinned { position: sticky; top: 0; z-index: 10; }
   nav.site { display: flex; flex-wrap: wrap; gap: 4px 20px; justify-content: center;
              font: 12px var(--font-ui); text-transform: uppercase; letter-spacing: 2px; }
   nav.site a { color: var(--muted); text-decoration: none; }
@@ -111,8 +110,23 @@
     aside.sections .subs .secs a.l2 { padding-left: 54px; font-size: 13px; }
     aside.sections .subs .secs a.l3 { padding-left: 68px; font-size: 13px; }
   }
-  /* What the sidebar and links within a page jump to isn't left under the bar. */
-  [id] { scroll-margin-top: 56px; }
+  /* A section's heading stays at the top of the window, under the bar, while
+     the section is on screen: a heading marked data-toc, or the first child
+     of a section marked data-toc, which is pushed out with its section. The
+     bar's height (--bar-h) and where a subsection's heading stacks under
+     its section's (top, and --over for what's inside it) are set by the
+     script; without it the bar scrolls away, and headings stick to the top.
+     What the sidebar and links within a page jump to lands below them. */
+  :root { --bar-h: 0px; }
+  [id] { scroll-margin-top: calc(var(--over, var(--bar-h)) + 8px); }
+  [data-toc]:not(section), section[data-toc] > :first-child {
+    position: sticky; top: var(--bar-h); z-index: var(--z, 8); background: var(--paper); }
+  /* Above them all is the bar, then open ⋯ menus and the bars along the
+     bottom; a heading with its menu open rises to its menu's level, and a
+     subsection's heading sits a level below its section's (set by the
+     script), so it slides out under it. */
+  :is([data-toc]:not(section), section[data-toc] > :first-child):has(details.menu[open]) { z-index: 9; }
+  [data-toc]:not(section) { scroll-margin-top: var(--bar-h); }
   /* A page's parent: the page listing what it shows, named above its heading. */
   .kicker { margin: 0 0 4px; text-align: center; font-size: 15px; font-style: italic; overflow-wrap: anywhere; }
   .kicker a { color: var(--text-3); text-decoration: none; }
@@ -148,7 +162,7 @@
   details.menu > summary::-webkit-details-marker { display: none; }
   details.menu > summary:hover, details.menu[open] > summary { color: var(--ink); }
   details.menu > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-  details.menu .items { position: absolute; right: 0; top: 100%; z-index: 2; margin-top: 4px; background: var(--paper);
+  details.menu .items { position: absolute; right: 0; top: 100%; z-index: 9; margin-top: 4px; background: var(--paper);
                         border: 1px solid var(--rule-2); border-radius: var(--radius-sm); box-shadow: var(--shadow-2); }
   :is(details.menu, dialog.act) .items a { display: block; padding: 8px 12px; font: 14px var(--font-ui); color: var(--ink); text-decoration: none; white-space: nowrap; }
   :is(details.menu, dialog.act) .items a:hover { background: var(--tint); }
@@ -369,7 +383,7 @@
      bottom of the window while their page is on screen. Cancel and Apply for
      a form of many settings, once something has changed, and a form acting
      on selected items, while one is selected. */
-  .applybar, form[data-ticked] { position: sticky; bottom: 0; z-index: 2; padding: 12px 0;
+  .applybar, form[data-ticked] { position: sticky; bottom: 0; z-index: 9; padding: 12px 0;
               background: var(--paper); border-top: 1px solid var(--rule); }
   .applybar { display: flex; gap: 8px; justify-content: flex-end; margin-top: 28px; }
   .submit { margin-top: 12px; }
@@ -411,7 +425,6 @@
     header.bar { padding-top: 0; padding-bottom: 0; }
     @media (max-width: 520px) { header.bar { padding-top: 10px; } }
     button.open-sections { padding: 12px 8px; }
-    [id] { scroll-margin-top: 72px; }
     details.menu > summary { padding: 10px 10px; margin: -10px 0; }
     :is(details.menu, dialog.act) .items a, :is(details.menu, dialog.act) .items :is(form.folders button, button.act-select, button.act-form), :is(details.menu, dialog.act) .items details.sub > summary { padding: 12px 14px; }
     /* A menu line drawn by an action's shared template is also a .pin: it keeps
@@ -492,9 +505,27 @@
   const bar = document.querySelector("header.bar");
   if (bar) {
     bar.classList.add("pinned");
-    addEventListener("scroll", () => {
-      bar.classList.toggle("scrolled", scrollY > bar.offsetHeight);
-    }, { passive: true });
+
+    // Sections' headings stick under the bar, and a subsection's under its
+    // section's, a level below it: each section marked data-toc notes in
+    // --over how much its headings cover, for its subsections and what jumps
+    // land on inside it.
+    const stack = () => {
+      const barH = bar.offsetHeight;
+      document.documentElement.style.setProperty("--bar-h", barH + "px");
+      for (const sec of document.querySelectorAll("section[data-toc]")) {
+        const outer = sec.parentElement.closest("section[data-toc]");
+        const above = outer ? parseFloat(outer.style.getPropertyValue("--over")) : barH;
+        const depth = outer ? parseInt(outer.dataset.depth, 10) + 1 : 0;
+        const head = sec.firstElementChild;
+        sec.dataset.depth = depth;
+        head.style.setProperty("--z", Math.max(1, 8 - depth));
+        head.style.top = sec.style.scrollMarginTop = above + "px";
+        sec.style.setProperty("--over", above + head.offsetHeight + "px");
+      }
+    };
+    new ResizeObserver(stack).observe(bar);
+    addEventListener("resize", stack);
 
     // The sidebar lists the links to the site's pages, from the bar, with
     // the page's sections under the current page's link. Pages mark their
@@ -512,6 +543,7 @@
     const lists = [sidebar.querySelector("nav"), aside.querySelector("nav")];
     let marked = [], sectioned = false, secs = [];
     listSections = () => {
+      stack();
       marked = [...document.querySelectorAll("[data-toc][id]")];
       sectioned = marked.length > 1;
       const pages = document.querySelector("[data-toc-pages]");
@@ -609,14 +641,16 @@
     const track = () => {
       queued = false;
       if (!sectioned) return;
-      // Just past where a jump puts a heading: its scroll margin, which depends on the screen.
-      const margin = parseFloat(getComputedStyle(marked[0]).scrollMarginTop) || 0;
-      const top = margin + 8;
+      // Just past where a jump puts each heading: its scroll margin, below
+      // the bar and the headings of the sections it's in.
       const span = Math.min(innerHeight, document.documentElement.scrollHeight - innerHeight);
       const left = document.documentElement.scrollHeight - innerHeight - scrollY;
-      const line = span > 0 && left < span ? top + (innerHeight - top) * (1 - left / span) : top;
+      const line = el => {
+        const top = (parseFloat(getComputedStyle(el).scrollMarginTop) || 0) + 8;
+        return span > 0 && left < span ? top + (innerHeight - top) * (1 - left / span) : top;
+      };
       let i = chosen;
-      if (i < 0) marked.forEach((el, n) => { if (el.getBoundingClientRect().top <= line) i = n; });
+      if (i < 0) marked.forEach((el, n) => { if (el.getBoundingClientRect().top <= line(el)) i = n; });
       if (i === current) return;
       current = i;
       for (const box of secs) {

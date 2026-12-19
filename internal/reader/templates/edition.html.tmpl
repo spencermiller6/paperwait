@@ -16,13 +16,18 @@
 {{- end}}
 {{template "section" .Body}}
 {{- end}}
+{{- /* Each section, its subsections included, is in a <section> of its own,
+       so the web edition can keep its heading in view while it's read. */}}
 {{- define "section"}}
+{{- if .Level}}
+  <section id="section-{{.ID}}" data-toc="{{.Level}}" data-label="{{.Name}}">
+{{- end}}
 {{- if eq .Level 1}}
-  <h2 class="section l1" id="section-{{.ID}}" data-toc="{{.Level}}">{{.Name}}</h2>
+  <h2 class="section l1">{{.Name}}</h2>
 {{- else if eq .Level 2}}
-  <h3 class="section l2" id="section-{{.ID}}" data-toc="{{.Level}}">{{.Name}}</h3>
+  <h3 class="section l2">{{.Name}}</h3>
 {{- else if gt .Level 2}}
-  <h4 class="section l3" id="section-{{.ID}}" data-toc="{{.Level}}">{{.Name}}</h4>
+  <h4 class="section l3">{{.Name}}</h4>
 {{- end}}
 {{- range .Sources}}
   <h5 class="source">{{.Source}}</h5>
@@ -43,4 +48,7 @@
 {{- end}}
 {{- end}}
 {{- range .Sections}}{{template "section" .}}{{end}}
+{{- if .Level}}
+  </section>
+{{- end}}
 {{- end}}

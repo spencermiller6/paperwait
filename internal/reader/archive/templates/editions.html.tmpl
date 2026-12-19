@@ -33,8 +33,8 @@
   <p class="muted help" style="text-align:center">No editions yet. The first comes out {{.Feed.Next}}.</p>
 {{- end}}
 {{- else if or .Groups .Quiet}}
-{{- range .Groups}}
-  <h2>{{.When}}</h2>
+{{- range $i, $g := .Groups}}
+  <h2 id="at-{{$i}}" data-toc>{{.When}}</h2>
   <ul class="rows">
 {{- range .Editions}}
     <li class="row">
@@ -49,7 +49,7 @@
   </ul>
 {{- end}}
 {{- with .Quiet}}
-  <h2>Nothing in the past year</h2>
+  <h2 id="quiet" data-toc>Nothing in the past year</h2>
   <ul class="rows">
 {{- range .}}
     <li><a class="rowlink row" href="{{.URL}}"><span class="title">{{.Feed}}</span></a></li>

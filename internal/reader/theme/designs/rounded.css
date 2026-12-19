@@ -15,7 +15,6 @@
 
 /* The sheet, menus and dialogs stand out by their shadows, not a border. */
 .paper, details.menu .items, dialog.act { border-color: transparent; }
-header.bar.scrolled { box-shadow: var(--shadow-2); }
 
 /* Buttons press in when clicked. */
 :is(button, a.button, summary.button, label.button):active {

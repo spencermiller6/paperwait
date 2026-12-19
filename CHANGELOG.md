@@ -34,6 +34,10 @@ Paperwait's first release, 1.0.0.
   default, then the rest. Filters groups them into on by default, on for some
   feeds, on for some sources, and not on anywhere, in place of a summary on
   each filter.
+- The heading of the section you're reading stays at the top of the window as
+  you scroll, below the bar, on every page with sections: in an edition, a
+  subsection's heading stays under its section's. The bar no longer has a
+  shadow once the page scrolls.
 
 ### Security
 - An account without a password can't be logged in to.

@@ -290,7 +290,8 @@ func TestEditions(t *testing.T) {
 	// It shows the feed as it is now: a section added since shows at once.
 	news, _ := st.CreateSection(ctx, f.ID, 0, "News")
 	st.MoveSource(ctx, f.ID, srcs[0].ID, news.ID, 0)
-	if r := get(t, h, at(0)); !strings.Contains(r.body, `data-toc="1">News</h2>`) {
+	if r := get(t, h, at(0)); !strings.Contains(r.body, `data-toc="1" data-label="News">
+  <h2 class="section l1">News</h2>`) {
 		t.Errorf("the edition should show the new section: %s", r.body)
 	}
 	// Its headings are plain, as in the email: there are no pages of one
@@ -2564,7 +2565,9 @@ func TestEditionsByRelease(t *testing.T) {
 	e := feed("Echo", "0 6 * * *", now.AddDate(0, 0, -400))
 
 	dates := reader.DatesOf(store.DefaultSettings)
-	heading := func(at time.Time) string { return "<h2>" + dates.Date(at) + ", " + dates.Time(at) + "</h2>" }
+	heading := func(n int, at time.Time) string {
+		return `<h2 id="at-` + strconv.Itoa(n) + `" data-toc>` + dates.Date(at) + ", " + dates.Time(at) + "</h2>"
+	}
 	row := func(f store.Feed, url string) string {
 		return `<a class="rowlink row grow" href="` + url + `"><span class="title">` + f.Name + `</span></a>`
 	}
@@ -2572,8 +2575,8 @@ func TestEditionsByRelease(t *testing.T) {
 		return `<li><a class="rowlink row" href="/feeds/` + itoa(f.ID) + `/editions"><span class="title">` + f.Name + `</span></a></li>`
 	}
 	page := get(t, h, "/editions").body
-	order := []string{heading(midnight), row(a, path(a, midnight)), row(b, path(b, midnight)),
-		heading(charlieEnd), row(c, path(c, charlieEnd)), "<h2>Nothing in the past year</h2>", quiet(d), quiet(e)}
+	order := []string{heading(0, midnight), row(a, path(a, midnight)), row(b, path(b, midnight)),
+		heading(1, charlieEnd), row(c, path(c, charlieEnd)), `<h2 id="quiet" data-toc>Nothing in the past year</h2>`, quiet(d), quiet(e)}
 	last := -1
 	for _, want := range order {
 		i := strings.Index(page, want)

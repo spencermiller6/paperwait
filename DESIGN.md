@@ -105,6 +105,11 @@ couldn't tell from the code alone.
   belongs to the Editions pages; Feeds and a feed's page are for managing.
   A page doesn't repeat another page's contents as a section either; it
   links to that page.
+- **Section headings stay in view.** A heading marked `data-toc`, or the
+  first child of a `<section>` marked `data-toc`, sticks under the bar while
+  its section is on screen, and a subsection's under its section's. New
+  sections use one of those two shapes; wrap a section in a `<section>` when
+  its heading should leave with it.
 - **Lists are grouped most relevant first.** A long list, like Editions or a
   list of filters, is split under `data-toc` headings, the most relevant group
   first, and a group with nothing in it is left out.
