@@ -18,11 +18,16 @@
   --font-head: "Pirata One", var(--font-body);
 }
 
-/* A grain over the whole window, as on newsprint. It darkens whatever is
-   under it a little, so it follows the color theme, and lies still while
-   the page scrolls, so sticky headings and the bar don't show a seam. */
+/* A grain over the whole page, as on newsprint. It darkens whatever is
+   under it a little, so it follows the color theme, and is one layer over
+   everything, so sticky headings and the bar don't show a seam. It scrolls
+   with the page rather than being fixed to the window: Safari on a phone
+   colors the strip by the notch after a fixed or sticky element at the top
+   of the window, and would take the grain, which has no color of its own,
+   for it and blur the page there instead of using the bar's color. */
+body { position: relative; min-height: 100vh; }
 body::after {
-  content: ""; position: fixed; inset: 0; z-index: 100; pointer-events: none; mix-blend-mode: multiply; opacity: .4;
+  content: ""; position: absolute; inset: 0; z-index: 100; pointer-events: none; mix-blend-mode: multiply; opacity: .4;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .4 0 0 0 0 .32 0 0 0 1 -.35'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
