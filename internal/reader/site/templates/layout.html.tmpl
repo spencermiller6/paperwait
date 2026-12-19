@@ -375,7 +375,7 @@
                   font: inherit; color: inherit; }
   .swatches { display: flex; border: 1px solid var(--rule-2); }
   .swatches i { width: 14px; height: 22px; }
-  .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 8px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
   /* Bars that show only once there's something to act on: pinned to the
      bottom of the window while their page is on screen. "Cancel" and "Apply" for
      a form of many settings, once something has changed, and a form acting
@@ -840,7 +840,8 @@
   const setUp = root => {
     // "Find feed" (in a data-find box) and its "Use" buttons fill in just that box,
     // without reloading the page, so the rest of what's been typed stays as it
-    // is. Without JavaScript, or if that fails, the form posts as usual.
+    // is, and the hints of the boxes marked data-find-hint, like the name the
+    // feed found gives. Without JavaScript, or if that fails, the form posts as usual.
     for (const box of root.querySelectorAll("[data-find]")) {
       box.addEventListener("click", async e => {
         const b = e.target.closest("button[formaction]");
@@ -855,7 +856,12 @@
           const res = await fetch(b.formAction, { method: "POST", body });
           const fresh = new DOMParser().parseFromString(await res.text(), "text/html").querySelector("[data-find]");
           if (!fresh) throw res;
+          const page = fresh.ownerDocument;
           box.replaceChildren(...fresh.childNodes);
+          for (const hint of page.querySelectorAll("[data-find-hint]")) {
+            const here = document.getElementById(hint.id);
+            if (here) here.placeholder = hint.placeholder;
+          }
           box.querySelector("input")?.focus();
         } catch {
           b.disabled = false;

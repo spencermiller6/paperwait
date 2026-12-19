@@ -283,6 +283,8 @@ func TestEditions(t *testing.T) {
 	}
 	if r := get(t, h, "/editions"); !strings.Contains(r.body, `<a class="pin" href="`+path+`/editions" aria-label="All editions"`) {
 		t.Errorf("the index should link to the feed's editions: %s", r.body)
+	} else if !strings.Contains(r.body, `<a class="pin" href="`+path+`" aria-label="Go to feed"`) {
+		t.Errorf("the index should link to the feed's page: %s", r.body)
 	}
 	if r := get(t, h, at(1)); !strings.Contains(r.body, "Nothing came in for this edition.") {
 		t.Errorf("empty edition: %s", r.body)
@@ -2167,6 +2169,10 @@ func TestFindFeed(t *testing.T) {
 	if box(r) != rss.URL+"/a.xml" || !strings.Contains(r.body, "Found a blog.") || !strings.Contains(r.body, `name="title" value="Mine"`) {
 		t.Errorf("one feed: box %q", box(r))
 	}
+	// The name's hint becomes the found feed's title, the name it takes if left empty.
+	if !strings.Contains(r.body, `placeholder="a blog" data-find-hint`) {
+		t.Errorf("one feed: the name's hint should be the feed's title: %s", r.body)
+	}
 	if r := post(t, h, path+"/sources/find", url.Values{"url": {rss.URL + "/a.xml"}}); !strings.Contains(r.body, "already a feed") {
 		t.Error("finding a feed should say it already is one")
 	}
@@ -2180,8 +2186,13 @@ func TestFindFeed(t *testing.T) {
 	if box(r) != site.URL+"/two" {
 		t.Errorf("the box keeps the page until one is used: %q", box(r))
 	}
-	if r := post(t, h, path+"/sources/find", url.Values{"url": {site.URL + "/two"}, "use": {rss.URL + "/c.xml"}}); box(r) != rss.URL+"/c.xml" {
-		t.Errorf("use: box %q", box(r))
+	if !strings.Contains(r.body, `name="found-title" value="c blog"`) {
+		t.Error("pick list should post each feed's title beside its Use")
+	}
+	use := url.Values{"url": {site.URL + "/two"}, "use": {rss.URL + "/c.xml"},
+		"found-url": {rss.URL + "/b.xml", rss.URL + "/c.xml"}, "found-title": {"b blog", "c blog"}}
+	if r := post(t, h, path+"/sources/find", use); box(r) != rss.URL+"/c.xml" || !strings.Contains(r.body, `placeholder="c blog"`) {
+		t.Errorf("use: box %q, and the name's hint should be the feed's title", box(r))
 	}
 	if r := post(t, h, path+"/sources/find", url.Values{"url": {site.URL + "/none"}}); !strings.Contains(formError(r), "Couldn't find a feed") {
 		t.Errorf("no feed: %q", formError(r))

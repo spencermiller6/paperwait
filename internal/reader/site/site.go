@@ -212,7 +212,7 @@ var PickFolders = []Choice{{"on", "On"}, {"off", "Off"}}
 // story stands: once it's saved, its folder.
 var ItemActions = []Choice{{"select", "Select"}, {"save", "Save"}, {"delete", "Delete"}, {"remove", "Remove"}, {"rename", "Rename"}, {"folder", "Move to folder"},
 	{"section", "Section"}, {"move", "Move up and down"}, {"settings", "Settings"}, {"editions", "All editions"},
-	{"email", "Email latest edition"}, {"export", "Export"}, {"pin", "Pin to sidebar"}, {"add", "Add source"}}
+	{"feed", "Go to feed"}, {"email", "Email latest edition"}, {"export", "Export"}, {"pin", "Pin to sidebar"}, {"add", "Add source"}}
 
 // icons are ItemActions' pictures (move has two, up and down), more,
 // which opens an item's ⋯ menu, and menu, the top bar's ☰, drawn in the
@@ -225,6 +225,7 @@ var icons = func() map[string]template.HTML {
 		"down":     `<path d="M8 3v10M4 9l4 4 4-4"/>`,
 		"settings": `<path d="M2 4h12M2 12h12"/><circle cx="5" cy="4" r="1.8" fill="var(--paper)"/><circle cx="11" cy="12" r="1.8" fill="var(--paper)"/>`,
 		"editions": `<rect x="3.5" y="2" width="9" height="12"/><path d="M5.5 5h5M5.5 8h5M5.5 11h3"/>`,
+		"feed":     `<path d="M3 8h10M9 4l4 4-4 4"/>`,
 		"pin":      `<path d="M6 2h4l-.5 4 2.5 2.5v1h-7v-1L6.5 6z"/><path d="M8 9.5V14"/>`,
 		"email":    `<rect x="1.5" y="3.5" width="13" height="9" rx="1"/><path d="M2 4.5l6 4.5 6-4.5"/>`,
 		"export":   `<path d="M8 2v8M4.5 6.5L8 10l3.5-3.5M2.5 13.5h11"/>`,

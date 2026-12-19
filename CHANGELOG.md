@@ -49,6 +49,12 @@ Paperwait's first release, 1.0.0.
 - Saving no longer adds a step to the browser's history: after saving a
   filter, Back goes to "Filters", not to the filter as it was. A page that Back
   returns to shows what was just saved.
+- A feed's ⋯ menu on "Editions" has "Go to feed", which opens the feed's page,
+  and can be pinned like the other actions.
+- "Find feed" and its "Use" buttons put the found feed's title in the "Name"
+  box as its hint, the name the source takes if it's left empty.
+- Buttons at the top of "Feeds", a feed's page and a feed's list of editions
+  line up on the left, like every other row of buttons.
 
 ### Security
 - An account without a password can't be logged in to.

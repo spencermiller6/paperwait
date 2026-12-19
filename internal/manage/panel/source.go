@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -26,23 +27,30 @@ import (
 
 // sourceForm is what the "source" template needs.
 type sourceForm struct {
-	Feed      store.Feed
-	FeedPath  string
-	Action    string
-	New       bool
-	Title     string // as entered; filled from FeedTitle when saved empty
-	FeedTitle string // what the source calls itself
-	URL       string
-	SiteURL   string
-	SectionID int64
-	Sections  []sectionOption
-	Max       string // stories per edition as entered; empty for no cap of its own
-	LastFetch string // empty if never fetched
-	Failed    string // the last fetch's error
-	Filters   filtersPanel
-	Found     []discover.Feed // the feeds "Find feed" found, when there are several to pick from
-	FindNote  string          // what "Find feed" did to the address
-	FindError string          // why "Find feed" couldn't find one
+	Feed       store.Feed
+	FeedPath   string
+	Action     string
+	New        bool
+	Title      string // as entered; filled from FeedTitle when saved empty
+	FeedTitle  string // what the source calls itself
+	URL        string
+	SiteURL    string
+	SectionID  int64
+	Sections   []sectionOption
+	Max        string // stories per edition as entered; empty for no cap of its own
+	LastFetch  string // empty if never fetched
+	Failed     string // the last fetch's error
+	Filters    filtersPanel
+	Found      []discover.Feed // the feeds "Find feed" found, when there are several to pick from
+	FindNote   string          // what "Find feed" did to the address
+	FindError  string          // why "Find feed" couldn't find one
+	FoundTitle string          // the title of the feed "Find feed" or "Use" put in place, the name's hint until it's saved
+}
+
+// NameHint is the hint in the name's box: the name a source saved without
+// one takes.
+func (f sourceForm) NameHint() string {
+	return cmp.Or(f.FoundTitle, f.FeedTitle, "The feed's own title")
 }
 
 // Name is how the page refers to the source.
@@ -247,6 +255,10 @@ func (s *Server) findFeed(w http.ResponseWriter, r *http.Request) {
 	form, _, _ := readSourceForm(r)
 	if use := r.FormValue("use"); use != "" {
 		form.URL = use
+		// The picklist posts each feed's address and title beside its "Use".
+		if i := slices.Index(r.Form["found-url"], use); i >= 0 && i < len(r.Form["found-title"]) {
+			form.FoundTitle = r.Form["found-title"][i]
+		}
 		s.renderSourceForm(w, r, f, src, form, "")
 		return
 	}
@@ -271,8 +283,9 @@ func (s *Server) findFeed(w http.ResponseWriter, r *http.Request) {
 		form.Found = found
 	case found[0].URL == form.URL:
 		form.FindNote = "That's already a feed."
+		form.FoundTitle = found[0].Title
 	default:
-		form.URL = found[0].URL
+		form.URL, form.FoundTitle = found[0].URL, found[0].Title
 		form.FindNote = "Found " + cmp.Or(found[0].Title, "a feed") + "."
 	}
 	s.renderSourceForm(w, r, f, src, form, "")

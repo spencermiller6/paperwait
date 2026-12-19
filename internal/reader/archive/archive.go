@@ -86,6 +86,7 @@ type editionView struct {
 	Date string // "Friday, October 16, 2026", in the account's chosen order
 	Time string // "06:00", on its chosen clock
 	All  string // the feed's editions, in its menu on the list of every feed's latest
+	Page string // the feed's own page, in that menu too
 	Send string // where its menu posts to email it, if the server sends email
 	at   time.Time
 	feed store.Feed
@@ -142,6 +143,7 @@ func (s *Server) editions(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		v.All = site.FeedPath(v.feed) + "/editions"
+		v.Page = site.FeedPath(v.feed)
 		if s.Deliver.Emails() {
 			v.Send = site.FeedPath(v.feed) + "/latest/send"
 		}

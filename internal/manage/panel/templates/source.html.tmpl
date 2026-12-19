@@ -30,6 +30,8 @@
 {{- range .Found}}
       <label class="pick">
         <span class="grow">{{or .Title .URL}}<span class="url" style="display: block">{{.URL}}</span></span>
+        <input type="hidden" name="found-url" value="{{.URL}}">
+        <input type="hidden" name="found-title" value="{{.Title}}">
         <button class="small secondary" name="use" value="{{.URL}}" formaction="{{$.Action}}/find">Use</button>
       </label>
 {{- end}}
@@ -42,8 +44,7 @@
     <div class="fields">
       <div>
         <label for="title">Name</label>
-        <input type="text" id="title" name="title" value="{{.Title}}"
-               placeholder="{{if .FeedTitle}}{{.FeedTitle}}{{else}}The feed's own title{{end}}">
+        <input type="text" id="title" name="title" value="{{.Title}}" placeholder="{{.NameHint}}" data-find-hint>
       </div>
       <div>
         <label for="site">Website</label>

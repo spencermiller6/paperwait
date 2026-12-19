@@ -75,5 +75,6 @@
 {{- /* A feed's latest edition's actions, given (list latest row): see act-post. */}}
 {{define "latest-actions"}}{{$row := index . 1}}{{with index . 0}}
 {{- template "act-link" (list $row "editions" .All)}}
+{{- template "act-link" (list $row "feed" .Page)}}
 {{- if .Send}}{{template "act-post" (list $row "email" .Send "")}}{{end}}
 {{- end}}{{end}}
