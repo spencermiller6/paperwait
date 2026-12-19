@@ -14,12 +14,12 @@ Paperwait's first release, 1.0.0.
   with an edition for every block between two runs, read on the web or sent by
   email.
 - Sections, filters and stories per edition for each feed, and color and CSS
-  themes and a Home page setting for each account.
+  themes and a "Home page" setting for each account.
 - Saved stories in folders, with any web page savable from `/add`, a
   bookmarklet or Android's share menu.
-- Find feed, which also asks an RSSHub server, and email sources made with Kill
+- "Find feed", which also asks an RSSHub server, and email sources made with Kill
   the Newsletter.
-- Accounts with passwords, two-factor login, backup codes and Forgot password.
+- Accounts with passwords, two-factor login, backup codes and "Forgot password".
 - The admin site and the admin API for managing accounts, and the CLI.
 - Backups of one account's setup (`config export` and `config import`), OPML
   import and export, and `paperwait backup FILE`, a copy of the whole database
@@ -35,7 +35,7 @@ Paperwait's first release, 1.0.0.
 ### Changed
 - A feed's or source's list of filters groups them by where each one's setting
   comes from, most specific first: set for this source, set for its feed, on by
-  default, then the rest. Filters groups them into on by default, on for some
+  default, then the rest. "Filters" groups them into on by default, on for some
   feeds, on for some sources, and not on anywhere, in place of a summary on
   each filter.
 - The heading of the section you're reading stays at the top of the window as
@@ -54,7 +54,7 @@ Paperwait's first release, 1.0.0.
 - After 5 wrong two-factor codes in a row, accounts and admins wait before the
   next, from a minute up to a day, and codes sent all at once count as many.
 - A new address for emailed editions has to be confirmed with a code first.
-- Email latest edition works once every 5 minutes per feed, and Find feed
+- "Email latest edition" works once every 5 minutes per feed, and "Find feed"
   checks at most 50 of a page's feeds.
 - Changing an account's email cancels its password link.
 - Only Paperwait's user can read the database.
@@ -72,7 +72,7 @@ For a server running a build from before 1.0:
   "Tech – Go", right after the one it was in. One whose new name is taken
   already gives its sources to the section with that name.
 - Custom CSS becomes a CSS theme, and the time zone moves to each account's
-  Settings.
+  "Settings".
 - A JSON backup from before 1.0 imports without its custom CSS and time zone, so
   set those again after restoring one.
 - A source on your own network, such as `http://192.168.1.5/feed`, stops being

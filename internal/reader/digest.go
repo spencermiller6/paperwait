@@ -194,7 +194,7 @@ type stories struct {
 	groups    []store.Group // the feed's sections, with their sources
 	settings  store.Settings
 	bySource  map[int64][]store.Item // each source's, newest first
-	preferred map[int64]bool         // the IDs of stories a Prefer filter matches
+	preferred map[int64]bool         // the IDs of stories a prefer filter matches
 }
 
 // load gets feed's stories in period that the filters let through, with
@@ -344,7 +344,7 @@ func order(stories []placed, keys []store.SortKey, preferred map[int64]bool) {
 }
 
 // first returns the n stories of items that come first, in their order in
-// items, or all of them if n is zero. Stories a Prefer filter matches come
+// items, or all of them if n is zero. Stories a prefer filter matches come
 // before the rest, and the newest come first within each.
 func first(items []store.Item, n int, preferred map[int64]bool) []store.Item {
 	if n == 0 || len(items) <= n {

@@ -3,7 +3,7 @@
     <h1>{{if .New}}Add an email source{{else}}{{.Name}}{{end}}</h1>
   </div>
 {{- if and .New (not .Makes)}}
-  <p class="error">{{name}} isn't set up to make email sources yet: see Email sources in the README.</p>
+  <p class="error">{{name}} isn't set up to make email sources yet: see "Email sources" in the README.</p>
 {{- end}}
 
   <form method="post" action="{{.Action}}">

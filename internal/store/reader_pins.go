@@ -7,14 +7,14 @@ import (
 	"strings"
 )
 
-// HomeFeedPrefix starts a Home setting opening a pinned feed's latest
+// HomeFeedPrefix starts a "Home page" setting opening a pinned feed's latest
 // edition, followed by the feed's ID (or in a backup, its name).
 const HomeFeedPrefix = "feed:"
 
-// HomeFeed is the Home setting for opening a pinned feed's latest edition.
+// HomeFeed is the "Home page" setting for opening a pinned feed's latest edition.
 func HomeFeed(feedID int64) string { return HomeFeedPrefix + strconv.FormatInt(feedID, 10) }
 
-// HomeFeedID returns the feed a Home setting opens, if it opens one.
+// HomeFeedID returns the feed a "Home page" setting opens, if it opens one.
 func HomeFeedID(home string) (int64, bool) {
 	raw, ok := strings.CutPrefix(home, HomeFeedPrefix)
 	if !ok {
@@ -45,7 +45,7 @@ func (s *Store) PinnedFeeds(ctx context.Context) ([]Feed, error) {
 }
 
 // SetFeedPinned pins the account's feed to the site's links, or unpins it.
-// Unpinning a feed that's the Home page makes Editions home instead.
+// Unpinning a feed that's home makes "Editions" home instead.
 func (s *Store) SetFeedPinned(ctx context.Context, feedID int64, pinned bool) error {
 	if err := s.own(); err != nil {
 		return err
@@ -70,7 +70,7 @@ func (s *Store) SetFeedPinned(ctx context.Context, feedID int64, pinned bool) er
 	return tx.Commit()
 }
 
-// resetHome makes Editions the Home page of the feed's account if the feed
+// resetHome makes "Editions" the home page of the feed's account if the feed
 // is, for when it's unpinned or about to be deleted.
 func (s *Store) resetHome(ctx context.Context, tx *sql.Tx, feedID int64) error {
 	_, err := tx.ExecContext(ctx, `UPDATE settings SET value = ? WHERE key = 'home' AND value = ?

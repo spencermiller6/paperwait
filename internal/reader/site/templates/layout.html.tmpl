@@ -91,7 +91,7 @@
                          padding-top: 12px; padding-bottom: 12px; }
   .sections nav a.page.current { color: var(--ink); }
   /* Pages listed under the current page's link (data-toc-pages), such as
-     every feed's latest edition under Editions, with the one the page
+     every feed's latest edition under "Editions", with the one the page
      belongs to opened out into its sections, a level further in. */
   .sections nav .subs > a.here-page { font-weight: bold; }
   dialog.sections .subs > a { padding-left: 36px; }
@@ -164,7 +164,7 @@
      item it's for, which say what a list's own label would. */
   dialog.act { padding: 0; min-width: min(280px, 90vw); max-width: 90vw; max-height: 80dvh; background: var(--paper); color: var(--ink);
                border: 1px solid var(--rule-2); border-radius: var(--radius-sm); box-shadow: var(--shadow-3); }
-  /* What its Behind popups setting does to the page: nothing, when it's off. */
+  /* What its "Behind popups" setting does to the page: nothing, when it's off. */
   dialog.act::backdrop { background: none; }
   :where(:root[data-backdrop=dim]) dialog.act::backdrop { background: rgb(0 0 0 / 35%); }
   :where(:root[data-backdrop=blur]) dialog.act::backdrop { -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
@@ -174,7 +174,7 @@
   /* The item's name, cut short so a long one, like a story's headline, doesn't widen the dialog. */
   dialog.act .item { max-width: 25ch; margin: 2px 0 0; font: 12px var(--font-ui); color: var(--muted);
                      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  /* One not for an item, like Saved's New folder, has no name to show. */
+  /* One not for an item, like "New folder" on "Saved", has no name to show. */
   dialog.act .item:empty { display: none; }
   /* Opening it focuses the dialog itself, as the sidebar does, so ✕ doesn't show as picked. */
   dialog.act:focus { outline: none; }
@@ -205,7 +205,7 @@
   .pin.red:hover, .pin.red:focus-visible { color: var(--danger); }
   .pin:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
   .pins .act-name, :is(details.menu, dialog.act) .items .icon { display: none; }
-  /* An action that's on for its item, like Save on a saved story: its icon
+  /* An action that's on for its item, like "Save" on a saved story: its icon
      filled, and a note beside it, like the folder it's in. */
   .pin.on { color: var(--ink); }
   .pin.on .icon { fill: currentColor; }
@@ -331,11 +331,11 @@
   li.row:target { background: var(--tint); box-shadow: inset 3px 0 0 var(--primary); }
   li.dragging { background: var(--tint); box-shadow: var(--shadow-2); position: relative; z-index: 1; }
   body.sorting, body.sorting * { cursor: grabbing !important; user-select: none; }
-  /* The story order on Settings: a list in a form. */
+  /* The story order on "Settings": a list in a form. */
   .outline[data-reorder] .row { align-items: center; }
   .outline[data-reorder] label.check { margin-top: 0; }
   body.sorting .outline ul.rows:empty { min-height: 40px; margin: 6px 0; border: 1px dashed var(--field-border); }
-  /* Filters: Default/On/Off choices on feed and source pages, and the rule
+  /* Filters: "Default", "On" and "Off" choices on feed and source pages, and the rule
      on a filter's page, which reads as a sentence. */
   .segmented.small span { padding: 3px 9px; font-size: 12px; }
   .choices { margin: 8px 0; }
@@ -368,7 +368,7 @@
   .swatches i { width: 14px; height: 22px; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 8px; }
   /* Bars that show only once there's something to act on: pinned to the
-     bottom of the window while their page is on screen. Cancel and Apply for
+     bottom of the window while their page is on screen. "Cancel" and "Apply" for
      a form of many settings, once something has changed, and a form acting
      on selected items, while one is selected. */
   .applybar, form[data-ticked] { position: sticky; bottom: 0; z-index: 9; padding: 12px 0;
@@ -755,7 +755,7 @@
   // Setting up the page's content: on loading, and again for what a form
   // puts in its place (data-swap). Each looks only inside root.
   const setUp = root => {
-    // Find feed (in a data-find box) and its Use buttons fill in just that box,
+    // "Find feed" (in a data-find box) and its "Use" buttons fill in just that box,
     // without reloading the page, so the rest of what's been typed stays as it
     // is. Without JavaScript, or if that fails, the form posts as usual.
     for (const box of root.querySelectorAll("[data-find]")) {
@@ -783,8 +783,8 @@
     }
     // Ticking items (their checkboxes, li.row > input) to act on them all at
     // once: a form marked data-ticked, acting on its ticked items, shows only
-    // while one is ticked. With Select (an item action) not pinned, the
-    // checkboxes are hidden until Select in an item's ⋯ menu ticks it, and
+    // while one is ticked. With "Select" (an item action) not pinned, the
+    // checkboxes are hidden until "Select" in an item's ⋯ menu ticks it, and
     // hide again once none is ticked. Without JavaScript they all show.
     const ticks = [...root.querySelectorAll("li.row > input[type=checkbox]")];
     const selects = root.querySelectorAll("button.act-select");
@@ -812,14 +812,14 @@
       menu.addEventListener("change", sync);
       sync();
     }
-    // In an outline (the feed page's sources in their sections, the Saved
+    // In an outline (the feed page's sources in their sections, the "Saved"
     // page's stories in their folders), drag a row by its handle to reorder
     // it or move it to another list (ul.rows[data-group]); the row follows
     // the pointer and the new place is posted to data-move on release. An
-    // outline in a form marked data-reorder (the story order on Settings)
-    // only changes the order its fields are sent in, and its form's Cancel
+    // outline in a form marked data-reorder (the story order on "Settings")
+    // only changes the order its fields are sent in, and its form's "Cancel"
     // puts the rows back. The handles also take the up and down arrow keys.
-    // Without JavaScript, or with the account's Drag handles setting on Hide,
+    // Without JavaScript, or with the account's "Drag handles" setting on "Hide",
     // the handles stay hidden.
     for (const outline of root.querySelectorAll(".outline[data-move], .outline[data-reorder]")) {
       if (document.documentElement.dataset.handles !== "hide") {
@@ -836,7 +836,7 @@
         form.addEventListener("reset", () => { for (const [row, list] of rows) list.append(row); });
       }
       const save = row => {
-        // A change to the form, so its Apply bar shows.
+        // A change to the form, so its apply bar shows.
         if (form) return row.querySelector("input").dispatchEvent(new Event("change", { bubbles: true }));
         for (const sec of outline.querySelectorAll(".fsec")) {
           const n = sec.querySelectorAll("li[data-item]").length;
@@ -926,7 +926,7 @@
     // File pickers: a file input marked data-picker="Label" gets a button like
     // our others in place of the browser's own, with the chosen file's name
     // beside it, or data-chosen with {file} standing for the name. The file is
-    // only sent when the form is, by its Apply button. A file can also be dropped
+    // only sent when the form is, by its "Apply" button. A file can also be dropped
     // on the button. Without JavaScript the browser's own picker is used.
     for (const input of root.querySelectorAll("input[type=file][data-picker]")) {
       const button = document.createElement("label");
@@ -969,8 +969,8 @@
         el.addEventListener("change", ready);
       }
     }
-    // A form's Cancel and Apply bar (.applybar) shows once something in the
-    // form changes; Cancel puts every field back as it was, and hides it
+    // A form's apply bar (.applybar), with "Cancel" and "Apply", shows once
+    // something in the form changes; "Cancel" puts every field back as it was, and hides it
     // again. Without JavaScript it always shows.
     for (const bar of root.querySelectorAll("form .applybar")) {
       const form = bar.closest("form");

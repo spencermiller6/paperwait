@@ -608,9 +608,9 @@ func customCSSToDesigns(ctx context.Context, tx *sql.Tx) error {
 	return err
 }
 
-// softDesign is the CSS of the built-in Rounded, then called Soft, as it was for
+// softDesign is the CSS of the built-in "Rounded", then called "Soft", as it was for
 // customCSSToDesigns, but for its blur behind dialogs. It stays as it is when
-// Rounded changes.
+// "Rounded" changes.
 const softDesign = `:root {
   --radius: 14px;
   --radius-sm: 8px;
@@ -764,7 +764,7 @@ ALTER TABLE sessions_new RENAME TO sessions;
 }
 
 // everySourceInASection gives every feed a section, and puts the sources at
-// the top of a feed in its General section, made if it's missing.
+// the top of a feed in its "General" section, made if it's missing.
 func everySourceInASection(ctx context.Context, tx *sql.Tx) error {
 	rows, err := tx.QueryContext(ctx, `SELECT id FROM feeds WHERE id IN (SELECT feed_id FROM sources WHERE section_id IS NULL)
 		OR id NOT IN (SELECT feed_id FROM sections)`)

@@ -25,7 +25,7 @@ type Design struct {
 //go:embed designs/rounded.css
 var roundedCSS string
 
-// starter is what Plain, with no CSS of its own, is exported as: a file
+// starter is what "Plain", with no CSS of its own, is exported as: a file
 // setting the variables to their defaults, to start a theme from.
 //
 //go:embed designs/plain.css
@@ -40,7 +40,7 @@ var (
 	Rounded = func() Design {
 		d, err := ParseDesign(roundedCSS, "rounded.css")
 		if err != nil {
-			panic("the Rounded design: " + err.Error())
+			panic(`the "Rounded" design: ` + err.Error())
 		}
 		d.Slug, d.BuiltIn = "soft", true
 		return d

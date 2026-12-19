@@ -40,9 +40,9 @@ type sourceForm struct {
 	LastFetch string // empty if never fetched
 	Failed    string // the last fetch's error
 	Filters   filtersPanel
-	Found     []discover.Feed // the feeds Find feed found, when there are several to pick from
-	FindNote  string          // what Find feed did to the address
-	FindError string          // why Find feed couldn't find one
+	Found     []discover.Feed // the feeds "Find feed" found, when there are several to pick from
+	FindNote  string          // what "Find feed" did to the address
+	FindError string          // why "Find feed" couldn't find one
 }
 
 // Name is how the page refers to the source.
@@ -228,7 +228,7 @@ func (s *Server) createSource(w http.ResponseWriter, r *http.Request) {
 	s.reportFetch(w, r, f, src, stats, "Added")
 }
 
-// findFeed is the form's Find feed button: it shows the form again with the
+// findFeed is the form's "Find feed" button: it shows the form again with the
 // feed the address leads to in place of it, or the feeds to pick from if
 // there are several. Their Use buttons put one in place. Nothing is saved.
 func (s *Server) findFeed(w http.ResponseWriter, r *http.Request) {
@@ -250,7 +250,7 @@ func (s *Server) findFeed(w http.ResponseWriter, r *http.Request) {
 		s.renderSourceForm(w, r, f, src, form, "")
 		return
 	}
-	// Problems show beside the address, the part of the page Find feed fills in.
+	// Problems show beside the address, the part of the page "Find feed" fills in.
 	switch {
 	case form.URL == "":
 		form.FindError = "Enter a website, channel or feed to find a feed at."

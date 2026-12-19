@@ -1,6 +1,6 @@
 {{/* Filters on a feed's settings page or a source's page: the ones that
      apply to it or that it turns on or off itself, each with a
-     Default/On/Off choice posted with the page's form as filter_<id>; the
+     "Default", "On" or "Off" choice posted with the page's form as filter_<id>; the
      rest are on its own list of filters. The links aren't form controls, so
      the panel can sit inside the page's form. */}}
 {{define "filters-panel"}}
@@ -18,7 +18,7 @@
 {{- end}}
 {{- end}}
 
-{{/* One filter with a Default/On/Off choice, given (list choice base note),
+{{/* One filter with a "Default", "On" or "Off" choice, given (list choice base note),
      where base is the URL of the list its Edit link is under, if any, and
      note says whether to say where its default comes from: lists of
      filters say so in their headings instead. */}}

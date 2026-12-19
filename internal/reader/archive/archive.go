@@ -250,7 +250,7 @@ func headerOf(set store.Settings, f store.Feed) *feedHeader {
 }
 
 // latest opens the feed's latest edition with stories in it, as the
-// Editions page does.
+// "Editions" page does.
 func (s *Server) latest(w http.ResponseWriter, r *http.Request) {
 	f, ok := s.FeedFromPath(w, r)
 	if !ok {
@@ -275,7 +275,7 @@ func (s *Server) latest(w http.ResponseWriter, r *http.Request) {
 
 // sendLatest emails the feed's latest edition with stories in it now,
 // whatever the feed's delivery, and whether or not it was sent already. It
-// comes back to the Editions page.
+// comes back to the "Editions" page.
 func (s *Server) sendLatest(w http.ResponseWriter, r *http.Request) {
 	f, ok := s.FeedFromPath(w, r)
 	if !ok {
@@ -375,7 +375,7 @@ func (s *Server) edition(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		html, err := draw("story-actions", a)
-		// Pinned, Save says where the story is itself.
+		// Pinned, "Save" says where the story is itself.
 		note := a.State
 		if slices.Contains(settings.Pinned, "save") {
 			note = ""
@@ -427,7 +427,7 @@ func (s *Server) edition(w http.ResponseWriter, r *http.Request) {
 // storyActions are what can be done with a story in an edition.
 type storyActions struct {
 	Title  string
-	Save   string        // where Save posts to
+	Save   string        // where "Save" posts to
 	State  string        // where it stands once saved: "Saved", or "Saved in" its folder
 	Folder string        // the folder it's in, if there's more than one to be in
 	Menu   template.HTML // its folder menu, once saved
@@ -446,7 +446,7 @@ func folderNames(folders []store.Folder) (names []string, unsorted string) {
 }
 
 // savedGroup is the stories in one folder, the most recently saved first.
-// The Saved page has each folder in order, even with nothing in it. With
+// The "Saved" page has each folder in order, even with nothing in it. With
 // only the default folder, it has no heading, as if there were no folders.
 type savedGroup struct {
 	Folder      string
@@ -460,7 +460,7 @@ type savedGroup struct {
 	DeleteConfirm string
 }
 
-// savedView is one saved story on the Saved page.
+// savedView is one saved story on the "Saved" page.
 type savedView struct {
 	ID      int64
 	Title   string
@@ -468,7 +468,7 @@ type savedView struct {
 	Summary string
 	Meta    string        // "Source · Author · Sep 19, 08:15"
 	Menu    template.HTML // to move it to another folder
-	Remove  string        // where its Remove button posts to
+	Remove  string        // where its "Remove" button posts to
 }
 
 // saved lists the saved stories in their folders.
@@ -517,7 +517,7 @@ func (s *Server) saved(w http.ResponseWriter, r *http.Request) {
 	s.Render(w, r, savedPage, site.Page{Title: "Saved", Nav: "saved", Data: groups})
 }
 
-// newFolder makes a folder on the Saved page, with nothing in it yet.
+// newFolder makes a folder on the "Saved" page, with nothing in it yet.
 func (s *Server) newFolder(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.FormValue("name"))
 	if name == "" {
@@ -577,7 +577,7 @@ func (s *Server) deleteFolder(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/saved", http.StatusSeeOther)
 }
 
-// moveFolder moves a folder up or down the Saved page.
+// moveFolder moves a folder up or down the "Saved" page.
 func (s *Server) moveFolder(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
@@ -595,7 +595,7 @@ func (s *Server) moveFolder(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/saved#folder-"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 }
 
-// fileSaved moves a story on the Saved page to another folder.
+// fileSaved moves a story on the "Saved" page to another folder.
 func (s *Server) fileSaved(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
@@ -613,7 +613,7 @@ func (s *Server) fileSaved(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/saved#saved-"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 }
 
-// removeSaved removes a story from the Saved page.
+// removeSaved removes a story from the "Saved" page.
 func (s *Server) removeSaved(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
@@ -627,7 +627,7 @@ func (s *Server) removeSaved(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/saved", http.StatusSeeOther)
 }
 
-// moveSaved puts a saved story dragged on the Saved page in its new place:
+// moveSaved puts a saved story dragged on the "Saved" page in its new place:
 // its folder, and the story it's now before, if any.
 func (s *Server) moveSaved(w http.ResponseWriter, r *http.Request) {
 	var ids [3]int64
@@ -654,7 +654,7 @@ func (s *Server) moveSaved(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// tickedSaved moves the stories ticked on the Saved page to a folder, or
+// tickedSaved moves the stories ticked on the "Saved" page to a folder, or
 // with action=remove removes them.
 func (s *Server) tickedSaved(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
@@ -704,7 +704,7 @@ func (s *Server) saveStory(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	// Saved with a press of Save, not into a folder, the story's folder menu
+	// Saved with a press of "Save", not into a folder, the story's folder menu
 	// can open as it comes back, as the settings say.
 	pick := false
 	if r.FormValue("saved") == "0" {

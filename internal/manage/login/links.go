@@ -16,7 +16,7 @@ import (
 // Password links set an account's password from its email: one is sent
 // when an account is made without a password, such as on the admin site or
 // through the admin API, when an admin sends one again, and when someone
-// asks for one on the Forgot password page. A link works once, within LinkAge, and a new one replaces the last. Setting the
+// asks for one on the "Forgot password" page. A link works once, within LinkAge, and a new one replaces the last. Setting the
 // password signs out all the account's browsers; two-factor login still
 // asks for its code after.
 
@@ -51,7 +51,7 @@ func (l *Links) Send(ctx context.Context, st *store.Store, acc store.Account, we
 	if welcome {
 		subject, text = "Set your Paperwait password",
 			"An account for "+acc.Email+" has been made on "+base+". Set its password here:\n\n"+link+"\n\n"+
-				"The link works once, for the next 24 hours. After that, ask for a new one with Forgot password on the login page.\n"
+				"The link works once, for the next 24 hours. After that, ask for a new one with \"Forgot password\" on the login page.\n"
 	}
 	return true, l.Mail.Mail(ctx, acc.Email, subject, text)
 }

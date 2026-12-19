@@ -81,7 +81,7 @@ func (s *Server) renderAdd(w http.ResponseWriter, r *http.Request, form addForm,
 }
 
 // saveLink saves the page at a link for later, with what the page says about
-// itself, and goes to it on the Saved page. The title it was shared with is
+// itself, and goes to it on the "Saved" page. The title it was shared with is
 // used before the page's own; a page that can't be read is still saved, by
 // that title or its link, from its site's domain. A link saved already stays
 // as it is.

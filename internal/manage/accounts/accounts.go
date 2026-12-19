@@ -44,7 +44,7 @@ func Invite(ctx context.Context, st *store.Store, links *login.Links, email stri
 }
 
 // SendLink emails the account a link to set its password: its welcome again
-// if it has none yet, and otherwise the one Forgot password sends. The last
+// if it has none yet, and otherwise the one "Forgot password" sends. The last
 // link stops working. If one was sent in the last login.LinkGap, it sends
 // nothing and returns false.
 func SendLink(ctx context.Context, st *store.Store, links *login.Links, acc store.Account) (bool, error) {

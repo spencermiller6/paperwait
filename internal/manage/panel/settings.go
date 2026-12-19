@@ -87,7 +87,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	for _, t := range append(theme.BuiltIns[:len(theme.BuiltIns):len(theme.BuiltIns)], themes...) {
 		choices = append(choices, themeChoice{Slug: t.Slug, Name: t.Name, Swatches: t.Swatches(), Imported: !t.BuiltIn, HasFile: true})
 	}
-	// An unknown choice (such as a deleted theme) shows as Automatic, which it acts as.
+	// An unknown choice (such as a deleted theme) shows as "Automatic", which it acts as.
 	if _, ok := theme.Find(set.Theme, themes); !ok {
 		set.Theme = theme.Auto
 	}
@@ -99,7 +99,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
-	// An unknown choice (such as a deleted design) shows as Plain, which it acts as.
+	// An unknown choice (such as a deleted design) shows as "Plain", which it acts as.
 	if _, ok := theme.FindDesign(set.Design, designs); !ok {
 		set.Design = theme.Plain.Slug
 	}
@@ -114,7 +114,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	homes := site.HomeChoices(pins)
-	// A home that's no longer a choice (a feed since deleted) shows as Editions, which it acts as.
+	// A home that's no longer a choice (a feed since deleted) shows as "Editions", which it acts as.
 	if _, ok := site.ChoiceName(homes, set.Home); !ok {
 		set.Home = store.DefaultSettings.Home
 	}
@@ -262,7 +262,7 @@ func (s *Server) exportTheme(w http.ResponseWriter, r *http.Request) {
 }
 
 // exportDesign downloads a CSS theme as it was imported, a built-in one's
-// CSS, or for Plain, a file to start one from.
+// CSS, or for "Plain", a file to start one from.
 func (s *Server) exportDesign(w http.ResponseWriter, r *http.Request) {
 	d, ok := theme.FindDesign(r.PathValue("slug"), nil)
 	if !ok {
@@ -382,14 +382,14 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 		anchor  string // where on the page the setting is
 		problem string
 	}{
-		{"home", site.HomeChoices(pins), &set.Home, "home", "Choose Editions, Saved, Feeds, Filters, Settings or a pinned feed."},
-		{"help", site.HelpChoices, &set.Help, "help", "Choose Show or Hide."},
-		{"backdrop", site.Backdrops, &set.Backdrop, "backdrop", "Choose Off, Blur or Dim."},
+		{"home", site.HomeChoices(pins), &set.Home, "home", `Choose "Editions", "Saved", "Feeds", "Filters", "Settings" or a pinned feed.`},
+		{"help", site.HelpChoices, &set.Help, "help", `Choose "Show" or "Hide".`},
+		{"backdrop", site.Backdrops, &set.Backdrop, "backdrop", `Choose "Off", "Blur" or "Dim".`},
 		{"date_order", site.DateOrders, &set.DateOrder, "dates", "Choose Month first, Day first or Year first."},
 		{"clock", site.Clocks, &set.Clock, "times", "Choose 12-hour or 24-hour."},
-		{"new_saved", site.SavedPlaces, &set.NewSaved, "saved", "Choose Top or Bottom."},
-		{"pick_folder", site.PickFolders, &set.PickFolder, "saved", "Choose On or Off for choosing a folder when saving."},
-		{"handles", site.HandleChoices, &set.Handles, "actions", "Choose Show or Hide for drag handles."},
+		{"new_saved", site.SavedPlaces, &set.NewSaved, "saved", `Choose "Top" or "Bottom".`},
+		{"pick_folder", site.PickFolders, &set.PickFolder, "saved", `Choose "On" or "Off" for choosing a folder when saving.`},
+		{"handles", site.HandleChoices, &set.Handles, "actions", `Choose "Show" or "Hide" for drag handles.`},
 	} {
 		if !r.Form.Has(c.field) {
 			continue

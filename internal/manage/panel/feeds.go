@@ -301,7 +301,7 @@ func deletedFeeds(names string, leftovers []string) string {
 	}
 }
 
-// moveFeed handles a drag on the Feeds page, which posts the feed and the
+// moveFeed handles a drag on the "Feeds" page, which posts the feed and the
 // feed it's now before, if any.
 func (s *Server) moveFeed(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.FormValue("item"), 10, 64)
@@ -328,7 +328,7 @@ func (s *Server) moveFeed(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// deleteTicked deletes the feeds ticked on the Feeds page.
+// deleteTicked deletes the feeds ticked on the "Feeds" page.
 func (s *Server) deleteTicked(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)

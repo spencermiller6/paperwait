@@ -18,7 +18,7 @@ themes and settings are its own, and nothing is shared between accounts. The CLI
 adds and removes accounts (`user add`, `user list`, `user passwd`, `user 2fa-off`,
 `user suspend`, `user resume`, `user rm`), and so do the admin site and the admin
 API (below); Paperwait has no sign-up page of its own. A suspended account's feeds
-aren't fetched and no editions are sent; logging in to it shows only its Account
+aren't fetched and no editions are sent; logging in to it shows only its "Account"
 page, saying it's suspended, where it can still change its login and download its
 backup and each feed's OPML, but not restore a backup. Its browsers stay signed
 in and nothing is deleted. Resuming it picks its feeds up at their next block,
@@ -28,24 +28,24 @@ Commands about feeds work on one account's, named with `-user EMAIL`.
 `run` fetches each feed's sources as each block of its schedule ends, and serves
 a web UI at http://localhost:8080 (change it with `-addr`, or turn it off with
 `-addr ""`). Every feed has a schedule (daily at 06:00 unless you choose
-another), which runs in the account's time zone, set under Settings (UTC until
+another), which runs in the account's time zone, set under "Settings" (UTC until
 then). An edition is one block of it: the stories published between two
 runs, rendered from the stored stories with the feed's settings as they are
 when you read it, so changes to sections, order or filters show in every
 edition straight away. A feed's editions go back to the block of its oldest
 stored story, and each links to the one before and after it. Each story in an
-edition can be saved for later, to the Saved page, which keeps a copy of it
-even after its source or feed is removed. Once saved, its Saved ▾ menu files it
-in a folder or unsaves it. Any other web page can be saved too, from the Saved
+edition can be saved for later, to the "Saved" page, which keeps a copy of it
+even after its source or feed is removed. Once saved, its "Saved ▾" menu files it
+in a folder or unsaves it. Any other web page can be saved too, from the "Saved"
 page or `/add` (below), with the title, site name and description the page
-gives. The Saved page lists stories in no folder first, then each folder,
+gives. The "Saved" page lists stories in no folder first, then each folder,
 including empty ones. It makes new folders, and each folder's ⋯ menu renames
 it or deletes it, which moves its stories to no folder. Folder names are
 matched ignoring case.
 
-A feed can also be delivered by email: set it to Email on its settings page, and each edition is sent, as its block
-ends, to the address under its account's Settings. Editions with nothing in them aren't sent,
-and each is sent once. A new address is sent a code first, to enter in Settings within
+A feed can also be delivered by email: set it to "Email" on its settings page, and each edition is sent, as its block
+ends, to the address under its account's "Settings". Editions with nothing in them aren't sent,
+and each is sent once. A new address is sent a code first, to enter in "Settings" within
 15 minutes; until then, editions go to the old one. An account can be sent a code every
 5 minutes, five a day. Email latest edition works once every 5 minutes per feed. Sending goes through your SMTP server, which `run` reads
 from the environment:
@@ -71,7 +71,7 @@ which makes feeds for them. Run an RSSHub server and point Paperwait at it:
 PAPERWAIT_RSSHUB=http://localhost:1200   # Find feed only asks RSSHub with it
 ```
 
-Then Find feed asks RSSHub first: paste a link such as
+Then "Find feed" asks RSSHub first: paste a link such as
 `https://www.youtube.com/@name` and it finds RSSHub's feed for it, falling back
 to the site's own feed if RSSHub has none or can't make it just now. The source
 keeps RSSHub's full address, so it fetches like any other feed, and anything a
@@ -84,30 +84,30 @@ Newsletter servers you set, so a feed on your own network won't load.
 The web UI also creates and deletes feeds, sets schedules, adds, removes and
 imports sources (which are fetched as they're added), arranges a feed's sources
 into sections by dragging (every source is in a section; a new feed starts with
-General), and copies or moves selected sources to another
+"General"), and copies or moves selected sources to another
 feed. Each source has its own page for its name, feed URL, website, section and
 stories per edition, and a feed's settings page holds its schedule and OPML
 import and export. To save a link or
 add it as a source from elsewhere, such as a bookmarklet or a phone's share
 menu, open `/add?url=…&title=…`: it saves the page for later, in a folder if
 you name one, or asks which feed and section, then opens that feed's form with
-the address filled in, or makes an email source named after the title. On Android, installing Paperwait from Chrome (Add to home screen) puts it in
+the address filled in, or makes an email source named after the title. On Android, installing Paperwait from Chrome ("Add to home screen") puts it in
 the share menu, which opens that page with the shared link. Every page needs
-logging in with an account's email and password. The Account page changes
+logging in with an account's email and password. The "Account" page changes
 them (either needs the current password) and logs out. A new password signs
 out the account's other browsers; `paperwait user passwd EMAIL` sets one from the
 CLI and signs out all of them. An account without a password, such as the
 `owner` account an upgrade makes (below), can't log in until it's given one.
 With email set up and `PAPERWAIT_URL` set to the web UI's public address (such as
-`https://paperwait.example.com`), the login page offers Forgot password: it emails
+`https://paperwait.example.com`), the login page offers "Forgot password": it emails
 the account a link to set a new password, which works once, for a day, and signs
 out all its browsers. It says the same whether or not there's an account for the
 email, and sends one link per account every 5 minutes at most.
-The Account page also turns on two-factor login: after the password, logging
+The "Account" page also turns on two-factor login: after the password, logging
 in asks for a code from an authenticator app on your phone. Turning it on signs
 out your other browsers and shows 10 backup codes, each good once in place of a
 code from the app; keep them somewhere safe, as they aren't shown again. The
-Account page counts the ones left and makes new ones. If you lose your phone and
+"Account" page counts the ones left and makes new ones. If you lose your phone and
 your backup codes, an admin turns two-factor login off for you (`paperwait user
 2fa-off EMAIL`, or on the admin site). After 5 wrong codes in a row, each one makes
 you wait longer before the next, from a minute up to a day. A right code or a new
@@ -125,9 +125,9 @@ bin/paperwait admin add boss       # asks for a password, shows a QR code to sca
 bin/paperwait admin serve          # the admin site, at http://localhost:8090 (change it with -addr)
 ```
 
-With email set up and `PAPERWAIT_URL` set (as for Forgot password, above), adding an
+With email set up and `PAPERWAIT_URL` set (as for "Forgot password", above), adding an
 account there takes only an email: it's sent a link to set its password, which
-works once, for a day; after that, Forgot password sends a new one. If the email
+works once, for a day; after that, "Forgot password" sends a new one. If the email
 can't be sent, the account isn't added, so you can try again. The list shows who
 hasn't set a password yet, and an account's page has Resend invite for them, or
 Send password reset for an account with a password; either sends a new link, at
@@ -160,7 +160,7 @@ bin/paperwait api serve              # the API, at http://localhost:8091 (change
 Requests send the token as `Authorization: Bearer TOKEN`, and speak JSON:
 
 - `POST /accounts` with `{"email": "…"}` adds an account with no password and
-  emails it a link to set one (as Forgot password does), so `api serve` needs the
+  emails it a link to set one (as "Forgot password" does), so `api serve` needs the
   SMTP settings and `PAPERWAIT_URL`. It answers 201 and the account, 409 if
   there's one with the email already, or 500 if the email couldn't be sent, which
   leaves no account behind, so it can be tried again.
@@ -220,7 +220,7 @@ service logs its version as it starts.
 
 Upgrading from before accounts puts everything there was into one account
 called `owner`, with the password that was set, if any, and browsers stay
-logged in. Change its email on the Account page, or give it a password
+logged in. Change its email on the "Account" page, or give it a password
 first with `paperwait user passwd owner`.
 
 The service starts on boot and restarts if it crashes. On the server:

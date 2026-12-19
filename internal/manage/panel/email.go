@@ -121,7 +121,7 @@ func (s *Server) createEmailSource(w http.ResponseWriter, r *http.Request) {
 	}
 	url, err := s.Builder.NewEmailSource(r.Context(), form.Title)
 	if err != nil {
-		s.renderEmailForm(w, r, f, nil, form, capitalize(err.Error())+". See Email sources in the README.")
+		s.renderEmailForm(w, r, f, nil, form, capitalize(err.Error())+`. See "Email sources" in the README.`)
 		return
 	}
 	fields.URL = url

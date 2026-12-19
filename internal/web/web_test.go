@@ -1419,7 +1419,7 @@ func TestConfigFile(t *testing.T) {
 	}
 	exported := rec.Body.String()
 
-	// Settings only leaves the feeds out, and importing it says so.
+	// "Export settings only" leaves the feeds out, and importing it says so.
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/account/export?part=settings", nil))
 	settingsOnly := rec.Body.String()
@@ -1631,7 +1631,7 @@ func TestThemes(t *testing.T) {
 		!strings.Contains(page, `<p class="hint">A CSS theme can hide or disguise parts of the site`) {
 		t.Error("settings should show help text hidden, but not the CSS warning")
 	}
-	if r := post(t, h, "/settings", url.Values{"help": {"some"}}); message(r) != "Choose Show or Hide." {
+	if r := post(t, h, "/settings", url.Values{"help": {"some"}}); message(r) != `Choose "Show" or "Hide".` {
 		t.Errorf("unknown help: %q", message(r))
 	}
 
@@ -1648,7 +1648,7 @@ func TestThemes(t *testing.T) {
 	if page := get(t, h, "/settings").body; !strings.Contains(page, `value="filters" checked`) {
 		t.Error("settings should show Filters as the home page")
 	}
-	if r := post(t, h, "/settings", url.Values{"home": {"add"}}); message(r) != "Choose Editions, Saved, Feeds, Filters, Settings or a pinned feed." {
+	if r := post(t, h, "/settings", url.Values{"home": {"add"}}); message(r) != `Choose "Editions", "Saved", "Feeds", "Filters", "Settings" or a pinned feed.` {
 		t.Errorf("unknown home page: %q", message(r))
 	}
 
@@ -1684,7 +1684,7 @@ func TestThemes(t *testing.T) {
 	if set, _ := st.GetSettings(ctx); set.NewSaved != "bottom" {
 		t.Errorf("new saved = %q", set.NewSaved)
 	}
-	if r := post(t, h, "/settings", url.Values{"new_saved": {"middle"}}); message(r) != "Choose Top or Bottom." {
+	if r := post(t, h, "/settings", url.Values{"new_saved": {"middle"}}); message(r) != `Choose "Top" or "Bottom".` {
 		t.Errorf("unknown new saved: %q", message(r))
 	}
 	// Choosing a folder when saving is off until turned on.
@@ -1697,7 +1697,7 @@ func TestThemes(t *testing.T) {
 	if set, _ := st.GetSettings(ctx); set.PickFolder != "on" {
 		t.Errorf("pick folder = %q", set.PickFolder)
 	}
-	if r := post(t, h, "/settings", url.Values{"pick_folder": {"maybe"}}); message(r) != "Choose On or Off for choosing a folder when saving." {
+	if r := post(t, h, "/settings", url.Values{"pick_folder": {"maybe"}}); message(r) != `Choose "On" or "Off" for choosing a folder when saving.` {
 		t.Errorf("unknown pick folder: %q", message(r))
 	}
 
@@ -1887,9 +1887,9 @@ func TestFilters(t *testing.T) {
 	// A feed's page lets it choose about the filters on there by default,
 	// and links to its own list of filters, for the rest.
 	contains("feed settings", get(t, h, path+"/settings").body, `name="filter_`+shorts+`" value="inherit" checked`,
-		"Default (on)", "On by default, from Filters", `href="`+path+`/filters">Manage filters</a>`)
+		"Default (on)", "On by default, from &#34;Filters&#34;", `href="`+path+`/filters">Manage filters</a>`)
 	// Its list says where defaults come from in its headings, not on each filter.
-	if strings.Contains(get(t, h, path+"/filters").body, "On by default, from Filters") {
+	if strings.Contains(get(t, h, path+"/filters").body, "On by default, from &#34;Filters&#34;") {
 		t.Error("the feed's list shouldn't repeat where each default comes from")
 	}
 	contains("feed's filters", get(t, h, path+"/filters").body, `<h1>Filters</h1>`, `<a href="`+path+`" rel="up">NFL</a>`, `<title>Filters for NFL · Paperwait</title>`,
@@ -2476,7 +2476,7 @@ func TestSettingsForm(t *testing.T) {
 	}
 
 	r := post(t, h, "/settings", url.Values{"handles": {"hide"}, "help": {"some"}})
-	if message(r) != "Choose Show or Hide." {
+	if message(r) != `Choose "Show" or "Hide".` {
 		t.Errorf("bad help: %q", message(r))
 	}
 	if set, _ := st.GetSettings(ctx); set.Handles != "show" {
@@ -2484,7 +2484,7 @@ func TestSettingsForm(t *testing.T) {
 	}
 
 	// Drag handles show until hidden, and pages are told which.
-	if r := post(t, h, "/settings", url.Values{"handles": {"some"}}); message(r) != "Choose Show or Hide for drag handles." {
+	if r := post(t, h, "/settings", url.Values{"handles": {"some"}}); message(r) != `Choose "Show" or "Hide" for drag handles.` {
 		t.Errorf("bad handles: %q", message(r))
 	}
 	post(t, h, "/settings", url.Values{"handles": {"hide"}})
@@ -2674,7 +2674,7 @@ func TestFeedPins(t *testing.T) {
 		strings.Contains(page, `<span>Bravo</span>`) {
 		t.Errorf("settings should offer the pinned feed as home: %s", page)
 	}
-	if r := post(t, h, "/settings", url.Values{"home": {store.HomeFeed(b.ID)}}); message(r) != "Choose Editions, Saved, Feeds, Filters, Settings or a pinned feed." {
+	if r := post(t, h, "/settings", url.Values{"home": {store.HomeFeed(b.ID)}}); message(r) != `Choose "Editions", "Saved", "Feeds", "Filters", "Settings" or a pinned feed.` {
 		t.Errorf("an unpinned feed as home: %q", message(r))
 	}
 	post(t, h, "/settings", url.Values{"home": {home}, "links": {"sidebar"}})
@@ -2813,7 +2813,7 @@ func TestBackdrop(t *testing.T) {
 			t.Errorf("pages should have %s", v)
 		}
 	}
-	if r := post(t, h, "/settings", url.Values{"backdrop": {"both"}}); message(r) != "Choose Off, Blur or Dim." {
+	if r := post(t, h, "/settings", url.Values{"backdrop": {"both"}}); message(r) != `Choose "Off", "Blur" or "Dim".` {
 		t.Errorf("unknown choice: %q", message(r))
 	}
 	backup := get(t, h, "/account/export?part=settings").body

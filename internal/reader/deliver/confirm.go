@@ -14,7 +14,7 @@ import (
 
 // An account's editions are emailed only to an address it has shown it can
 // read, so nobody can have the server email a stranger. A new address is
-// sent a code, to type in on the Settings page. It's a code rather than a
+// sent a code, to type in on the "Settings" page. It's a code rather than a
 // link so that only the account can confirm it, not a stray click by whoever
 // got the email. Until then editions go where they went before.
 
@@ -58,7 +58,7 @@ func (d *Deliverer) SendCode(ctx context.Context, st *store.Store, address strin
 	}
 	if err := d.Mail.Mail(ctx, address, "Confirm your email address for Paperwait",
 		"Someone asked Paperwait to email editions of their feeds to this address. If it was you, enter this code "+
-			"under Email on the Settings page:\n\n"+code+"\n\n"+
+			"under \"Email\" on the \"Settings\" page:\n\n"+code+"\n\n"+
 			"It works for 15 minutes. If it wasn't you, ignore this email and don't give anyone the code: "+
 			"no editions will be sent here.\n"); err != nil {
 		return fmt.Errorf("couldn't email a code to %s: %w", address, err)

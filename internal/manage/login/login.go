@@ -110,7 +110,7 @@ var noAccount, _ = Hash("no account has this password")
 // account's email and password, and keeps the rest behind them.
 type Server struct {
 	site.Site
-	Links *Links // emails password links; nil turns Forgot password off
+	Links *Links // emails password links; nil turns "Forgot password" off
 }
 
 // Register adds the login and logout pages, and the account forms, to mux.
@@ -129,7 +129,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 		mux.HandleFunc("GET /login/forgot", s.forgotPage)
 		mux.HandleFunc("POST /login/forgot", s.forgot)
 	}
-	// A link already sent still works if Forgot password is turned off.
+	// A link already sent still works if "Forgot password" is turned off.
 	mux.HandleFunc("GET /login/password", s.passwordPage)
 	mux.HandleFunc("POST /login/password", s.setPassword)
 }
@@ -137,7 +137,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 // Gate sends a browser that isn't signed in to the login page, which brings
 // it back to where it was going, and marks the requests of one that is with
 // its account (see site.WithAccount). A suspended account only reaches
-// what suspendedMay allows; the rest sends it to its Account page.
+// what suspendedMay allows; the rest sends it to its "Account" page.
 func (s *Server) Gate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		account, suspended, err := s.signedIn(r)
@@ -163,7 +163,7 @@ func (s *Server) Gate(next http.Handler) http.Handler {
 var opmlPath = regexp.MustCompile(`^/feeds/[0-9]+/opml$`)
 
 // suspendedMay reports whether a suspended account may make request r: to
-// its Account page and what's on it (its login, two-factor login, backups
+// its "Account" page and what's on it (its login, two-factor login, backups
 // and logging out, but not restoring a backup), and its feeds' OPML.
 func suspendedMay(r *http.Request) bool {
 	p := r.URL.Path
@@ -191,7 +191,7 @@ func (s *Server) signedIn(r *http.Request) (int64, bool, error) {
 type form struct {
 	Next   string
 	Email  string
-	Forgot bool // whether to offer Forgot password
+	Forgot bool // whether to offer "Forgot password"
 }
 
 func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
@@ -304,9 +304,9 @@ func (s *Server) logInCode(w http.ResponseWriter, r *http.Request) {
 func backupNotice(left int) string {
 	switch left {
 	case 0:
-		return "You used your last backup code. Make new ones on the Account page."
+		return `You used your last backup code. Make new ones on the "Account" page.`
 	case 1:
-		return "You used a backup code; 1 is left. Make new ones on the Account page."
+		return `You used a backup code; 1 is left. Make new ones on the "Account" page.`
 	}
 	return fmt.Sprintf("You used a backup code; %d are left.", left)
 }

@@ -27,14 +27,14 @@
     <input type="email" id="email" name="email" autocomplete="off" required>
     {{- if .Page.Invites}}
     <p class="hint">They're emailed a link to set their password, which works once, for a day. After that, they can
-      get a new one with Forgot password on the login page.</p>
+      get a new one with "Forgot password" on the login page.</p>
     <div class="submit"><button data-busy="Sending…">Send invite</button></div>
     {{- else}}
     <label for="password">Password</label>
     <input type="password" id="password" name="password" autocomplete="new-password" required maxlength="72">
     <label for="again">Password again</label>
     <input type="password" id="again" name="again" autocomplete="new-password" required maxlength="72">
-    <p class="hint">They log in with this email and password, and can change both in their Settings.</p>
+    <p class="hint">They log in with this email and password, and can change both in their "Settings".</p>
     <div class="submit"><button data-busy="Adding…">Add account</button></div>
     {{- end}}
   </form>

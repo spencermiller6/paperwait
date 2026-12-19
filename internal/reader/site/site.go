@@ -130,7 +130,7 @@ type Page struct {
 	Parent  *Link      // the page listing what this one shows, named above its heading
 	Sidebar *Pages     // listed in the sidebar, with the page's sections under the current one
 	Feed    int64      // the feed whose editions the page shows, if any, which a pinned feed's link is current on
-	Pins    []PageLink // the feeds pinned to the site's links, before Editions; Render sets them
+	Pins    []PageLink // the feeds pinned to the site's links, before "Editions"; Render sets them
 	Notice  string
 	Error   string
 	Warning string // shown at the bottom of the page
@@ -146,7 +146,7 @@ type Page struct {
 }
 
 // Pages are the pages listed in the sidebar under the current page's link,
-// such as each feed's under Feeds, with the page's own sections under the
+// such as each feed's under "Feeds", with the page's own sections under the
 // one it belongs to.
 type Pages struct {
 	Links []PageLink
@@ -205,10 +205,10 @@ var PickFolders = []Choice{{"on", "On"}, {"off", "Off"}}
 // that can be pinned to items: shown on each item instead of in its ⋯ menu.
 // One setting places an action on every page it's on, and its name labels it
 // everywhere. Any action can be pinned: one that needs more than a press,
-// like choosing a folder, opens what it needs from its icon. Select is the
+// like choosing a folder, opens what it needs from its icon. "Select" is the
 // item's checkbox, which stays left of it: pinned, it always shows;
-// otherwise Select in a ⋯ menu ticks the item and shows every checkbox,
-// until none is ticked. Save, on a story in an edition, says where the
+// otherwise "Select" in a ⋯ menu ticks the item and shows every checkbox,
+// until none is ticked. "Save", on a story in an edition, says where the
 // story stands: once it's saved, its folder.
 var ItemActions = []Choice{{"select", "Select"}, {"save", "Save"}, {"delete", "Delete"}, {"remove", "Remove"}, {"rename", "Rename"}, {"folder", "Move to folder"},
 	{"section", "Section"}, {"move", "Move up and down"}, {"settings", "Settings"}, {"editions", "All editions"},
@@ -269,7 +269,7 @@ func HomeChoices(pins []store.Feed) []Choice {
 }
 
 // HomePath is the address of home, one of HomeChoices for the pinned
-// feeds; Editions' for any other, such as a feed no longer pinned.
+// feeds; the one for "Editions" for any other, such as a feed no longer pinned.
 func HomePath(home string, pins []store.Feed) string {
 	if path, ok := homePaths[home]; ok {
 		return path
@@ -434,7 +434,7 @@ func (s *Site) Appearance(r *http.Request) (store.Settings, []theme.Theme, error
 }
 
 // Design returns the account's CSS theme with slug: a built-in one or
-// one it imported. One that isn't found (such as a deleted one) is Plain.
+// one it imported. One that isn't found (such as a deleted one) is "Plain".
 func (s *Site) Design(r *http.Request, slug string) (theme.Design, error) {
 	if d, ok := theme.FindDesign(slug, nil); ok {
 		return d, nil

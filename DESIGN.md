@@ -79,7 +79,7 @@ that presents, and management, which coordinates both.
   by a program holding an API token, through the admin API; Paperwait has no
   sign-up page of its own. With email set up, the admin site and the API
   email a new account a link to set its own password. An admin can suspend an account: its feeds stop,
-  and it can only reach its Account page, to take its data away; nothing is
+  and it can only reach its "Account" page, to take its data away; nothing is
   deleted beyond the usual: editions still expire after a year, and saved
   stories are kept. Admins aren't accounts: they're made from the CLI only, and log in
   to the admin site, a separate process with its own login, two-factor
@@ -104,7 +104,7 @@ couldn't tell from the code alone.
   more than one page is drawn by one shared template that each page uses.
 - **One home per action.** Each action has one page it's done from; other
   pages may link to that page but don't repeat its buttons. Reading editions
-  belongs to the Editions pages; Feeds and a feed's page are for managing.
+  belongs to the "Editions" pages; "Feeds" and a feed's page are for managing.
   A page doesn't repeat another page's contents as a section either; it
   links to that page.
 - **Sections are `<section>`s, their heading first.** A page's sections, the
@@ -126,7 +126,7 @@ couldn't tell from the code alone.
   Stories still tied are each source's in turn, newest first, which is also
   the default order. It's only an order: which stories fill each source's
   cap doesn't change with it.
-- **Lists are grouped most relevant first.** A long list, like Editions or a
+- **Lists are grouped most relevant first.** A long list, like "Editions" or a
   list of filters, is split into `data-toc` sections, the most relevant group
   first, and a group with nothing in it is left out.
 - **The web edition is the email's.** An edition on the web shows what its
@@ -173,49 +173,49 @@ couldn't tell from the code alone.
   items have. One that needs more than a press, like choosing a folder, opens
   what it needs in a dialog in the middle of the screen, from its line in
   the menu or its pinned icon. A page's own actions that need typing, like
-  Saved's Add story and New folder, are buttons opening their form in the
+  "Add story" and "New folder" on "Saved", are buttons opening their form in the
   same dialog; it opens with nothing in it picked. What the page behind it does
-  (nothing, blur or dim) is the Behind popups setting's, not a CSS theme's. Select is the item's checkbox: pinned, it
-  always shows; otherwise Select in a ⋯ menu selects the item and shows every
+  (nothing, blur or dim) is the "Behind popups" setting's, not a CSS theme's. "Select" is the item's checkbox: pinned, it
+  always shows; otherwise "Select" in a ⋯ menu selects the item and shows every
   checkbox until none is selected. Forms acting on selected items show only
   while one is selected, pinned to the bottom of the window like the
-  settings page's Cancel and Apply. The site says "selected", never
-  "ticked". An action that's on for its item, like Save on a
+  settings page's "Cancel" and "Apply". The site says "selected", never
+  "ticked". An action that's on for its item, like "Save" on a
   saved story, says so where it is: its icon filled, with a note beside it
   (the story's folder), or its menu line saying it ("Saved in Reading"),
   repeated in the item's meta line so it shows without opening the menu.
-  An on/off action with nothing more to say, like a feed's Pin, names what
+  An on/off action with nothing more to say, like a feed's "Pin", names what
   pressing it does instead ("Unpin from sidebar").
 - **The site's links are in the sidebar.** The top bar holds only ☰ and the
   site's name; the sidebar lists the site's pages, with the current page's
   sections under its link. Without JavaScript the links stay in the bar.
-- **Feeds can be pinned to the links.** A feed pinned from Feeds is linked
-  before Editions, in the sidebar, opening its latest edition. On
+- **Feeds can be pinned to the links.** A feed pinned from "Feeds" is linked
+  before "Editions", in the sidebar, opening its latest edition. On
   its editions its link is the current one, with their sections under it,
-  and the sidebar doesn't list it under Editions too: no page is listed
-  twice. A pinned feed can be Home; once it's unpinned or deleted, Editions
+  and the sidebar doesn't list it under "Editions" too: no page is listed
+  twice. A pinned feed can be home; once it's unpinned or deleted, "Editions"
   is.
 - **Picking up goes left, acting goes right.** Controls that pick an item up
   without changing it (its checkbox, its drag handle) go before it; actions on
   it go after, with pinned ones just left of its ⋯. All are centered on the
   item, so titles line up and nothing that acts sits beside a checkbox.
-  Drag handles have their own Show/Hide setting.
-- **Settings apply together.** The settings page is one form with one Cancel
-  and Apply, shown once something changes; applying checks every value
+  Drag handles have their own "Show"/"Hide" setting.
+- **Settings apply together.** The settings page is one form with one "Cancel"
+  and "Apply", shown once something changes; applying checks every value
   first, so one wrong value changes nothing. Anything that acts straight
   away, with its own button, lives on another page: the login and backups
-  on Account, filters on Filters. The one exception is importing a theme,
-  which only adds a choice to the form. About sits below the form, as it
+  on "Account", filters on "Filters". The one exception is importing a theme,
+  which only adds a choice to the form. "About" sits below the form, as it
   has nothing to change.
 - **Every setting has its own label.** Each setting, a field or a row of
   choices holding one value, has a label or legend of its own above it,
   saying what it sets; settings never share one. Buttons that act on their
-  own, like Export, get a label too, so they don't read as part of the field
+  own, like "Export", get a label too, so they don't read as part of the field
   above them. Controls that together make one action, like a filter's rule or
   a dialog's one field, can be labeled for screen readers instead.
 - **File buttons say what they do.** When choosing a file and sending it
   are separate steps, the button that picks it says "Choose file" and only
-  the one that sends it names the action ("Import", or the form's Save).
+  the one that sends it names the action ("Import", or the form's "Save").
   When picking the file is the whole action, its one button names it.
 - **New UI follows the reader's settings.** The settings in `store.Settings`,
   all on the settings page, shape the whole site. Anything new is checked
@@ -231,9 +231,9 @@ couldn't tell from the code alone.
   new uses these instead of fixed values: CSS themes rely on them, so
   renaming or dropping one breaks them. A CSS theme (a `Design` in the code)
   is a .css file, named by a UserCSS `==UserStyle==` block, that can restyle
-  anything, colors included. Every theme of either kind but Automatic can be
+  anything, colors included. Every theme of either kind but "Automatic" can be
   exported from its ⋯ menu: imported ones as they came, a built-in color
-  theme as the nearest Base16 scheme, and Plain as a file of the variables'
+  theme as the nearest Base16 scheme, and "Plain" as a file of the variables'
   defaults to start from (`designs/plain.css`). The page loads the color theme, then the
   stylesheet, then the CSS theme.
 - **CSS themes stay in their account, and load nothing.** A CSS theme is only
@@ -269,7 +269,7 @@ couldn't tell from the code alone.
   servers the admin configured (RSSHub, Kill the Newsletter). Anything new
   that fetches an address from a user goes through it.
 - **Editions go only to confirmed addresses.** A new address is sent a code
-  to type into Settings, so nobody can have the server email a stranger.
+  to type into "Settings", so nobody can have the server email a stranger.
   Anything new that sends to an address from a user confirms it the same way.
 - **Wrong two-factor codes make the next one wait.** After 5 in a row, each
   doubles the wait, up to a day, per account or admin rather than per

@@ -193,7 +193,7 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 		pinned[f.ID] = true
 	}
 	// A pinned feed that's home is named by its name, as IDs aren't kept;
-	// one no longer pinned acts as Editions.
+	// one no longer pinned acts as "Editions".
 	if id, ok := store.HomeFeedID(set.Home); ok {
 		cfg.Settings.Home = store.DefaultSettings.Home
 		for _, f := range pins {

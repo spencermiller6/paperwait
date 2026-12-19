@@ -128,7 +128,7 @@ func (s *Store) UpdateFeed(ctx context.Context, id int64, name, schedule string)
 
 // DeleteFeed deletes the feed, its sources and its record of what it has
 // published. Its editions are the archive's, and stay. If the feed is the
-// Home page, Editions is instead.
+// home page, "Editions" is instead.
 func (s *Store) DeleteFeed(ctx context.Context, id int64) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

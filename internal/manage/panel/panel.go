@@ -96,8 +96,8 @@ func (s *Server) Register(mux *http.ServeMux) {
 }
 
 // A page's parent is the page that lists what it shows, by what owns what
-// rather than how it was reached: a feed is listed on Feeds, a source on its
-// feed, a filter on Filters, and a feed's or source's filter choices on it.
+// rather than how it was reached: a feed is listed on "Feeds", a source on its
+// feed, a filter on "Filters", and a feed's or source's filter choices on it.
 // Forms for something new have the parent it will have; pages that aren't
 // one thing (Failing sources, Add a source) have none.
 
@@ -112,7 +112,7 @@ func feedParent(f store.Feed) *site.Link { return &site.Link{URL: site.FeedPath(
 
 // render writes the named page in the shared frame.
 func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p site.Page) {
-	// The pages under Feeds list every feed in the sidebar, marking the one
+	// The pages under "Feeds" list every feed in the sidebar, marking the one
 	// a page about a feed (with its ID in its path) is about.
 	if p.Nav == "feeds" && p.Sidebar == nil {
 		feeds, err := s.Store(r).ListFeeds(r.Context())

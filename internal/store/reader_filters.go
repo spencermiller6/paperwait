@@ -38,8 +38,9 @@ var (
 // A Filter decides which stories make it into editions. Every filter is
 // available to every feed and source: Enabled is whether it's on by default,
 // and any feed or source can choose otherwise for itself (see Active). Every
-// Hide or Only filter that's on narrows what's shown: a story appears only if
-// no Hide filter matches it and every Only filter does. A Prefer filter hides
+// filter set to "Hide" or "Only" that's on narrows what's shown: a story
+// appears only if no hide filter matches it and every filter set to "Only"
+// does. A prefer filter hides
 // nothing: when a source or section has more stories than its cap, the
 // stories it matches are kept first.
 type Filter struct {
@@ -105,7 +106,7 @@ func (f Filter) Matches(it Item) bool {
 }
 
 // Keeps reports whether a story passes the filter. Every story passes a
-// Prefer filter.
+// prefer filter.
 func (f Filter) Keeps(it Item) bool {
 	if f.Action == Prefer {
 		return true

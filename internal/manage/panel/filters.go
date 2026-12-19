@@ -13,7 +13,7 @@ import (
 
 // Every filter is available everywhere: it's on or off by default, and each
 // feed and source can turn it on or off for itself. All of them are listed
-// under Settings, /settings/filters, where each is on or off by default. A feed
+// under "Settings", /settings/filters, where each is on or off by default. A feed
 // and a source have their own list too, /feeds/{id}/filters and
 // /feeds/{id}/sources/{sid}/filters, where each filter can be turned on or
 // off for just that feed or source; their own pages show only the filters
@@ -26,13 +26,13 @@ import (
 // filterScope is the list of filters a page is under: everything, a
 // feed's or a source's.
 type filterScope struct {
-	Feed   store.Feed   // zero for Settings' list
+	Feed   store.Feed   // zero for the list under "Settings"
 	Source store.Source // zero unless a source's
 	Base   string       // the list: Base+"/new", Base+"/{fid}"
 	Owner  string       // the page it belongs to, at its filters
 	Where  string       // "Filters", or the feed's or source's name
 	Nav    string       // which nav link is current
-	Parent *site.Link   // the list's parent: the feed or source, or none for Filters
+	Parent *site.Link   // the list's parent: the feed or source, or none for "Filters"
 }
 
 // Title names the scope's list.
@@ -62,7 +62,7 @@ func (s *Server) scopeFromPath(w http.ResponseWriter, r *http.Request) (filterSc
 }
 
 // scopeChoices are the scope's own choices and those of the level above
-// (the feed's, for a source), and names that level; none for the Filters page.
+// (the feed's, for a source), and names that level; none for the "Filters" page.
 func (s *Server) scopeChoices(r *http.Request, sc filterScope) (own, above store.Choices, from string, err error) {
 	if sc.Feed.ID == 0 {
 		return nil, nil, "", nil
@@ -77,14 +77,14 @@ func (s *Server) scopeChoices(r *http.Request, sc filterScope) (own, above store
 
 // filterList is what the "filterlist" template needs: every filter, in
 // groups by where its setting there comes from, the most specific first.
-// Under Settings that's whether it's on by default or turned on somewhere.
+// Under "Settings" that's whether it's on by default or turned on somewhere.
 type filterList struct {
 	Scope  filterScope
 	Groups []filterGroup
 }
 
 // filterGroup is a heading on a list of filters, with the filters under it:
-// Filters under Settings, Choices under a feed or source.
+// "Filters" under "Settings", "Choices" under a feed or source.
 type filterGroup struct {
 	ID      string // its anchor
 	Name    string
@@ -122,7 +122,7 @@ func (s *Server) filtersPage(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "filterlist", site.Page{Title: scope.Title(), Nav: scope.Nav, Data: list, Parent: scope.Parent})
 }
 
-// settingsGroups groups every filter for Settings' list: on by default,
+// settingsGroups groups every filter for the list under "Settings": on by default,
 // off by default but turned on for some feed, or else for some source, and
 // the rest.
 func settingsGroups(filters []store.Filter, uses map[int64][]store.Use) []filterGroup {
@@ -436,7 +436,7 @@ func (p *filtersPanel) add(filters []store.Filter, own, above store.Choices, fro
 // the level above's choices (the feed's, for a source) or nil, and from
 // names it.
 func choiceOf(f store.Filter, own, above store.Choices, from string) filterChoice {
-	c := filterChoice{Filter: f, Choice: "inherit", Default: f.Enabled, From: "Filters"}
+	c := filterChoice{Filter: f, Choice: "inherit", Default: f.Enabled, From: `"Filters"`}
 	if on, ok := above[f.ID]; ok {
 		c.Default, c.From = on, from
 	}

@@ -30,7 +30,7 @@ type Settings struct {
 // The keys stories can be ordered by in an edition's sections. A story's date
 // is one key, ordered NewestFirst or OldestFirst.
 const (
-	ByPrefer    = "prefer" // stories a Prefer filter matches first
+	ByPrefer    = "prefer" // stories a prefer filter matches first
 	BySource    = "source" // each source's stories in the feed's order of its sources
 	NewestFirst = "newest"
 	OldestFirst = "oldest"
