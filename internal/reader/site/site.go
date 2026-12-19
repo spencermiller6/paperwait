@@ -32,7 +32,7 @@ var templates embed.FS
 var static embed.FS
 
 // Static serves the files under /static/ that every page's frame uses: the
-// icons, and the font of the site's name. Browsers fetch them without the
+// icons, the font of the site's name, and the built-in CSS themes' fonts. Browsers fetch them without the
 // session cookie, or on the login page, so they're served without a login.
 func Static() http.Handler {
 	files := http.FileServerFS(static)

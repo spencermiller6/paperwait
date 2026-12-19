@@ -51,6 +51,12 @@ func TestBuiltInDesigns(t *testing.T) {
 	if d, ok := FindDesign("soft", nil); !ok || !d.BuiltIn {
 		t.Error("Rounded should be found by its slug")
 	}
+	if d, ok := FindDesign("newspaper", nil); !ok || !d.BuiltIn || d.Name != "Newspaper" {
+		t.Errorf("Newspaper should be found by its slug: %+v", d)
+	}
+	if DesignSlugFor("Newspaper") != "newspaper-imported" {
+		t.Error("an imported Newspaper should keep clear of the built-in one")
+	}
 	if _, ok := FindDesign("camo", []Design{{Slug: "camo"}}); !ok {
 		t.Error("an imported design should be found")
 	}

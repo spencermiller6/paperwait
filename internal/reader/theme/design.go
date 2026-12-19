@@ -22,8 +22,12 @@ type Design struct {
 	BuiltIn bool
 }
 
-//go:embed designs/rounded.css
-var roundedCSS string
+var (
+	//go:embed designs/rounded.css
+	roundedCSS string
+	//go:embed designs/newspaper.css
+	newspaperCSS string
+)
 
 // starter is what "Plain", with no CSS of its own, is exported as: a file
 // setting the variables to their defaults, to start a theme from.
@@ -37,16 +41,22 @@ var (
 	// Rounded rounds the corners and lifts the sheet, menus and buttons off the
 	// page. It was called Soft, and its slug still is, as settings and backups
 	// hold it.
-	Rounded = func() Design {
-		d, err := ParseDesign(roundedCSS, "rounded.css")
-		if err != nil {
-			panic(`the "Rounded" design: ` + err.Error())
-		}
-		d.Slug, d.BuiltIn = "soft", true
-		return d
-	}()
-	BuiltInDesigns = []Design{Plain, Rounded}
+	Rounded = builtInDesign(roundedCSS, "soft")
+	// Newspaper sets the pages like newsprint: bold headlines, a paper
+	// grain, and a newspaper's rules and ornaments.
+	Newspaper      = builtInDesign(newspaperCSS, "newspaper")
+	BuiltInDesigns = []Design{Plain, Rounded, Newspaper}
 )
+
+// builtInDesign reads one of the designs shipped in designs/.
+func builtInDesign(css, slug string) Design {
+	d, err := ParseDesign(css, slug+".css")
+	if err != nil {
+		panic("the " + slug + " design: " + err.Error())
+	}
+	d.Slug, d.BuiltIn = slug, true
+	return d
+}
 
 // File is the design as a .css file, as it was imported.
 func (d Design) File() string {

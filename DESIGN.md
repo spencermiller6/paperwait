@@ -254,7 +254,9 @@ couldn't tell from the code alone.
   118G, upright, and the name in the top bar is set in the same font;
   nothing else uses it. The font is under the SIL Open Font License, kept
   beside it in `internal/reader/site/static`, which both the site and the
-  admin site serve without a login.
+  admin site serve without a login. A built-in CSS theme's fonts are kept
+  there too, each beside its license, and only that theme uses them: Grenze
+  and Pirata One are the "Newspaper" theme's.
 - **Names left empty are filled in.** A source saved without a name takes
   its feed's title, and a filter its rule's, as real text that stays until
   edited.

@@ -31,6 +31,10 @@ Paperwait's first release, 1.0.0.
   "Matches a prefer filter", "Source order" and "Date" ("Newest first" or
   "Oldest first") into the order you want, and turn each on or off. By default
   it's source order, then newest first, as before.
+- "Newspaper", a built-in CSS theme: titles and section names in Pirata One, a
+  blackletter, over newspaper rules; text and bold headlines in Grenze; bylines
+  in small capitals, justified summaries, a drop cap on an edition's first
+  story, and a faint paper grain.
 
 ### Changed
 - A feed's or source's list of filters groups them by where each one's setting

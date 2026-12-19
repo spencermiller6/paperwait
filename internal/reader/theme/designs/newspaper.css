@@ -1,0 +1,69 @@
+/* ==UserStyle==
+@name Newspaper
+@author Paperwait
+@description Newsprint: blackletter titles, bold headlines, a paper grain, and a newspaper's rules.
+==/UserStyle== */
+
+/* Grenze for reading, and Pirata One, a blackletter like a newspaper's
+   nameplate, for the pages' titles and an edition's sections. Both are
+   under the SIL Open Font License, kept beside them in /static/. */
+@font-face { font-family: Grenze; src: url(/static/grenze-regular.ttf) format("truetype"); }
+@font-face { font-family: Grenze; font-weight: bold; src: url(/static/grenze-bold.ttf) format("truetype"); }
+@font-face { font-family: Grenze; font-style: italic; src: url(/static/grenze-italic.ttf) format("truetype"); }
+@font-face { font-family: "Pirata One"; src: url(/static/pirata-one.ttf) format("truetype"); }
+
+:root {
+  --font-body: Grenze, Georgia, "Times New Roman", serif;
+  /* Titles and section names. It has no bold, so it's never set bold. */
+  --font-head: "Pirata One", var(--font-body);
+}
+
+/* A grain over the whole window, as on newsprint. It darkens whatever is
+   under it a little, so it follows the color theme, and lies still while
+   the page scrolls, so sticky headings and the bar don't show a seam. */
+body::after {
+  content: ""; position: fixed; inset: 0; z-index: 100; pointer-events: none; mix-blend-mode: multiply; opacity: .4;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .4 0 0 0 0 .32 0 0 0 1 -.35'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* The masthead: a thick rule over a thin one. */
+.masthead { border-bottom: 3px solid var(--ink); box-shadow: 0 2px 0 var(--paper), 0 3px 0 var(--ink); }
+.masthead h1 { font-family: var(--font-head); font-size: 44px; letter-spacing: 0; line-height: 1.1; }
+
+/* Headings: a heavy rule above, a fine one below. */
+h2 { color: var(--ink); font-weight: bold; border-top: 3px solid var(--ink); border-bottom: 1px solid var(--ink);
+     padding-top: 5px; }
+.sechead { border-bottom-width: 2px; }
+.sechead h3 { font-family: var(--font-head); font-size: 23px; }
+
+/* An edition's date between ornaments. */
+.edition .dateline:not(.steps)::before, .edition .dateline .date::before { content: "✦ "; color: var(--muted); }
+.edition .dateline:not(.steps)::after, .edition .dateline .date::after { content: " ✦"; color: var(--muted); }
+/* A phone has no room for them, and its titles are smaller. */
+@media (max-width: 520px) {
+  .masthead h1 { font-size: 34px; }
+  .edition .dateline:not(.steps)::before, .edition .dateline .date::before,
+  .edition .dateline:not(.steps)::after, .edition .dateline .date::after { content: none; }
+}
+
+/* The edition page's own styles come after this file, so selectors here
+   that override them name the element too. */
+
+/* An edition's sections are banners, a swelled rule under each: thick in
+   the middle, tapering to points at the ends. */
+.edition h2.section { font: 28px/1.2 var(--font-head); text-align: center; border: 0; padding: 6px 0 0; }
+.edition h2.section::after { content: ""; display: block; height: 4px; margin-top: 6px; background: var(--ink);
+                           clip-path: polygon(0 50%, 50% 0, 100% 50%, 50% 100%); }
+
+/* Stories: bold headlines, bylines in small capitals, justified text, and
+   a short rule between each. */
+.edition h6.headline { font-weight: bold; font-size: 20px; line-height: 1.2; }
+.edition .meta { font: 13px var(--font-body); font-variant: small-caps; letter-spacing: .5px; }
+.edition .summary { display: flow-root; text-align: justify; hyphens: auto; }
+.edition .story + .story::before { content: ""; display: block; width: 64px; margin: 0 auto 20px;
+                                   border-top: 1px solid var(--rule-2); }
+
+/* The edition's first story opens with a drop cap. */
+.edition section:first-of-type .story:first-of-type .summary::first-letter {
+  float: left; margin: 4px 6px 0 0; font: 3.4em/.8 var(--font-head); color: var(--ink);
+}

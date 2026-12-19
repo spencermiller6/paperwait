@@ -45,3 +45,21 @@ func TestStarterMatchesDefaults(t *testing.T) {
 		}
 	}
 }
+
+// The fonts the built-in CSS themes load are served.
+func TestDesignFontsServed(t *testing.T) {
+	fonts := 0
+	for _, d := range theme.BuiltInDesigns {
+		for _, m := range regexp.MustCompile(`url\((/static/[^)]+)\)`).FindAllStringSubmatch(d.CSS, -1) {
+			fonts++
+			w := httptest.NewRecorder()
+			Static().ServeHTTP(w, httptest.NewRequest("GET", m[1], nil))
+			if w.Code != 200 {
+				t.Errorf("%s: %s gives %d", d.Name, m[1], w.Code)
+			}
+		}
+	}
+	if fonts == 0 {
+		t.Error("no built-in CSS theme loads a font")
+	}
+}
