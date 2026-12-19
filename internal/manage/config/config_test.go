@@ -27,9 +27,9 @@ func TestRoundTrip(t *testing.T) {
 	st := newStore(t)
 	st.SaveSettings(ctx, store.Settings{Timezone: "Europe/London"})
 	f, _ := st.CreateFeed(ctx, "Morning", "0 6 * * *")
-	music, _ := st.CreateSection(ctx, f.ID, 0, "Music")
-	bass, _ := st.CreateSection(ctx, f.ID, music.ID, "Bass")
-	st.CreateSection(ctx, f.ID, 0, "Empty")
+	st.CreateSection(ctx, f.ID, "Music")
+	bass, _ := st.CreateSection(ctx, f.ID, "Music – Bass")
+	st.CreateSection(ctx, f.ID, "Empty")
 	st.SetFeedSort(ctx, f.ID, store.SortName, store.SortName)
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://top?a=1&b=2", Title: "Top", SiteURL: "http://top/"})
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://bass", SectionID: bass.ID, MaxPerSource: 2})
@@ -108,7 +108,8 @@ func TestImportMerges(t *testing.T) {
 
 	cfg, err := Read(strings.NewReader(`{"version": 1, "settings": {},
 		"feeds": [{"name": "Morning", "schedule": "0 6 * * 1-5",
-			"sections": [{"name": "News", "sources": [{"url": "http://moved"}, {"url": "http://new", "maxPerSource": 1}]}]}]}`))
+			"sections": [{"name": "News", "sources": [{"url": "http://moved"}, {"url": "http://new", "maxPerSource": 1}],
+				"sections": [{"name": "Local", "sources": [{"url": "http://local"}]}]}]}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,12 +117,13 @@ func TestImportMerges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res != (Result{FeedsUpdated: 1, SourcesAdded: 1, SourcesUpdated: 1}) {
+	if res != (Result{FeedsUpdated: 1, SourcesAdded: 2, SourcesUpdated: 1}) {
 		t.Errorf("result %+v", res)
 	}
 
 	// Settings the file leaves out keep their value; the feed and the sources
-	// it lists match the file; nothing else changes.
+	// it lists match the file, with a section inside another, from before
+	// sections stopped nesting, named for both; nothing else changes.
 	if set, _ := st.GetSettings(ctx); set.Help != "hide" {
 		t.Error("a setting the file leaves out was changed")
 	}
@@ -134,9 +136,9 @@ func TestImportMerges(t *testing.T) {
 	for _, s := range srcs {
 		got[s.URL] = s
 	}
-	if len(srcs) != 3 || got["http://kept"].Title != "Not in the file" ||
-		got["http://moved"].SectionName() != "News" || got["http://moved"].Title != "" || got["http://moved"].MaxPerSource != 0 ||
-		got["http://new"].SectionName() != "News" || got["http://new"].MaxPerSource != 1 {
+	if len(srcs) != 4 || got["http://kept"].Title != "Not in the file" || got["http://local"].SectionName != "News – Local" ||
+		got["http://moved"].SectionName != "News" || got["http://moved"].Title != "" || got["http://moved"].MaxPerSource != 0 ||
+		got["http://new"].SectionName != "News" || got["http://new"].MaxPerSource != 1 {
 		t.Errorf("sources %+v", srcs)
 	}
 	if u, _ := st.GetFeed(ctx, "Untouched"); u.Schedule != "0 7 * * *" {

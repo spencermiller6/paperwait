@@ -56,19 +56,18 @@ func (f sourceForm) Name() string {
 	return f.URL
 }
 
-// sectionOption is a section offered in a dropdown, labeled with its path.
+// sectionOption is a section offered in a dropdown.
 type sectionOption struct {
 	ID    int64
-	Label string // "Tech / Go"
+	Label string
 }
 
-// sectionOptions lists a feed's sections in outline order.
+// sectionOptions lists a feed's sections, in order.
 func sectionOptions(sections []store.Section) []sectionOption {
-	paths := store.SectionPaths(sections)
 	var out []sectionOption
-	store.BuildOutline(sections, nil).Walk(func(n *store.Outline, _ int) {
-		out = append(out, sectionOption{ID: n.Section.ID, Label: strings.Join(paths[n.Section.ID], " / ")})
-	})
+	for _, sec := range sections {
+		out = append(out, sectionOption{ID: sec.ID, Label: sec.Name})
+	}
 	return out
 }
 
@@ -450,7 +449,7 @@ func (s *Server) downloadOPML(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var buf bytes.Buffer
-	if err := opml.Write(&buf, opml.FromFeed(f, store.BuildOutline(sections, sources)), time.Now()); err != nil {
+	if err := opml.Write(&buf, opml.FromFeed(f, store.Groups(sections, sources)), time.Now()); err != nil {
 		s.Fail(w, err)
 		return
 	}

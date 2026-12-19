@@ -22,7 +22,7 @@ type Source struct {
 	FeedAuthor    string // the author the feed itself reports, updated on fetch
 	SiteURL       string
 	SectionID     int64     // every source is in a section
-	SectionPath   []string  // names from the top-level section down to its own
+	SectionName   string    // its section's name
 	MaxPerSource  int       // caps its stories in an edition; zero for no cap of its own
 	LastFetchedAt time.Time // zero if never fetched
 	LastError     string
@@ -232,9 +232,12 @@ func (s *Store) querySources(ctx context.Context, where string, args ...any) ([]
 	if err != nil {
 		return nil, err
 	}
-	paths := SectionPaths(sections)
+	names := map[int64]string{}
+	for _, sec := range sections {
+		names[sec.ID] = sec.Name
+	}
 	for i := range out {
-		out[i].SectionPath = paths[out[i].SectionID]
+		out[i].SectionName = names[out[i].SectionID]
 	}
 	return out, nil
 }

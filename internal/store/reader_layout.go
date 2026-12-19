@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
 )
 
 // A SortOrder is how a feed keeps its sources, or its sections, ordered
@@ -18,9 +17,6 @@ const (
 
 // Valid reports whether o is one of the orders above.
 func (o SortOrder) Valid() bool { return o == SortManual || o == SortName }
-
-// SectionName is the source's section path for display, like "Tech / Go".
-func (s Source) SectionName() string { return strings.Join(s.SectionPath, " / ") }
 
 // SetFeedSort sets how the feed keeps its sources and its sections ordered.
 func (s *Store) SetFeedSort(ctx context.Context, id int64, sources, sections SortOrder) error {

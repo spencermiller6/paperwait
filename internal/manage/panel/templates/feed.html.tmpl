@@ -41,17 +41,9 @@
     <label for="section-name">Add a section</label>
     <div class="inline">
       <input type="text" id="section-name" name="name" required placeholder="Tech">
-{{- if .Options}}
-      <select name="parent" aria-label="Inside" class="narrow">
-        <option value="">At the top</option>
-{{- range .Options}}
-        <option value="{{.ID}}">Inside {{.Label}}</option>
-{{- end}}
-      </select>
-{{- end}}
       <button>Add</button>
     </div>
-    <p class="hint help">Sections group sources under headings in each edition, and can be nested.</p>
+    <p class="hint help">Sections group sources under headings in each edition.</p>
   </form>
 {{end}}
 
@@ -100,9 +92,6 @@
     </div>
 {{template "source-list" (list $path .ID .Sources $opts)}}
     <p class="hint empty help">No sources in this section yet.</p>
-{{- range .Children}}
-{{template "section" (list $path . $opts)}}
-{{- end}}
   </section>
 {{- end}}
 {{- end}}
@@ -131,13 +120,6 @@
 {{- if eq (pinned "rename") $row}}{{template "act-open" (list $row "rename" .Name)}}
 <form class="secform" method="post" data-swap action="{{$sec}}">
   <input type="text" name="name" value="{{.Name}}" aria-label="Name" required>
-  <select name="parent" aria-label="Inside">
-    <option value="">Top of the feed</option>
-{{- $parent := .ParentID}}
-{{- range .Parents}}
-    <option value="{{.ID}}" {{if eq .ID $parent}}selected{{end}}>Inside {{.Label}}</option>
-{{- end}}
-  </select>
   <button>Save</button>
 </form>{{template "act-close"}}{{end}}
 {{- template "act-post" (list $row "delete" (printf "%s/delete" $sec) .DeleteConfirm)}}

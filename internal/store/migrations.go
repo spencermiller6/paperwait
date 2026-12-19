@@ -544,7 +544,7 @@ CREATE TABLE email_codes (
 	open    INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX email_codes_user ON email_codes (user_id);
-`}}
+`}, {code: flattenSections, rebuild: true}}
 
 // customCSSToDesigns makes each account's custom CSS, a setting until now, an
 // imported CSS theme called Custom CSS. It becomes the chosen one, starting
@@ -949,6 +949,103 @@ func foldersToSections(ctx context.Context, tx *sql.Tx) error {
 		}
 	}
 	_, err = tx.ExecContext(ctx, `ALTER TABLE sources DROP COLUMN folder`)
+	return err
+}
+
+// flattenSections makes every section a top-level one: each section inside
+// another is named for its path, like "Tech – Go", and comes after the
+// section it was in, followed by its own. One whose name is taken already
+// gives its sources to the section with that name. Then the sections table
+// loses parent_id, and its names are unique in each feed.
+func flattenSections(ctx context.Context, tx *sql.Tx) error {
+	type section struct {
+		id, feedID, parentID int64
+		name                 string
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT id, feed_id, COALESCE(parent_id, 0), name FROM sections ORDER BY feed_id, position, id`)
+	if err != nil {
+		return err
+	}
+	var all []section
+	for rows.Next() {
+		var sec section
+		if err := rows.Scan(&sec.id, &sec.feedID, &sec.parentID, &sec.name); err != nil {
+			rows.Close()
+			return err
+		}
+		all = append(all, sec)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	children := map[int64][]section{} // by parent; a feed's top level is under its negated ID
+	for _, sec := range all {
+		parent := sec.parentID
+		if parent == 0 {
+			parent = -sec.feedID
+		}
+		children[parent] = append(children[parent], sec)
+	}
+	type placed struct {
+		id       int64
+		position int
+		name     string
+	}
+	var keep []placed
+	merge := map[int64]int64{} // a section whose name is taken, to the one with it
+	feeds := map[int64]bool{}
+	for _, sec := range all {
+		if feeds[sec.feedID] {
+			continue
+		}
+		feeds[sec.feedID] = true
+		taken := map[string]int64{}
+		var place func(sec section, path []string)
+		place = func(sec section, path []string) {
+			path = append(path[:len(path):len(path)], sec.name)
+			name := SectionName(path)
+			if id, ok := taken[strings.ToLower(name)]; ok {
+				merge[sec.id] = id
+			} else {
+				taken[strings.ToLower(name)] = sec.id
+				keep = append(keep, placed{sec.id, len(taken), name})
+			}
+			for _, child := range children[sec.id] {
+				place(child, path)
+			}
+		}
+		for _, top := range children[-sec.feedID] {
+			place(top, nil)
+		}
+	}
+	for from, to := range merge {
+		if _, err := tx.ExecContext(ctx, `UPDATE sources SET section_id = ? WHERE section_id = ?`, to, from); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `
+CREATE TABLE sections_new (
+	id         INTEGER PRIMARY KEY,
+	feed_id    INTEGER NOT NULL REFERENCES feeds(id) ON DELETE CASCADE,
+	name       TEXT NOT NULL,
+	position   INTEGER NOT NULL,
+	created_at INTEGER NOT NULL
+);`); err != nil {
+		return err
+	}
+	for _, p := range keep {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO sections_new (id, feed_id, name, position, created_at)
+			SELECT id, feed_id, ?, ?, created_at FROM sections WHERE id = ?`, p.name, p.position, p.id); err != nil {
+			return err
+		}
+	}
+	_, err = tx.ExecContext(ctx, `
+DROP TABLE sections;
+ALTER TABLE sections_new RENAME TO sections;
+-- A feed's sections have distinct names, ignoring case.
+CREATE UNIQUE INDEX sections_name ON sections (feed_id, name COLLATE NOCASE);
+`)
 	return err
 }
 

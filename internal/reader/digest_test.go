@@ -102,17 +102,16 @@ func TestBuildEmpty(t *testing.T) {
 	}
 }
 
-func TestBuildNestsSections(t *testing.T) {
+func TestBuildSections(t *testing.T) {
 	ctx := context.Background()
 	st, _ := openAccount(ctx, filepath.Join(t.TempDir(), "test.db"))
 	defer st.Close()
 	feed, _ := st.CreateFeed(ctx, "F", "")
-	tech, _ := st.CreateSection(ctx, feed.ID, 0, "Tech")
-	golang, _ := st.CreateSection(ctx, feed.ID, tech.ID, "Go")
-	st.CreateSection(ctx, feed.ID, tech.ID, "Empty")
-	news, _ := st.CreateSection(ctx, feed.ID, 0, "News")
+	tech, _ := st.CreateSection(ctx, feed.ID, "Tech")
+	news, _ := st.CreateSection(ctx, feed.ID, "News")
+	st.CreateSection(ctx, feed.ID, "Empty")
 	st.MoveSection(ctx, feed.ID, news.ID, true)
-	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://go", Title: "Go Blog", SectionID: golang.ID})
+	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://go", Title: "Go Blog", SectionID: tech.ID})
 	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://top", Title: "Top"})
 	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://wire", Title: "Wire", SectionID: news.ID})
 	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://quiet", Title: "Quiet", SectionID: news.ID})
@@ -127,34 +126,25 @@ func TestBuildNestsSections(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got []string
-	var walk func(s Section)
-	walk = func(s Section) {
-		if s.Level > 0 {
-			got = append(got, strings.Repeat("#", s.Level)+s.Name)
-		}
-		for _, g := range s.Sources {
+	for _, sec := range d.Sections {
+		got = append(got, "#"+sec.Name)
+		for _, g := range sec.Sources {
 			got = append(got, g.Source)
 		}
-		for _, c := range s.Sections {
-			walk(c)
-		}
 	}
-	walk(d.Body)
-	// Top-level sources come first; sections follow in order, and ones with
-	// nothing new (Empty, Quiet) are left out.
-	want := []string{"#General", "Top", "#News", "Wire", "#Tech", "##Go", "Go Blog"}
+	// Sections come in order, and ones with nothing new (Empty, Quiet) are left out.
+	want := []string{"#General", "Top", "#News", "Wire", "#Tech", "Go Blog"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("got %q, want %q", got, want)
 	}
 
 	msg, _ := d.Render()
-	if !strings.Contains(msg.Text, "# Tech\n\n## Go\n\n== GO BLOG ==") {
-		t.Errorf("text should nest headings:\n%s", msg.Text)
+	if !strings.Contains(msg.Text, "# Tech\n\n== GO BLOG ==") {
+		t.Errorf("text should head each section:\n%s", msg.Text)
 	}
-	// Each section holds its subsections, so the web edition can keep its heading in view.
-	if !regexp.MustCompile(`<section id="section-\d+" data-toc="1">\s*<h2 class="section l1">Tech</h2>` +
-		`[\s\S]*<section id="section-\d+" data-toc="2">\s*<h3 class="section l2">Go</h3>[\s\S]*</section>\s*</section>`).MatchString(msg.HTML) {
-		t.Errorf("html should nest headings:\n%s", msg.HTML)
+	// Each section is a <section> of its own, so the web edition can keep its heading in view.
+	if !regexp.MustCompile(`<section id="section-\d+" data-toc>\s*<h2 class="section">Tech</h2>[\s\S]*?</section>`).MatchString(msg.HTML) {
+		t.Errorf("html should head each section:\n%s", msg.HTML)
 	}
 }
 
@@ -163,7 +153,7 @@ func TestNearest(t *testing.T) {
 	st, _ := openAccount(ctx, filepath.Join(t.TempDir(), "test.db"))
 	defer st.Close()
 	feed, _ := st.CreateFeed(ctx, "F", "0 6 * * *")
-	other, _ := st.CreateSection(ctx, feed.ID, 0, "Other")
+	other, _ := st.CreateSection(ctx, feed.ID, "Other")
 	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://a", Title: "A"})
 	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://b", Title: "B", SectionID: other.ID})
 	srcs, _ := st.ListSources(ctx, feed.ID)
@@ -388,13 +378,8 @@ func TestCopiedSourceBacklog(t *testing.T) {
 // allGroups is every source's group in d, wherever its section.
 func allGroups(d *Digest) []SourceGroup {
 	var out []SourceGroup
-	var walk func(s Section)
-	walk = func(s Section) {
-		out = append(out, s.Sources...)
-		for _, c := range s.Sections {
-			walk(c)
-		}
+	for _, sec := range d.Sections {
+		out = append(out, sec.Sources...)
 	}
-	walk(d.Body)
 	return out
 }

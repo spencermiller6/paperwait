@@ -83,8 +83,8 @@ Newsletter servers you set, so a feed on your own network won't load.
 
 The web UI also creates and deletes feeds, sets schedules, adds, removes and
 imports sources (which are fetched as they're added), arranges a feed's sources
-into nested sections by dragging (every source is in a section; a new feed starts
-with General), and copies or moves selected sources to another
+into sections by dragging (every source is in a section; a new feed starts with
+General), and copies or moves selected sources to another
 feed. Each source has its own page for its name, feed URL, website, section and
 stories per edition, and a feed's settings page holds its schedule and OPML
 import and export. To save a link or

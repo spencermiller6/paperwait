@@ -24,7 +24,7 @@ type Colors struct {
 	Muted       string // hints and details
 	Faint       string // the faintest text, such as drag handles
 	Rule        string // light dividers
-	Rule2       string // borders around the paper and nested sections
+	Rule2       string // borders around the paper, menus and dialogs
 	Field       string // inside inputs
 	FieldBorder string
 	Tint        string // panels, and a row being dragged

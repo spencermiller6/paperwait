@@ -90,7 +90,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /feeds/{id}/sources/move", s.moveSource)
 	mux.HandleFunc("POST /feeds/{id}/sources/transfer", s.transferSources)
 	mux.HandleFunc("POST /feeds/{id}/sections", s.createSection)
-	mux.HandleFunc("POST /feeds/{id}/sections/{sid}", s.updateSection)
+	mux.HandleFunc("POST /feeds/{id}/sections/{sid}", s.renameSection)
 	mux.HandleFunc("POST /feeds/{id}/sections/{sid}/move", s.moveSection)
 	mux.HandleFunc("POST /feeds/{id}/sections/{sid}/delete", s.deleteSection)
 }

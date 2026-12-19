@@ -31,7 +31,7 @@ func TestCopyAndMoveSources(t *testing.T) {
 		srcs, _ := st.ListSources(ctx, feedID)
 		var out []string
 		for _, s := range srcs {
-			out = append(out, s.DisplayName()+"@"+s.SectionName())
+			out = append(out, s.DisplayName()+"@"+s.SectionName)
 		}
 		return strings.Join(out, ",")
 	}
@@ -41,10 +41,10 @@ func TestCopyAndMoveSources(t *testing.T) {
 	if err != nil || res.Done != 2 || len(res.Skipped) != 1 || res.Skipped[0].URL != "http://c" {
 		t.Fatalf("copy all = %+v, err=%v", res, err)
 	}
-	if got := names(to.ID); got != "Already here@General,A@News / Local,B@General" {
+	if got := names(to.ID); got != "Already here@General,A@News – Local,B@General" {
 		t.Errorf("after copy: %s", got)
 	}
-	if got := names(from.ID); got != "A@News / Local,B@General,C@General" {
+	if got := names(from.ID); got != "A@News – Local,B@General,C@General" {
 		t.Errorf("copying changed the original feed: %s", got)
 	}
 	copied, _ := st.ListSources(ctx, to.ID)
@@ -73,7 +73,7 @@ func TestCopyAndMoveSources(t *testing.T) {
 	if got := names(from.ID); got != "C@General" {
 		t.Errorf("after move, from: %s", got)
 	}
-	if got := names(other.ID); got != "A@News / Local,B@General" {
+	if got := names(other.ID); got != "A@News – Local,B@General" {
 		t.Errorf("after move, other: %s", got)
 	}
 	moved, _ := st.ListSources(ctx, other.ID)
@@ -90,7 +90,7 @@ func TestCopyAndMoveSources(t *testing.T) {
 	if res, _ := st.MoveSources(ctx, other.ID, to.ID, []int64{a.ID}); res.Done != 0 || len(res.Skipped) != 1 {
 		t.Errorf("clashing move = %+v", res)
 	}
-	if got := names(other.ID); got != "A@News / Local,B@General" {
+	if got := names(other.ID); got != "A@News – Local,B@General" {
 		t.Errorf("clashing move changed the feed: %s", got)
 	}
 

@@ -27,7 +27,7 @@ var (
 	htmlTmpl = htmltemplate.Must(htmltemplate.ParseFS(templates, "templates/digest.html.tmpl", "templates/edition.html.tmpl",
 		"templates/folders.html.tmpl"))
 	textTmpl = texttemplate.Must(texttemplate.New("digest.txt.tmpl").
-			Funcs(texttemplate.FuncMap{"upper": strings.ToUpper, "repeat": strings.Repeat}).
+			Funcs(texttemplate.FuncMap{"upper": strings.ToUpper}).
 			ParseFS(templates, "templates/digest.txt.tmpl"))
 )
 
@@ -54,15 +54,11 @@ type SourceGroup struct {
 	Entries []Entry
 }
 
-// Section is one of the feed's sections: its own sources' stories, then the
-// sections inside it. The top of the feed is a Section with Level 0 and no
-// Name; its children have Level 1, and so on.
+// Section is one of the feed's sections, with its sources' stories.
 type Section struct {
-	ID       int64
-	Name     string
-	Level    int
-	Sources  []SourceGroup
-	Sections []Section
+	ID      int64
+	Name    string
+	Sources []SourceGroup
 }
 
 // Digest is a single edition of a feed.
@@ -70,7 +66,7 @@ type Digest struct {
 	Feed      store.Feed
 	Date      string
 	Period    store.Period // when the stories in it were published
-	Body      Section
+	Sections  []Section    // the ones with stories
 	itemCount int
 	dates     Dates // how its stories' times are shown
 
@@ -113,7 +109,11 @@ func Build(ctx context.Context, st *store.Store, feed store.Feed, blockEnd time.
 		Period: period,
 		dates:  DatesOf(in.settings),
 	}
-	d.Body = d.section(in, in.outline, 0)
+	for _, g := range in.groups {
+		if sec := d.section(in, g); len(sec.Sources) > 0 {
+			d.Sections = append(d.Sections, sec)
+		}
+	}
 	return d, nil
 }
 
@@ -166,10 +166,9 @@ func nearestIn(ctx context.Context, st *store.Store, feed store.Feed, settings s
 	if err != nil {
 		return time.Time{}, err
 	}
-	node := in.outline
 	var nearest time.Time
-	consider := func(n *store.Outline) {
-		for _, src := range n.Sources {
+	for _, g := range in.groups {
+		for _, src := range g.Sources {
 			for _, it := range in.bySource[src.ID] {
 				if nearest.IsZero() || older == it.PublishedAt.After(nearest) {
 					nearest = it.PublishedAt
@@ -177,8 +176,6 @@ func nearestIn(ctx context.Context, st *store.Store, feed store.Feed, settings s
 			}
 		}
 	}
-	consider(node)
-	node.Walk(func(n *store.Outline, _ int) { consider(n) })
 	return nearest, nil
 }
 
@@ -201,7 +198,7 @@ func Latest(ctx context.Context, st *store.Store, feed store.Feed, now time.Time
 // stories are a feed's stories in a period that the filters let through,
 // with its layout and settings.
 type stories struct {
-	outline   *store.Outline
+	groups    []store.Group // the feed's sections, with their sources
 	settings  store.Settings
 	bySource  map[int64][]store.Item // each source's, newest first
 	preferred map[int64]bool         // the IDs of stories a Prefer filter matches
@@ -234,7 +231,7 @@ func load(ctx context.Context, st *store.Store, feed store.Feed, settings store.
 	if err != nil {
 		return nil, err
 	}
-	in := &stories{outline: store.Arrange(feed, sections, sources), settings: settings,
+	in := &stories{groups: store.Arrange(feed, sections, sources), settings: settings,
 		bySource: map[int64][]store.Item{}, preferred: map[int64]bool{}}
 	for _, it := range items {
 		in.bySource[it.SourceID] = append(in.bySource[it.SourceID], it)
@@ -263,25 +260,18 @@ func load(ctx context.Context, st *store.Store, feed store.Feed, settings store.
 // note on where it stands for its meta line: act returns both for a story,
 // given it, and stops at the first error.
 func (d *Digest) Act(act func(e Entry) (htmltemplate.HTML, string, error)) error {
-	var walk func(s *Section) error
-	walk = func(s *Section) error {
-		for i := range s.Sources {
-			for j := range s.Sources[i].Entries {
-				e := &s.Sources[i].Entries[j]
+	for _, sec := range d.Sections {
+		for _, group := range sec.Sources {
+			for j := range group.Entries {
+				e := &group.Entries[j]
 				var err error
 				if e.Actions, e.Note, err = act(*e); err != nil {
 					return err
 				}
 			}
 		}
-		for i := range s.Sections {
-			if err := walk(&s.Sections[i]); err != nil {
-				return err
-			}
-		}
-		return nil
 	}
-	return walk(&d.Body)
+	return nil
 }
 
 // passes reports whether a story gets past every filter.
@@ -294,12 +284,12 @@ func passes(filters []store.Filter, it store.Item) bool {
 	return true
 }
 
-// section turns one node of the feed's outline into a Section, leaving out
-// sources and sections with nothing to show. Each source is capped at its own
-// number, keeping the stories that come first (see first).
-func (d *Digest) section(in *stories, node *store.Outline, level int) Section {
-	sec := Section{ID: node.Section.ID, Name: node.Section.Name, Level: level}
-	for _, src := range node.Sources {
+// section turns one of the feed's sections into a Section, leaving out
+// sources with nothing to show. Each source is capped at its own number,
+// keeping the stories that come first (see first).
+func (d *Digest) section(in *stories, g store.Group) Section {
+	sec := Section{ID: g.Section.ID, Name: g.Section.Name}
+	for _, src := range g.Sources {
 		group := SourceGroup{ID: src.ID, Source: src.DisplayName()}
 		for _, it := range first(in.bySource[src.ID], src.MaxPerSource, in.preferred) {
 			group.Entries = append(group.Entries, Entry{
@@ -313,11 +303,6 @@ func (d *Digest) section(in *stories, node *store.Outline, level int) Section {
 		}
 		if len(group.Entries) > 0 {
 			sec.Sources = append(sec.Sources, group)
-		}
-	}
-	for _, child := range node.Children {
-		if c := d.section(in, child, level+1); len(c.Sources) > 0 || len(c.Sections) > 0 {
-			sec.Sections = append(sec.Sections, c)
 		}
 	}
 	return sec
@@ -370,18 +355,18 @@ type Rendered struct {
 
 // view is what the digest's templates receive.
 type view struct {
-	Feed    string
-	Subject string
-	Date    string
-	Count   int
-	Body    Section
+	Feed     string
+	Subject  string
+	Date     string
+	Count    int
+	Sections []Section
 
 	FeedLink     string
 	Older, Newer *Step
 }
 
 func (d *Digest) view() view {
-	return view{d.Feed.Name, d.Subject(), d.Date, d.itemCount, d.Body, d.feedLink, d.older, d.newer}
+	return view{d.Feed.Name, d.Subject(), d.Date, d.itemCount, d.Sections, d.feedLink, d.older, d.newer}
 }
 
 // Render renders the digest as a whole page, for email.

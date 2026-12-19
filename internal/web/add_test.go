@@ -26,7 +26,7 @@ func TestAddPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tech, err := st.CreateSection(ctx, f.ID, 0, "Tech")
+	tech, err := st.CreateSection(ctx, f.ID, "Tech")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -107,6 +107,9 @@ type Feed struct {
 	Sections      []Section       `json:"sections,omitempty"`
 }
 
+// A Section's Sections are only in files from before sections stopped
+// nesting; importing one makes it a section named for both, like "Tech – Go"
+// (see store.SectionName).
 type Section struct {
 	Name     string    `json:"name"`
 	Sources  []Source  `json:"sources,omitempty"`
@@ -209,33 +212,22 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 		if err != nil {
 			return cfg, err
 		}
-		// decorate adds a source's filter choices.
-		decorate := func(src store.Source, out *Source) {
-			out.FilterChoices = names(sourceChoices[src.ID])
-		}
-		body := section(store.BuildOutline(sections, sources), decorate)
 		feed := Feed{Name: f.Name, Schedule: f.Schedule,
-			SortSources: string(f.SortSources), SortSections: string(f.SortSections),
-			Sources: body.Sources, Sections: body.Sections}
+			SortSources: string(f.SortSources), SortSections: string(f.SortSections)}
+		for _, g := range store.Groups(sections, sources) {
+			sec := Section{Name: g.Section.Name}
+			for _, src := range g.Sources {
+				out := Source{URL: src.URL, Title: src.Title, FeedTitle: src.FeedTitle,
+					SiteURL: src.SiteURL, MaxPerSource: src.MaxPerSource, FilterChoices: names(sourceChoices[src.ID])}
+				sec.Sources = append(sec.Sources, out)
+			}
+			feed.Sections = append(feed.Sections, sec)
+		}
 		feed.FilterChoices = names(feedChoices)
 		feed.Pinned = pinned[f.ID]
 		cfg.Feeds = append(cfg.Feeds, feed)
 	}
 	return cfg, nil
-}
-
-func section(o *store.Outline, decorate func(store.Source, *Source)) Section {
-	sec := Section{Name: o.Section.Name}
-	for _, src := range o.Sources {
-		out := Source{URL: src.URL, Title: src.Title, FeedTitle: src.FeedTitle,
-			SiteURL: src.SiteURL, MaxPerSource: src.MaxPerSource}
-		decorate(src, &out)
-		sec.Sources = append(sec.Sources, out)
-	}
-	for _, child := range o.Children {
-		sec.Sections = append(sec.Sections, section(child, decorate))
-	}
-	return sec
 }
 
 // Write writes cfg as indented JSON.

@@ -71,7 +71,7 @@ func (s *Store) transfer(ctx context.Context, from, to int64, ids []int64, move 
 			continue
 		}
 		taken[src.URL] = true
-		section, err := ensureSection(ctx, tx, to, src.SectionPath)
+		section, err := ensureSection(ctx, tx, to, []string{src.SectionName})
 		if err == nil {
 			section, err = sourceSection(ctx, tx, to, section)
 		}

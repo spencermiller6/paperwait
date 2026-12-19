@@ -95,7 +95,7 @@ func TestImportCreatesSections(t *testing.T) {
 	}
 	defer st.Close()
 	f, _ := st.CreateFeed(ctx, "F", "")
-	news, _ := st.CreateSection(ctx, f.ID, 0, "News")
+	news, _ := st.CreateSection(ctx, f.ID, "News")
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a/feed"})
 
 	root := Folder{
@@ -113,25 +113,25 @@ func TestImportCreatesSections(t *testing.T) {
 	srcs, _ := st.ListSources(ctx, f.ID)
 	var got []string
 	for _, s := range srcs {
-		got = append(got, s.URL+"@"+s.SectionName())
+		got = append(got, s.URL+"@"+s.SectionName)
 	}
-	// "news" joins the existing News section, and A stays in General, where
-	// a new feed's sources go.
-	if want := []string{"http://a/feed@General", "http://b/feed@News", "http://c/feed@News / Local"}; !reflect.DeepEqual(got, want) {
+	// "news" joins the existing News section, a folder inside it is a section
+	// named for both, and A stays in General, where a new feed's sources go.
+	if want := []string{"http://a/feed@General", "http://b/feed@News", "http://c/feed@news – Local"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 	if srcs[1].SectionID != news.ID {
 		t.Errorf("b should be in the existing News section")
 	}
 	if secs, _ := st.ListSections(ctx, f.ID); len(secs) != 4 {
-		t.Errorf("want General, News, Local and Empty, got %+v", secs)
+		t.Errorf("want General, News, news – Local and Empty, got %+v", secs)
 	}
 
-	// Export gives the same tree back.
+	// Export gives a folder for each section, none inside another.
 	secs, _ := st.ListSections(ctx, f.ID)
-	tree := FromFeed(f, store.BuildOutline(secs, srcs)).Body
-	if tree.Count() != 3 || len(tree.Folders) != 3 || len(tree.Subs) != 0 || tree.Folders[1].Folders[0].Title != "Local" ||
-		tree.Folders[2].Title != "Empty" {
+	tree := FromFeed(f, store.Groups(secs, srcs)).Body
+	if tree.Count() != 3 || len(tree.Folders) != 4 || len(tree.Subs) != 0 || tree.Folders[2].Title != "news – Local" ||
+		len(tree.Folders[2].Folders) != 0 || tree.Folders[3].Title != "Empty" {
 		t.Errorf("export tree %+v", tree)
 	}
 }
@@ -147,9 +147,10 @@ func TestSettingsRoundTrip(t *testing.T) {
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://a/feed", MaxPerSource: 2})
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://b/feed"})
 	srcs, _ := st.ListSources(ctx, f.ID)
+	secs, _ := st.ListSections(ctx, f.ID)
 
 	var buf bytes.Buffer
-	if err := Write(&buf, FromFeed(f, store.BuildOutline(nil, srcs)), time.Now()); err != nil {
+	if err := Write(&buf, FromFeed(f, store.Groups(secs, srcs)), time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	out := buf.String()
@@ -169,7 +170,7 @@ func TestSettingsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if doc.Body.Subs[0].MaxPerSource != 2 || doc.Body.Subs[1].MaxPerSource != 0 {
+	if subs := doc.Body.Folders[0].Subs; subs[0].MaxPerSource != 2 || subs[1].MaxPerSource != 0 {
 		t.Errorf("parsed %+v", doc)
 	}
 

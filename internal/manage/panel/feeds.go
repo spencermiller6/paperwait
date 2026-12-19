@@ -166,36 +166,25 @@ func sourceRowOf(dates reader.Dates, src store.Source) sourceRow {
 	return row
 }
 
-// sectionView is one section on the feed page, with its sources and the
-// sections inside it.
+// sectionView is one section on the feed page, with its sources.
 type sectionView struct {
 	ID          int64
 	Name        string
-	ParentID    int64
-	ParentName  string // empty at the top of the feed
 	MovesTo     string // where its sources go if it's deleted; empty if nowhere
 	Sources     []sourceRow
-	Children    []sectionView
-	First, Last bool            // among its siblings, for the move buttons
-	Sorted      bool            // the feed keeps sections A–Z, so there are no move buttons
-	Count       int             // sources in it and its subsections
-	Subsections int             // sections inside it, at any depth
-	Parents     []sectionOption // where it can be moved: anywhere but inside itself
+	First, Last bool // for the move buttons
+	Sorted      bool // the feed keeps sections A–Z, so there are no move buttons
 }
+
+// Count is how many sources are in the section.
+func (v sectionView) Count() int { return len(v.Sources) }
 
 // DeleteHint says what deleting the section does.
 func (v sectionView) DeleteHint() string {
-	hint := ""
-	if v.Subsections > 0 {
-		hint = fmt.Sprintf("Deletes the %d %s inside it too. ", v.Subsections, plural(v.Subsections, "section", "sections"))
+	if v.MovesTo != "" {
+		return "Its sources stay in the feed, moved to " + v.MovesTo + "."
 	}
-	switch {
-	case v.ParentName != "":
-		return hint + "Its sources stay in the feed, moved up to " + v.ParentName + "."
-	case v.MovesTo != "":
-		return hint + "Its sources stay in the feed, moved to " + v.MovesTo + "."
-	}
-	return hint + "It's the feed's only section, so it can only be deleted while it has no sources."
+	return "It's the feed's only section, so it can only be deleted while it has no sources."
 }
 
 // DeleteConfirm is the question asked before deleting.
@@ -224,55 +213,27 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dates := reader.DatesOf(settings)
-	outline := store.Arrange(f, sections, sources)
+	groups := store.Arrange(f, sections, sources)
 	options := sectionOptions(sections)
 
-	// A top-level section's sources go to the first other one, in the order
-	// they were arranged in.
-	var topLevel []store.Section
-	for _, sec := range sections {
-		if sec.ParentID == 0 {
-			topLevel = append(topLevel, sec)
-		}
-	}
+	// A section's sources go to the first other one, in the order they were
+	// arranged in.
 	movesTo := func(id int64) string {
-		for _, sec := range topLevel {
+		for _, sec := range sections {
 			if sec.ID != id {
 				return sec.Name
 			}
 		}
 		return ""
 	}
-
-	var sectionViews func(parent *store.Outline) []sectionView
-	sectionViews = func(parent *store.Outline) []sectionView {
-		var out []sectionView
-		for i, node := range parent.Children {
-			v := sectionView{
-				ID: node.Section.ID, Name: node.Section.Name, ParentID: node.Section.ParentID,
-				ParentName: parent.Section.Name, First: i == 0, Last: i == len(parent.Children)-1,
-				Sorted: f.SortSections != store.SortManual,
-				Count:  node.SourceCount(), Children: sectionViews(node),
-			}
-			if v.ParentID == 0 {
-				v.MovesTo = movesTo(v.ID)
-			}
-			inside := map[int64]bool{node.Section.ID: true}
-			node.Walk(func(n *store.Outline, _ int) {
-				inside[n.Section.ID] = true
-				v.Subsections++
-			})
-			for _, opt := range options {
-				if !inside[opt.ID] {
-					v.Parents = append(v.Parents, opt)
-				}
-			}
-			for _, src := range node.Sources {
-				v.Sources = append(v.Sources, sourceRowOf(dates, src))
-			}
-			out = append(out, v)
+	var views []sectionView
+	for i, g := range groups {
+		v := sectionView{ID: g.Section.ID, Name: g.Section.Name, MovesTo: movesTo(g.Section.ID),
+			First: i == 0, Last: i == len(groups)-1, Sorted: f.SortSections != store.SortManual}
+		for _, src := range g.Sources {
+			v.Sources = append(v.Sources, sourceRowOf(dates, src))
 		}
-		return out
+		views = append(views, v)
 	}
 
 	data := struct {
@@ -288,7 +249,7 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
-	data.Sections = sectionViews(outline)
+	data.Sections = views
 	s.render(w, r, "feed", site.Page{Title: f.Name, Nav: "feeds", Data: data, Parent: feedsParent})
 }
 

@@ -273,9 +273,9 @@ func TestEditSources(t *testing.T) {
 		t.Errorf("other feed's source: got %v, want ErrNotFound", err)
 	}
 
-	news, _ := st.CreateSection(ctx, f.ID, 0, "News")
+	news, _ := st.CreateSection(ctx, f.ID, "News")
 	goID, _ := st.EnsureSection(ctx, f.ID, []string{"Tech", "Go"})
-	otherSec, _ := st.CreateSection(ctx, other.ID, 0, "Elsewhere")
+	otherSec, _ := st.CreateSection(ctx, other.ID, "Elsewhere")
 	if _, err := st.EditSources(ctx, f.ID, []SourceEdit{{ID: a.ID, SourceFields: SourceFields{URL: "http://a/feed", SectionID: otherSec.ID}}}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("other feed's section: got %v, want ErrNotFound", err)
 	}
@@ -293,10 +293,10 @@ func TestEditSources(t *testing.T) {
 	if len(got) != 3 || len(unfetched) != 2 || unfetched[0] != b.ID || unfetched[1] != got[2].ID {
 		t.Fatalf("sources %+v, unfetched %v", got, unfetched)
 	}
-	if g := got[0]; g.Title != "Mine" || g.FeedTitle != "A's own title" || g.SiteURL != "http://a/" || g.SectionName() != "News" || g.LastFetchedAt.IsZero() {
+	if g := got[0]; g.Title != "Mine" || g.FeedTitle != "A's own title" || g.SiteURL != "http://a/" || g.SectionName != "News" || g.LastFetchedAt.IsZero() {
 		t.Errorf("a: %+v", g)
 	}
-	if g := got[1]; g.URL != "http://b2/feed" || g.SectionName() != "Tech / Go" || g.FeedTitle != "" || !g.LastFetchedAt.IsZero() || g.DisplayName() != "http://b2/feed" {
+	if g := got[1]; g.URL != "http://b2/feed" || g.SectionName != "Tech – Go" || g.FeedTitle != "" || !g.LastFetchedAt.IsZero() || g.DisplayName() != "http://b2/feed" {
 		t.Errorf("b should forget its old feed after a URL change: %+v", g)
 	}
 	if g := got[2]; g.URL != "http://c/feed" || g.SiteURL != "http://c/" {
@@ -365,11 +365,11 @@ func TestMigrationTurnsFoldersIntoSections(t *testing.T) {
 	srcs, _ := st.ListSources(ctx, 1)
 	var got []string
 	for _, s := range srcs {
-		got = append(got, s.SectionName())
+		got = append(got, s.SectionName)
 	}
 	// Folder names differing only in case share a section, and a source
 	// without one goes in General.
-	if want := []string{"News / Local", "News", "General", "News"}; !slices.Equal(got, want) {
+	if want := []string{"News – Local", "News", "General", "News"}; !slices.Equal(got, want) {
 		t.Errorf("sections %q, want %q", got, want)
 	}
 	if secs, _ := st.ListSections(ctx, 1); len(secs) != 3 {
@@ -389,75 +389,85 @@ func TestSections(t *testing.T) {
 	st.DeleteSection(ctx, f.ID, general[0].ID)
 	other, _ := st.CreateFeed(ctx, "Other", "")
 
-	tech, err := st.CreateSection(ctx, f.ID, 0, "Tech")
+	tech, err := st.CreateSection(ctx, f.ID, "Tech")
 	if err != nil {
 		t.Fatal(err)
 	}
-	news, _ := st.CreateSection(ctx, f.ID, 0, "News")
-	golang, _ := st.CreateSection(ctx, f.ID, tech.ID, "Go")
-	rust, _ := st.CreateSection(ctx, f.ID, tech.ID, "Rust")
-	if _, err := st.CreateSection(ctx, f.ID, 0, "tech"); !errors.Is(err, ErrExists) {
-		t.Errorf("duplicate sibling: got %v, want ErrExists", err)
+	news, _ := st.CreateSection(ctx, f.ID, "News")
+	rust, _ := st.CreateSection(ctx, f.ID, "Rust")
+	if _, err := st.CreateSection(ctx, f.ID, "tech"); !errors.Is(err, ErrExists) {
+		t.Errorf("duplicate name: got %v, want ErrExists", err)
 	}
-	if _, err := st.CreateSection(ctx, f.ID, golang.ID, "Tech"); err != nil {
-		t.Errorf("same name at another level should be fine: %v", err)
-	}
-	if _, err := st.CreateSection(ctx, other.ID, tech.ID, "X"); !errors.Is(err, ErrNotFound) {
-		t.Errorf("parent in another feed: got %v, want ErrNotFound", err)
+	if _, err := st.CreateSection(ctx, other.ID, "Tech"); err != nil {
+		t.Errorf("the same name in another feed should be fine: %v", err)
 	}
 
 	order := func() []string {
 		secs, _ := st.ListSections(ctx, f.ID)
-		root := BuildOutline(secs, nil)
 		var out []string
-		root.Walk(func(n *Outline, depth int) {
-			out = append(out, strings.Repeat("-", depth-1)+n.Section.Name)
-		})
+		for _, sec := range secs {
+			out = append(out, sec.Name)
+		}
 		return out
 	}
-	if got, want := order(), []string{"Tech", "-Go", "--Tech", "-Rust", "News"}; !slices.Equal(got, want) {
-		t.Errorf("outline %q, want %q", got, want)
+	if got, want := order(), []string{"Tech", "News", "Rust"}; !slices.Equal(got, want) {
+		t.Errorf("sections %q, want %q", got, want)
 	}
 
 	st.MoveSection(ctx, f.ID, news.ID, true)
-	st.MoveSection(ctx, f.ID, news.ID, true) // already first: no change
-	st.MoveSection(ctx, f.ID, golang.ID, false)
-	if got, want := order(), []string{"News", "Tech", "-Rust", "-Go", "--Tech"}; !slices.Equal(got, want) {
+	st.MoveSection(ctx, f.ID, news.ID, true)  // already first: no change
+	st.MoveSection(ctx, f.ID, rust.ID, false) // already last: no change
+	if got, want := order(), []string{"News", "Tech", "Rust"}; !slices.Equal(got, want) {
 		t.Errorf("after moves %q, want %q", got, want)
 	}
 
-	if err := st.UpdateSection(ctx, f.ID, tech.ID, golang.ID, "Tech"); !errors.Is(err, ErrCycle) {
-		t.Errorf("moving into its own subsection: got %v, want ErrCycle", err)
+	if err := st.RenameSection(ctx, f.ID, rust.ID, "news"); !errors.Is(err, ErrExists) {
+		t.Errorf("renaming to a taken name: got %v, want ErrExists", err)
 	}
-	if err := st.UpdateSection(ctx, f.ID, rust.ID, 0, "news"); !errors.Is(err, ErrExists) {
-		t.Errorf("moving next to a same-named section: got %v, want ErrExists", err)
-	}
-	if err := st.UpdateSection(ctx, f.ID, rust.ID, news.ID, "Rust lang"); err != nil {
+	if err := st.RenameSection(ctx, f.ID, rust.ID, "Rust lang"); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := order(), []string{"News", "-Rust lang", "Tech", "-Go", "--Tech"}; !slices.Equal(got, want) {
-		t.Errorf("after update %q, want %q", got, want)
+	if err := st.RenameSection(ctx, other.ID, rust.ID, "X"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("renaming through another feed: got %v, want ErrNotFound", err)
 	}
 
-	// Deleting a section deletes its subsections and moves all their sources up.
-	st.AddSource(ctx, f.ID, SourceFields{URL: "http://in-go", SectionID: golang.ID})
-	deep, _ := st.EnsureSection(ctx, f.ID, []string{"Tech", "Go", "Tech"})
-	st.AddSource(ctx, f.ID, SourceFields{URL: "http://deeper", SectionID: deep})
-	if err := st.DeleteSection(ctx, f.ID, golang.ID); err != nil {
+	// A path, as from OPML or an old backup, is one section named for it.
+	deep, _ := st.EnsureSection(ctx, f.ID, []string{"Tech", " ", "Go"})
+	if again, _ := st.EnsureSection(ctx, f.ID, []string{"tech – go"}); again != deep {
+		t.Errorf("the same name again should be the same section: %d, want %d", again, deep)
+	}
+	if got, want := order(), []string{"News", "Tech", "Rust lang", "Tech – Go"}; !slices.Equal(got, want) {
+		t.Errorf("after ensuring a path %q, want %q", got, want)
+	}
+
+	// Deleting a section moves its sources to the first other one.
+	st.AddSource(ctx, f.ID, SourceFields{URL: "http://in-go", SectionID: deep})
+	if err := st.DeleteSection(ctx, f.ID, deep); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := order(), []string{"News", "-Rust lang", "Tech"}; !slices.Equal(got, want) {
+	if got, want := order(), []string{"News", "Tech", "Rust lang"}; !slices.Equal(got, want) {
 		t.Errorf("after delete %q, want %q", got, want)
 	}
 	srcs, _ := st.ListSources(ctx, f.ID)
-	for _, s := range srcs {
-		if s.SectionID != tech.ID || s.SectionName() != "Tech" {
-			t.Errorf("%s should have moved to Tech: %+v", s.URL, s)
-		}
+	if len(srcs) != 1 || srcs[0].SectionID != news.ID || srcs[0].SectionName != "News" {
+		t.Errorf("the source should have moved to News: %+v", srcs)
 	}
 	if err := st.DeleteSection(ctx, other.ID, tech.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("deleting through another feed: got %v, want ErrNotFound", err)
 	}
+}
+
+// printGroups lists groups as " Section:source,source", naming each source with name.
+func printGroups(groups []Group, name func(Source) string) string {
+	out := ""
+	for _, g := range groups {
+		var names []string
+		for _, s := range g.Sources {
+			names = append(names, name(s))
+		}
+		out += " " + g.Section.Name + ":" + strings.Join(names, ",")
+	}
+	return out
 }
 
 func TestMoveSource(t *testing.T) {
@@ -465,8 +475,8 @@ func TestMoveSource(t *testing.T) {
 	st := newStore(t)
 	f, _ := st.CreateFeed(ctx, "F", "")
 	other, _ := st.CreateFeed(ctx, "Other", "")
-	news, _ := st.CreateSection(ctx, f.ID, 0, "News")
-	empty, _ := st.CreateSection(ctx, f.ID, 0, "Empty")
+	news, _ := st.CreateSection(ctx, f.ID, "News")
+	empty, _ := st.CreateSection(ctx, f.ID, "Empty")
 	for _, u := range []string{"a", "b", "c"} {
 		st.AddSource(ctx, f.ID, SourceFields{URL: u})
 	}
@@ -482,17 +492,7 @@ func TestMoveSource(t *testing.T) {
 	layout := func() string {
 		secs, _ := st.ListSections(ctx, f.ID)
 		srcs, _ := st.ListSources(ctx, f.ID)
-		root := BuildOutline(secs, srcs)
-		list := func(o *Outline) string {
-			var urls []string
-			for _, s := range o.Sources {
-				urls = append(urls, s.URL)
-			}
-			return strings.Join(urls, ",")
-		}
-		out := list(root)
-		root.Walk(func(n *Outline, _ int) { out += " " + n.Section.Name + ":" + list(n) })
-		return out
+		return printGroups(Groups(secs, srcs), func(s Source) string { return s.URL })
 	}
 
 	for _, tt := range []struct {
@@ -539,21 +539,19 @@ func TestMoveSource(t *testing.T) {
 	}
 }
 
-func TestSortOutline(t *testing.T) {
+func TestArrange(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
 	f, _ := st.CreateFeed(ctx, "F", "")
-	zed, _ := st.CreateSection(ctx, f.ID, 0, "zed")
-	st.CreateSection(ctx, f.ID, zed.ID, "Inner B")
-	st.CreateSection(ctx, f.ID, zed.ID, "inner a")
-	st.CreateSection(ctx, f.ID, 0, "Alpha")
+	zed, _ := st.CreateSection(ctx, f.ID, "zed")
+	st.CreateSection(ctx, f.ID, "Alpha")
 	st.AddSource(ctx, f.ID, SourceFields{URL: "http://c", Title: "carrot"})
 	st.AddSource(ctx, f.ID, SourceFields{URL: "http://b", Title: "Banana"})
 	st.AddSource(ctx, f.ID, SourceFields{URL: "http://a"}) // no title, so sorted by URL
 	st.AddSource(ctx, f.ID, SourceFields{URL: "http://z", Title: "Zucchini", SectionID: zed.ID})
 	st.AddSource(ctx, f.ID, SourceFields{URL: "http://y", Title: "yam", SectionID: zed.ID})
 
-	layout := func(sources, sections SortOrder) string {
+	arranged := func(sources, sections SortOrder) string {
 		if err := st.SetFeedSort(ctx, f.ID, sources, sections); err != nil {
 			t.Fatal(err)
 		}
@@ -563,31 +561,20 @@ func TestSortOutline(t *testing.T) {
 		}
 		secs, _ := st.ListSections(ctx, f.ID)
 		srcs, _ := st.ListSources(ctx, f.ID)
-		root := BuildOutline(secs, srcs)
-		root.Sort(f)
-		list := func(o *Outline) string {
-			var names []string
-			for _, s := range o.Sources {
-				names = append(names, s.DisplayName())
-			}
-			return strings.Join(names, ",")
-		}
-		out := list(root)
-		root.Walk(func(n *Outline, _ int) { out += " " + n.Section.Name + ":" + list(n) })
-		return out
+		return printGroups(Arrange(f, secs, srcs), Source.DisplayName)
 	}
 	for _, tt := range []struct {
 		sources, sections SortOrder
 		want              string
 	}{
-		{SortManual, SortManual, " General:carrot,Banana,http://a zed:Zucchini,yam Inner B: inner a: Alpha:"},
-		{SortName, SortManual, " General:Banana,carrot,http://a zed:yam,Zucchini Inner B: inner a: Alpha:"},
-		{SortManual, SortName, " Alpha: General:carrot,Banana,http://a zed:Zucchini,yam inner a: Inner B:"},
-		{SortName, SortName, " Alpha: General:Banana,carrot,http://a zed:yam,Zucchini inner a: Inner B:"},
+		{SortManual, SortManual, " General:carrot,Banana,http://a zed:Zucchini,yam Alpha:"},
+		{SortName, SortManual, " General:Banana,carrot,http://a zed:yam,Zucchini Alpha:"},
+		{SortManual, SortName, " Alpha: General:carrot,Banana,http://a zed:Zucchini,yam"},
+		{SortName, SortName, " Alpha: General:Banana,carrot,http://a zed:yam,Zucchini"},
 		// Going back to manual restores the arranged order.
-		{SortManual, SortManual, " General:carrot,Banana,http://a zed:Zucchini,yam Inner B: inner a: Alpha:"},
+		{SortManual, SortManual, " General:carrot,Banana,http://a zed:Zucchini,yam Alpha:"},
 	} {
-		if got := layout(tt.sources, tt.sections); got != tt.want {
+		if got := arranged(tt.sources, tt.sections); got != tt.want {
 			t.Errorf("sources %q, sections %q: got %q, want %q", tt.sources, tt.sections, got, tt.want)
 		}
 	}
@@ -999,7 +986,7 @@ func TestEverySourceInASection(t *testing.T) {
 	}
 	general := secs[0].ID
 	// A source given no section goes in the feed's first.
-	news, _ := st.CreateSection(ctx, f.ID, 0, "News")
+	news, _ := st.CreateSection(ctx, f.ID, "News")
 	st.AddSource(ctx, f.ID, SourceFields{URL: "http://a"})
 	if srcs, _ := st.ListSources(ctx, f.ID); srcs[0].SectionID != general {
 		t.Errorf("source without a section: %+v", srcs[0])
@@ -1021,7 +1008,7 @@ func TestEverySourceInASection(t *testing.T) {
 		t.Fatal(err)
 	}
 	st.AddSource(ctx, f.ID, SourceFields{URL: "http://b"})
-	if srcs, _ := st.ListSources(ctx, f.ID); len(srcs) != 1 || srcs[0].SectionName() != DefaultSection {
+	if srcs, _ := st.ListSources(ctx, f.ID); len(srcs) != 1 || srcs[0].SectionName != DefaultSection {
 		t.Errorf("source added to a feed with no sections: %+v", srcs)
 	}
 }
@@ -1094,4 +1081,48 @@ func TestDatabaseIsOwnerOnly(t *testing.T) {
 	}
 	defer again.Close()
 	check("from before")
+}
+
+func TestMigrationFlattensSections(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "test.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Just before sections stopped nesting: Tech holds Go, which holds Web,
+	// and a top-level section already has Go's flattened name.
+	migrateTo(t, db, len(migrations)-1)
+	for _, q := range []string{
+		`INSERT INTO users (id, email, password_hash, created_at) VALUES (1, 'me', '', 0)`,
+		`INSERT INTO feeds (id, user_id, name, created_at) VALUES (1, 1, 'F', 0)`,
+		`INSERT INTO sections (id, feed_id, parent_id, name, position, created_at) VALUES
+			(1, 1, NULL, 'Tech', 1, 0), (2, 1, NULL, 'News', 2, 0), (3, 1, 1, 'Go', 1, 0),
+			(4, 1, 3, 'Web', 1, 0), (5, 1, NULL, 'tech – go', 3, 0)`,
+		`INSERT INTO sources (feed_id, url, section_id, created_at) VALUES
+			(1, 'http://a', 3, 0), (1, 'http://b', 4, 0), (1, 'http://c', 5, 0), (1, 'http://d', 2, 0)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+
+	root, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	st := root.As(1)
+	secs, _ := st.ListSections(ctx, 1)
+	srcs, _ := st.ListSources(ctx, 1)
+	// Each section inside another follows it, named for its path; the one
+	// whose name was taken gives its sources to the section with it.
+	want := " Tech: Tech – Go:http://a,http://c Tech – Go – Web:http://b News:http://d"
+	if got := printGroups(Groups(secs, srcs), func(s Source) string { return s.URL }); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if _, err := st.CreateSection(ctx, 1, "TECH"); !errors.Is(err, ErrExists) {
+		t.Errorf("names should still be unique in a feed, ignoring case: %v", err)
+	}
 }

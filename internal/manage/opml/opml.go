@@ -194,29 +194,29 @@ func outlines(f Folder) []*outOutline {
 	return out
 }
 
-// FromFeed converts a feed, with its sections and sources, for writing.
-func FromFeed(f store.Feed, o *store.Outline) Document {
-	return Document{Title: f.Name, Body: fromOutline(o)}
-}
-
-func fromOutline(o *store.Outline) Folder {
-	f := Folder{Title: o.Section.Name}
-	for _, src := range o.Sources {
-		sub := Subscription{URL: src.URL, SiteURL: src.SiteURL, MaxPerSource: src.MaxPerSource}
-		if name := src.DisplayName(); name != src.URL {
-			sub.Title = name
+// FromFeed converts a feed, with its sections and their sources, for
+// writing: a folder for each section.
+func FromFeed(f store.Feed, groups []store.Group) Document {
+	d := Document{Title: f.Name}
+	for _, g := range groups {
+		folder := Folder{Title: g.Section.Name}
+		for _, src := range g.Sources {
+			sub := Subscription{URL: src.URL, SiteURL: src.SiteURL, MaxPerSource: src.MaxPerSource}
+			if name := src.DisplayName(); name != src.URL {
+				sub.Title = name
+			}
+			folder.Subs = append(folder.Subs, sub)
 		}
-		f.Subs = append(f.Subs, sub)
+		d.Body.Folders = append(d.Body.Folders, folder)
 	}
-	for _, child := range o.Children {
-		f.Folders = append(f.Folders, fromOutline(child))
-	}
-	return f
+	return d
 }
 
 // Import adds a document's subscriptions to a feed, creating a section for
-// each folder (or reusing one with the same name). Sources already in the
-// feed are left as they are. It returns how many sources were added.
+// each folder (or reusing one with the same name). Sections don't nest, so a
+// folder inside another is a section named for both, like "Tech – Go" (see
+// store.SectionName). Sources already in the feed are left as they are. It
+// returns how many sources were added.
 func Import(ctx context.Context, st *store.Store, f store.Feed, d Document) (added int, err error) {
 	feedID := f.ID
 	var walk func(f Folder, path []string) error

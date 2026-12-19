@@ -108,7 +108,12 @@ couldn't tell from the code alone.
 - **Sections are `<section>`s, their heading first.** A page's sections, the
   ones the sidebar lists, are `<section>`s marked `data-toc`, holding all of
   their content. The heading sticks under the bar while its section is on
-  screen, a subsection's under its section's, and leaves with its section.
+  screen, and leaves with its section.
+- **Sections don't nest.** A feed's sections are one level, as are the
+  groups on every other page. Folders inside folders, in OPML or in backups
+  from before this, become one section named for their path ("Tech – Go",
+  by `store.SectionName`), so any OPML file still imports whole; export
+  writes one folder per section.
 - **Lists are grouped most relevant first.** A long list, like Editions or a
   list of filters, is split into `data-toc` sections, the most relevant group
   first, and a group with nothing in it is left out.

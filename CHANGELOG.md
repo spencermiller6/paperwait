@@ -35,9 +35,10 @@ Paperwait's first release, 1.0.0.
   feeds, on for some sources, and not on anywhere, in place of a summary on
   each filter.
 - The heading of the section you're reading stays at the top of the window as
-  you scroll, below the bar, on every page with sections: in an edition, a
-  subsection's heading stays under its section's. The bar no longer has a
-  shadow once the page scrolls.
+  you scroll, below the bar, on every page with sections. The bar no longer has
+  a shadow once the page scrolls.
+- Sections no longer go inside other sections. Importing OPML or a backup with
+  folders inside folders makes a section named for both, like "Tech – Go".
 
 ### Security
 - An account without a password can't be logged in to.
@@ -60,6 +61,9 @@ For a server running a build from before 1.0:
   1.0 doesn't refuse a newer database, but doesn't work with it either, so going
   back to one means putting that copy back too.
 - Delivery addresses already saved keep working; only new ones need a code.
+- A section inside another becomes a section of its own, named for both, like
+  "Tech – Go", right after the one it was in. One whose new name is taken
+  already gives its sources to the section with that name.
 - Custom CSS becomes a CSS theme, and the time zone moves to each account's
   Settings.
 - A JSON backup from before 1.0 imports without its custom CSS and time zone, so

@@ -1,8 +1,6 @@
 {{define "section"}}
-{{- if .Level}}
 
-{{repeat "#" .Level}} {{.Name}}
-{{- end}}
+# {{.Name}}
 {{- range .Sources}}
 
 == {{upper .Source}} ==
@@ -18,7 +16,6 @@
 {{- end}}
 {{- end}}
 {{- end}}
-{{- range .Sections}}{{template "section" .}}{{end}}
 {{- end -}}
 {{.Feed}}
 {{.Date}}
@@ -26,4 +23,4 @@
 
 Nothing came in for this edition.
 {{- end}}
-{{- template "section" .Body}}
+{{- range .Sections}}{{template "section" .}}{{end}}

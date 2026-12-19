@@ -12,7 +12,7 @@ import (
 )
 
 // Sections are managed from the feed page: each has its own small forms to
-// rename or move it, reorder it among its siblings, or delete it.
+// rename it, reorder it, or delete it.
 
 func sectionAnchor(f store.Feed, id int64) string {
 	return site.FeedPath(f) + "#section-" + strconv.FormatInt(id, 10)
@@ -41,19 +41,12 @@ func (s *Server) sectionFromPath(w http.ResponseWriter, r *http.Request) (store.
 	return f, sec, true
 }
 
-// sectionForm reads the name and parent fields shared by the create and edit forms.
-func sectionForm(r *http.Request) (name string, parentID int64, problem string) {
-	name = strings.TrimSpace(r.FormValue("name"))
-	if raw := r.FormValue("parent"); raw != "" {
-		var err error
-		if parentID, err = strconv.ParseInt(raw, 10, 64); err != nil {
-			return "", 0, "That section no longer exists."
-		}
+// sectionName reads the name field shared by the create and rename forms.
+func sectionName(r *http.Request) (name string, problem string) {
+	if name = strings.TrimSpace(r.FormValue("name")); name == "" {
+		return "", "A section needs a name."
 	}
-	if name == "" {
-		return "", 0, "A section needs a name."
-	}
-	return name, parentID, ""
+	return name, ""
 }
 
 // sectionErr explains a failed create or edit, or returns "" for an
@@ -61,9 +54,7 @@ func sectionForm(r *http.Request) (name string, parentID int64, problem string) 
 func sectionErr(err error, name string) string {
 	switch {
 	case errors.Is(err, store.ErrExists):
-		return fmt.Sprintf("There's already a section called %q there.", name)
-	case errors.Is(err, store.ErrCycle):
-		return "A section can't go inside itself or one of its own subsections."
+		return fmt.Sprintf("There's already a section called %q.", name)
 	case errors.Is(err, store.ErrNotFound):
 		return "That section no longer exists."
 	}
@@ -75,12 +66,12 @@ func (s *Server) createSection(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	name, parentID, problem := sectionForm(r)
+	name, problem := sectionName(r)
 	if problem != "" {
 		site.RedirectErr(w, r, site.FeedPath(f)+"#sections", problem)
 		return
 	}
-	sec, err := s.Store(r).CreateSection(r.Context(), f.ID, parentID, name)
+	sec, err := s.Store(r).CreateSection(r.Context(), f.ID, name)
 	if msg := sectionErr(err, name); msg != "" {
 		site.RedirectErr(w, r, site.FeedPath(f)+"#sections", msg)
 		return
@@ -91,17 +82,17 @@ func (s *Server) createSection(w http.ResponseWriter, r *http.Request) {
 	site.Redirect(w, r, sectionAnchor(f, sec.ID), fmt.Sprintf("Added section %s.", name))
 }
 
-func (s *Server) updateSection(w http.ResponseWriter, r *http.Request) {
+func (s *Server) renameSection(w http.ResponseWriter, r *http.Request) {
 	f, sec, ok := s.sectionFromPath(w, r)
 	if !ok {
 		return
 	}
-	name, parentID, problem := sectionForm(r)
+	name, problem := sectionName(r)
 	if problem != "" {
 		site.RedirectErr(w, r, sectionAnchor(f, sec.ID), problem)
 		return
 	}
-	err := s.Store(r).UpdateSection(r.Context(), f.ID, sec.ID, parentID, name)
+	err := s.Store(r).RenameSection(r.Context(), f.ID, sec.ID, name)
 	if msg := sectionErr(err, name); msg != "" {
 		site.RedirectErr(w, r, sectionAnchor(f, sec.ID), msg)
 		return
@@ -138,9 +129,5 @@ func (s *Server) deleteSection(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
-	back := site.FeedPath(f)
-	if sec.ParentID != 0 {
-		back = sectionAnchor(f, sec.ParentID)
-	}
-	site.Redirect(w, r, back, fmt.Sprintf("Deleted section %s.", sec.Name))
+	site.Redirect(w, r, site.FeedPath(f), fmt.Sprintf("Deleted section %s.", sec.Name))
 }
