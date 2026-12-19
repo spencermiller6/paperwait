@@ -29,6 +29,9 @@
   [hidden] { display: none !important; }
   /* Help text and labels, unless the account's Help and labels setting hides them. */
   :root[data-help=hide] .help { display: none !important; }
+  /* Touching a link or button on a phone doesn't flash the browser's own
+     highlight over it, even when the touch starts a scroll. */
+  html { -webkit-tap-highlight-color: transparent; }
   body { margin: 0; padding: 24px 12px; background: var(--page); color: var(--ink);
          font-family: var(--font-body); line-height: 1.5; }
   .paper { max-width: 720px; margin: 0 auto; background: var(--paper); padding: 24px 36px 32px;
