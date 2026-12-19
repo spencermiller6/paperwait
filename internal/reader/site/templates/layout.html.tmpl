@@ -46,20 +46,26 @@
              font: 12px var(--font-ui); text-transform: uppercase; letter-spacing: 2px; }
   nav.site a { color: var(--muted); text-decoration: none; }
   nav.site a.current, nav.site a:hover { color: var(--ink); }
-  button.open-sections { position: absolute; left: 6px; padding: 6px 8px; background: none; border: 0; color: var(--muted); }
-  button.open-sections .icon { display: block; width: 22px; height: 22px; }
-  button.open-sections:hover { color: var(--ink); }
-  button.open-sections:focus-visible, dialog.sections button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  /* The ☰ opening the sidebar, and the ✕ closing it: one button, its lines
+     turning into an X (.x) and back. */
+  button.toggle { padding: 6px 8px; background: none; border: 0; color: var(--muted); }
+  button.toggle .icon { display: block; width: 22px; height: 22px; }
+  button.toggle .icon path { transform-box: view-box; transform-origin: 8px 8px; transition: transform .25s ease, opacity .25s ease; }
+  button.toggle.x .icon path:nth-child(1) { transform: rotate(45deg) translateY(4px); }
+  button.toggle.x .icon path:nth-child(2) { opacity: 0; transform: scaleX(0); }
+  button.toggle.x .icon path:nth-child(3) { transform: rotate(-45deg) translateY(-4px); }
+  button.toggle:hover { color: var(--ink); }
+  button.toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  button.open-sections { position: absolute; left: 6px; }
   /* The sidebar, from the left, filling the screen: the site's links, with
      the page's sections under its own. */
   dialog.sections { margin: 0; padding: 0; width: 100vw; height: 100dvh; max-height: none; max-width: none;
                     border: 0; background: var(--paper); color: var(--ink); overflow-y: auto; overscroll-behavior: contain; }
   html:has(dialog.sections[open]) { overflow: hidden; }
-  /* Its top row holds only ✕, placed as it opens right where the ☰ that opened it is. */
-  dialog.sections .head { position: sticky; top: 0; z-index: 1; background: var(--paper); display: flex; padding: 6px 0;
-                          border-bottom: 1px solid var(--rule); }
-  dialog.sections .head button { padding: 8px 10px; background: none; border: 0; color: var(--muted); font: 18px/1 var(--font-ui); }
-  dialog.sections .head button:hover { color: var(--ink); }
+  /* Its top row is the bar again: ✕ and the site's name, placed as it opens
+     right where the ☰ and the name in the bar are. */
+  dialog.sections .head { position: sticky; top: 0; z-index: 1; background: var(--paper); border-bottom: 1px solid var(--rule); }
+  dialog.sections .head > * { position: absolute; margin: 0; }
   /* Opening it focuses the sidebar itself, so no control shows as picked; Tab reaches them. */
   dialog.sections:focus { outline: none; }
   dialog.sections nav { padding: 6px 0 16px; }
@@ -84,9 +90,9 @@
   }
   /* Once JavaScript has moved the links into the sidebar (side-links), the
      bar keeps only the ☰ and the name. */
-  header.bar a.name { display: none; text-align: center; font: 26px/1 var(--font-name); color: var(--ink); text-decoration: none; }
+  :is(header.bar, dialog.sections .head) a.name { display: none; text-align: center; font: 26px/1 var(--font-name); color: var(--ink); text-decoration: none; }
   .side-links header.bar nav.site { display: none; }
-  .side-links header.bar a.name { display: block; width: fit-content; margin: 0 auto; }
+  .side-links :is(header.bar, dialog.sections .head) a.name { display: block; width: fit-content; margin: 0 auto; }
   .sections nav a.page { font: 12px/1.3 var(--font-ui); text-transform: uppercase; letter-spacing: 2px; color: var(--muted);
                          padding-top: 12px; padding-bottom: 12px; }
   .sections nav a.page.current { color: var(--ink); }
@@ -395,7 +401,8 @@
        top bar and doesn't blur the top of the page over it. */
     header.bar { margin: -20px -16px 8px; padding: 22px 16px 6px; }
     nav.site { gap: 4px 8px; font-size: 11px; letter-spacing: .5px; }
-    button.open-sections { left: 2px; padding: 6px; }
+    button.toggle { padding: 6px; }
+    button.open-sections { left: 2px; }
     /* The links keep clear of the ☰ (up to 40px wide on a touch screen),
        on both sides so they stay centered. */
     header.bar:has(.open-sections:not([hidden])) nav.site { padding: 0 28px; }
@@ -409,10 +416,10 @@
   @media (pointer: coarse) {
     nav.site { row-gap: 0; }
     nav.site a { display: inline-block; padding: 12px 0; }
-    header.bar a.name { padding: 12px 0; }
+    :is(header.bar, dialog.sections .head) a.name { padding: 12px 0; }
     header.bar { padding-top: 0; padding-bottom: 0; }
     @media (max-width: 520px) { header.bar { padding-top: 10px; } }
-    button.open-sections { padding: 12px 8px; }
+    button.toggle { padding: 12px 8px; }
     details.menu > summary { padding: 10px 10px; margin: -10px 0; }
     :is(details.menu, dialog.act) .items a, :is(details.menu, dialog.act) .items :is(form.folders button, button.act-select, button.act-form), :is(details.menu, dialog.act) .items details.sub > summary { padding: 12px 14px; }
     /* A menu line drawn by an action's shared template is also a .pin: it keeps
@@ -447,10 +454,10 @@
   {{- end}}
   </nav>
   <a class="name" href="/">{{or .SiteName name}}</a>
-  <button type="button" class="open-sections" aria-label="Menu" aria-haspopup="dialog" hidden>{{icon "menu"}}</button>
+  <button type="button" class="toggle open-sections" aria-label="Menu" aria-haspopup="dialog" hidden>{{icon "menu"}}</button>
   </header>
   <dialog class="sections" aria-label="Menu" tabindex="-1">
-    <div class="head"><button type="button" aria-label="Close">✕</button></div>
+    <div class="head"><button type="button" class="toggle" aria-label="Close">{{icon "menu"}}</button></div>
     <nav></nav>
   </dialog>
   <aside class="sections" aria-label="Menu" hidden>
@@ -581,25 +588,48 @@
       const a = e.target.closest(".secs a");
       if (a) aim(a);
     });
-    // ✕ goes where the ☰ is, wherever the top bar's padding has put it.
-    const close = sidebar.querySelector(".head button");
-    const placeClose = () => {
-      close.style.margin = "0";
-      // Measured from the sidebar's corner, at the window's, as it may be sliding in.
-      const o = open.getBoundingClientRect(), c = close.getBoundingClientRect(), s = sidebar.getBoundingClientRect();
-      close.style.margin = `${o.top + o.height / 2 - (c.top - s.top + c.height / 2)}px 0 0 ${o.left + o.width / 2 - (c.left - s.left + c.width / 2)}px`;
+    // The sidebar's top row is as tall as the bar, with ✕ where the ☰ is
+    // and the site's name where it is in the bar, wherever the bar's
+    // padding has put them.
+    const head = sidebar.querySelector(".head");
+    const close = head.querySelector("button");
+    const name = bar.querySelector("a.name");
+    head.prepend(name.cloneNode(true));
+    const placeHead = () => {
+      // Measured from the sidebar's corner, as the window may be scrolled under the bar.
+      const b = bar.getBoundingClientRect(), s = sidebar.getBoundingClientRect();
+      head.style.height = b.height + "px";
+      for (const [el, from] of [[head.firstElementChild, name], [close, open]]) {
+        const r = from.getBoundingClientRect();
+        el.style.left = r.left - s.left + "px";
+        el.style.top = r.top - b.top + "px";
+      }
     };
+    // ☰ turns into ✕ as the sidebar opens, and back as it closes.
     open.addEventListener("click", () => {
       sidebar.showModal();
       sidebar.focus(); // rather than ✕, which would show as picked
-      placeClose();
+      placeHead(); // which also draws it as ☰, so the change to ✕ is animated
+      close.classList.add("x");
+      open.classList.add("x");
       reveal(lists[0]);
     });
-    close.addEventListener("click", () => sidebar.close());
+    // ✕, a link or Esc closes it, and ✕ turns back into ☰ there and then:
+    // the dialog's close event comes later, sometimes after it's opened again.
+    const shut = () => {
+      sidebar.close();
+      close.classList.remove("x");
+      open.classList.remove("x");
+    };
+    sidebar.addEventListener("cancel", e => {
+      e.preventDefault();
+      shut();
+    });
+    close.addEventListener("click", shut);
     sidebar.addEventListener("click", e => {
       const a = e.target.closest("a");
       if (a?.closest(".secs")) {
-        sidebar.close();
+        shut();
         aim(a);
       }
     });

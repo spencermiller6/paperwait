@@ -233,7 +233,7 @@ var icons = func() map[string]template.HTML {
 		"folder":   `<path d="M1.5 3.5h4.5l1.5 2h7v7.5h-13z"/>`,
 		"save":     `<path d="M4 2h8v12l-4-3-4 3z"/>`,
 		"section":  `<path d="M2 3.5h12M2 8h12M2 12.5h7M11.5 10.5l2 2-2 2"/>`,
-		"menu":     `<path d="M2 4h12M2 8h12M2 12h12"/>`,
+		"menu":     `<path d="M2 4h12"/><path d="M2 8h12"/><path d="M2 12h12"/>`,
 		"more":     `<g fill="currentColor" stroke="none"><circle cx="3" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="13" cy="8" r="1.4"/></g>`,
 	}
 	out := map[string]template.HTML{}
