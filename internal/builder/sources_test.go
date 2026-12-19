@@ -54,7 +54,6 @@ func TestAddSource(t *testing.T) {
 		{store.SourceFields{}, "a source needs a link"},
 		{store.SourceFields{URL: "javascript:alert(1)"}, "isn't a web address"},
 		{store.SourceFields{URL: "ftp://example.com/feed"}, "isn't a web address"},
-		{store.SourceFields{URL: "https://example.com/feed", SiteURL: "ftp://x"}, `the website "ftp://x"`},
 	} {
 		if _, _, _, err := p.AddSource(ctx, st, f.ID, tt.fields); err == nil || !strings.Contains(err.Error(), tt.want) {
 			t.Errorf("add %+v: %v, want %q", tt.fields, err, tt.want)

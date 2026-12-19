@@ -32,10 +32,10 @@ func TestRoundTrip(t *testing.T) {
 	bass, _ := st.CreateSection(ctx, f.ID, "Music – Bass")
 	st.CreateSection(ctx, f.ID, "Empty")
 	st.SetFeedSort(ctx, f.ID, store.SortName, store.SortName)
-	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://top?a=1&b=2", Title: "Top", SiteURL: "http://top/"})
+	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://top?a=1&b=2", Title: "Top"})
 	st.AddSource(ctx, f.ID, store.SourceFields{URL: "http://bass", SectionID: bass.ID, MaxPerSource: 2})
 	srcs, _ := st.ListSources(ctx, f.ID)
-	st.RecordFetch(ctx, srcs[1].ID, "Bass Weekly", "Bassist", "", nil)
+	st.RecordFetch(ctx, srcs[1].ID, "Bass Weekly", "Bassist", nil)
 	st.CreateFeed(ctx, "Evening", "0 18 * * *")
 
 	cfg, err := Export(ctx, st)
@@ -86,12 +86,12 @@ func TestRoundTrip(t *testing.T) {
 	if freshSrcs[1].DisplayName() != "Bass Weekly" {
 		t.Errorf("imported feed title: %+v", freshSrcs[1])
 	}
-	fresh.RecordFetch(ctx, freshSrcs[1].ID, "Bass Monthly", "", "", nil)
+	fresh.RecordFetch(ctx, freshSrcs[1].ID, "Bass Monthly", "", nil)
 	Import(ctx, fresh, read)
 	if freshSrcs, _ = fresh.ListSources(ctx, fs.ID); freshSrcs[1].FeedTitle != "Bass Monthly" {
 		t.Errorf("an import replaced a fetched title: %+v", freshSrcs[1])
 	}
-	fresh.RecordFetch(ctx, freshSrcs[1].ID, "Bass Weekly", "", "", nil)
+	fresh.RecordFetch(ctx, freshSrcs[1].ID, "Bass Weekly", "", nil)
 
 	// Importing the same file again changes nothing but counts updates.
 	if res, _ := Import(ctx, fresh, read); res != (Result{FeedsUpdated: 2, SourcesUpdated: 2}) {
@@ -206,7 +206,7 @@ func TestReadRejects(t *testing.T) {
 		{`{"version": 1, "feeds": [
 			{"name": " "},
 			{"name": "A", "schedule": "every day"},
-			{"name": "A", "sources": [{"url": "ftp://x", "maxPerSource": -1}, {"url": "http://y", "siteUrl": "y"}],
+			{"name": "A", "sources": [{"url": "ftp://x", "maxPerSource": -1}, {"url": "http://y"}],
 			 "sections": [{"name": "S", "sources": [{"url": "http://y"}]}, {"name": "s"}, {"name": ""}]}]}`,
 			strings.Join([]string{
 				"feed #1 has no name",
@@ -214,7 +214,6 @@ func TestReadRejects(t *testing.T) {
 				`feed "A" is listed twice`,
 				`feed "A": source ftp://x: maxPerSource should be`,
 				`feed "A": source "ftp://x" isn't an http:// or https:// address`,
-				`feed "A": the website of http://y isn't`,
 				`feed "A": source http://y is listed twice`,
 				`feed "A": section "s" is listed twice in the same place`,
 				`feed "A": a section has no name`,

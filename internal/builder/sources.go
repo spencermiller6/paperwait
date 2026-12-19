@@ -40,16 +40,14 @@ func (p *Builder) move(ctx context.Context, src store.Source, to string) error {
 	return err
 }
 
-// CheckSource checks a source's addresses: it needs a feed URL, and it and
-// any website have to be web addresses.
+// CheckSource checks a source's address: it needs a feed URL, and it has to
+// be a web address.
 func CheckSource(f store.SourceFields) error {
 	switch {
 	case f.URL == "":
 		return errors.New("a source needs a link")
 	case !IsWebURL(f.URL):
 		return fmt.Errorf("%q isn't a web address. It should start with http:// or https://", f.URL)
-	case f.SiteURL != "" && !IsWebURL(f.SiteURL):
-		return fmt.Errorf("the website %q should start with http:// or https://", f.SiteURL)
 	}
 	return nil
 }

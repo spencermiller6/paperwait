@@ -56,6 +56,10 @@ Paperwait's first release, 1.0.0.
 - Buttons at the top of "Feeds", a feed's page and a feed's list of editions
   line up on the left, like every other row of buttons.
 
+### Removed
+- A source's "Website": nothing showed it. Backups and OPML exports leave it
+  out, and importing ignores it.
+
 ### Security
 - An account without a password can't be logged in to.
 - Only public addresses are fetched, besides the RSSHub and Kill the Newsletter
@@ -88,3 +92,5 @@ For a server running a build from before 1.0:
   fetched.
 - An account without a password, such as the `owner` account an earlier upgrade
   made, can't log in until it's given one (`paperwait user passwd EMAIL`).
+- Each source's website is deleted. A JSON backup made before this imports
+  with a note that its `siteUrl` fields were ignored.

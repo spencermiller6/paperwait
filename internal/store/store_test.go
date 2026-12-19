@@ -253,8 +253,8 @@ func TestEditSources(t *testing.T) {
 	st.AddSource(ctx, other.ID, SourceFields{URL: "http://x/feed"})
 	srcs, _ := st.ListSources(ctx, f.ID)
 	a, b, c := srcs[0], srcs[1], srcs[2]
-	st.RecordFetch(ctx, a.ID, "A's own title", "", "http://a/", nil)
-	st.RecordFetch(ctx, b.ID, "B's own title", "", "", nil)
+	st.RecordFetch(ctx, a.ID, "A's own title", "", nil)
+	st.RecordFetch(ctx, b.ID, "B's own title", "", nil)
 	otherSrcs, _ := st.ListSources(ctx, other.ID)
 
 	// A duplicate URL rolls everything back.
@@ -281,10 +281,10 @@ func TestEditSources(t *testing.T) {
 	}
 
 	unfetched, err := st.EditSources(ctx, f.ID, []SourceEdit{
-		{ID: a.ID, SourceFields: SourceFields{URL: "http://a/feed", Title: "Mine", SiteURL: "http://a/", SectionID: news.ID}},
+		{ID: a.ID, SourceFields: SourceFields{URL: "http://a/feed", Title: "Mine", SectionID: news.ID}},
 		{ID: b.ID, SourceFields: SourceFields{URL: "http://b2/feed", SectionID: goID}},
 		{ID: c.ID, Remove: true},
-		{SourceFields: SourceFields{URL: "http://c/feed", SiteURL: "http://c/"}}, // re-adding a removed URL is fine
+		{SourceFields: SourceFields{URL: "http://c/feed"}}, // re-adding a removed URL is fine
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -293,20 +293,20 @@ func TestEditSources(t *testing.T) {
 	if len(got) != 3 || len(unfetched) != 2 || unfetched[0] != b.ID || unfetched[1] != got[2].ID {
 		t.Fatalf("sources %+v, unfetched %v", got, unfetched)
 	}
-	if g := got[0]; g.Title != "Mine" || g.FeedTitle != "A's own title" || g.SiteURL != "http://a/" || g.SectionName != "News" || g.LastFetchedAt.IsZero() {
+	if g := got[0]; g.Title != "Mine" || g.FeedTitle != "A's own title" || g.SectionName != "News" || g.LastFetchedAt.IsZero() {
 		t.Errorf("a: %+v", g)
 	}
 	if g := got[1]; g.URL != "http://b2/feed" || g.SectionName != "Tech – Go" || g.FeedTitle != "" || !g.LastFetchedAt.IsZero() || g.DisplayName() != "http://b2/feed" {
 		t.Errorf("b should forget its old feed after a URL change: %+v", g)
 	}
-	if g := got[2]; g.URL != "http://c/feed" || g.SiteURL != "http://c/" {
+	if g := got[2]; g.URL != "http://c/feed" {
 		t.Errorf("c: %+v", g)
 	}
 
-	// Fetching never overwrites the user's title or website.
-	st.RecordFetch(ctx, a.ID, "Renamed upstream", "", "http://elsewhere/", nil)
+	// Fetching never overwrites the user's title.
+	st.RecordFetch(ctx, a.ID, "Renamed upstream", "", nil)
 	got, _ = st.ListSources(ctx, f.ID)
-	if g := got[0]; g.DisplayName() != "Mine" || g.FeedTitle != "Renamed upstream" || g.SiteURL != "http://a/" {
+	if g := got[0]; g.DisplayName() != "Mine" || g.FeedTitle != "Renamed upstream" {
 		t.Errorf("after fetch: %+v", g)
 	}
 }
@@ -1093,7 +1093,7 @@ func TestMigrationFlattensSections(t *testing.T) {
 	}
 	// Just before sections stopped nesting: Tech holds Go, which holds Web,
 	// and a top-level section already has Go's flattened name.
-	migrateTo(t, db, len(migrations)-1)
+	migrateTo(t, db, slices.IndexFunc(migrations, func(m migration) bool { return strings.Contains(m.sql, "CREATE TABLE email_codes") })+1)
 	for _, q := range []string{
 		`INSERT INTO users (id, email, password_hash, created_at) VALUES (1, 'me', '', 0)`,
 		`INSERT INTO feeds (id, user_id, name, created_at) VALUES (1, 1, 'F', 0)`,

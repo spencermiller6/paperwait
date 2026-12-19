@@ -544,7 +544,10 @@ CREATE TABLE email_codes (
 	open    INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX email_codes_user ON email_codes (user_id);
-`}, {code: flattenSections, rebuild: true}}
+`}, {code: flattenSections, rebuild: true}, {sql: `
+-- Sources no longer keep a website: nothing showed it.
+ALTER TABLE sources DROP COLUMN site_url;
+`}}
 
 // customCSSToDesigns makes each account's custom CSS, a setting until now, an
 // imported CSS theme called Custom CSS. It becomes the chosen one, starting

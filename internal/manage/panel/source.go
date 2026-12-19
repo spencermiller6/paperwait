@@ -21,7 +21,7 @@ import (
 )
 
 // The source page adds one source to a feed (/feeds/{id}/sources/new) or
-// edits one (/feeds/{id}/sources/{sid}): its name, address, website,
+// edits one (/feeds/{id}/sources/{sid}): its name, address,
 // section and stories per edition. Arranging sources happens on the feed
 // page.
 
@@ -34,7 +34,6 @@ type sourceForm struct {
 	Title      string // as entered; filled from FeedTitle when saved empty
 	FeedTitle  string // what the source calls itself
 	URL        string
-	SiteURL    string
 	SectionID  int64
 	Sections   []sectionOption
 	Max        string // stories per edition as entered; empty for no cap of its own
@@ -129,7 +128,7 @@ func (s *Server) sourcePage(w http.ResponseWriter, r *http.Request) {
 		s.emailPage(w, r, f, src)
 		return
 	}
-	s.renderSourceForm(w, r, f, &src, sourceForm{Title: src.Title, URL: src.URL, SiteURL: src.SiteURL,
+	s.renderSourceForm(w, r, f, &src, sourceForm{Title: src.Title, URL: src.URL,
 		SectionID: src.SectionID, Max: limitText(src.MaxPerSource)}, "")
 }
 
@@ -187,13 +186,12 @@ func sourcePath(f store.Feed, id int64) string {
 // again if anything is wrong), the source to save and any problem.
 func readSourceForm(r *http.Request) (sourceForm, store.SourceFields, string) {
 	form := sourceForm{
-		Title:   strings.TrimSpace(r.FormValue("title")),
-		URL:     strings.TrimSpace(r.FormValue("url")),
-		SiteURL: strings.TrimSpace(r.FormValue("site")),
-		Max:     strings.TrimSpace(r.FormValue("max_per_source")),
+		Title: strings.TrimSpace(r.FormValue("title")),
+		URL:   strings.TrimSpace(r.FormValue("url")),
+		Max:   strings.TrimSpace(r.FormValue("max_per_source")),
 	}
 	form.SectionID, _ = strconv.ParseInt(r.FormValue("section"), 10, 64)
-	fields := store.SourceFields{URL: form.URL, Title: form.Title, SiteURL: form.SiteURL, SectionID: form.SectionID}
+	fields := store.SourceFields{URL: form.URL, Title: form.Title, SectionID: form.SectionID}
 	var err error
 	if err = builder.CheckSource(fields); err == nil {
 		fields.MaxPerSource, err = parseLimit(form.Max, "stories per edition")

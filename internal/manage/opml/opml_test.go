@@ -29,7 +29,7 @@ func TestParseNestedAndCase(t *testing.T) {
 		Subs: []Subscription{{Title: "B", URL: "http://b/feed"}, {Title: "D", URL: "http://d/feed"}},
 		Folders: []Folder{{
 			Title: "Folder",
-			Subs:  []Subscription{{Title: "A", URL: "http://a/feed", SiteURL: "http://a/"}},
+			Subs:  []Subscription{{Title: "A", URL: "http://a/feed"}},
 			Folders: []Folder{
 				{Title: "Inner", Subs: []Subscription{{Title: "C", URL: "http://c/feed"}}},
 				{Title: "Empty"},
@@ -49,7 +49,7 @@ func TestWriteRoundTrip(t *testing.T) {
 		Subs: []Subscription{{Title: "Top", URL: "http://top/feed"}},
 		Folders: []Folder{
 			{Title: "News", Subs: []Subscription{
-				{Title: "A & Co", URL: "http://a/feed?x=1&y=2", SiteURL: "http://a/"},
+				{Title: "A & Co", URL: "http://a/feed?x=1&y=2"},
 				{Title: "B", URL: "http://b/feed"},
 			}, Folders: []Folder{{Title: "Local / Regional", Subs: []Subscription{{Title: "C", URL: "http://c/feed"}}}}},
 			{Title: "Tech", Subs: []Subscription{{URL: "http://untitled/feed"}}},

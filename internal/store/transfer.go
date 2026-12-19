@@ -88,9 +88,9 @@ func (s *Store) transfer(ctx context.Context, from, to int64, ids []int64, move 
 			continue
 		}
 		r, err := tx.ExecContext(ctx, `
-			INSERT INTO sources (feed_id, url, title, feed_title, feed_author, site_url, section_id, max_per_source,
+			INSERT INTO sources (feed_id, url, title, feed_title, feed_author, section_id, max_per_source,
 				last_fetched_at, last_error, position, created_at)
-			SELECT ?, url, title, feed_title, feed_author, site_url, NULLIF(?, 0), max_per_source,
+			SELECT ?, url, title, feed_title, feed_author, NULLIF(?, 0), max_per_source,
 				last_fetched_at, last_error, `+nextSourcePosition+`, ?
 			FROM sources WHERE id = ?`, to, section, to, time.Now().Unix(), src.ID)
 		if err != nil {

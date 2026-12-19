@@ -47,7 +47,6 @@ type Result struct {
 	Source store.Source
 	Title  string // the feed's own title, if it has one
 	Author string // who the feed says makes it, if it says
-	Link   string // the feed's website, if it says
 	// MovedTo is where the source says it has moved for good, if it does
 	// (see movedTo).
 	MovedTo string
@@ -108,7 +107,6 @@ func (f *Fetcher) fetchOne(ctx context.Context, src store.Source) Result {
 	}
 	res.Title = textutil.StripHTML(parsed.Title)
 	res.Author = feedAuthor(parsed)
-	res.Link = safeLink(parsed.Link)
 	res.MovedTo = movedTo(src.URL, resp)
 	now := time.Now()
 	for _, it := range parsed.Items {

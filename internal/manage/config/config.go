@@ -128,7 +128,6 @@ type Source struct {
 	URL           string          `json:"url"`
 	Title         string          `json:"title,omitempty"`
 	FeedTitle     string          `json:"feedTitle,omitempty"`
-	SiteURL       string          `json:"siteUrl,omitempty"`
 	MaxPerSource  int             `json:"maxPerSource,omitempty"`
 	FilterChoices map[string]bool `json:"filterChoices,omitempty"`
 }
@@ -226,7 +225,7 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 			sec := Section{Name: g.Section.Name}
 			for _, src := range g.Sources {
 				out := Source{URL: src.URL, Title: src.Title, FeedTitle: src.FeedTitle,
-					SiteURL: src.SiteURL, MaxPerSource: src.MaxPerSource, FilterChoices: names(sourceChoices[src.ID])}
+					MaxPerSource: src.MaxPerSource, FilterChoices: names(sourceChoices[src.ID])}
 				sec.Sources = append(sec.Sources, out)
 			}
 			feed.Sections = append(feed.Sections, sec)
@@ -396,7 +395,7 @@ func (cfg *Config) check() []string {
 		walk = func(sources []Source, sections []Section) {
 			for j := range sources {
 				src := &sources[j]
-				src.URL, src.Title, src.SiteURL = strings.TrimSpace(src.URL), strings.TrimSpace(src.Title), strings.TrimSpace(src.SiteURL)
+				src.URL, src.Title = strings.TrimSpace(src.URL), strings.TrimSpace(src.Title)
 				src.FeedTitle = strings.TrimSpace(src.FeedTitle)
 				switch {
 				case !builder.IsWebURL(src.URL):
@@ -405,9 +404,6 @@ func (cfg *Config) check() []string {
 					fail("%s: source %s is listed twice", where, src.URL)
 				}
 				urls[src.URL] = true
-				if src.SiteURL != "" && !builder.IsWebURL(src.SiteURL) {
-					fail("%s: the website of %s isn't an http:// or https:// address", where, src.URL)
-				}
 				limit(where+": source "+src.URL, "maxPerSource", src.MaxPerSource)
 			}
 			names := map[string]bool{}
@@ -629,7 +625,7 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 				if sc.FeedTitle != "" {
 					feedTitles[sc.URL] = sc.FeedTitle
 				}
-				fields := store.SourceFields{URL: sc.URL, Title: sc.Title, SiteURL: sc.SiteURL,
+				fields := store.SourceFields{URL: sc.URL, Title: sc.Title,
 					SectionID: sectionID, MaxPerSource: sc.MaxPerSource}
 				if id, ok := byURL[sc.URL]; ok {
 					if _, err := st.EditSources(ctx, f.ID, []store.SourceEdit{{ID: id, SourceFields: fields}}); err != nil {

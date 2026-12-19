@@ -33,7 +33,6 @@ type Document struct {
 type Subscription struct {
 	Title        string
 	URL          string // xmlUrl
-	SiteURL      string // htmlUrl
 	MaxPerSource int    // zero if not given
 }
 
@@ -115,7 +114,7 @@ func Parse(r io.Reader) (Document, error) {
 			}
 			switch url := o.attr("xmlUrl"); {
 			case url != "":
-				f.Subs = append(f.Subs, Subscription{Title: title, URL: url, SiteURL: o.attr("htmlUrl"),
+				f.Subs = append(f.Subs, Subscription{Title: title, URL: url,
 					MaxPerSource: limit(o.ownAttr("maxPerSource"))})
 				fill(f, o.Children)
 			case title != "":
@@ -138,7 +137,6 @@ type outOutline struct {
 	Title    string        `xml:"title,attr,omitempty"`
 	Type     string        `xml:"type,attr,omitempty"`
 	XMLURL   string        `xml:"xmlUrl,attr,omitempty"`
-	HTMLURL  string        `xml:"htmlUrl,attr,omitempty"`
 	Max      int           `xml:"paperwait:maxPerSource,attr,omitempty"`
 	Children []*outOutline `xml:"outline"`
 }
@@ -186,7 +184,7 @@ func outlines(f Folder) []*outOutline {
 		if text == "" {
 			text = s.URL
 		}
-		out = append(out, &outOutline{Text: text, Title: text, Type: "rss", XMLURL: s.URL, HTMLURL: s.SiteURL, Max: s.MaxPerSource})
+		out = append(out, &outOutline{Text: text, Title: text, Type: "rss", XMLURL: s.URL, Max: s.MaxPerSource})
 	}
 	for _, sub := range f.Folders {
 		out = append(out, &outOutline{Text: sub.Title, Title: sub.Title, Children: outlines(sub)})
@@ -201,7 +199,7 @@ func FromFeed(f store.Feed, groups []store.Group) Document {
 	for _, g := range groups {
 		folder := Folder{Title: g.Section.Name}
 		for _, src := range g.Sources {
-			sub := Subscription{URL: src.URL, SiteURL: src.SiteURL, MaxPerSource: src.MaxPerSource}
+			sub := Subscription{URL: src.URL, MaxPerSource: src.MaxPerSource}
 			if name := src.DisplayName(); name != src.URL {
 				sub.Title = name
 			}
@@ -227,7 +225,7 @@ func Import(ctx context.Context, st *store.Store, f store.Feed, d Document) (add
 		}
 		for _, sub := range f.Subs {
 			ok, err := st.AddSource(ctx, feedID, store.SourceFields{
-				URL: sub.URL, Title: sub.Title, SiteURL: sub.SiteURL, SectionID: sectionID, MaxPerSource: sub.MaxPerSource})
+				URL: sub.URL, Title: sub.Title, SectionID: sectionID, MaxPerSource: sub.MaxPerSource})
 			if err != nil {
 				return err
 			}

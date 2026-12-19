@@ -11,16 +11,15 @@ import (
 )
 
 // A Source is a single RSS/Atom URL belonging to a feed. Its fields mirror an
-// OPML outline: Title is text/title, URL is xmlUrl, SiteURL is htmlUrl, and
-// its section is the enclosing outline.
+// OPML outline: Title is text/title, URL is xmlUrl, and its section is the
+// enclosing outline.
 type Source struct {
 	ID            int64
 	FeedID        int64
 	URL           string
-	Title         string // chosen by the user; empty means use FeedTitle
-	FeedTitle     string // the title the feed itself reports, updated on fetch
-	FeedAuthor    string // the author the feed itself reports, updated on fetch
-	SiteURL       string
+	Title         string    // chosen by the user; empty means use FeedTitle
+	FeedTitle     string    // the title the feed itself reports, updated on fetch
+	FeedAuthor    string    // the author the feed itself reports, updated on fetch
 	SectionID     int64     // every source is in a section
 	SectionName   string    // its section's name
 	MaxPerSource  int       // caps its stories in an edition; zero for no cap of its own
@@ -43,7 +42,6 @@ func (s Source) DisplayName() string {
 type SourceFields struct {
 	URL          string
 	Title        string
-	SiteURL      string
 	SectionID    int64 // must belong to the same feed; zero for the feed's first section
 	MaxPerSource int   // zero for no cap of its own
 }
@@ -63,9 +61,9 @@ func (s *Store) AddSource(ctx context.Context, feedID int64, f SourceFields) (ad
 		return false, err
 	}
 	res, err := s.db.ExecContext(ctx, `
-		INSERT OR IGNORE INTO sources (feed_id, url, title, site_url, section_id, max_per_source, position, created_at)
-		VALUES (?, ?, ?, ?, NULLIF(?, 0), NULLIF(?, 0), `+nextSourcePosition+`, ?)`,
-		feedID, f.URL, f.Title, f.SiteURL, f.SectionID, f.MaxPerSource, feedID, time.Now().Unix())
+		INSERT OR IGNORE INTO sources (feed_id, url, title, section_id, max_per_source, position, created_at)
+		VALUES (?, ?, ?, NULLIF(?, 0), NULLIF(?, 0), `+nextSourcePosition+`, ?)`,
+		feedID, f.URL, f.Title, f.SectionID, f.MaxPerSource, feedID, time.Now().Unix())
 	if err != nil {
 		return false, err
 	}
@@ -111,16 +109,16 @@ func (s *Store) EditSources(ctx context.Context, feedID int64, edits []SourceEdi
 		} else if err != nil {
 			return nil, err
 		}
-		query := `UPDATE sources SET url = ?, title = ?, site_url = ?, section_id = NULLIF(?, 0),
+		query := `UPDATE sources SET url = ?, title = ?, section_id = NULLIF(?, 0),
 			max_per_source = NULLIF(?, 0) WHERE id = ?`
 		if e.URL != oldURL {
 			// A new URL is effectively a new feed, so forget what the old one reported.
-			query = `UPDATE sources SET url = ?, title = ?, site_url = ?, section_id = NULLIF(?, 0),
+			query = `UPDATE sources SET url = ?, title = ?, section_id = NULLIF(?, 0),
 				max_per_source = NULLIF(?, 0), feed_title = '', feed_author = '', last_fetched_at = NULL, last_error = ''
 				WHERE id = ?`
 			unfetched = append(unfetched, e.ID)
 		}
-		if _, err := tx.ExecContext(ctx, query, e.URL, e.Title, e.SiteURL, e.SectionID, e.MaxPerSource, e.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, query, e.URL, e.Title, e.SectionID, e.MaxPerSource, e.ID); err != nil {
 			return nil, uniqueErr(err, e.URL)
 		}
 	}
@@ -129,9 +127,9 @@ func (s *Store) EditSources(ctx context.Context, feedID int64, edits []SourceEdi
 			continue
 		}
 		res, err := tx.ExecContext(ctx, `
-			INSERT INTO sources (feed_id, url, title, site_url, section_id, max_per_source, position, created_at)
-			VALUES (?, ?, ?, ?, NULLIF(?, 0), NULLIF(?, 0), `+nextSourcePosition+`, ?)`,
-			feedID, e.URL, e.Title, e.SiteURL, e.SectionID, e.MaxPerSource, feedID, time.Now().Unix())
+			INSERT INTO sources (feed_id, url, title, section_id, max_per_source, position, created_at)
+			VALUES (?, ?, ?, NULLIF(?, 0), NULLIF(?, 0), `+nextSourcePosition+`, ?)`,
+			feedID, e.URL, e.Title, e.SectionID, e.MaxPerSource, feedID, time.Now().Unix())
 		if err != nil {
 			return nil, uniqueErr(err, e.URL)
 		}
@@ -244,7 +242,7 @@ func (s *Store) querySources(ctx context.Context, where string, args ...any) ([]
 
 func (s *Store) scanSources(ctx context.Context, where string, args ...any) ([]Source, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, feed_id, url, title, feed_title, feed_author, site_url, COALESCE(section_id, 0), COALESCE(max_per_source, 0),
+		`SELECT id, feed_id, url, title, feed_title, feed_author, COALESCE(section_id, 0), COALESCE(max_per_source, 0),
 		        last_fetched_at, last_error
 		 FROM sources `+where+` ORDER BY position, id`, args...)
 	if err != nil {
@@ -255,7 +253,7 @@ func (s *Store) scanSources(ctx context.Context, where string, args ...any) ([]S
 	for rows.Next() {
 		var src Source
 		var fetched sql.NullInt64
-		if err := rows.Scan(&src.ID, &src.FeedID, &src.URL, &src.Title, &src.FeedTitle, &src.FeedAuthor, &src.SiteURL,
+		if err := rows.Scan(&src.ID, &src.FeedID, &src.URL, &src.Title, &src.FeedTitle, &src.FeedAuthor,
 			&src.SectionID, &src.MaxPerSource, &fetched, &src.LastError); err != nil {
 			return nil, err
 		}
@@ -268,9 +266,8 @@ func (s *Store) scanSources(ctx context.Context, where string, args ...any) ([]S
 }
 
 // RecordFetch stores the outcome of fetching a source. A non-empty title or
-// author replaces the one the feed reported (never the user's), and siteURL
-// fills in the website if none is set.
-func (s *Store) RecordFetch(ctx context.Context, sourceID int64, title, author, siteURL string, fetchErr error) error {
+// author replaces the one the feed reported (never the user's).
+func (s *Store) RecordFetch(ctx context.Context, sourceID int64, title, author string, fetchErr error) error {
 	msg := ""
 	if fetchErr != nil {
 		msg = fetchErr.Error()
@@ -278,10 +275,9 @@ func (s *Store) RecordFetch(ctx context.Context, sourceID int64, title, author, 
 	_, err := s.db.ExecContext(ctx, `
 		UPDATE sources SET last_fetched_at = ?, last_error = ?,
 			feed_title = COALESCE(NULLIF(?, ''), feed_title),
-			feed_author = COALESCE(NULLIF(?, ''), feed_author),
-			site_url = COALESCE(NULLIF(site_url, ''), ?)
+			feed_author = COALESCE(NULLIF(?, ''), feed_author)
 		WHERE id = ?`,
-		time.Now().Unix(), msg, title, author, siteURL, sourceID)
+		time.Now().Unix(), msg, title, author, sourceID)
 	return err
 }
 

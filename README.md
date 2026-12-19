@@ -85,7 +85,7 @@ The web UI also creates and deletes feeds, sets schedules, adds, removes and
 imports sources (which are fetched as they're added), arranges a feed's sources
 into sections by dragging (every source is in a section; a new feed starts with
 "General"), and copies or moves selected sources to another
-feed. Each source has its own page for its name, feed URL, website, section and
+feed. Each source has its own page for its name, feed URL, section and
 stories per edition, and a feed's settings page holds its schedule and OPML
 import and export. To save a link or
 add it as a source from elsewhere, such as a bookmarklet or a phone's share

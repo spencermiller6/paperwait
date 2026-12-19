@@ -1030,7 +1030,6 @@ func TestSourcePage(t *testing.T) {
 	}{
 		{url.Values{"title": {"Kept"}}, "A source needs a link."},
 		{url.Values{"url": {"not a url"}}, `"not a url" isn't a web address`},
-		{url.Values{"url": {a}, "site": {"ftp://x"}}, `The website "ftp://x" should start with http://`},
 		{url.Values{"url": {a}, "max_per_source": {"0"}}, "Stories per edition should be a whole number"},
 		{url.Values{"url": {a}, "section": {"999"}}, "That section no longer exists."},
 	} {
@@ -1052,7 +1051,7 @@ func TestSourcePage(t *testing.T) {
 	if len(srcs) != 1 || r.location != path+"/sources/"+itoa(srcs[0].ID)+"?msg=Added+a+blog+%281+new+story%29." {
 		t.Fatalf("add: %+v, sources %+v", r, srcs)
 	}
-	if g := srcs[0]; g.SectionName != "News – Local" || g.MaxPerSource != 3 || g.FeedTitle != "a blog" || g.Title != "a blog" || g.SiteURL != "https://example.com/a/" {
+	if g := srcs[0]; g.SectionName != "News – Local" || g.MaxPerSource != 3 || g.FeedTitle != "a blog" || g.Title != "a blog" {
 		t.Errorf("added: %+v", g)
 	}
 	if r := post(t, h, path+"/sources", url.Values{"url": {a}}); formError(r) != "That source is already in this feed." {

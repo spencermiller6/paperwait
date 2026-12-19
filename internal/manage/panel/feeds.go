@@ -151,14 +151,13 @@ type sourceRow struct {
 	Name      string
 	Author    string // as its feed reports it
 	URL       string
-	SiteURL   string
 	LastFetch string // empty if never fetched
 	Error     string
 	Max       int // the source's own stories per edition, zero if it inherits
 }
 
 func sourceRowOf(dates reader.Dates, src store.Source) sourceRow {
-	row := sourceRow{ID: src.ID, Name: src.DisplayName(), Author: src.FeedAuthor, URL: src.URL, SiteURL: src.SiteURL,
+	row := sourceRow{ID: src.ID, Name: src.DisplayName(), Author: src.FeedAuthor, URL: src.URL,
 		Error: src.LastError, Max: src.MaxPerSource}
 	if !src.LastFetchedAt.IsZero() {
 		row.LastFetch = dates.DateTime(src.LastFetchedAt)

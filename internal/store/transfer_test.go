@@ -25,7 +25,7 @@ func TestCopyAndMoveSources(t *testing.T) {
 	a, b := srcs[0], srcs[1]
 	st.SetSourceChoices(ctx, a.ID, Choices{shorts.ID: true})
 	st.UpsertItems(ctx, a.ID, []NewItem{{GUID: "1", Title: "story", PublishedAt: time.Now()}})
-	st.RecordFetch(ctx, a.ID, "A's own title", "", "", nil)
+	st.RecordFetch(ctx, a.ID, "A's own title", "", nil)
 
 	names := func(feedID int64) string {
 		srcs, _ := st.ListSources(ctx, feedID)
