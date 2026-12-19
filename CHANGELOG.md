@@ -46,6 +46,9 @@ Paperwait's first release, 1.0.0.
 - Editions and emails no longer head each source's stories with its name:
   each story names its source at the start of its meta line, like
   "Up First · Dec 18, 05:00".
+- Saving no longer adds a step to the browser's history: after saving a
+  filter, Back goes to "Filters", not to the filter as it was. A page that Back
+  returns to shows what was just saved.
 
 ### Security
 - An account without a password can't be logged in to.

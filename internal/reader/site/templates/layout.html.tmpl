@@ -697,59 +697,109 @@
     tapped = true;
   }, true);
   addEventListener("pagehide", () => { if (!tapped) leftAt = scrollY; });
+  // A page kept from before something was saved, in this tab, loads afresh
+  // too, so going back never shows what the save changed as it was.
+  let shown = Date.now();
+  const noteSaved = () => { try { sessionStorage.setItem("saved", Date.now()); } catch {} };
+  const savedSince = () => { try { return Number(sessionStorage.getItem("saved")) > shown; } catch { return false; } };
   addEventListener("pageshow", e => {
     tapped = false;
     if (!e.persisted) return;
-    if (document.querySelector("form.busy")) return location.reload();
+    if (document.querySelector("form.busy") || savedSince()) return location.reload();
     scrollTo(0, leftAt);
     requestAnimationFrame(() => scrollTo(0, leftAt));
   });
   // Fetching and publishing can take a while; show that something is
   // happening. A form whose own confirm() was turned down isn't sent.
   //
-  // A form marked data-swap is sent without leaving the page. If it comes
-  // back to the same page, the new copy replaces everything below the top
-  // bar, at the same place on the page, and the bar's links, which pinning
-  // a feed changes; if it goes to another page, that loads as usual. An error shows at the top of the page as it now is.
-  // Without JavaScript the form posts as usual, and comes back to the place
-  // its address names.
+  // A form that posts is sent without leaving the page, so saving doesn't
+  // add a step to the browser's history: the page it leads to takes the
+  // form's page's place, and Back goes where it would have gone from the
+  // form. If the answer is a page of its own instead, such as the form again
+  // with a problem, it replaces everything below the top bar; a problem in
+  // plain text shows at the top of the page, with the form as it was. Forms
+  // with a password are left to post as usual, so password managers see
+  // them.
+  // A form marked data-swap that comes back to the same page puts the new
+  // copy below the top bar, at the same place on the page, and the bar's
+  // links, which pinning a feed changes; an error shows at the top of the
+  // page as it now is.
+  // Without JavaScript forms post as usual, and come back to the place their
+  // address names.
+  const go = url => {
+    if (url.split("#")[0] !== location.href.split("#")[0]) return location.replace(url);
+    history.replaceState(history.state, "", url);
+    location.reload();
+  };
+  // Shows a problem at the top of the page, and lets the form be sent again.
+  const undo = (form, sent, b, label, problem) => {
+    form.classList.remove("busy");
+    for (const x of form.querySelectorAll("button")) { x.disabled = false; }
+    if (b) b.textContent = label;
+    sent?.remove();
+    if (!problem) return;
+    const content = document.querySelector(".paper > .content");
+    content.querySelector(":scope > p.error[data-sent]")?.remove();
+    const p = Object.assign(document.createElement("p"), { className: "error", textContent: problem });
+    p.dataset.sent = "";
+    p.setAttribute("role", "alert");
+    content.prepend(p);
+    scrollTo(0, 0);
+  };
   document.addEventListener("submit", async e => {
     const form = e.target, by = e.submitter;
-    if (e.defaultPrevented || form.target) return;
+    if (e.defaultPrevented || form.target || by?.formTarget) return;
     // A disabled button isn't sent, so keep the pressed one's value.
-    if (by && by.name) form.append(Object.assign(document.createElement("input"), { type: "hidden", name: by.name, value: by.value }));
+    let sent = null;
+    if (by && by.name) form.append(sent = Object.assign(document.createElement("input"), { type: "hidden", name: by.name, value: by.value }));
     form.classList.add("busy");
     for (const b of form.querySelectorAll("button")) { b.disabled = true; }
     const b = by && by.dataset.busy ? by : form.querySelector("button[data-busy]:not([formaction])");
+    const label = b?.textContent;
     if (b) b.textContent = b.dataset.busy;
-    if (!form.hasAttribute("data-swap")) return;
+    // Not form.method, form.action or form.enctype, which controls of those names would stand for.
+    const method = by?.getAttribute("formmethod") || form.getAttribute("method") || "get";
+    if (method.toLowerCase() !== "post" || form.querySelector("input[type=password]")) return;
     e.preventDefault();
+    const swap = form.hasAttribute("data-swap");
     // The row or section the form is in, where the keyboard carries on.
     const near = form.closest("[id]")?.id;
+    const data = new FormData(form);
+    let res;
     try {
-      // Not form.action, which a control named "action" would stand for.
-      let res = await fetch(form.getAttribute("action") ?? location.href, { method: "POST", body: new URLSearchParams(new FormData(form)) });
-      if (res.ok && new URL(res.url).pathname !== location.pathname) return location.assign(res.url);
+      res = await fetch(by?.getAttribute("formaction") || form.getAttribute("action") || location.href,
+        { method: "POST", body: form.getAttribute("enctype") === "multipart/form-data" ? data : new URLSearchParams(data) });
+    } catch {
+      if (swap) return location.reload(); // show what was actually saved
+      return undo(form, sent, b, label, "Couldn't reach the server. Try again.");
+    }
+    if (res.ok) noteSaved();
+    if (res.ok && (swap ? new URL(res.url).pathname !== location.pathname : res.redirected)) return go(res.url);
+    if (res.status === 204) return undo(form, sent, b, label, "");
+    try {
       let problem = "";
-      if (!res.ok) {
+      if (swap && !res.ok) {
         problem = (await res.text()).trim() || "Something went wrong.";
         res = await fetch(location.href);
       }
       const page = new DOMParser().parseFromString(await res.text(), "text/html");
       const fresh = page.querySelector(".paper > .content"), links = page.querySelector("header.bar nav.site");
-      if (!res.ok || !fresh) throw res;
+      if (!fresh && !swap) return undo(form, sent, b, label, page.body.textContent.trim() || "Something went wrong.");
+      if (!fresh || (swap && !res.ok)) throw res;
       if (problem) {
         const p = Object.assign(document.createElement("p"), { className: "error", textContent: problem });
         p.setAttribute("role", "alert");
         fresh.prepend(p);
       }
-      const content = document.querySelector(".paper > .content"), y = scrollY;
+      const content = document.querySelector(".paper > .content"), y = swap ? scrollY : 0;
       content.replaceChildren(...fresh.childNodes);
       if (links && bar) bar.querySelector("nav.site").replaceChildren(...links.childNodes);
+      if (!swap) document.title = page.title;
       scrollTo(0, y);
+      shown = Date.now();
       setUp(content);
       listSections();
-      const el = near && document.getElementById(near);
+      const el = swap && near && document.getElementById(near);
       if (el && !el.hasAttribute("tabindex")) el.tabIndex = -1;
       (el || content).focus({ preventScroll: true });
     } catch {

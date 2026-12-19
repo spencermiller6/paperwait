@@ -195,6 +195,12 @@ couldn't tell from the code alone.
   and the sidebar doesn't list it under "Editions" too: no page is listed
   twice. A pinned feed can be home; once it's unpinned or deleted, "Editions"
   is.
+- **Saving doesn't add to history.** A form that posts is sent from the
+  page, and the page it leads to takes the form's place in the browser's
+  history, so Back goes where it would have gone from the form. A page kept
+  from before a save loads afresh when Back returns to it. Forms with a
+  password post as usual, for password managers; without JavaScript every
+  form does.
 - **Picking up goes left, acting goes right.** Controls that pick an item up
   without changing it (its checkbox, its drag handle) go before it; actions on
   it go after, with pinned ones just left of its ⋯. All are centered on the
