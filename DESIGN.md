@@ -67,8 +67,10 @@ that presents, and management, which coordinates both.
   it to, nothing more and nothing less. It doesn't keep track of what users
   do, or learn from it. What an edition shows depends only on its stories,
   their dates and the user's own settings and filters, and filters have no
-  weights or scores. A Prefer filter only decides which stories fill an
-  edition's caps first; it never adds or reorders them.
+  weights or scores. A prefer filter decides which stories fill an
+  edition's caps first, and, if the story order puts it there, sorts the
+  stories it matches first; a story matches or it doesn't. It never adds
+  stories.
 - **The builder checks in reliably.** Design for an always-on server; don't
   build machinery for catching up after long downtime.
 - **Accounts keep apart.** Each account is its own Paperwait: its feeds, filters,
@@ -115,9 +117,15 @@ couldn't tell from the code alone.
   by `store.SectionName`), so any OPML file still imports whole; export
   writes one folder per section.
 - **An edition's only headings are its sections.** A section's stories are
-  one list, each source's in the feed's order of its sources, and each story
-  names its source first in its meta line, like its author. A source that
-  should come first gets a section of its own.
+  one list, and each story names its source first in its meta line, like its
+  author. A source that should come first gets a section of its own.
+- **The account orders stories, by keys it arranges.** The story order on
+  "Settings" is prefer filters, source order and date (newest or oldest
+  first), each on or off: the first that's on decides, and each next one
+  breaks its ties.
+  Stories still tied are each source's in turn, newest first, which is also
+  the default order. It's only an order: which stories fill each source's
+  cap doesn't change with it.
 - **Lists are grouped most relevant first.** A long list, like Editions or a
   list of filters, is split into `data-toc` sections, the most relevant group
   first, and a group with nothing in it is left out.
@@ -136,6 +144,11 @@ couldn't tell from the code alone.
   reverse.
 - **Changes go in the changelog as they're made.** Each change people would
   notice gets a line under Unreleased in `CHANGELOG.md`, in the same commit.
+- **Only names are capitalized, and labels are quoted.** Mid-sentence, kinds
+  of things are lowercase: a source, a section, a prefer filter. A reference
+  to something on screen, like a page, button or choice, uses its label
+  exactly, in double quotes: choose "Only", press "Apply", under "Settings".
+  A link to it needs no quotes.
 - **Paperwait is capitalized as a name.** Text and comments say "Paperwait".
   The command, and what's named after it (files, paths, services, cookies,
   the OPML namespace), stay lowercase.

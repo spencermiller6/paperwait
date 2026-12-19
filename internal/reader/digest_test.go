@@ -381,3 +381,58 @@ func allEntries(d *Digest) []Entry {
 	}
 	return out
 }
+
+func TestStoryOrder(t *testing.T) {
+	ctx := context.Background()
+	st, _ := openAccount(ctx, filepath.Join(t.TempDir(), "test.db"))
+	defer st.Close()
+	feed, _ := st.CreateFeed(ctx, "F", "")
+	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://a", Title: "A"})
+	st.AddSource(ctx, feed.ID, store.SourceFields{URL: "http://b", Title: "B"})
+	srcs, _ := st.ListSources(ctx, feed.ID)
+	now := time.Now()
+	for i, src := range srcs {
+		back := time.Duration(i) * time.Minute // B's stories are a minute older than A's
+		st.UpsertItems(ctx, src.ID, []store.NewItem{
+			{GUID: "1", Title: "1", PublishedAt: now.Add(-back)},
+			{GUID: "2", Title: "go 2", PublishedAt: now.Add(-2*time.Minute - back)},
+		})
+	}
+	st.SaveFilter(ctx, store.Filter{Name: "Go", Action: store.Prefer, Field: store.FieldTitle,
+		Match: store.MatchContains, Pattern: "go", Enabled: true})
+
+	build := func(order ...string) string {
+		set, _ := st.GetSettings(ctx)
+		if order != nil {
+			set.StoryOrder, _ = store.ParseStoryOrder(order)
+			st.SaveSettings(ctx, set)
+		}
+		d, err := Build(ctx, st, feed, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, e := range allEntries(d) {
+			got = append(got, e.Source+":"+e.Title)
+		}
+		return strings.Join(got, ",")
+	}
+	for _, tt := range []struct {
+		order []string
+		want  string
+	}{
+		// By default, each source's stories in turn, newest first.
+		{nil, "A:1,A:go 2,B:1,B:go 2"},
+		// By date alone, the sources' stories mix.
+		{[]string{"newest", "-source", "-prefer"}, "A:1,B:1,A:go 2,B:go 2"},
+		// Preferred stories first, then oldest first; a key that's off
+		// changes nothing wherever it is.
+		{[]string{"prefer", "-source", "oldest"}, "B:go 2,A:go 2,B:1,A:1"},
+		// With every key off, stories stay as they are by default.
+		{[]string{"-prefer", "-oldest", "-source"}, "A:1,A:go 2,B:1,B:go 2"},
+	} {
+		if got := build(tt.order...); got != tt.want {
+			t.Errorf("%v: got %q, want %q", tt.order, got, tt.want)
+		}
+	}
+}

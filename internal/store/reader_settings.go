@@ -11,24 +11,76 @@ import (
 
 // Settings are an account's, and apply to every one of its feeds.
 type Settings struct {
-	Theme      string   // the web UI's color theme: a built-in or imported one's slug, or "auto"
-	Design     string   // the web UI's CSS theme: a built-in or imported one's slug
-	Home       string   // the web UI's page the site's address opens: "editions", "saved", "feeds", "filters", "settings" or a pinned feed's latest edition (see HomeFeed)
-	Help       string   // whether the web UI shows its help text, such as hints under fields: "show" or "hide"
-	Backdrop   string   // what happens to the page behind a popup: "off" (nothing), "blur" or "dim"
-	DateOrder  string   // the order dates are shown in: "mdy", "dmy" or "ymd"
-	Clock      string   // how times are shown: "12" (3:04 PM) or "24" (15:04)
-	NewSaved   string   // where a newly saved story goes in its folder: "top" or "bottom"
-	PickFolder string   // whether saving a story opens its folder menu: "on" or "off"
-	Handles    string   // whether items that can be dragged show their handles: "show" or "hide"
-	Pinned     []string // the item actions shown on their items instead of in ⋯ menus, such as "delete"
-	EmailTo    string   // where feeds delivered by email are sent; only a confirmed address, see ConfirmEmail
-	Timezone   string   // the IANA zone the account's feeds' schedules run in, and its dates and times are shown in
+	Theme      string    // the web UI's color theme: a built-in or imported one's slug, or "auto"
+	Design     string    // the web UI's CSS theme: a built-in or imported one's slug
+	Home       string    // the web UI's page the site's address opens: "editions", "saved", "feeds", "filters", "settings" or a pinned feed's latest edition (see HomeFeed)
+	Help       string    // whether the web UI shows its help text, such as hints under fields: "show" or "hide"
+	Backdrop   string    // what happens to the page behind a popup: "off" (nothing), "blur" or "dim"
+	DateOrder  string    // the order dates are shown in: "mdy", "dmy" or "ymd"
+	Clock      string    // how times are shown: "12" (3:04 PM) or "24" (15:04)
+	NewSaved   string    // where a newly saved story goes in its folder: "top" or "bottom"
+	PickFolder string    // whether saving a story opens its folder menu: "on" or "off"
+	Handles    string    // whether items that can be dragged show their handles: "show" or "hide"
+	Pinned     []string  // the item actions shown on their items instead of in ⋯ menus, such as "delete"
+	EmailTo    string    // where feeds delivered by email are sent; only a confirmed address, see ConfirmEmail
+	Timezone   string    // the IANA zone the account's feeds' schedules run in, and its dates and times are shown in
+	StoryOrder []SortKey // how stories are ordered in each section of an edition, see SortKey
+}
+
+// The keys stories can be ordered by in an edition's sections. A story's date
+// is one key, ordered NewestFirst or OldestFirst.
+const (
+	ByPrefer    = "prefer" // stories a Prefer filter matches first
+	BySource    = "source" // each source's stories in the feed's order of its sources
+	NewestFirst = "newest"
+	OldestFirst = "oldest"
+)
+
+// SortKey is one key of the story order, and whether it's used. One that
+// isn't keeps its place in the list, for when it's turned on again.
+type SortKey struct {
+	Key string
+	On  bool
+}
+
+// String is the key as it's stored: its name, after "-" if it's off.
+func (k SortKey) String() string {
+	if k.On {
+		return k.Key
+	}
+	return "-" + k.Key
+}
+
+// ParseStoryOrder reads a story order from its keys as SortKey.String gives
+// them. It has each of prefer, source and the date (newest or oldest) once.
+func ParseStoryOrder(keys []string) ([]SortKey, error) {
+	var out []SortKey
+	seen := map[string]bool{}
+	for _, s := range keys {
+		k := SortKey{Key: strings.TrimPrefix(s, "-"), On: !strings.HasPrefix(s, "-")}
+		kind := k.Key
+		if kind == OldestFirst {
+			kind = NewestFirst
+		}
+		switch {
+		case kind != ByPrefer && kind != BySource && kind != NewestFirst:
+			return nil, fmt.Errorf("%q isn't a way to order stories", k.Key)
+		case seen[kind]:
+			return nil, fmt.Errorf("%q is in the story order twice", k.Key)
+		}
+		seen[kind] = true
+		out = append(out, k)
+	}
+	if len(seen) != 3 {
+		return nil, errors.New("the story order should have prefer, source and newest or oldest")
+	}
+	return out, nil
 }
 
 // DefaultSettings are used for any setting that hasn't been saved.
 var DefaultSettings = Settings{Theme: "auto", Design: "plain", Home: "editions", Help: "show",
-	Handles: "show", Backdrop: "dim", DateOrder: "mdy", Clock: "24", NewSaved: "top", PickFolder: "off", Pinned: []string{"save"}, Timezone: "UTC"}
+	Handles: "show", Backdrop: "dim", DateOrder: "mdy", Clock: "24", NewSaved: "top", PickFolder: "off", Pinned: []string{"save"}, Timezone: "UTC",
+	StoryOrder: []SortKey{{BySource, true}, {NewestFirst, true}, {ByPrefer, false}}}
 
 // GetSettings returns the account's saved settings, with defaults for the rest.
 func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
@@ -91,6 +143,10 @@ func (s *Store) GetSettings(ctx context.Context) (Settings, error) {
 			}
 		case "email_to":
 			out.EmailTo = value
+		case "story_order":
+			if order, err := ParseStoryOrder(strings.Split(value, ",")); err == nil {
+				out.StoryOrder = order
+			}
 		case "timezone":
 			if value != "" {
 				out.Timezone = value
@@ -125,6 +181,7 @@ func (s *Store) SaveSettings(ctx context.Context, set Settings) error {
 		"pinned":      strings.Join(set.Pinned, ","),
 		"email_to":    set.EmailTo,
 		"timezone":    set.Timezone,
+		"story_order": joinKeys(set.StoryOrder),
 	} {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO settings (user_id, key, value) VALUES (?, ?, ?)
 			ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value`, s.user, key, value); err != nil {
@@ -263,4 +320,13 @@ func (s *Store) DeleteDesign(ctx context.Context, slug string) error {
 	}
 	_, err = s.db.ExecContext(ctx, `DELETE FROM settings WHERE key = 'design' AND value = ? AND user_id = ?`, slug, s.user)
 	return err
+}
+
+// joinKeys is a story order as it's stored.
+func joinKeys(order []SortKey) string {
+	keys := make([]string, len(order))
+	for i, k := range order {
+		keys[i] = k.String()
+	}
+	return strings.Join(keys, ",")
 }

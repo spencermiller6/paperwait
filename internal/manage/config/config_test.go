@@ -25,7 +25,8 @@ func newStore(t *testing.T) *store.Store {
 func TestRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
-	st.SaveSettings(ctx, store.Settings{Timezone: "Europe/London"})
+	st.SaveSettings(ctx, store.Settings{Timezone: "Europe/London",
+		StoryOrder: []store.SortKey{{Key: store.ByPrefer, On: true}, {Key: store.BySource}, {Key: store.OldestFirst, On: true}}})
 	f, _ := st.CreateFeed(ctx, "Morning", "0 6 * * *")
 	st.CreateSection(ctx, f.ID, "Music")
 	bass, _ := st.CreateSection(ctx, f.ID, "Music – Bass")
@@ -47,7 +48,11 @@ func TestRoundTrip(t *testing.T) {
 	}
 	out := buf.String()
 	for _, want := range []string{`"version": 1`, `"maxPerSource": 2`, `"url": "http://top?a=1&b=2"`, `"name": "Empty"`, `"timezone": "Europe/London"`, `"feedTitle": "Bass Weekly"`,
-		`"sortSources": "name"`, `"sortSections": "name"`} {
+		`"sortSources": "name"`, `"sortSections": "name"`, `"storyOrder": [
+      "prefer",
+      "-source",
+      "oldest"
+    ]`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output should contain %s:\n%s", want, out)
 		}
@@ -197,6 +202,7 @@ func TestReadRejects(t *testing.T) {
 		{`{"version": 1, "settings": {"home": "feed:News"}, "feeds": [{"name": "News"}]}`, `settings: home names the feed "News", which the file doesn't list as pinned`},
 		{`{"version": 1, "settings": {"help": "some"}}`, `settings: help should be "show" or "hide", or left out`},
 		{`{"version": 1, "settings": {"timezone": "Mars/Base"}}`, `settings: there's no time zone called "Mars/Base"`},
+		{`{"version": 1, "settings": {"storyOrder": ["source", "newest", "oldest"]}}`, `settings: storyOrder: "oldest" is in the story order twice`},
 		{`{"version": 1, "feeds": [
 			{"name": " "},
 			{"name": "A", "schedule": "every day"},

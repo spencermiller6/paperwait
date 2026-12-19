@@ -75,6 +75,11 @@ type Settings struct {
 	// as "delete". Left out (null), they're left as they are; an empty list
 	// unpins them all, so it's always exported.
 	Pinned []string `json:"pinned"`
+	// StoryOrder is how stories are ordered in each section of an edition:
+	// "prefer", "source" and "newest" or "oldest", each once, the first
+	// deciding and each next one breaking its ties, after "-" if it's off,
+	// like ["source", "newest", "-prefer"].
+	StoryOrder []string `json:"storyOrder,omitempty"`
 }
 
 // A Theme is an imported Base16 color scheme, with its colors base00 to
@@ -138,6 +143,9 @@ func Export(ctx context.Context, st *store.Store) (Config, error) {
 	cfg.Settings = Settings{Theme: set.Theme, Design: set.Design,
 		Home: set.Home, Help: set.Help, Handles: set.Handles, Backdrop: set.Backdrop, DateOrder: set.DateOrder, Clock: set.Clock,
 		NewSaved: set.NewSaved, PickFolder: set.PickFolder, Pinned: set.Pinned, Timezone: set.Timezone}
+	for _, k := range set.StoryOrder {
+		cfg.Settings.StoryOrder = append(cfg.Settings.StoryOrder, k.String())
+	}
 	if cfg.Settings.Pinned == nil {
 		cfg.Settings.Pinned = []string{}
 	}
@@ -330,6 +338,9 @@ func (cfg *Config) check() []string {
 			fail("settings: pinned should list only %s", strings.Join(names, ", "))
 			break
 		}
+	}
+	if _, err := store.ParseStoryOrder(cfg.Settings.StoryOrder); cfg.Settings.StoryOrder != nil && err != nil {
+		fail("settings: storyOrder: %v", err)
 	}
 	for i := range cfg.Themes {
 		t := &cfg.Themes[i]
@@ -563,6 +574,9 @@ func Import(ctx context.Context, st *store.Store, cfg Config) (Result, error) {
 	}
 	if cfg.Settings.Timezone != "" {
 		set.Timezone = cfg.Settings.Timezone
+	}
+	if cfg.Settings.StoryOrder != nil {
+		set.StoryOrder, _ = store.ParseStoryOrder(cfg.Settings.StoryOrder) // checked by Read
 	}
 	if err := st.SaveSettings(ctx, set); err != nil {
 		return res, err

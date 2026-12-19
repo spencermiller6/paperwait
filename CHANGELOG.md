@@ -27,6 +27,10 @@ Paperwait's first release, 1.0.0.
 - Paperwait copies the database before updating it, keeping the newest three
   copies, and won't open a database a newer Paperwait has updated.
 - `paperwait version`, and each service logs its version as it starts.
+- The order of stories in each section of an edition, under "Settings": drag
+  "Matches a prefer filter", "Source order" and "Date" ("Newest first" or
+  "Oldest first") into the order you want, and turn each on or off. By default
+  it's source order, then newest first, as before.
 
 ### Changed
 - A feed's or source's list of filters groups them by where each one's setting

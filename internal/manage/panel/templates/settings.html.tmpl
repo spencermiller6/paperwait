@@ -110,6 +110,38 @@
 
   </section>
 
+  <section id="stories" data-toc>
+  <h2>Stories</h2>
+    <fieldset class="picklist">
+      <legend>Order of stories in each section</legend>
+      <p class="hint drag-hint help" hidden>Drag ☰ to reorder.</p>
+      <div class="outline" data-reorder>
+      <ul class="rows">
+{{- $date := .StoryDate}}{{$dates := .StoryDates}}
+{{- range .StoryKeys}}
+        <li class="row" data-item="{{.Key}}">
+          {{template "handle" .Name}}
+          <input type="hidden" name="story_order" value="{{.Key}}">
+          <label class="check grow"><input type="checkbox" name="story_on" value="{{.Key}}" {{if .On}}checked{{end}}> {{.Name}}</label>
+{{- if eq .Key "date"}}
+          <div class="segmented small">
+{{- range $dates}}
+            <label><input type="radio" name="story_date" value="{{.Value}}" {{if eq .Value $date}}checked{{end}}><span>{{.Name}}</span></label>
+{{- end}}
+          </div>
+{{- end}}
+        </li>
+{{- end}}
+      </ul>
+      </div>
+    </fieldset>
+    <p class="hint help">Stories are sorted by the first of these that's ticked, then by the next among those it puts
+      level, and so on. "Matches a prefer filter" puts the stories one matches first; "Source order" keeps each source's
+      stories together, in the order of the feed's sources. Stories still level are each source's in turn, newest first.
+      This doesn't change which stories fill each source's stories per edition.</p>
+
+  </section>
+
   <section id="email" data-toc>
   <h2>Email</h2>
     <label for="email_to">Email editions to</label>

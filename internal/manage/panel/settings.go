@@ -49,6 +49,33 @@ type themeChoice struct {
 	HasFile  bool // can be exported
 }
 
+// storyKey is one row of the story order on the settings page. The date is
+// one row, whichever way it goes.
+type storyKey struct {
+	Key  string // store.ByPrefer, store.BySource or "date"
+	Name string
+	On   bool
+}
+
+// storyDate is the story order's row for a story's date.
+const storyDate = "date"
+
+// storyKeys are the story order's rows, in its order, and which way dates go.
+func storyKeys(order []store.SortKey) (keys []storyKey, dates string) {
+	names := map[string]string{store.ByPrefer: "Matches a prefer filter", store.BySource: "Source order", storyDate: "Date"}
+	for _, k := range order {
+		key := k.Key
+		if key == store.NewestFirst || key == store.OldestFirst {
+			key, dates = storyDate, k.Key
+		}
+		keys = append(keys, storyKey{key, names[key], k.On})
+	}
+	return keys, dates
+}
+
+// storyDates are the choices for which way the story order's date goes.
+var storyDates = []site.Choice{{Value: store.NewestFirst, Name: "Newest first"}, {Value: store.OldestFirst, Name: "Oldest first"}}
+
 func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	set, themes, err := s.Appearance(r)
 	if err != nil {
@@ -96,8 +123,12 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
+	keys, dates := storyKeys(set.StoryOrder)
 	data := struct {
 		store.Settings
+		StoryKeys     []storyKey
+		StoryDate     string // which way the story order's date goes
+		StoryDates    []site.Choice
 		Confirming    string // the address waiting for its code, if any
 		Themes        []themeChoice
 		Designs       []themeChoice
@@ -111,7 +142,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		ItemActions   []site.Choice
 		HandleChoices []site.Choice
 		Backdrops     []site.Choice
-	}{set, confirming, choices, designChoices, template.CSS(theme.PreviewCSS(themes)), homes, site.HelpChoices, site.DateOrders, site.Clocks,
+	}{set, keys, dates, storyDates, confirming, choices, designChoices, template.CSS(theme.PreviewCSS(themes)), homes, site.HelpChoices, site.DateOrders, site.Clocks,
 		site.SavedPlaces, site.PickFolders, site.ItemActions, site.HandleChoices, site.Backdrops}
 	s.render(w, r, "settings", site.Page{Title: "Settings", Nav: "settings", Data: data})
 }
@@ -393,6 +424,29 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Form.Has("pinned") {
 		set.Pinned = site.PinnedOnly(r.Form["pinned"])
+	}
+	if r.Form.Has("story_order") {
+		on := map[string]bool{}
+		for _, k := range r.Form["story_on"] {
+			on[k] = true
+		}
+		var keys []string
+		for _, k := range r.Form["story_order"] {
+			name := k
+			if k == storyDate {
+				name = r.FormValue("story_date")
+			}
+			if !on[k] {
+				name = "-" + name
+			}
+			keys = append(keys, name)
+		}
+		order, err := store.ParseStoryOrder(keys)
+		if err != nil {
+			fail("stories", `Choose "Matches a prefer filter", "Source order" and "Date", each once, and "Newest first" or "Oldest first".`)
+			return
+		}
+		set.StoryOrder = order
 	}
 	// Sent before saving, so if it can't be, nothing changes.
 	if confirm != "" {

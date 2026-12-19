@@ -276,24 +276,71 @@ func passes(filters []store.Filter, it store.Item) bool {
 }
 
 // section turns one of the feed's sections into a Section. Each source is
-// capped at its own number, keeping the stories that come first (see first).
+// capped at its own number, keeping the stories that come first (see first),
+// and the section's stories are in the account's story order (see order).
 func (d *Digest) section(in *stories, g store.Group) Section {
 	sec := Section{ID: g.Section.ID, Name: g.Section.Name}
-	for _, src := range g.Sources {
-		name := src.DisplayName()
+	var shown []placed
+	for i, src := range g.Sources {
 		for _, it := range first(in.bySource[src.ID], src.MaxPerSource, in.preferred) {
-			sec.Entries = append(sec.Entries, Entry{
-				ID:      it.ID,
-				Source:  name,
-				Title:   it.Title,
-				Link:    it.Link,
-				Summary: Excerpt(it.Summary),
-				Meta:    d.meta(name, it),
-			})
-			d.itemCount++
+			shown = append(shown, placed{it, i, src.DisplayName()})
 		}
 	}
+	order(shown, in.settings.StoryOrder, in.preferred)
+	for _, p := range shown {
+		sec.Entries = append(sec.Entries, Entry{
+			ID:      p.item.ID,
+			Source:  p.source,
+			Title:   p.item.Title,
+			Link:    p.item.Link,
+			Summary: Excerpt(p.item.Summary),
+			Meta:    d.meta(p.source, p.item),
+		})
+		d.itemCount++
+	}
 	return sec
+}
+
+// placed is a story to show in a section, with its source's place in the
+// section and its name.
+type placed struct {
+	item   store.Item
+	at     int
+	source string
+}
+
+// order sorts a section's stories by the keys of the story order that are
+// on, the first deciding and each next one breaking its ties. Stories still
+// tied stay as they are: each source's in turn, newest first.
+func order(stories []placed, keys []store.SortKey, preferred map[int64]bool) {
+	rank := func(p placed) int {
+		if preferred[p.item.ID] {
+			return 0
+		}
+		return 1
+	}
+	slices.SortStableFunc(stories, func(a, b placed) int {
+		for _, k := range keys {
+			if !k.On {
+				continue
+			}
+			var c int
+			switch k.Key {
+			case store.ByPrefer:
+				c = cmp.Compare(rank(a), rank(b))
+			case store.BySource:
+				c = cmp.Compare(a.at, b.at)
+			case store.NewestFirst:
+				c = b.item.PublishedAt.Compare(a.item.PublishedAt)
+			case store.OldestFirst:
+				c = a.item.PublishedAt.Compare(b.item.PublishedAt)
+			}
+			if c != 0 {
+				return c
+			}
+		}
+		return 0
+	})
 }
 
 // first returns the n stories of items that come first, in their order in

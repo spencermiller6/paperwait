@@ -331,6 +331,9 @@
   li.row:target { background: var(--tint); box-shadow: inset 3px 0 0 var(--primary); }
   li.dragging { background: var(--tint); box-shadow: var(--shadow-2); position: relative; z-index: 1; }
   body.sorting, body.sorting * { cursor: grabbing !important; user-select: none; }
+  /* The story order on Settings: a list in a form. */
+  .outline[data-reorder] .row { align-items: center; }
+  .outline[data-reorder] label.check { margin-top: 0; }
   body.sorting .outline ul.rows:empty { min-height: 40px; margin: 6px 0; border: 1px dashed var(--field-border); }
   /* Filters: Default/On/Off choices on feed and source pages, and the rule
      on a filter's page, which reads as a sentence. */
@@ -812,11 +815,13 @@
     // In an outline (the feed page's sources in their sections, the Saved
     // page's stories in their folders), drag a row by its handle to reorder
     // it or move it to another list (ul.rows[data-group]); the row follows
-    // the pointer and the new place is posted to data-move on release. The
-    // handles also take the up and down arrow keys. Without JavaScript, or
-    // with the account's Drag handles setting on Hide, the handles stay hidden.
-    const outline = root.querySelector(".outline[data-move]");
-    if (outline) {
+    // the pointer and the new place is posted to data-move on release. An
+    // outline in a form marked data-reorder (the story order on Settings)
+    // only changes the order its fields are sent in, and its form's Cancel
+    // puts the rows back. The handles also take the up and down arrow keys.
+    // Without JavaScript, or with the account's Drag handles setting on Hide,
+    // the handles stay hidden.
+    for (const outline of root.querySelectorAll(".outline[data-move], .outline[data-reorder]")) {
       if (document.documentElement.dataset.handles !== "hide") {
         const hint = root.querySelector(".drag-hint");
         if (hint) hint.hidden = false;
@@ -825,7 +830,14 @@
 
       // Where a row is: its list's group, and the row after it.
       const place = row => [row.parentElement.dataset.group, row.nextElementSibling?.dataset.item || ""];
+      const form = outline.dataset.move ? null : outline.closest("form");
+      if (form) {
+        const rows = [...outline.querySelectorAll("li[data-item]")].map(row => [row, row.parentElement]);
+        form.addEventListener("reset", () => { for (const [row, list] of rows) list.append(row); });
+      }
       const save = row => {
+        // A change to the form, so its Apply bar shows.
+        if (form) return row.querySelector("input").dispatchEvent(new Event("change", { bubbles: true }));
         for (const sec of outline.querySelectorAll(".fsec")) {
           const n = sec.querySelectorAll("li[data-item]").length;
           sec.querySelector(":scope > .sechead .count").textContent = `· ${n} ${n === 1 ? "source" : "sources"}`;
@@ -1163,3 +1175,7 @@
 <details class="sub" data-dialog="{{index . 2}}"{{if $open}} open{{end}}><summary>{{$label}}</summary><div class="subitems">
 {{- end}}{{end}}
 {{define "act-close"}}</div></details>{{end}}
+{{- /* An item's drag handle, given its name; see the outline script. */}}
+{{define "handle"}}<button type="button" class="handle" aria-label="Move {{.}}" title="Drag to move" hidden>
+        <svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 1.5h14M1 6h14M1 10.5h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>{{end}}

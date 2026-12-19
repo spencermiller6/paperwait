@@ -613,7 +613,8 @@ func TestThemeSettings(t *testing.T) {
 		t.Errorf("defaults: %+v", set)
 	}
 	saved := Settings{Theme: "nord", Design: "camo", Home: "saved", Help: "hide",
-		DateOrder: "ymd", Clock: "12", NewSaved: "bottom", PickFolder: "on", Handles: "hide", Backdrop: "blur", Pinned: []string{"delete", "remove"}, Timezone: "Asia/Tokyo"}
+		DateOrder: "ymd", Clock: "12", NewSaved: "bottom", PickFolder: "on", Handles: "hide", Backdrop: "blur", Pinned: []string{"delete", "remove"}, Timezone: "Asia/Tokyo",
+		StoryOrder: []SortKey{{ByPrefer, true}, {OldestFirst, false}, {BySource, true}}}
 	if err := st.SaveSettings(ctx, saved); err != nil {
 		t.Fatal(err)
 	}
@@ -1124,5 +1125,29 @@ func TestMigrationFlattensSections(t *testing.T) {
 	}
 	if _, err := st.CreateSection(ctx, 1, "TECH"); !errors.Is(err, ErrExists) {
 		t.Errorf("names should still be unique in a feed, ignoring case: %v", err)
+	}
+}
+
+func TestStoryOrderSetting(t *testing.T) {
+	ctx := context.Background()
+	st := newStore(t)
+	if set, _ := st.GetSettings(ctx); joinKeys(set.StoryOrder) != "source,newest,-prefer" {
+		t.Errorf("default %v", set.StoryOrder)
+	}
+	order, err := ParseStoryOrder([]string{"prefer", "-source", "oldest"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	set, _ := st.GetSettings(ctx)
+	set.StoryOrder = order
+	st.SaveSettings(ctx, set)
+	if set, _ := st.GetSettings(ctx); !reflect.DeepEqual(set.StoryOrder, order) {
+		t.Errorf("saved %v, got %v", order, set.StoryOrder)
+	}
+	for _, bad := range [][]string{{"prefer", "source"}, {"prefer", "source", "newest", "oldest"},
+		{"prefer", "-prefer", "source", "newest"}, {"prefer", "source", "score"}} {
+		if _, err := ParseStoryOrder(bad); err == nil {
+			t.Errorf("%v should be refused", bad)
+		}
 	}
 }
