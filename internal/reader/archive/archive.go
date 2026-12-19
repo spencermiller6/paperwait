@@ -153,7 +153,7 @@ func (s *Server) editions(w http.ResponseWriter, r *http.Request) {
 		g := &data.Groups[len(data.Groups)-1]
 		g.Editions = append(g.Editions, v)
 	}
-	s.Render(w, r, editionsPage, site.Page{Title: "Editions", Nav: "editions", Data: data, Sidebar: sidebarOf(latest, 0)})
+	s.Render(w, r, editionsPage, site.Page{Title: "Editions", Nav: "editions", Data: data})
 }
 
 // latestEditions is every feed's latest edition with stories in it, the
@@ -186,16 +186,6 @@ func (s *Server) latestEditions(r *http.Request) ([]editionView, error) {
 	return append(out, quiet...), nil
 }
 
-// sidebarOf lists the latest editions in the sidebar, marking the one of
-// the feed with the ID feed, if any.
-func sidebarOf(latest []editionView, feed int64) *site.Pages {
-	side := &site.Pages{}
-	for _, v := range latest {
-		side.Links = append(side.Links, site.PageLink{URL: v.URL, Name: v.Feed, Here: v.feed.ID == feed, Feed: v.feed.ID})
-	}
-	return side
-}
-
 // feedEditions lists a feed's editions, newest first, a page at a time:
 // ?before= is the block a page goes back from.
 func (s *Server) feedEditions(w http.ResponseWriter, r *http.Request) {
@@ -209,11 +199,6 @@ func (s *Server) feedEditions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	first, last, ok, err := s.Builder.Blocks(r.Context(), f, set.Timezone, time.Now())
-	if err != nil {
-		s.Fail(w, err)
-		return
-	}
-	latest, err := s.latestEditions(r)
 	if err != nil {
 		s.Fail(w, err)
 		return
@@ -234,7 +219,7 @@ func (s *Server) feedEditions(w http.ResponseWriter, r *http.Request) {
 		}
 		data.Editions = append(data.Editions, editionViewOf(reader.DatesOf(set), f, end))
 	}
-	s.Render(w, r, editionsPage, site.Page{Title: f.Name + " editions", Nav: "editions", Data: data, Sidebar: sidebarOf(latest, f.ID), Feed: f.ID})
+	s.Render(w, r, editionsPage, site.Page{Title: f.Name + " editions", Nav: "editions", Data: data, Feed: f.ID})
 }
 
 // feedHeader heads a feed's editions.
@@ -415,14 +400,7 @@ func (s *Server) edition(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, err)
 		return
 	}
-	// The sidebar lists every feed's latest edition, with this one's
-	// sections under its feed.
-	latest, err := s.latestEditions(r)
-	if err != nil {
-		s.Fail(w, err)
-		return
-	}
-	s.Render(w, r, editionPage, site.Page{Title: d.Subject(), Nav: "editions", Sidebar: sidebarOf(latest, f.ID), Feed: f.ID,
+	s.Render(w, r, editionPage, site.Page{Title: d.Subject(), Nav: "editions", Feed: f.ID,
 		Data: struct{ Content template.HTML }{content}})
 }
 

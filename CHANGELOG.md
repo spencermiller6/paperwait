@@ -57,6 +57,10 @@ Paperwait's first release, 1.0.0.
   line up on the left, like every other row of buttons.
 
 ### Removed
+- The sidebar no longer lists every feed's latest edition under "Editions",
+  or every feed under "Feeds". It goes two levels deep at most: the site's
+  links, with the sections of the page you're on under its link. Pinned feeds
+  are still linked there.
 - A source's "Website": nothing showed it. Backups and OPML exports leave it
   out, and importing ignores it.
 

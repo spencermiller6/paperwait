@@ -324,9 +324,6 @@ func TestEditions(t *testing.T) {
 	}
 }
 
-// The sidebar of an edition, and of the lists of editions, lists every
-// feed's latest edition, the newest first and otherwise in the feeds page's
-// order, marking the feed being read.
 // feedWithEditions makes a feed with a source and a story in its latest
 // edition and in the one two days before, returning the latest's end.
 func feedWithEditions(t *testing.T, st *store.Store, name, sched string) (store.Feed, time.Time) {
@@ -351,40 +348,18 @@ func editionPath(f store.Feed, end time.Time) string {
 	return "/feeds/" + itoa(f.ID) + "/editions/" + end.UTC().Format("2006-01-02T15:04Z")
 }
 
+// The sidebar lists no pages under "Editions": the pages under it have
+// "Editions" current, with their own sections under it.
 func TestEditionSidebar(t *testing.T) {
 	s, st := newServer(t)
 	h := s.Handler()
-	feed := func(name, sched string) (store.Feed, time.Time) { return feedWithEditions(t, st, name, sched) }
-	path := editionPath
-	// Two feeds coming out together, in the Feeds page's order, and one on another schedule.
-	b, bLast := feed("Bravo", "0 0 * * *")
-	a, aLast := feed("Alpha", "0 0 * * *")
-	c, cLast := feed("Charlie", "0 12 * * *")
-	together := `
-    <a href="` + path(b, bLast) + `" class="here-page">Bravo</a>
-    <a href="` + path(a, aLast) + `">Alpha</a>`
-	charlie := `
-    <a href="` + path(c, cLast) + `">Charlie</a>`
-	want := `<nav class="subpages" data-toc-pages hidden>` + together + charlie + "\n  </nav>"
-	if cLast.After(aLast) {
-		want = `<nav class="subpages" data-toc-pages hidden>` + charlie + together + "\n  </nav>"
-	}
-	if r := get(t, h, path(b, bLast)); !strings.Contains(r.body, want) {
-		t.Errorf("latest edition's sidebar: want %s in %s", want, r.body)
-	}
-	// So does the list of a feed's editions; every feed's latest marks none.
-	if r := get(t, h, "/feeds/"+itoa(b.ID)+"/editions"); !strings.Contains(r.body, want) {
-		t.Errorf("the feed's editions' sidebar: want %s in %s", want, r.body)
-	}
-	if r := get(t, h, "/editions"); !strings.Contains(r.body, strings.Replace(want, ` class="here-page"`, "", 1)) {
-		t.Errorf("every feed's latest's sidebar: %s", r.body)
-	}
-	// An older edition still lists every feed's latest, without its own date.
-	older := bLast.Add(-48 * time.Hour)
-	r := get(t, h, path(b, older))
-	if !strings.Contains(r.body, `<nav class="subpages" data-toc-pages hidden>`) || strings.Contains(r.body, "data-date") ||
-		!strings.Contains(r.body, `<a href="`+path(b, bLast)+`" class="here-page">Bravo</a>`) {
-		t.Errorf("older edition's sidebar: %s", r.body)
+	b, bLast := feedWithEditions(t, st, "Bravo", "0 0 * * *")
+	for _, path := range []string{"/editions", "/feeds/" + itoa(b.ID) + "/editions",
+		editionPath(b, bLast), editionPath(b, bLast.Add(-48*time.Hour))} {
+		r := get(t, h, path)
+		if !strings.Contains(r.body, `<a href="/editions" class="current">Editions</a>`) || strings.Contains(r.body, "data-toc-pages") {
+			t.Errorf("%s: Editions should be current, with no pages listed under it: %s", path, r.body)
+		}
 	}
 }
 
@@ -440,33 +415,15 @@ func TestFeedsPage(t *testing.T) {
 	if r := post(t, h, "/feeds/move", url.Values{"item": {id(c)}}); r.code != 204 || order() != "ABC" {
 		t.Errorf("moving Charlie last: code=%d order=%s", r.code, order())
 	}
-	// Every page under Feeds lists the feeds in the sidebar, in their
-	// order, marking the one a page about a feed is about.
+	// The sidebar lists no pages under "Feeds": the pages under it have
+	// "Feeds" current, with their own sections under it.
 	st.AddSource(ctx, b.ID, store.SourceFields{URL: "http://127.0.0.1:1/feed", Title: "Wire"})
 	srcs, _ := st.ListSources(ctx, b.ID)
-	side := func(here store.Feed) string {
-		var links []string
-		for _, f := range []store.Feed{a, b, c} {
-			mark := ""
-			if f.ID == here.ID {
-				mark = ` class="here-page"`
-			}
-			links = append(links, `<a href="/feeds/`+id(f)+`"`+mark+`>`+f.Name+`</a>`)
+	for _, page := range []string{"/feeds", "/feeds/failing", "/feeds/new", "/feeds/" + id(b), "/feeds/" + id(b) + "/settings",
+		"/feeds/" + id(b) + "/sources/new", "/feeds/" + id(b) + "/sources/" + itoa(srcs[0].ID)} {
+		if r := get(t, h, page); !strings.Contains(r.body, `<a href="/feeds" class="current">Feeds</a>`) || strings.Contains(r.body, "data-toc-pages") {
+			t.Errorf("%s: Feeds should be current, with no pages listed under it: %s", page, r.body)
 		}
-		return `<nav class="subpages" data-toc-pages hidden>
-    ` + strings.Join(links, "\n    ") + "\n  </nav>"
-	}
-	for page, here := range map[string]store.Feed{
-		"/feeds": {}, "/feeds/failing": {}, "/feeds/new": {},
-		"/feeds/" + id(b): b, "/feeds/" + id(b) + "/settings": b, "/feeds/" + id(b) + "/sources/new": b,
-		"/feeds/" + id(b) + "/sources/" + itoa(srcs[0].ID): b,
-	} {
-		if r := get(t, h, page); !strings.Contains(r.body, side(here)) {
-			t.Errorf("%s: want %s in %s", page, side(here), r.body)
-		}
-	}
-	if r := get(t, h, "/saved"); strings.Contains(r.body, `<nav class="subpages"`) {
-		t.Errorf("Saved shouldn't list pages: %s", r.body)
 	}
 
 	// Ticked feeds are deleted.
@@ -2600,16 +2557,7 @@ func TestEditionsByRelease(t *testing.T) {
 	if strings.Contains(page, "Latest ") || strings.Contains(page, "More for Delta") {
 		t.Errorf("rows shouldn't have their own dates, nor quiet feeds actions: %s", page)
 	}
-	// The sidebar lists them alike.
-	side := `<a href="` + path(a, midnight) + `">Alpha</a>
-    <a href="` + path(b, midnight) + `">Bravo</a>
-    <a href="` + path(c, charlieEnd) + `">Charlie</a>
-    <a href="/feeds/` + itoa(d.ID) + `/editions">Delta</a>
-    <a href="/feeds/` + itoa(e.ID) + `/editions">Echo</a>`
-	if !strings.Contains(page, side) {
-		t.Errorf("the sidebar should be in the same order: %s", page)
-	}
-	// So does a feed's latest.
+	// A feed's latest follows the same order.
 	if r := get(t, h, "/feeds/"+itoa(c.ID)+"/latest"); r.location != path(c, charlieEnd) {
 		t.Errorf("Charlie's latest: %q, want %q", r.location, path(c, charlieEnd))
 	}
@@ -2662,20 +2610,17 @@ func TestFeedPins(t *testing.T) {
 		t.Errorf("a pinned feed should be linked before Editions: %s", page)
 	}
 
-	// On its editions its link is current, with no list of feeds; Bravo's
-	// list under Editions leaves it out.
+	// On its editions its link is current rather than "Editions".
 	for _, path := range []string{editionPath(a, aLast), editionPath(a, aLast.Add(-48*time.Hour)), "/feeds/" + itoa(a.ID) + "/editions"} {
 		page := get(t, h, path).body
 		if !strings.Contains(page, link+`class="current">Alpha</a>
-    <a href="/editions" >Editions</a>`) || strings.Contains(page, `<nav class="subpages"`) {
-			t.Errorf("%s: the pinned link should be current, with no list of feeds: %s", path, page)
+    <a href="/editions" >Editions</a>`) {
+			t.Errorf("%s: the pinned link should be current: %s", path, page)
 		}
 	}
 	page := get(t, h, editionPath(b, bLast)).body
-	if !strings.Contains(page, `<a href="/editions" class="current">Editions</a>`) ||
-		!strings.Contains(page, `<a href="`+editionPath(b, bLast)+`" class="here-page">Bravo</a>`) ||
-		strings.Contains(page, `<a href="`+editionPath(a, aLast)+`"`) {
-		t.Errorf("an unpinned feed's edition should list only unpinned feeds under Editions: %s", page)
+	if !strings.Contains(page, `<a href="/editions" class="current">Editions</a>`) || !strings.Contains(page, link+`>Alpha</a>`) {
+		t.Errorf("on an unpinned feed's edition Editions should be current: %s", page)
 	}
 
 	// Home can be a pinned feed only.

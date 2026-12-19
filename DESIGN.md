@@ -188,13 +188,14 @@ couldn't tell from the code alone.
   pressing it does instead ("Unpin from sidebar").
 - **The site's links are in the sidebar.** The top bar holds only ☰ and the
   site's name; the sidebar lists the site's pages, with the current page's
-  sections under its link. Without JavaScript the links stay in the bar.
+  sections under its link, and nothing deeper: two levels at most. It lists
+  no other pages under a link, such as the feeds under "Feeds"; the pages
+  themselves list those. Without JavaScript the links stay in the bar.
 - **Feeds can be pinned to the links.** A feed pinned from "Feeds" is linked
   before "Editions", in the sidebar, opening its latest edition. On
   its editions its link is the current one, with their sections under it,
-  and the sidebar doesn't list it under "Editions" too: no page is listed
-  twice. A pinned feed can be home; once it's unpinned or deleted, "Editions"
-  is.
+  rather than "Editions". A pinned feed can be home; once it's unpinned or
+  deleted, "Editions" is.
 - **Saving doesn't add to history.** A form that posts is sent from the
   page, and the page it leads to takes the form's place in the browser's
   history, so Back goes where it would have gone from the form. A page kept

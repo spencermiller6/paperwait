@@ -128,7 +128,6 @@ type Page struct {
 	Bare    bool       // leaves out the nav, for the login page
 	Private bool       // shows secrets, like a two-factor key, so leaves off the CSS theme, which could disguise the page
 	Parent  *Link      // the page listing what this one shows, named above its heading
-	Sidebar *Pages     // listed in the sidebar, with the page's sections under the current one
 	Feed    int64      // the feed whose editions the page shows, if any, which a pinned feed's link is current on
 	Pins    []PageLink // the feeds pinned to the site's links, before "Editions"; Render sets them
 	Notice  string
@@ -145,20 +144,11 @@ type Page struct {
 	Handles   string       // whether drag handles show, one of HandleChoices, unless set already
 }
 
-// Pages are the pages listed in the sidebar under the current page's link,
-// such as each feed's under "Feeds", with the page's own sections under the
-// one it belongs to.
-type Pages struct {
-	Links []PageLink
-}
-
-// A PageLink is one of the pages listed in the sidebar, or a feed pinned to
-// the site's links.
+// A PageLink is a feed pinned to the site's links.
 type PageLink struct {
 	URL  string
 	Name string
-	Here bool  // the one the page belongs to, which its sections go under
-	Feed int64 // the feed whose editions it opens, if any
+	Here bool // the current link, which the page's sections go under
 }
 
 // A Choice is one of a setting's values, and what to call it.
@@ -356,29 +346,17 @@ func (s *Site) Render(w http.ResponseWriter, r *http.Request, t *template.Templa
 
 // pin adds the account's pinned feeds to the page's links. On a pinned
 // feed's editions its link is the current one, with the page's sections
-// under it; elsewhere, a pinned feed isn't listed in the sidebar again.
+// under it, rather than "Editions".
 func (s *Site) pin(r *http.Request, p *Page) error {
 	feeds, err := s.Store(r).PinnedFeeds(r.Context())
 	if err != nil {
 		return err
 	}
-	pinned := map[int64]bool{}
 	for _, f := range feeds {
-		pinned[f.ID] = true
-		p.Pins = append(p.Pins, PageLink{URL: LatestPath(f), Name: f.Name, Here: f.ID == p.Feed, Feed: f.ID})
-	}
-	if pinned[p.Feed] {
-		p.Nav, p.Sidebar = "", nil
-		return nil
-	}
-	if p.Sidebar != nil {
-		var links []PageLink
-		for _, l := range p.Sidebar.Links {
-			if !pinned[l.Feed] {
-				links = append(links, l)
-			}
+		p.Pins = append(p.Pins, PageLink{URL: LatestPath(f), Name: f.Name, Here: f.ID == p.Feed})
+		if f.ID == p.Feed {
+			p.Nav = ""
 		}
-		p.Sidebar = &Pages{Links: links}
 	}
 	return nil
 }
