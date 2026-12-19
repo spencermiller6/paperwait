@@ -110,23 +110,22 @@
     aside.sections .subs .secs a.l2 { padding-left: 54px; font-size: 13px; }
     aside.sections .subs .secs a.l3 { padding-left: 68px; font-size: 13px; }
   }
-  /* A section's heading stays at the top of the window, under the bar, while
-     the section is on screen: a heading marked data-toc, or the first child
-     of a section marked data-toc, which is pushed out with its section. The
-     bar's height (--bar-h) and where a subsection's heading stacks under
-     its section's (top, and --over for what's inside it) are set by the
-     script; without it the bar scrolls away, and headings stick to the top.
-     What the sidebar and links within a page jump to lands below them. */
+  /* A page's sections are <section>s marked data-toc, their heading first.
+     The heading stays at the top of the window, under the bar, while its
+     section is on screen, and leaves with it. The bar's height (--bar-h)
+     and where a subsection's heading stacks under its section's (top, and
+     --over for what's inside it) are set by the script; without it the bar
+     scrolls away, and headings stick to the top. What the sidebar and links
+     within a page jump to lands below them. */
   :root { --bar-h: 0px; }
   [id] { scroll-margin-top: calc(var(--over, var(--bar-h)) + 8px); }
-  [data-toc]:not(section), section[data-toc] > :first-child {
+  section[data-toc] > :first-child {
     position: sticky; top: var(--bar-h); z-index: var(--z, 8); background: var(--paper); }
   /* Above them all is the bar, then open ⋯ menus and the bars along the
      bottom; a heading with its menu open rises to its menu's level, and a
      subsection's heading sits a level below its section's (set by the
      script), so it slides out under it. */
-  :is([data-toc]:not(section), section[data-toc] > :first-child):has(details.menu[open]) { z-index: 9; }
-  [data-toc]:not(section) { scroll-margin-top: var(--bar-h); }
+  section[data-toc] > :first-child:has(details.menu[open]) { z-index: 9; }
   /* A page's parent: the page listing what it shows, named above its heading. */
   .kicker { margin: 0 0 4px; text-align: center; font-size: 15px; font-style: italic; overflow-wrap: anywhere; }
   .kicker a { color: var(--text-3); text-decoration: none; }
@@ -529,8 +528,9 @@
 
     // The sidebar lists the links to the site's pages, from the bar, with
     // the page's sections under the current page's link. Pages mark their
-    // sections with data-toc (a level, or nested in another marked section)
-    // and, if their text isn't the name, data-label. The sidebar is beside
+    // sections, <section>s with their heading first, with data-toc (a level,
+    // or nested in another marked section) and, if the heading's text isn't
+    // the name, data-label. The sidebar is beside
     // the page on a wide screen; otherwise the ☰ opens it, filling the
     // screen, closed by a link, ✕ or Esc.
     // A page can list pages (data-toc-pages) there, such as every feed's
@@ -582,7 +582,7 @@
         const a = document.createElement("a");
         a.href = "#" + el.id;
         a.className = "l" + Math.min(level, 3);
-        a.textContent = el.dataset.label || el.textContent.trim();
+        a.textContent = el.dataset.label || el.firstElementChild.textContent.trim();
         for (const box of secs) box.append(a.cloneNode(true));
       }
       chosen = current = -1;

@@ -152,8 +152,8 @@ func TestBuildNestsSections(t *testing.T) {
 		t.Errorf("text should nest headings:\n%s", msg.Text)
 	}
 	// Each section holds its subsections, so the web edition can keep its heading in view.
-	if !regexp.MustCompile(`<section id="section-\d+" data-toc="1" data-label="Tech">\s*<h2 class="section l1">Tech</h2>` +
-		`[\s\S]*<section id="section-\d+" data-toc="2" data-label="Go">\s*<h3 class="section l2">Go</h3>[\s\S]*</section>\s*</section>`).MatchString(msg.HTML) {
+	if !regexp.MustCompile(`<section id="section-\d+" data-toc="1">\s*<h2 class="section l1">Tech</h2>` +
+		`[\s\S]*<section id="section-\d+" data-toc="2">\s*<h3 class="section l2">Go</h3>[\s\S]*</section>\s*</section>`).MatchString(msg.HTML) {
 		t.Errorf("html should nest headings:\n%s", msg.HTML)
 	}
 }

@@ -33,9 +33,9 @@
   </div>
   <div class="outline" data-move="/saved/move">
 {{- range .}}
-  <section class="savedfolder">
+  <section class="savedfolder"{{if .Headed}} id="folder-{{.ID}}" data-toc data-label="{{.Folder}}"{{end}}>
 {{- if .Headed}}
-  <div class="folderhead" id="folder-{{.ID}}" data-toc data-label="{{.Folder}}">
+  <div class="folderhead">
     <h2>{{.Folder}}</h2>
     <span class="pins">{{template "folder-actions" (list . true)}}</span>
     <details class="menu">

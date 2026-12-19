@@ -290,7 +290,7 @@ func TestEditions(t *testing.T) {
 	// It shows the feed as it is now: a section added since shows at once.
 	news, _ := st.CreateSection(ctx, f.ID, 0, "News")
 	st.MoveSource(ctx, f.ID, srcs[0].ID, news.ID, 0)
-	if r := get(t, h, at(0)); !strings.Contains(r.body, `data-toc="1" data-label="News">
+	if r := get(t, h, at(0)); !strings.Contains(r.body, `data-toc="1">
   <h2 class="section l1">News</h2>`) {
 		t.Errorf("the edition should show the new section: %s", r.body)
 	}
@@ -1489,7 +1489,7 @@ func TestConfigFile(t *testing.T) {
 	// that picks it says Choose file; for CSS, Import loads the file into the
 	// box, to be applied with the other settings.
 	for _, want := range []string{
-		`<h2 id="config" data-toc>Backup and restore</h2>`,
+		`<section id="config" data-toc>`, `<h2>Backup and restore</h2>`,
 		`<label for="config-file">Restore from a backup (.json)</label>`,
 		`id="config-file" name="config" accept=".json,application/json" required
              data-picker="Choose file">`,
@@ -1831,10 +1831,10 @@ func TestFilters(t *testing.T) {
 
 	// The Filters page lists every filter, starting with Hide YouTube Shorts.
 	contains("Filters page", get(t, h, "/settings/filters").body, `<a href="/settings/filters" class="current">Filters</a>`, "Hide YouTube Shorts",
-		`<h2 id="nowhere" data-toc>Not on anywhere</h2>`,
+		`<section id="nowhere" data-toc>`, `<h2>Not on anywhere</h2>`,
 		`<a class="rowlink grow" href="/settings/filters/`+shorts+`">`, `href="/settings/filters/new">+ Add filter</a>`)
 	// Settings leaves filters to the Filters page.
-	if page := get(t, h, "/settings").body; strings.Contains(page, `<h2 id="filters"`) {
+	if page := get(t, h, "/settings").body; strings.Contains(page, `id="filters"`) {
 		t.Error("the settings page shouldn't have a Filters section")
 	}
 
@@ -1893,7 +1893,7 @@ func TestFilters(t *testing.T) {
 		t.Error("the feed's list shouldn't repeat where each default comes from")
 	}
 	contains("feed's filters", get(t, h, path+"/filters").body, `<h1>Filters</h1>`, `<a href="`+path+`" rel="up">NFL</a>`, `<title>Filters for NFL · Paperwait</title>`,
-		`action="`+path+`/filters/choices"`, `<h2 id="default" data-toc>On by default</h2>`, `name="filter_`+shorts+`" value="inherit" checked`, "Default (on)",
+		`action="`+path+`/filters/choices"`, `<section id="default" data-toc>`, `<h2>On by default</h2>`, `name="filter_`+shorts+`" value="inherit" checked`, "Default (on)",
 		`href="`+path+`/filters/new">+ Add filter</a>`)
 	if r := post(t, h, path+"/filters/choices", url.Values{"filter_" + shorts: {"off"}}); r.location != path+"/filters?msg=Saved+the+filters+for+NFL." {
 		t.Errorf("saving the feed's choices: %s", r.location)
@@ -1902,7 +1902,7 @@ func TestFilters(t *testing.T) {
 		t.Errorf("feed choices: %v", c)
 	}
 	contains("feed settings", get(t, h, path+"/settings").body, `name="filter_`+shorts+`" value="off" checked`)
-	contains("feed's filters", get(t, h, path+"/filters").body, `<h2 id="here" data-toc>Set for this feed</h2>`)
+	contains("feed's filters", get(t, h, path+"/filters").body, `<section id="here" data-toc>`, `<h2>Set for this feed</h2>`)
 	// Saving the feed's form keeps choices it didn't post.
 	postFile(t, h, path, url.Values{"name": {"NFL"}, "frequency": {"daily"}}, "")
 	if c, _ := st.FeedChoices(ctx, f.ID); len(c) != 1 || c[shortsID] {
@@ -1911,7 +1911,7 @@ func TestFilters(t *testing.T) {
 
 	// The NFL channel turns Shorts back on, and adds a filter for one series.
 	contains("source page", get(t, h, nflPath).body, "No filters apply here.", `href="`+nflPath+`/filters">Manage filters</a>`)
-	contains("source's filters", get(t, h, nflPath+"/filters").body, `<h2 id="feed" data-toc>Set for NFL</h2>`, "Default (off)")
+	contains("source's filters", get(t, h, nflPath+"/filters").body, `<section id="feed" data-toc>`, `<h2>Set for NFL</h2>`, "Default (off)")
 	post(t, h, nflPath+"/filters/choices", url.Values{"filter_" + shorts: {"on"}})
 	// The page for a new filter is the same from every list, except that
 	// from a feed's or source's it can be turned on there too.
@@ -1966,27 +1966,27 @@ func TestFilters(t *testing.T) {
 		}
 	}
 	nflList := get(t, h, nflPath+"/filters").body
-	inOrder("source's filters", nflList, `<h2 id="here" data-toc>Set for this source</h2>`, "Hide YouTube Shorts", "Top 100 only")
+	inOrder("source's filters", nflList, `<section id="here" data-toc>`, `<h2>Set for this source</h2>`, "Hide YouTube Shorts", "Top 100 only")
 	if strings.Contains(nflList, `<h2 id="feed"`) {
 		t.Error("the NFL channel's own choices should take its filters out of NFL's group")
 	}
-	inOrder("another source's filters", get(t, h, otherPath+"/filters").body, `<h2 id="feed" data-toc>Set for NFL</h2>`,
-		"Hide YouTube Shorts", `<h2 id="other" data-toc>Other</h2>`, "Top 100 only")
+	inOrder("another source's filters", get(t, h, otherPath+"/filters").body, `<section id="feed" data-toc>`, `<h2>Set for NFL</h2>`,
+		"Hide YouTube Shorts", `<section id="other" data-toc>`, `<h2>Other</h2>`, "Top 100 only")
 	// The NFL channel's page lists them without its list's headings.
-	if strings.Contains(get(t, h, nflPath).body, `data-toc>Set for this source</h2>`) {
+	if strings.Contains(get(t, h, nflPath).body, `<h2>Set for this source</h2>`) {
 		t.Error("a source's page shouldn't group its filters")
 	}
 	// The Filters page groups them: on by default (Shorts, even though
 	// NFL turns it off), on for some feeds, on for some sources, then the
 	// rest. One on for a feed and a source counts as on for some feeds.
 	filtersPage := get(t, h, "/settings/filters").body
-	inOrder("Filters page", filtersPage, `<h2 id="default" data-toc>On by default</h2>`,
-		"Hide YouTube Shorts", `<h2 id="sources" data-toc>On for some sources</h2>`, `<span class="name">Top 100 only</span>`)
+	inOrder("Filters page", filtersPage, `<section id="default" data-toc>`, `<h2>On by default</h2>`,
+		"Hide YouTube Shorts", `<section id="sources" data-toc>`, `<h2>On for some sources</h2>`, `<span class="name">Top 100 only</span>`)
 	if strings.Contains(filtersPage, `<h2 id="feeds"`) {
 		t.Error("no filter is on for some feeds yet")
 	}
 	st.SetFeedChoice(ctx, f.ID, top100.ID, true)
-	inOrder("Filters page", get(t, h, "/settings/filters").body, `<h2 id="feeds" data-toc>On for some feeds</h2>`, `<span class="name">Top 100 only</span>`)
+	inOrder("Filters page", get(t, h, "/settings/filters").body, `<section id="feeds" data-toc>`, `<h2>On for some feeds</h2>`, `<span class="name">Top 100 only</span>`)
 	st.SetFeedChoices(ctx, f.ID, store.Choices{shortsID: false})
 	edit := get(t, h, "/settings/filters/"+top).body
 	contains("filter page", edit, `Turned on for: <a href="`+nflPath+`#filters">NFL channel (in NFL)</a>`)
@@ -2456,7 +2456,7 @@ func TestSettingsForm(t *testing.T) {
 	h := s.Handler()
 
 	page := get(t, h, "/settings").body
-	start, end := strings.Index(page, `<form method="post" action="/settings" enctype="multipart/form-data" id="prefs">`), strings.Index(page, `<h2 id="about" data-toc>About</h2>`)
+	start, end := strings.Index(page, `<form method="post" action="/settings" enctype="multipart/form-data" id="prefs">`), strings.Index(page, `<section id="about" data-toc>`)
 	if start < 0 || end < start {
 		t.Fatalf("settings page should start with one form of settings, before About: %s", page)
 	}
@@ -2566,7 +2566,8 @@ func TestEditionsByRelease(t *testing.T) {
 
 	dates := reader.DatesOf(store.DefaultSettings)
 	heading := func(n int, at time.Time) string {
-		return `<h2 id="at-` + strconv.Itoa(n) + `" data-toc>` + dates.Date(at) + ", " + dates.Time(at) + "</h2>"
+		return `<section id="at-` + strconv.Itoa(n) + `" data-toc>
+  <h2>` + dates.Date(at) + ", " + dates.Time(at) + "</h2>"
 	}
 	row := func(f store.Feed, url string) string {
 		return `<a class="rowlink row grow" href="` + url + `"><span class="title">` + f.Name + `</span></a>`
@@ -2576,7 +2577,8 @@ func TestEditionsByRelease(t *testing.T) {
 	}
 	page := get(t, h, "/editions").body
 	order := []string{heading(0, midnight), row(a, path(a, midnight)), row(b, path(b, midnight)),
-		heading(1, charlieEnd), row(c, path(c, charlieEnd)), `<h2 id="quiet" data-toc>Nothing in the past year</h2>`, quiet(d), quiet(e)}
+		heading(1, charlieEnd), row(c, path(c, charlieEnd)), `<section id="quiet" data-toc>
+  <h2>Nothing in the past year</h2>`, quiet(d), quiet(e)}
 	last := -1
 	for _, want := range order {
 		i := strings.Index(page, want)

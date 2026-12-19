@@ -9,10 +9,12 @@
     and each source can still choose for itself{{end}}. Filters added here are shared with every feed and source.</p>
   <form method="post" action="{{$base}}/choices">
 {{- range .Groups}}
-    <h2 id="{{.ID}}" data-toc>{{.Name}}</h2>
+    <section id="{{.ID}}" data-toc>
+    <h2>{{.Name}}</h2>
     <div class="choices">
 {{- range .Choices}}{{template "filter-choice" (list . $base false)}}{{end}}
     </div>
+    </section>
 {{- end}}
     <div class="formactions">
       <button>Save changes</button>
@@ -23,7 +25,8 @@
   <p class="hint help">Filters hide stories from editions, or show only some. Ones on by default apply everywhere, and
     any feed or source can turn a filter on or off for itself.</p>
 {{- range .Groups}}
-  <h2 id="{{.ID}}" data-toc>{{.Name}}</h2>
+  <section id="{{.ID}}" data-toc>
+  <h2>{{.Name}}</h2>
   <ul class="rows">
 {{- range .Filters}}
     <li class="row">
@@ -38,6 +41,7 @@
     </li>
 {{- end}}
   </ul>
+  </section>
 {{- end}}
 {{- end}}
   <div class="tablebar"><a class="button small secondary" href="{{$base}}/new">+ Add filter</a></div>

@@ -20,7 +20,7 @@
        so the web edition can keep its heading in view while it's read. */}}
 {{- define "section"}}
 {{- if .Level}}
-  <section id="section-{{.ID}}" data-toc="{{.Level}}" data-label="{{.Name}}">
+  <section id="section-{{.ID}}" data-toc="{{.Level}}">
 {{- end}}
 {{- if eq .Level 1}}
   <h2 class="section l1">{{.Name}}</h2>

@@ -9,7 +9,8 @@
   <p class="hint">It's suspended (<a href="#suspend">below</a>).</p>
   {{- end}}
 
-  <h2 id="password" data-toc>Password</h2>
+  <section id="password" data-toc>
+  <h2>Password</h2>
   {{- if .Links}}
   <form method="post" action="{{.Path}}/password/link">
     {{- if .HasPassword}}
@@ -33,7 +34,10 @@
     <div class="submit"><button data-busy="Setting…">Set password</button></div>
   </form>
 
-  <h2 id="two-factor" data-toc>Two-factor login</h2>
+  </section>
+
+  <section id="two-factor" data-toc>
+  <h2>Two-factor login</h2>
   {{- if .TwoFactor}}
   <form method="post" action="{{.Path}}/two-factor/off" onsubmit="return confirm({{printf "Turn off two-factor login for %s?" .Email}})">
     <p class="hint">It's on. Turn it off if they can't get codes any more, such as after losing their phone and their
@@ -44,7 +48,10 @@
   <p class="hint">It's off. Only they can turn it on, in their Settings.</p>
   {{- end}}
 
-  <h2 id="suspend" data-toc>Suspend</h2>
+  </section>
+
+  <section id="suspend" data-toc>
+  <h2>Suspend</h2>
   {{- if .Suspended}}
   <form method="post" action="{{.Path}}/resume">
     <p class="hint">It's suspended: its feeds aren't fetched and no editions are sent, and logging in shows only
@@ -59,7 +66,10 @@
   </form>
   {{- end}}
 
-  <h2 id="delete" data-toc>Delete</h2>
+  </section>
+
+  <section id="delete" data-toc>
+  <h2>Delete</h2>
   <form method="post" action="{{.Path}}/delete">
     <p class="hint">This deletes {{.Email}} with its {{.Feeds}} {{if eq .Feeds 1}}feed{{else}}feeds{{end}}, filters,
       saved stories and settings. It can't be undone.</p>
@@ -67,5 +77,6 @@
     <input type="text" id="confirm-email" name="email" autocomplete="off" autocapitalize="none" spellcheck="false" required>
     <div class="submit"><button class="danger" data-busy="Deleting…">Delete account</button></div>
   </form>
+  </section>
   {{- end}}
 {{end}}

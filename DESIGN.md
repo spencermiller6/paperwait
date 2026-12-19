@@ -105,13 +105,12 @@ couldn't tell from the code alone.
   belongs to the Editions pages; Feeds and a feed's page are for managing.
   A page doesn't repeat another page's contents as a section either; it
   links to that page.
-- **Section headings stay in view.** A heading marked `data-toc`, or the
-  first child of a `<section>` marked `data-toc`, sticks under the bar while
-  its section is on screen, and a subsection's under its section's. New
-  sections use one of those two shapes; wrap a section in a `<section>` when
-  its heading should leave with it.
+- **Sections are `<section>`s, their heading first.** A page's sections, the
+  ones the sidebar lists, are `<section>`s marked `data-toc`, holding all of
+  their content. The heading sticks under the bar while its section is on
+  screen, a subsection's under its section's, and leaves with its section.
 - **Lists are grouped most relevant first.** A long list, like Editions or a
-  list of filters, is split under `data-toc` headings, the most relevant group
+  list of filters, is split into `data-toc` sections, the most relevant group
   first, and a group with nothing in it is left out.
 - **The web edition is the email's.** An edition on the web shows what its
   email does; it adds only what email can't do (story actions, arrows to the

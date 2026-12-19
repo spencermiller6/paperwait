@@ -4,7 +4,8 @@
   <p>You log in as <strong>{{.Name}}</strong>, with your password and a code from your authenticator app or a backup
     code. You have {{.Left}} backup {{if eq .Left 1}}code{{else}}codes{{end}} left.</p>
 
-  <h2 id="backup-codes" data-toc>Backup codes</h2>
+  <section id="backup-codes" data-toc>
+  <h2>Backup codes</h2>
   <form method="post" action="/me/backup-codes">
     <input type="text" name="username" value="{{.Name}}" autocomplete="username" hidden>
     <label for="password">Your password</label>
@@ -17,10 +18,14 @@
   <p class="hint">Your password and authenticator app are changed from the CLI on the server:
     <code>paperwait admin passwd {{.Name}}</code> and <code>paperwait admin 2fa {{.Name}}</code>.</p>
 
-  <h2 id="log-out" data-toc>Log out</h2>
+  </section>
+
+  <section id="log-out" data-toc>
+  <h2>Log out</h2>
   <form method="post" action="/logout">
     <p class="hint">Sessions also end by themselves, 15 minutes after logging in.</p>
     <div class="submit"><button class="secondary">Log out</button></div>
   </form>
+  </section>
   {{- end}}
 {{end}}

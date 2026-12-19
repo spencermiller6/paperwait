@@ -6,7 +6,8 @@
          that act straight away live on other pages, but for importing a
          theme, which only adds a choice to the form. */}}
   <form method="post" action="/settings" enctype="multipart/form-data" id="prefs">
-  <h2 id="appearance" data-toc>Appearance</h2>
+  <section id="appearance" data-toc>
+  <h2>Appearance</h2>
     {{template "theme-list" (list "Color theme" "theme" "/settings/themes" .Themes)}}
     <p class="hint help">Choosing a color theme previews it here; Apply uses it everywhere.</p>
 
@@ -107,7 +108,10 @@
     <p class="hint help">Your feeds' schedules run in it, and dates and times show in it, on the site and in emailed
       editions.</p>
 
-  <h2 id="email" data-toc>Email</h2>
+  </section>
+
+  <section id="email" data-toc>
+  <h2>Email</h2>
     <label for="email_to">Email editions to</label>
     <input type="email" id="email_to" name="email_to" value="{{.EmailTo}}" placeholder="you@example.com">
     <p class="hint help">Feeds delivered by email send each edition here as its block ends. Sending also needs the
@@ -125,7 +129,10 @@
       editions are emailed until it's entered.{{end}} For a new code, enter the address again above.</p>
 {{- end}}
 
-  <h2 id="saved" data-toc>Saved</h2>
+  </section>
+
+  <section id="saved" data-toc>
+  <h2>Saved</h2>
     <fieldset class="picklist">
       <legend>Newly saved stories go at the</legend>
       <div class="segmented">
@@ -149,7 +156,10 @@
     <p class="hint help">On, saving a story from an edition opens its folder menu straight away, to file it. Closing
       the menu leaves it in the folder new stories are saved to.</p>
 
-  <h2 id="actions" data-toc>Item actions</h2>
+  </section>
+
+  <section id="actions" data-toc>
+  <h2>Item actions</h2>
     <fieldset class="picklist">
       <legend>Pin to items instead of ⋯ menus</legend>
       {{- /* Sent even with none ticked, so applying knows to unpin them all. */}}
@@ -174,6 +184,7 @@
       </div>
     </fieldset>
     <p class="hint help">A ☰ beside each feed, source and saved story, to drag it to another place.</p>
+  </section>
 
     <div class="applybar">
       <button type="reset" class="secondary">Cancel</button>
@@ -190,11 +201,13 @@
   <template data-design="{{.Slug}}">{{.CSS}}</template>
 {{- end}}
 
-  <h2 id="about" data-toc>About</h2>
+  <section id="about" data-toc>
+  <h2>About</h2>
   <p class="hint">{{name}} is copyright © 2026 Spencer Miller. It's free software: you can redistribute it and change
     it under the terms of the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU Affero General Public
     License</a>, version 3 or any later version. It comes with no warranty.</p>
   <p><a href="{{sourceURL}}">Source code</a></p>
+  </section>
 {{end}}
 
 {{- /* The color or CSS themes to choose from, given (list legend field path
