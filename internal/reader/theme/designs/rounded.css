@@ -28,9 +28,16 @@ input[type=time], select {
   box-shadow: inset 0 1px 2px rgb(0 0 0 / 10%);
 }
 
-/* A row lights up under the pointer. */
-ul.rows > li { margin: 0 -10px; padding-left: 10px; padding-right: 10px; border-radius: var(--radius-sm);
-               transition: background-color .15s; }
-ul.rows > li:hover { background-color: var(--tint); }
+/* A row lights up under the pointer, reaching a little past the column.
+   Its rule is drawn apart from it, so it stays straight and as wide as
+   the column. */
+ul.rows > li { position: relative; margin: 0 -10px; padding-left: 10px; padding-right: 10px; border-radius: var(--radius-sm);
+               border-bottom-color: transparent; transition: background-color .15s; }
+ul.rows > li::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; border-bottom: 1px solid var(--rule); }
+/* Not on touch screens, where a touch, even one that scrolls, leaves the
+   row it started on lit. */
+@media (hover: hover) {
+  ul.rows > li:hover { background-color: var(--tint); }
+}
 
 code { border-radius: 4px; }

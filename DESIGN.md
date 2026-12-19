@@ -243,6 +243,9 @@ couldn't tell from the code alone.
   theme as the nearest Base16 scheme, and "Plain" as a file of the variables'
   defaults to start from (`designs/plain.css`). The page loads the color theme, then the
   stylesheet, then the CSS theme.
+- **Hover only where there's a pointer.** A `:hover` that changes how
+  something looks goes inside `@media (hover: hover)`: phones keep `:hover`
+  on whatever a touch started on, even a scroll, so it stays until the next tap.
 - **CSS themes stay in their account, and load nothing.** A CSS theme is only
   on its own account's pages, never another's or the admin site's. CSS that
   loads from an address can send the page's contents there, so every page's
